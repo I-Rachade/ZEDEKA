@@ -245,7 +245,7 @@ function Orders() {
 }
 
 // Écran de cuisine réservé au plan Pro : ce qu'il apporte et comment l'obtenir.
-export function KitchenUpsell() {
+function KitchenUpsell() {
   const tr = useT();
   return (
     <Card>

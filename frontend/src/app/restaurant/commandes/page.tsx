@@ -20,7 +20,7 @@ import {
 } from "@/components/panel/ui";
 import { fcfa, lineLabel } from "@/lib/api";
 import { formatTime } from "@/lib/admin";
-import type { RestaurantOrder } from "@/lib/restaurant";
+import { hasKitchenScreen, type Me, type RestaurantOrder } from "@/lib/restaurant";
 import { useOnNewOrder } from "../useNewOrders";
 import OrderBoard from "./OrderBoard";
 import { useRestaurant } from "../useRestaurant";
@@ -101,6 +101,12 @@ function Orders() {
     urlQ || urlTab ? "LIST" : "LIVE",
   );
   const [boardKey, setBoardKey] = useState(0);
+  // Sans plan Pro, l'écran « En direct » montre l'offre Pro : la liste devient l'affichage par défaut.
+  const me = useRestaurant<Me>("/me");
+  const kitchen = hasKitchenScreen(me.data);
+  useEffect(() => {
+    if (me.data && !hasKitchenScreen(me.data)) setView("LIST");
+  }, [me.data]);
   const [search, setSearch] = useState(urlQ);
   const tr = useT();
 
@@ -165,17 +171,20 @@ function Orders() {
               className={`rounded-md px-3 py-2 text-sm font-semibold ${view === v ? "bg-[#0e7c4a] text-white" : "text-stone-600 hover:bg-stone-50"}`}
             >
               {tr(v === "LIVE" ? "En direct" : "Historique")}
+              {v === "LIVE" && !kitchen && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">Pro</span>}
             </button>
           ))}
         </div>
-        {view === "LIVE" && (
+        {view === "LIVE" && kitchen && (
           <span className="inline-flex items-center gap-2 rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0e7c4a]" />{" "}
             {tr("Alertes actives")}
           </span>
         )}
       </div>
-      {view === "LIVE" ? (
+      {view === "LIVE" && !kitchen ? (
+        <KitchenUpsell />
+      ) : view === "LIVE" ? (
         <OrderBoard reloadKey={boardKey} />
       ) : (
         <Card>
@@ -232,5 +241,20 @@ function Orders() {
         </Card>
       )}
     </div>
+  );
+}
+
+// Écran de cuisine réservé au plan Pro : ce qu'il apporte et comment l'obtenir.
+export function KitchenUpsell() {
+  const tr = useT();
+  return (
+    <Card>
+      <div className="space-y-3 p-2 text-sm text-stone-700">
+        <p className="text-base font-bold text-ink">{tr("L'écran de cuisine est inclus dans le plan Pro")}</p>
+        <p>{tr("Trois colonnes en direct (nouvelles, en cuisine, prêtes), un chrono par commande et les retards en haut, sur une tablette ou une télé en cuisine.")}</p>
+        <p>{tr("Vos commandes restent toutes dans l'onglet « Historique ». Pour passer au Pro, appelez Zedeka au +228 78 27 87 44.")}</p>
+        <a href="tel:+22878278744" className="inline-flex rounded-md bg-[#0e7c4a] px-3 py-2 font-semibold text-white">{tr("Appeler Zedeka")}</a>
+      </div>
+    </Card>
   );
 }

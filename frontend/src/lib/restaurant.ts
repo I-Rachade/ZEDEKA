@@ -119,6 +119,7 @@ export type Me = {
   payoutPhone?: string | null; // mobile money pour les reversements (gérant)
   commissionRate?: number; // absent pour la caissière
   subscriptionFee?: number | null;
+  plan?: "FREE" | "ESSENTIEL" | "PRO"; // palier (ESSENTIEL = Standard)
   temporarilyClosed: boolean;
   closedUntil: string | null;
   ownerEmail?: string | null;
@@ -166,3 +167,8 @@ export type Settlement = {
 };
 
 export const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+
+// Écran de cuisine en direct (« En direct » des commandes, « Tableau cuisine » de la caisse) : réservé au plan Pro
+// depuis le 30 novembre 2026 (décision de Rachade). Les boutiques gardent leur tableau de préparation.
+export const hasKitchenScreen = (me: Pick<Me, "kind" | "plan"> | null | undefined): boolean =>
+  !me || me.kind === "SHOP" || me.plan === "PRO";

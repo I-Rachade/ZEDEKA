@@ -62,6 +62,7 @@ authRoutes.post("/auth/sso", async (c) => {
     throw new HttpError(403, "Compte désactivé dans le parc mobile");
   } else if (claims.role === "admin" && user.role !== "admin") {
     await c.env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(user.id).run();
+    // nosemgrep: node_username -- rôle de session, pas un nom d utilisateur écrit en dur.
     user.role = "admin";
   }
   await audit(c.env, email, "connexion_sso", "back-office Zedeka", claims.jti, clientIp(c));

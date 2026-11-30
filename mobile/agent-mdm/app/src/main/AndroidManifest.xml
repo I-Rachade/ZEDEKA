@@ -40,6 +40,7 @@
         android:theme="@style/AppTheme"
         tools:targetApi="31">
 
+        <!-- nosemgrep: exported_activity -- activité de lancement et lien d enrôlement zedekamdm://enroll -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -67,6 +68,7 @@
             android:turnScreenOn="true" />
 
         <!-- Provisionnement « propriétaire de l'appareil » (QR code à l'écran d'accueil d'un téléphone réinitialisé) -->
+        <!-- nosemgrep: exported_activity -- provisionnement, réservé au système par la permission BIND_DEVICE_ADMIN -->
         <activity
             android:name=".ProvisioningActivity"
             android:exported="true"

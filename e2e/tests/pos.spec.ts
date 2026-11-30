@@ -8,7 +8,8 @@ const TABLET = { width: 1280, height: 800 };
 // rangé dans « Plus », et le mode choisi s'ouvre directement à la prochaine visite.
 test("mode caisse : nouvelle commande en grand, trois affichages, étapes en un geste", async ({ actor, admin, api, newRestaurant, newDriver, restaurantApi, driverApi }) => {
   test.setTimeout(300_000);
-  const restaurant = await newRestaurant();
+  // Écran de cuisine (« En direct », « Tableau ») réservé au plan Pro.
+  const restaurant = await newRestaurant({ plan: "PRO" });
   for (const [i, m] of [
     { category: "Plats", name: "Poulet braisé entier", price: 6000 },
     { category: "Plats", name: "Akoumé sauce gombo", price: 2000 },

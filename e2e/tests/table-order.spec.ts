@@ -7,7 +7,8 @@ const shots = (name: string) => `test-results/tables/${name}.png`;
 // table, sans livraison ni commission ; le restaurant la sert, le client voit « Servie à la table 2 ».
 test("tables numérotées avec QR code, commande sur place servie à table", async ({ actor, api, newRestaurant }) => {
   test.setTimeout(300_000);
-  const restaurant = await newRestaurant();
+  // Écran de cuisine (« En direct », « Tableau ») réservé au plan Pro.
+  const restaurant = await newRestaurant({ plan: "PRO" });
 
   const panel = await actor({ desktop: true });
   await panel.goto("/restaurant/connexion");

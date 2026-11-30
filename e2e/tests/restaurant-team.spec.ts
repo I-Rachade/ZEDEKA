@@ -7,7 +7,8 @@ const shots = (name: string) => `test-results/equipe/${name}.png`;
 // commande) et la sert. Elle n'ouvre ni la carte, ni les réglages, ni l'équipe.
 test("le gérant ajoute une caissière qui gère les commandes et encaisse", async ({ actor, api, newRestaurant }) => {
   test.setTimeout(300_000);
-  const restaurant = await newRestaurant();
+  // Écran de cuisine (« En direct », « Tableau ») réservé au plan Pro.
+  const restaurant = await newRestaurant({ plan: "PRO" });
   const cashierEmail = `caisse-${Date.now()}@zedeka.test`;
 
   const owner = await actor({ desktop: true });

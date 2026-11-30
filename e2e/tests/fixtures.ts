@@ -69,7 +69,7 @@ type Fixtures = {
   ip: string;
   api: Api;
   admin: Api;
-  newRestaurant: (opts?: { latitude?: number; longitude?: number }) => Promise<Restaurant>;
+  newRestaurant: (opts?: { latitude?: number; longitude?: number; plan?: "FREE" | "ESSENTIEL" | "PRO" }) => Promise<Restaurant>;
   newDriver: (opts?: { employment?: "FREELANCE" | "STAFF"; online?: boolean }) => Promise<Driver>;
   // Jeton d'un espace (restaurant, livreur) obtenu par l'API, pour faire avancer une commande sans l'interface.
   restaurantApi: (r: Restaurant) => Promise<Api>;
@@ -117,6 +117,7 @@ export const test = base.extend<Fixtures>({
         zoneId: zones[0].id,
         latitude,
         longitude,
+        ...(opts.plan ? { plan: opts.plan } : {}),
       });
       const menu = [
         { category: "Plats", name: "Riz au poulet", price: 2500 },

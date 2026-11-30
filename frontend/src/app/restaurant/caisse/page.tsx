@@ -8,7 +8,7 @@ import { OpenSwitch, useRinging, type OpenState } from "@/components/panel/partn
 import { ErrorNote } from "@/components/panel/ui";
 import { fcfa } from "@/lib/api";
 import { restaurantClient } from "@/lib/partnerClients";
-import { AuthError, logout, restaurantFetch, type Me, type RestaurantOrder } from "@/lib/restaurant";
+import { AuthError, hasKitchenScreen, logout, restaurantFetch, type Me, type RestaurantOrder } from "@/lib/restaurant";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { ordersChanged, useOnNewOrder } from "../useNewOrders";
 import { useOnOrdersChanged } from "../pulse";
@@ -128,8 +128,10 @@ export default function PosPage() {
   const alert = useMemo(() => lists?.pending.find((o) => !later.includes(o.id)) ?? null, [lists, later]);
   const soundBlocked = useRinging(!!alert);
 
+  // Tableau cuisine réservé au plan Pro : sans Pro, la caisse s'affiche en file unique.
+  const kitchen = hasKitchenScreen(me);
   const views = { tableau: BoardView, file: QueueView, caisse: SplitView };
-  const View = views[layout];
+  const View = views[layout === "tableau" && !kitchen ? "file" : layout];
 
   return (
     <div className="flex h-dvh flex-col bg-stone-50 text-ink">
@@ -182,13 +184,13 @@ export default function PosPage() {
         />
       )}
 
-      {menu && <PlusMenu layout={layout} setLayout={setLayout} today={today} onClose={() => setMenu(false)} />}
+      {menu && <PlusMenu layout={layout === "tableau" && !kitchen ? "file" : layout} kitchen={kitchen} setLayout={setLayout} today={today} onClose={() => setMenu(false)} />}
     </div>
   );
 }
 
 // Tout ce qui n'est pas une commande en cours : rangé ici, à un geste.
-function PlusMenu({ layout, setLayout, today, onClose }: { layout: Layout; setLayout: (l: Layout) => void; today: Dashboard["today"] | null; onClose: () => void }) {
+function PlusMenu({ layout, kitchen, setLayout, today, onClose }: { layout: Layout; kitchen: boolean; setLayout: (l: Layout) => void; today: Dashboard["today"] | null; onClose: () => void }) {
   const t = useT();
   const router = useRouter();
   // La caissière n'a que les commandes et son compte.
@@ -230,24 +232,29 @@ function PlusMenu({ layout, setLayout, today, onClose }: { layout: Layout; setLa
 
         <p className="px-6 pb-1 pt-4 text-xs font-bold uppercase tracking-wide text-stone-500">{t("Affichage")}</p>
         <div className="mx-4 space-y-2" role="radiogroup" aria-label={t("Affichage")}>
-          {LAYOUTS.map((l) => (
+          {LAYOUTS.map((l) => {
+            const locked = l.value === "tableau" && !kitchen;
+            return (
             <button
               key={l.value}
               role="radio"
               aria-checked={layout === l.value}
+              disabled={locked}
               onClick={() => (setLayout(l.value), onClose())}
-              className={`flex w-full items-center gap-3 rounded-xl border-2 bg-surface px-4 py-3 text-left ${layout === l.value ? "border-emerald-600" : "border-stone-200"}`}
+              className={`flex w-full items-center gap-3 rounded-xl border-2 bg-surface px-4 py-3 text-left disabled:opacity-60 ${layout === l.value ? "border-emerald-600" : "border-stone-200"}`}
             >
               <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${layout === l.value ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`}>
                 <Icon name={l.icon} className="h-[18px] w-[18px]" />
               </span>
               <span className="flex-1">
                 <span className="block font-semibold">{t(l.title)}</span>
-                <span className="block text-xs text-stone-500">{t(l.hint)}</span>
+                <span className="block text-xs text-stone-500">{locked ? t("Inclus dans le plan Pro : appelez Zedeka au +228 78 27 87 44") : t(l.hint)}</span>
               </span>
+              {locked && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">Pro</span>}
               {layout === l.value && <Icon name="check" className="h-5 w-5 text-emerald-700" />}
             </button>
-          ))}
+            );
+          })}
         </div>
 
         <p className="px-6 pb-1 pt-4 text-xs font-bold uppercase tracking-wide text-stone-500">{t("Gestion")}</p>

@@ -63,6 +63,29 @@ function Grille({ entete, lignes }: { entete: [string, string, string]; lignes: 
 
 const AConfirmer = ({ children = "à confirmer" }: { children?: string }) => <span className={s.afc}>{children}</span>;
 
+// Formules d'abonnement (restaurants et boutiques) : une carte par palier, la carte du milieu mise en avant.
+type Formule = { nom: string; prix: string | null; tag?: string; avantages: string[] };
+function Formules({ formules }: { formules: Formule[] }) {
+  return (
+    <div className={s.formules}>
+      {formules.map((f, i) => (
+        <div key={f.nom} className={i === 1 ? s.formuleMilieu : s.formule}>
+          {f.tag && <span className={s.tag}>{f.tag}</span>}
+          <h3>{f.nom}</h3>
+          <p className={s.montant}>
+            {f.prix === null ? <AConfirmer>prix à confirmer</AConfirmer> : <>{f.prix} <small>/ mois</small></>}
+          </p>
+          <ul className={s.avantages}>
+            {f.avantages.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Decouvrir() {
   return (
     <div className={s.page}>
@@ -220,24 +243,13 @@ export default function Decouvrir() {
                   label: "Restaurants",
                   contenu: (
                     <>
-                      <div className={s.formules}>
-                        {[
-                          { nom: "Free", prix: "0 F", cls: s.formule, avantages: ["Vous recevez vos commandes vous-même", "Pour chaque livraison, appelez Zedeka au +228 78 27 87 44", "Donnez le nom, le numéro et la localisation du client, et une note pour le livreur", "Chaque livraison est une course payée par votre client, dès 500 F", "Zedeka partage le suivi de la livraison avec votre client"] },
-                          { nom: "Standard", prix: "15 000 F", cls: s.formuleMilieu, avantages: ["Page restaurant et menu en ligne dans l'appli Zedeka", "Commandes reçues sur l'appli Zedeka Restaurant, sans limite", "Livraison par les livreurs Zedeka", "Caisse sur place et QR code sur les tables", "Plusieurs comptes pour votre équipe et mise en avant sur l'accueil de l'appli"] },
-                          { nom: "Pro", prix: "25 000 F", cls: s.formule, avantages: ["Tout Standard", "Un livreur salarié dédié au service du midi", "Écran de cuisine avec les commandes en direct", "Bilan du mois : ventes et plats les plus commandés"] },
-                        ].map((f) => (
-                          <div key={f.nom} className={f.cls}>
-                            <span className={s.tag}>0 % de commission</span>
-                            <h3>{f.nom}</h3>
-                            <p className={s.montant}>{f.prix} <small>/ mois</small></p>
-                            <ul className={s.avantages}>
-                              {f.avantages.map((a) => (
-                                <li key={a}>{a}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
-                      </div>
+                      <Formules
+                        formules={[
+                          { nom: "Free", prix: "0 F", tag: "0 % de commission", avantages: ["Vous recevez vos commandes vous-même", "Pour chaque livraison, appelez Zedeka au +228 78 27 87 44", "Donnez le nom, le numéro et la localisation du client, et une note pour le livreur", "Chaque livraison est une course payée par votre client, dès 500 F", "Zedeka partage le suivi de la livraison avec votre client"] },
+                          { nom: "Standard", prix: "15 000 F", tag: "0 % de commission", avantages: ["Page restaurant et menu en ligne dans l'appli Zedeka", "Commandes reçues sur l'appli Zedeka Restaurant, sans limite", "Livraison par les livreurs Zedeka", "Caisse sur place et QR code sur les tables", "Plusieurs comptes pour votre équipe et mise en avant sur l'accueil de l'appli"] },
+                          { nom: "Pro", prix: "25 000 F", tag: "0 % de commission", avantages: ["Tout Standard", "Un livreur salarié dédié au service du midi", "Écran de cuisine avec les commandes en direct", "Bilan du mois : ventes et plats les plus commandés"] },
+                        ]}
+                      />
                       <p className={s.note}>
                         Free : aucun abonnement, votre client paie la course. Standard et Pro : un abonnement fixe, aucun
                         pourcentage sur vos ventes, caution de 25 000 F.
@@ -250,6 +262,14 @@ export default function Decouvrir() {
                   label: "Boutiques",
                   contenu: (
                     <>
+                      <Formules
+                        formules={[
+                          { nom: "Free", prix: "0 F", avantages: ["Vous vendez comme avant : WhatsApp, Facebook ou en boutique", "Pour chaque colis, écrivez COLIS à Zedeka au +228 78 27 87 44", "Donnez le nom, le numéro et la localisation du client, et une note pour le livreur", "Chaque livraison est une course, dès 500 F", "Zedeka partage le suivi de la livraison avec votre client"] },
+                          { nom: "Standard", prix: null, avantages: ["Appli Zedeka Marchand : un colis ou toute une liste en un envoi", "Ramassage à votre boutique et suivi de chaque colis", "Le livreur encaisse vos articles, Zedeka vous reverse l'argent", "Boutique en ligne dans l'appli Zedeka, après validation", "Caisse en boutique (POS) : ticket, espèces ou mobile money", "Tarif boutique : 800 F par colis au-delà de 20 colis par mois"] },
+                          { nom: "Pro", prix: null, avantages: ["Tout Standard", "Stock gardé à l'entrepôt Zedeka, prêt à partir", "Vos livreurs favoris servis en premier"] },
+                        ]}
+                      />
+                      <p className={s.note}>Free : aucun abonnement, chaque livraison est une course. Standard et Pro : prix <AConfirmer /></p>
                       <Grille
                         entete={["Offre", "Prix", "Détail"]}
                         lignes={[

@@ -1051,6 +1051,14 @@ const en: Record<string, string> = {
   "Au bureau": "At the office",
   "Saisie par le restaurant": "Entered by the restaurant",
   "saisie par {name}": "entered by {name}",
+  "Rayon de livraison de {name}": "Delivery radius of {name}",
+  "Rayon de livraison autour de sa position : on ne lui propose que les courses dont le retrait et le client sont dans ce rayon.": "Delivery radius around their position: they are only offered deliveries whose pickup and customer are within it.",
+  "Rayon : sans limite": "Radius: no limit",
+  "Rayon : {km} km": "Radius: {km} km",
+  "Un livreur indépendant choisit son rayon dans son application.": "A freelance driver chooses their radius in their app.",
+  "Rayon : sans limite (choisi par le livreur)": "Radius: no limit (chosen by the driver)",
+  "Rayon : {km} km (choisi par le livreur)": "Radius: {km} km (chosen by the driver)",
+  "hors rayon": "outside radius",
 };
 
 export default en;

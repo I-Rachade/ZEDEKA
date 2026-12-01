@@ -459,6 +459,10 @@ model Driver {
   lastLatitude      Float?
   lastLongitude     Float?
   lastLocationAt    DateTime?
+  // Rayon de livraison en km autour de sa position (src/deliveryRadius.ts) : l'attribution automatique ne lui propose
+  // que les courses dont le retrait et l'adresse de livraison sont dans ce rayon. Vide : pas de limite personnelle
+  // (seule la limite générale de 15 km au retrait). Indépendant : il le règle dans son application ; salarié : l'équipe.
+  deliveryRadiusKm  Int?
   // Jetons émis avant cette date refusés (suspension, numéro changé, « tous les appareils »).
   sessionsValidFrom DateTime?
   // Code PIN à 4 chiffres (haché), comme les clients : choisi à la candidature, ou donné par le directeur.

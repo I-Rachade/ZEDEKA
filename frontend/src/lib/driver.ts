@@ -254,6 +254,8 @@ export type DriverProfile = {
   delivered: number;
   dispatchPhone: string;
   hasPin: boolean;
+  // Rayon de livraison en km autour de sa position ; null : pas de limite personnelle.
+  deliveryRadiusKm: number | null;
 };
 
 export class NetworkError extends Error {}

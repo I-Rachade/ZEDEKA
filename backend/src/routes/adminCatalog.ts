@@ -21,6 +21,7 @@ import { CATEGORY_KEYS, STORE_CATEGORIES } from "../store.js";
 import { tablesRouter } from "../tables.js";
 import { monthStart, planFee, PLANS, proAdvised } from "../offers.js";
 import { deleteDriverAccount, eraseVendorApplication } from "../accountDeletion.js";
+import { radiusInput } from "../deliveryRadius.js";
 
 const slug = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "minuscules, chiffres et tirets");
 const amount = z.number().int().min(0).max(1_000_000);
@@ -128,6 +129,8 @@ const driverInput = z.object({
   pin: newPinInput.optional(),
   // Pour se connecter aussi avec l'e-mail et le PIN.
   email: optionalEmail.default(null),
+  // Rayon de livraison en km (src/deliveryRadius.ts) : l'équipe le règle pour les salariés seulement.
+  deliveryRadiusKm: radiusInput.default(null),
 });
 
 // Le PIN est haché ; un nouveau PIN débloque aussi le compte après trop d'essais.
@@ -578,6 +581,7 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
     "/drivers",
     write(driverInput, async ({ pin, ...data }, _id, res) => {
       if (!isDirector(res) && data.monthlySalary !== null) throw new HttpError(403, "Le salaire est réservé au directeur");
+      if (data.employment !== "STAFF" && data.deliveryRadiusKm !== null) throw new HttpError(403, "Le rayon de livraison d'un livreur indépendant se règle dans son application");
       return withoutPin(await prisma.driver.create({ data: { ...data, ...(await pinData(pin)) } }));
     }),
   );
@@ -595,6 +599,11 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
         // Choisir le PIN d'un livreur permet de se connecter à sa place : réservé au directeur et à l'adjoint.
         if (pin !== undefined && !isDirector(res) && !isDeputy(res)) {
           throw new HttpError(403, "Le code PIN d'un livreur est réservé au directeur");
+        }
+        // Rayon de livraison : celui d'un indépendant est son choix, dans son application.
+        if (data.deliveryRadiusKm !== undefined) {
+          const employment = data.employment ?? (await prisma.driver.findUnique({ where: { id }, select: { employment: true } }))?.employment;
+          if (employment !== "STAFF") throw new HttpError(403, "Le rayon de livraison d'un livreur indépendant se règle dans son application");
         }
         // Valider une candidature active le livreur ; la refuser le désactive.
         const extra = data.status === "APPROVED" ? { active: data.active ?? true } : data.status === "REJECTED" ? { active: false, online: false } : {};

@@ -33,6 +33,7 @@ import { driverFinanceRoutes } from "./driverFinance.js";
 import { leaseBlockError, leaseSummary } from "../lease.js";
 import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favoriteDispatch } from "../favorites.js";
 import { driverChatRoutes } from "../chat.js";
+import { radiusInput } from "../deliveryRadius.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -582,10 +583,27 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   router.get("/me", async (_req, res) => {
     const driver = await prisma.driver.findUniqueOrThrow({
       where: { id: res.locals.driverId },
-      select: { name: true, phone: true, email: true, vehicle: true, employment: true, monthlySalary: true, online: true, createdAt: true, pinHash: true, zone: { select: { name: true } }, _count: { select: { orders: { where: { status: "DELIVERED" } } } } },
+      select: { name: true, phone: true, email: true, vehicle: true, employment: true, monthlySalary: true, online: true, createdAt: true, pinHash: true, deliveryRadiusKm: true, zone: { select: { name: true } }, _count: { select: { orders: { where: { status: "DELIVERED" } } } } },
     });
     const { _count, pinHash, ...rest } = driver;
     res.json({ ...rest, hasPin: !!pinHash, delivered: _count.orders, dispatchPhone: await zedekaWhatsapp(prisma, config.dispatchPhone) });
+  });
+
+  // Rayon de livraison (src/deliveryRadius.ts) : l'indépendant le choisit ; celui d'un salarié est réglé par l'équipe.
+  router.put("/me/radius", async (req, res) => {
+    const parsed = z.object({ km: radiusInput }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    const driverId: string = res.locals.driverId;
+    const me = await prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { employment: true } });
+    if (me.employment === "STAFF") {
+      res.status(403).json({ error: "Votre rayon de livraison est réglé par la répartition de Zedeka. Appelez-la pour le changer." });
+      return;
+    }
+    const d = await prisma.driver.update({ where: { id: driverId }, data: { deliveryRadiusKm: parsed.data.km }, select: { deliveryRadiusKm: true } });
+    res.json(d);
   });
 
   router.patch("/online", async (req, res) => {

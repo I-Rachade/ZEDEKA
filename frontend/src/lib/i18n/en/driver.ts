@@ -310,6 +310,14 @@ const en: Record<string, string> = {
   "Pas encore ajoutée": "Not added yet",
   "Pièce d'identité délivrée le {issued}, expire le {expires}.": "ID issued on {issued}, expires on {expires}.",
   "Votre photo et vos pièces sont ajoutées par l'équipe Zedeka. Pour les changer, passez au bureau avec la pièce.": "Your photo and documents are added by the Zedeka team. To change them, come to the office with the document.",
+  "Rayon de livraison": "Delivery radius",
+  "Sans limite": "No limit",
+  "{km} km": "{km} km",
+  "Rayon enregistré.": "Radius saved.",
+  "Pas de rayon réglé : vous recevez les courses de toute la ville. Votre rayon est réglé par la répartition.": "No radius set: you get deliveries from the whole city. Your radius is set by dispatch.",
+  "Vous recevez les courses à {km} km au plus de votre position. Votre rayon est réglé par la répartition.": "You get deliveries within {km} km of your position. Your radius is set by dispatch.",
+  "Choisissez jusqu'où vous voulez aller. On vous propose seulement les courses dont le retrait et le client sont dans ce rayon autour de vous. Gardez la localisation activée.": "Choose how far you want to go. You are only offered deliveries whose pickup and customer are within this radius around you. Keep location turned on.",
+  "Rayon actuel : {km} km.": "Current radius: {km} km.",
 };
 
 export default en;

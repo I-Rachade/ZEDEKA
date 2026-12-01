@@ -265,7 +265,7 @@ export default function Decouvrir() {
                       <Formules
                         formules={[
                           { nom: "Free", prix: "0 F", avantages: ["Vous vendez comme avant : WhatsApp, Facebook ou en boutique", "Pour chaque colis, écrivez COLIS à Zedeka au +228 78 27 87 44", "Donnez le nom, le numéro et la localisation du client, et une note pour le livreur", "Chaque livraison est une course, dès 500 F", "Zedeka partage le suivi de la livraison avec votre client"] },
-                          { nom: "Standard", prix: null, avantages: ["Appli Zedeka Marchand : un colis ou toute une liste en un envoi", "Ramassage à votre boutique et suivi de chaque colis", "Le livreur encaisse vos articles, Zedeka vous reverse l'argent", "Boutique en ligne dans l'appli Zedeka, après validation", "Caisse en boutique (POS) : ticket, espèces ou mobile money", "Tarif boutique : 800 F par colis au-delà de 20 colis par mois"] },
+                          { nom: "Standard", prix: null, avantages: ["Appli Zedeka Marchand : un colis ou toute une liste en un envoi", "Ramassage à votre boutique et suivi de chaque colis", "Le livreur encaisse vos articles, Zedeka vous reverse l'argent", "Boutique en ligne dans l'appli Zedeka, après validation", "Caisse en boutique (POS) : ticket, espèces ou mobile money", "Forfait marchand : dès le 21e colis du mois, 800 F au plus par livraison"] },
                           { nom: "Pro", prix: null, avantages: ["Tout Standard", "Stock gardé à l'entrepôt Zedeka, prêt à partir", "Vos livreurs favoris servis en premier"] },
                         ]}
                       />
@@ -274,7 +274,7 @@ export default function Decouvrir() {
                         entete={["Offre", "Prix", "Détail"]}
                         lignes={[
                           ["Livraison d'un colis", "dès 500 F", "500 F jusqu'à 5 km, 1 000 F jusqu'à 10 km, 1 500 F maximum"],
-                          ["Forfait marchand", "800 F / colis", "Au-delà de 20 colis par mois"],
+                          ["Forfait marchand", "800 F max / colis", "Dès le 21e colis du mois envoyé avec l'appli Zedeka Marchand : chaque livraison coûte 800 F au plus, quelle que soit la distance. Si le prix normal est plus bas (500 F jusqu'à 5 km), c'est lui qui compte. Suppléments de type et de poids en plus. Les 20 premiers colis suivent la grille normale"],
                         ]}
                       />
                       <p className={s.note}>Boutique en ligne dans l&apos;appli Zedeka Marchand. Délai de reversement de l&apos;argent <AConfirmer /></p>

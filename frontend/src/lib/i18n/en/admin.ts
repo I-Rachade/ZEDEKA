@@ -1061,22 +1061,17 @@ const en: Record<string, string> = {
   "hors rayon": "outside radius",
   "🌧️ Il pleut : prime pluie active": "🌧️ It's raining: rain bonus on",
   "Prime pluie coupée": "Rain bonus off",
-  "+{amount} par course livrée par un indépendant, depuis {time}.": "+{amount} per delivery by a freelance driver, since {time}.",
   "Activez-la quand il pleut (un livreur peut aussi le signaler).": "Turn it on when it rains (a driver can also report it).",
   "La pluie s'est arrêtée": "The rain has stopped",
   "Il pleut": "It's raining",
-  "Plages de rush, heure de Lomé": "Rush hours, Lomé time",
-  "Par exemple 11:30-13:30, 18:00-20:30. Vide : pas de prime rush.": "For example 11:30-13:30, 18:00-20:30. Empty: no rush bonus.",
   "Primes des livreurs": "Driver bonuses",
-  "Heures de rush": "Rush hours",
   "Prime pluie par course (FCFA)": "Rain bonus per delivery (FCFA)",
   "Pendant que la répartition a activé « Il pleut ». 0 : pas de prime pluie.": "While dispatch has turned on \"It's raining\". 0: no rain bonus.",
-  "Prime rush par course (FCFA)": "Rush bonus per delivery (FCFA)",
-  "Course livrée pendant les heures de rush ci-dessous. 0 : pas de prime rush.": "Delivery completed during the rush hours below. 0: no rush bonus.",
   "Prime série (FCFA)": "Streak bonus (FCFA)",
   "Versée à chaque série de courses livrées d'affilée sans désistement. 0 : pas de prime série.": "Paid for each streak of consecutive deliveries without dropping one. 0: no streak bonus.",
   "Courses d'affilée pour la prime série": "Consecutive deliveries for the streak bonus",
   "Se désister d'une course acceptée remet la série à zéro. Refuser une proposition ne compte pas.": "Dropping an accepted delivery resets the streak. Declining an offer does not count.",
+  "+{amount} par course livrée, depuis {time}.": "+{amount} per delivery, since {time}.",
 };
 
 export default en;

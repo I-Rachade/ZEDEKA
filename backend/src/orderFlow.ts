@@ -97,9 +97,9 @@ export async function statusUpdate(
     const staffDriver = driver?.employment === "STAFF";
     const settings = await getSettings(prisma);
     update.driverEarning = staffDriver ? 0 : driverEarning({ ...current, extraFee, deliveryFee }, settings);
-    // Primes pluie, rush et série des indépendants (src/driverBonus.ts), comprises dans leur part.
-    if (driver && !staffDriver && current.driverId) {
-      const bonus = await deliveryBonus(prisma, current.driverId, settings, now);
+    // Primes pluie et série (src/driverBonus.ts), comprises dans la part du livreur, salarié ou indépendant.
+    if (driver && current.driverId) {
+      const bonus = await deliveryBonus(prisma, current.driverId, settings);
       update.driverEarning = (update.driverEarning as number) + bonus.amount;
       update.driverBonus = bonus.amount;
       update.driverBonusKinds = bonus.kinds.join(",");

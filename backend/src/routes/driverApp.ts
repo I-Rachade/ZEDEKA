@@ -34,7 +34,7 @@ import { leaseBlockError, leaseSummary } from "../lease.js";
 import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favoriteDispatch } from "../favorites.js";
 import { driverChatRoutes } from "../chat.js";
 import { radiusInput } from "../deliveryRadius.js";
-import { breakStreak, inRush, parseRushHours } from "../driverBonus.js";
+import { breakStreak } from "../driverBonus.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -647,17 +647,13 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     }
   });
 
-  // Primes du moment (src/driverBonus.ts) : pluie déclarée, heures de rush, série en cours. Salarié : pas de prime.
+  // Primes du moment (src/driverBonus.ts) : pluie déclarée et série en cours.
   router.get("/bonus", async (_req, res) => {
     const driverId: string = res.locals.driverId;
-    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { employment: true, deliveryStreak: true } })]);
+    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { deliveryStreak: true } })]);
     res.json({
-      eligible: d.employment !== "STAFF",
       raining: s.raining,
       rainBonus: s.rainBonus,
-      rushNow: inRush(s.rushHours, new Date()),
-      rushBonus: s.rushBonus,
-      rushHours: (parseRushHours(s.rushHours) ?? []).length ? s.rushHours : "",
       streak: d.deliveryStreak,
       streakLength: s.streakLength,
       streakBonus: s.streakBonus,

@@ -7,18 +7,14 @@ import { driverFetch } from "@/lib/driver";
 import { useT } from "@/lib/i18n/client";
 
 type Bonus = {
-  eligible: boolean;
   raining: boolean;
   rainBonus: number;
-  rushNow: boolean;
-  rushBonus: number;
-  rushHours: string;
   streak: number;
   streakLength: number;
   streakBonus: number;
 };
 
-// Primes du moment sur l'accueil (indépendants) : pluie, rush, série en cours, et « Il pleut » à signaler.
+// Primes du moment sur l'accueil (tous les livreurs) : pluie, série en cours, et « Il pleut » à signaler.
 export default function BonusCard() {
   const t = useT();
   const [b, setB] = useState<Bonus | null>(null);
@@ -29,19 +25,15 @@ export default function BonusCard() {
     const id = setInterval(load, 60_000);
     return () => clearInterval(id);
   }, []);
-  if (!b?.eligible) return null;
+  if (!b) return null;
   const streakOn = b.streakBonus > 0 && b.streakLength > 0;
+  if (!streakOn && b.rainBonus <= 0) return null;
   return (
     <section className={`${card} space-y-2 p-4 text-sm`}>
       <h2 className="font-semibold">{t("Mes primes")}</h2>
       {b.rainBonus > 0 && (
         <p className={b.raining ? "font-medium text-sky-700" : "text-stone-600"}>
           {b.raining ? t("🌧️ Prime pluie active : +{amount} par course.", { amount: fcfa(b.rainBonus) }) : t("🌧️ Prime pluie : +{amount} par course quand il pleut.", { amount: fcfa(b.rainBonus) })}
-        </p>
-      )}
-      {b.rushBonus > 0 && b.rushHours && (
-        <p className={b.rushNow ? "font-medium text-amber-700" : "text-stone-600"}>
-          {b.rushNow ? t("⚡ Prime rush active : +{amount} par course.", { amount: fcfa(b.rushBonus) }) : t("⚡ Prime rush : +{amount} par course aux heures {hours}.", { amount: fcfa(b.rushBonus), hours: b.rushHours })}
         </p>
       )}
       {streakOn && (

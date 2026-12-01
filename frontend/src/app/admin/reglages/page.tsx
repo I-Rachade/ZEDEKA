@@ -66,10 +66,8 @@ type Settings = {
   schoolGraceDays: number;
   schoolMaxPerDriver: number;
   rainBonus: number;
-  rushBonus: number;
   streakBonus: number;
   streakLength: number;
-  rushHours: string;
 };
 
 const LOYALTY_FIELDS: typeof FIELDS = [
@@ -92,10 +90,9 @@ const LEASE_FIELDS: typeof FIELDS = [
   },
 ];
 
-// Primes des livreurs indépendants, ajoutées à leur part de chaque course livrée.
+// Primes des livreurs (indépendants et salariés), ajoutées à leur part de chaque course livrée.
 const BONUS_FIELDS: typeof FIELDS = [
   { key: "rainBonus", label: "Prime pluie par course (FCFA)", help: "Pendant que la répartition a activé « Il pleut ». 0 : pas de prime pluie.", max: 100_000 },
-  { key: "rushBonus", label: "Prime rush par course (FCFA)", help: "Course livrée pendant les heures de rush ci-dessous. 0 : pas de prime rush.", max: 100_000 },
   { key: "streakBonus", label: "Prime série (FCFA)", help: "Versée à chaque série de courses livrées d'affilée sans désistement. 0 : pas de prime série.", max: 100_000 },
   { key: "streakLength", label: "Courses d'affilée pour la prime série", help: "Se désister d'une course acceptée remet la série à zéro. Refuser une proposition ne compte pas.", max: 100 },
 ];
@@ -174,7 +171,7 @@ const GRID_FIELDS: typeof FIELDS = [
   { key: "gridTier2Fee", label: "2e tranche : prix (FCFA)", help: "Prix de la 2e tranche.", max: 1_000_000 },
   { key: "gridTier3Fee", label: "Au-delà : prix (FCFA)", help: "Prix au-delà de la 2e tranche. Le client ne paie jamais plus.", max: 1_000_000 },
 ];
-type NumberKey = Exclude<keyof Settings, "plusEnabled" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | "rushHours" | ModeKey>;
+type NumberKey = Exclude<keyof Settings, "plusEnabled" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | ModeKey>;
 
 const PARCEL_FIELDS: typeof FIELDS = [
   {
@@ -463,28 +460,6 @@ export default function SettingsPage() {
       </div>
       <div id="primes" className="space-y-4">
         {section("Primes des livreurs", BONUS_FIELDS)}
-        <Card title="Heures de rush">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const v = String(new FormData(e.currentTarget).get("rushHours") ?? "");
-              const ok = await action.run(async () => {
-                await adminFetch("/settings", { method: "PATCH", body: { rushHours: v } });
-                await reload();
-              });
-              setSaved(ok ? "RushHours" : null);
-            }}
-            className="flex flex-wrap items-end gap-2 text-sm"
-          >
-            <label className="flex-1">
-              <span className="block font-medium">{t("Plages de rush, heure de Lomé")}</span>
-              <span className="block text-stone-500">{t("Par exemple 11:30-13:30, 18:00-20:30. Vide : pas de prime rush.")}</span>
-              <input name="rushHours" defaultValue={data.rushHours} maxLength={200} placeholder="11:30-13:30, 18:00-20:30" className={input} />
-            </label>
-            <button className={button}>{t("Enregistrer")}</button>
-            {saved === "RushHours" && <span className="text-emerald-700">{t("Enregistré")}</span>}
-          </form>
-        </Card>
       </div>
       <div id="ecole">{section("Transport scolaire", SCHOOL_FIELDS)}</div>
     </DirectorEdits>

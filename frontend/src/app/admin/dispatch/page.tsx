@@ -389,7 +389,7 @@ export default function DispatchPage() {
             <span className="font-semibold">{data.rain.raining ? t("🌧️ Il pleut : prime pluie active") : t("Prime pluie coupée")}</span>
             <span className="block text-stone-600">
               {data.rain.raining
-                ? t("+{amount} par course livrée par un indépendant, depuis {time}.", { amount: fcfa(data.rain.bonus), time: data.rain.since ? new Date(data.rain.since).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "?" })
+                ? t("+{amount} par course livrée, depuis {time}.", { amount: fcfa(data.rain.bonus), time: data.rain.since ? new Date(data.rain.since).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "?" })
                 : t("Activez-la quand il pleut (un livreur peut aussi le signaler).")}
             </span>
           </p>

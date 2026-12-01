@@ -321,8 +321,6 @@ const en: Record<string, string> = {
   "Mes primes": "My bonuses",
   "🌧️ Prime pluie active : +{amount} par course.": "🌧️ Rain bonus on: +{amount} per delivery.",
   "🌧️ Prime pluie : +{amount} par course quand il pleut.": "🌧️ Rain bonus: +{amount} per delivery when it rains.",
-  "⚡ Prime rush active : +{amount} par course.": "⚡ Rush bonus on: +{amount} per delivery.",
-  "⚡ Prime rush : +{amount} par course aux heures {hours}.": "⚡ Rush bonus: +{amount} per delivery during {hours}.",
   "🔥 Série : {done} / {total} courses sans désistement, +{amount} à la clé.": "🔥 Streak: {done} / {total} deliveries without dropping one, +{amount} to win.",
   "La prime pluie est déjà active.": "The rain bonus is already on.",
   "Merci, la répartition est prévenue. Elle active la prime pluie si c'est confirmé.": "Thanks, dispatch has been told. They turn on the rain bonus if confirmed.",

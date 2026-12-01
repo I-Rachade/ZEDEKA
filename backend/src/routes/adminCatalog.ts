@@ -22,6 +22,7 @@ import { tablesRouter } from "../tables.js";
 import { monthStart, planFee, PLANS, proAdvised } from "../offers.js";
 import { deleteDriverAccount, eraseVendorApplication } from "../accountDeletion.js";
 import { radiusInput } from "../deliveryRadius.js";
+import { parseRushHours } from "../driverBonus.js";
 
 const slug = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "minuscules, chiffres et tirets");
 const amount = z.number().int().min(0).max(1_000_000);
@@ -200,6 +201,17 @@ const settingsInput = z.object({
   studentOneWayFee: z.number().int().min(0).max(1_000_000),
   schoolGraceDays: z.number().int().min(0).max(28),
   schoolMaxPerDriver: z.number().int().min(0).max(50),
+  // Primes des livreurs indépendants (src/driverBonus.ts), en FCFA. 0 : prime coupée.
+  rainBonus: z.number().int().min(0).max(100_000),
+  rushBonus: z.number().int().min(0).max(100_000),
+  streakBonus: z.number().int().min(0).max(100_000),
+  streakLength: z.number().int().min(2).max(100),
+  // Heures de Lomé : « 11:30-13:30, 18:00-20:30 », ou vide.
+  rushHours: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => parseRushHours(v) !== null, "Heures de rush : écrivez par exemple 11:30-13:30, 18:00-20:30"),
 });
 
 export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigin: string; files?: FileStore } = { frontendOrigin: "" }) {

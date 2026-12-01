@@ -12,6 +12,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { Notifier } from "./notify.js";
 import { OPEN } from "./orderFlow.js";
 import { ASSIGNMENT_TIMEOUT_MS } from "./driver.js";
+import { breakStreak } from "./driverBonus.js";
 
 // La course devient la course en cours du livreur (et la répartition normale prend le relais) 30 min avant.
 export const PICKUP_LEAD_MS = 30 * 60_000;
@@ -99,6 +100,8 @@ export async function releaseSlot(prisma: PrismaClient, notifier: Notifier, orde
   if (!o || o.driverId !== driverId || !o.pickupAt || o.status === "PICKED_UP") return "NOT_FOUND";
   if (o.pickupAt.getTime() - now.getTime() <= SLOT_RELEASE_MS) return "TOO_LATE";
   if (!(await dropReservation(prisma, orderId, driverId, "Désistement du livreur", now))) return "NOT_FOUND";
+  // Prime série (src/driverBonus.ts) : un désistement remet la série à zéro.
+  await breakStreak(prisma, [driverId]);
   await tellCustomerSearching(notifier, o);
   void notifier
     .staff("DRIVERS", { title: `Désistement : ${o.code}`, body: `${o.driver?.name ?? "Le livreur"} ne fera pas le retrait de ${hhmm(o.pickupAt)}. La course repart dans la répartition.`, url: "/admin/dispatch", tag: `assign-${o.id}` })

@@ -318,6 +318,16 @@ const en: Record<string, string> = {
   "Vous recevez les courses à {km} km au plus de votre position. Votre rayon est réglé par la répartition.": "You get deliveries within {km} km of your position. Your radius is set by dispatch.",
   "Choisissez jusqu'où vous voulez aller. On vous propose seulement les courses dont le retrait et le client sont dans ce rayon autour de vous. Gardez la localisation activée.": "Choose how far you want to go. You are only offered deliveries whose pickup and customer are within this radius around you. Keep location turned on.",
   "Rayon actuel : {km} km.": "Current radius: {km} km.",
+  "Mes primes": "My bonuses",
+  "🌧️ Prime pluie active : +{amount} par course.": "🌧️ Rain bonus on: +{amount} per delivery.",
+  "🌧️ Prime pluie : +{amount} par course quand il pleut.": "🌧️ Rain bonus: +{amount} per delivery when it rains.",
+  "⚡ Prime rush active : +{amount} par course.": "⚡ Rush bonus on: +{amount} per delivery.",
+  "⚡ Prime rush : +{amount} par course aux heures {hours}.": "⚡ Rush bonus: +{amount} per delivery during {hours}.",
+  "🔥 Série : {done} / {total} courses sans désistement, +{amount} à la clé.": "🔥 Streak: {done} / {total} deliveries without dropping one, +{amount} to win.",
+  "La prime pluie est déjà active.": "The rain bonus is already on.",
+  "Merci, la répartition est prévenue. Elle active la prime pluie si c'est confirmé.": "Thanks, dispatch has been told. They turn on the rain bonus if confirmed.",
+  "Il pleut ? Signaler à la répartition": "Raining? Tell dispatch",
+  "dont prime {amount}": "incl. bonus {amount}",
 };
 
 export default en;

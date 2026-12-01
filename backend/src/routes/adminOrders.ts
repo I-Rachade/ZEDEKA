@@ -265,7 +265,7 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
         orderBy: { createdAt: "asc" },
         include: { driver: { select: { name: true, phone: true } }, order: { select: { id: true, code: true } } },
       }),
-      prisma.settings.findUnique({ where: { id: 1 }, select: { autoDispatchEnabled: true, autoDispatchMaxTries: true, slotOfferLeadMinutes: true, slotOfferSeconds: true } }),
+      prisma.settings.findUnique({ where: { id: 1 }, select: { autoDispatchEnabled: true, autoDispatchMaxTries: true, slotOfferLeadMinutes: true, slotOfferSeconds: true, raining: true, rainingSince: true, rainBonus: true } }),
     ]);
     // Carte de la répartition (planche 4) : restaurants, point de départ de chaque course, note des livreurs et
     // compteurs (en cuisine, en retard : préparation au-delà du temps annoncé ou prête depuis plus de 15 min).
@@ -315,7 +315,26 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
         name: AUTO_DISPATCH_NAME,
         canToggle: staffRole(res) !== "DISPATCHER",
       },
+      // Bouton « Il pleut » (prime pluie des livreurs, src/driverBonus.ts).
+      rain: { raining: settings?.raining ?? false, since: settings?.rainingSince ?? null, bonus: settings?.rainBonus ?? 0 },
     });
+  });
+
+  // « Il pleut » : toute l'équipe de la répartition (dispatcheur compris) active ou coupe la prime pluie.
+  router.put("/dispatch/rain", async (req, res) => {
+    const parsed = z.object({ raining: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Indiquez s'il pleut" });
+      return;
+    }
+    const raining = parsed.data.raining;
+    const s = await prisma.settings.upsert({
+      where: { id: 1 },
+      update: { raining, rainingSince: raining ? new Date() : null },
+      create: { id: 1, raining, rainingSince: raining ? new Date() : null },
+      select: { raining: true, rainingSince: true, rainBonus: true },
+    });
+    res.json({ raining: s.raining, since: s.rainingSince, bonus: s.rainBonus });
   });
 
   // Attribution automatique : marche/arrêt et nombre de propositions par commande (directeur et managerins).

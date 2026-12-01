@@ -75,7 +75,7 @@ function fakeDb(opts: {
       findUnique: async () => ({ employment: "FREELANCE" }),
     },
     settings: { findUnique: async () => ({ slotOfferLeadMinutes: 120 }) },
-    driverAssignment: { updateMany: async () => ({ count: 0 }), create: async () => ({}) },
+    driverAssignment: { findMany: async () => [], updateMany: async () => ({ count: 0 }), create: async () => ({}) },
   } as unknown as PrismaClient;
   return { prisma, assigned, routed };
 }

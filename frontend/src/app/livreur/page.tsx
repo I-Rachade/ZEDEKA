@@ -16,6 +16,7 @@ import LeaseHomeCard from "./moto/LeaseHomeCard";
 import SchoolHomeCard from "./ecole/SchoolHomeCard";
 import ScheduledPickups from "./ScheduledPickups";
 import MotoPicker from "./MotoPicker";
+import BonusCard from "./BonusCard";
 import { useI18n, useT } from "@/lib/i18n/client";
 
 type Today = {
@@ -330,6 +331,8 @@ export default function DriverHome() {
             })}
           </ul>
         )}
+
+        {deliveries && <BonusCard />}
 
         {deliveries && <ScheduledPickups list={current?.scheduled ?? []} now={now} onChange={reload} />}
 

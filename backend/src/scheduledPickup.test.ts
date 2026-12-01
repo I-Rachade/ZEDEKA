@@ -88,6 +88,7 @@ function fakeDb(rows: Row[]) {
         return { count: 1 };
       },
     },
+    driver: { updateMany: async () => ({ count: 0 }) },
     driverAssignment: {
       updateMany: async ({ where, data }: { where: { orderId: string }; data: { reason: string } }) => {
         withdrawn.push({ orderId: where.orderId, reason: data.reason });
@@ -201,7 +202,7 @@ describe("réservation de créneau : attribution automatique", () => {
         findUnique: async () => ({ pickupAt: order.pickupAt }),
       },
       driver: { findMany: async () => drivers, findUnique: async () => ({ employment: "FREELANCE" }) },
-      driverAssignment: { updateMany: async () => ({ count: 0 }), create: async () => ({}) },
+      driverAssignment: { findMany: async () => [], updateMany: async () => ({ count: 0 }), create: async () => ({}) },
     } as unknown as PrismaClient;
     return { prisma, offered, where: () => orderWhere };
   }

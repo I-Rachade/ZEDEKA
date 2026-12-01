@@ -79,6 +79,7 @@ type Dispatch = {
   drivers: Driver[];
   issues?: Issue[];
   autoDispatch?: AutoDispatch;
+  rain?: { raining: boolean; since: string | null; bonus: number };
 };
 
 // Attribution automatique : marche/arrêt (directeur et managerins). L'équipe peut toujours réattribuer à la main.
@@ -381,6 +382,29 @@ export default function DispatchPage() {
             })
           }
         />
+      )}
+      {data.rain && (
+        <section className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm ${data.rain.raining ? "border-sky-300 bg-sky-50" : "border-stone-200 bg-white"}`}>
+          <p>
+            <span className="font-semibold">{data.rain.raining ? t("🌧️ Il pleut : prime pluie active") : t("Prime pluie coupée")}</span>
+            <span className="block text-stone-600">
+              {data.rain.raining
+                ? t("+{amount} par course livrée par un indépendant, depuis {time}.", { amount: fcfa(data.rain.bonus), time: data.rain.since ? new Date(data.rain.since).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "?" })
+                : t("Activez-la quand il pleut (un livreur peut aussi le signaler).")}
+            </span>
+          </p>
+          <button
+            onClick={() =>
+              action.run(async () => {
+                await adminFetch("/dispatch/rain", { method: "PUT", body: { raining: !data.rain!.raining } });
+                await reload();
+              })
+            }
+            className={data.rain.raining ? buttonGhost : button}
+          >
+            {data.rain.raining ? t("La pluie s'est arrêtée") : t("Il pleut")}
+          </button>
+        </section>
       )}
       <PushBanner
         api={adminPush}

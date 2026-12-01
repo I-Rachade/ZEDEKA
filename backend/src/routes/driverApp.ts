@@ -16,7 +16,7 @@ import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, PIN_RESE
 import { pushRoutes } from "./partnerAccount.js";
 import type { EmailSender } from "../email.js";
 import { langOf } from "../i18n.js";
-import { emailInput, firstError, zedekaWhatsapp, isMissing } from "../util.js";
+import { emailInput, firstError, getSettings, zedekaWhatsapp, isMissing } from "../util.js";
 import { notifyCustomer } from "../customerNotify.js";
 import type { FileStore } from "../storage.js";
 import { zedCurrent, zedDriverRoutes, zedSignupRoutes } from "./zedApp.js";
@@ -34,6 +34,7 @@ import { leaseBlockError, leaseSummary } from "../lease.js";
 import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favoriteDispatch } from "../favorites.js";
 import { driverChatRoutes } from "../chat.js";
 import { radiusInput } from "../deliveryRadius.js";
+import { breakStreak, inRush, parseRushHours } from "../driverBonus.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -265,6 +266,9 @@ export async function assignDriver(
   now = new Date(),
 ) {
   if (order.driverId === driverId) return;
+  // Course acceptée puis retirée au livreur : sa série (prime série, src/driverBonus.ts) repart de zéro.
+  const accepted = await prisma.driverAssignment.findMany({ where: { orderId: order.id, status: "ACCEPTED" }, select: { driverId: true } });
+  await breakStreak(prisma, accepted.map((a) => a.driverId));
   await prisma.driverAssignment.updateMany({ where: { orderId: order.id, status: { in: ["SENT", "ACCEPTED"] } }, data: { status: "WITHDRAWN", respondedAt: now } });
   // Nouveau livreur (ou plus personne) : rappel, confirmation et début du créneau repartent de zéro.
   await prisma.order.updateMany({ where: { id: order.id }, data: { slotReminderAt: null, slotConfirmedAt: null, slotStartedAt: null } });
@@ -643,6 +647,36 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     }
   });
 
+  // Primes du moment (src/driverBonus.ts) : pluie déclarée, heures de rush, série en cours. Salarié : pas de prime.
+  router.get("/bonus", async (_req, res) => {
+    const driverId: string = res.locals.driverId;
+    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { employment: true, deliveryStreak: true } })]);
+    res.json({
+      eligible: d.employment !== "STAFF",
+      raining: s.raining,
+      rainBonus: s.rainBonus,
+      rushNow: inRush(s.rushHours, new Date()),
+      rushBonus: s.rushBonus,
+      rushHours: (parseRushHours(s.rushHours) ?? []).length ? s.rushHours : "",
+      streak: d.deliveryStreak,
+      streakLength: s.streakLength,
+      streakBonus: s.streakBonus,
+    });
+  });
+
+  // « Il pleut » signalé par un livreur : l'équipe est alertée et active la prime pluie dans la répartition.
+  // Le livreur ne l'active pas lui-même (sinon n'importe qui la déclencherait).
+  router.post("/rain", async (_req, res) => {
+    const driverId: string = res.locals.driverId;
+    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { name: true } })]);
+    if (s.raining) {
+      res.json({ ok: true, raining: true });
+      return;
+    }
+    await notifier.staff("DRIVERS", { title: "Pluie signalée", body: `${d.name} signale qu'il pleut. Activez la prime pluie dans la répartition si c'est confirmé.`, url: "/admin/dispatch", tag: "rain-report" });
+    res.json({ ok: true, raining: false });
+  });
+
   // État courant : courses proposées (à accepter) et courses acceptées en cours. Interrogé toutes les 10 s.
   router.get("/current", async (_req, res) => {
     const driverId: string = res.locals.driverId;
@@ -981,7 +1015,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     const orders = await prisma.order.findMany({
       where: { driverId: res.locals.driverId, status: "DELIVERED", deliveredAt: { gte: since } },
       orderBy: { deliveredAt: "desc" },
-      select: { id: true, code: true, type: true, driverEarning: true, deliveredAt: true, zone: { select: { name: true } } },
+      select: { id: true, code: true, type: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, deliveredAt: true, zone: { select: { name: true } } },
     });
     const driver = await prisma.driver.findUniqueOrThrow({ where: { id: res.locals.driverId }, select: { employment: true, monthlySalary: true } });
     res.json({ ...earningsSummary(orders), ...driver, recent: orders.slice(0, 30) });
@@ -996,7 +1030,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       prisma.order.findMany({
         where: { driverId, status: "DELIVERED", deliveredAt: { gte: start } },
         orderBy: { deliveredAt: "desc" },
-        select: { id: true, code: true, type: true, driverEarning: true, deliveredAt: true, address: true, restaurant: { select: { name: true } } },
+        select: { id: true, code: true, type: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, deliveredAt: true, address: true, restaurant: { select: { name: true } } },
       }),
       prisma.order.findMany({ where: { driverId, ...TO_REMIT }, select: { total: true, cashCollected: true, paymentMethod: true, paidByDriver: true, ...COST_SELECT } }),
       // Courses Zed terminées : celles du jour pour les compteurs, les dernières pour la liste.
@@ -1031,7 +1065,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         where: { driverId, status: { in: ["DELIVERED", "CANCELLED"] } },
         orderBy: { createdAt: "desc" },
         take: 50,
-        select: { id: true, code: true, type: true, status: true, total: true, driverEarning: true, address: true, deliveredAt: true, cancelledAt: true, restaurant: { select: { name: true } } },
+        select: { id: true, code: true, type: true, status: true, total: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, address: true, deliveredAt: true, cancelledAt: true, restaurant: { select: { name: true } } },
       }),
     );
   });

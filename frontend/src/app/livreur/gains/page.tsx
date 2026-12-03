@@ -17,7 +17,7 @@ type Earnings = {
   days: { date: string; amount: number; count: number }[];
   employment: "FREELANCE" | "STAFF";
   monthlySalary: number | null;
-  recent: { id: string; code: string; type: "FOOD" | "PARCEL"; driverEarning: number; deliveredAt: string; zone: { name: string } }[];
+  recent: { id: string; code: string; type: "FOOD" | "PARCEL"; driverEarning: number; driverBonus?: number; deliveredAt: string; zone: { name: string } }[];
 };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -134,7 +134,12 @@ export default function EarningsPage() {
                       <span>
                         {o.code} · {o.zone.name.split(" (")[0]}
                       </span>
-                      {!staff && <span className="font-semibold tabular-nums">{fcfa(o.driverEarning)}</span>}
+                      {!staff && (
+                        <span className="text-right font-semibold tabular-nums">
+                          {fcfa(o.driverEarning)}
+                          {(o.driverBonus ?? 0) > 0 && <span className="block text-xs font-medium text-emerald-700">{t("dont prime {amount}", { amount: fcfa(o.driverBonus!) })}</span>}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

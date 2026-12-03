@@ -294,6 +294,7 @@ export default function DispatchMap({
                         maximumFractionDigits: 1,
                       })}{" "}
                       km
+                      {d.deliveryRadiusKm != null && dist > d.deliveryRadiusKm ? ` · ${t("hors rayon")} (${d.deliveryRadiusKm} km)` : ""}
                       {d.employment === "STAFF"
                         ? ` · ${t("salarié")}`
                         : data.ratings[d.id] != null

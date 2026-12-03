@@ -11,6 +11,9 @@ import Link from "next/link";
 import { ConfirmDelete } from "../ConfirmDelete";
 import { DriverDocs } from "./DriverDocs";
 
+// Rayons de livraison proposés pour un salarié (km). La limite générale au retrait est de 15 km.
+const RADIUS_KM = Array.from({ length: 15 }, (_, i) => i + 1);
+
 const SERVICE_NAME: Record<RequestModule, string> = { ERRAND: "Courses pour moi", GAS: "Gaz et eau", LAUNDRY: "Lessive", CLEANING: "Ménage", REPAIR: "Dépannage" };
 
 // Ce que le livreur peut faire en plus des livraisons : il reçoit les demandes de ces services.
@@ -239,6 +242,26 @@ export default function DriversPage() {
                         </option>
                       ))}
                     </select>
+                    {d.employment === "STAFF" ? (
+                      <select
+                        aria-label={t("Rayon de livraison de {name}", { name: d.name })}
+                        title={t("Rayon de livraison autour de sa position : on ne lui propose que les courses dont le retrait et le client sont dans ce rayon.")}
+                        value={d.deliveryRadiusKm ?? ""}
+                        onChange={(e) => patch(d.id, { deliveryRadiusKm: e.target.value ? Number(e.target.value) : null })}
+                        className={`${input} w-auto!`}
+                      >
+                        <option value="">{t("Rayon : sans limite")}</option>
+                        {RADIUS_KM.map((km) => (
+                          <option key={km} value={km}>
+                            {t("Rayon : {km} km", { km })}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="self-center text-xs text-stone-500" title={t("Un livreur indépendant choisit son rayon dans son application.")}>
+                        {d.deliveryRadiusKm == null ? t("Rayon : sans limite (choisi par le livreur)") : t("Rayon : {km} km (choisi par le livreur)", { km: d.deliveryRadiusKm })}
+                      </span>
+                    )}
                     <button
                       onClick={() => {
                         const pin = window.prompt(t("Nouveau code PIN de {name} (4 chiffres). Donnez-le-lui par téléphone ; il pourra le changer dans son profil.", { name: d.name }));

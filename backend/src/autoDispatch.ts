@@ -4,6 +4,7 @@
 // automatiques, la commande reste à l'équipe (managerin, dispatcheur), qui peut de toute façon réattribuer à la main.
 import type { PrismaClient } from "@prisma/client";
 import { distanceKm, PARCEL_ZONE_ID, type Point } from "./delivery.js";
+import { MAX_PICKUP_KM, withinRadius } from "./deliveryRadius.js";
 import { AWAITING } from "./locationRequest.js";
 import type { Notifier } from "./notify.js";
 import { OPEN } from "./orderFlow.js";
@@ -17,8 +18,7 @@ const FRESH_POSITION_MS = 15 * 60_000;
 // Colis à retrait programmé : proposé en réservation à partir de slotOfferLeadMinutes (2 h) avant l'heure, puis,
 // s'il n'a pas de livreur réservé, en course normale à partir de 30 minutes avant (src/scheduledPickup.ts).
 export { PICKUP_LEAD_MS };
-// Au-delà, un livreur n'est pas proposé, même s'il est le seul en ligne.
-export const MAX_PICKUP_KM = 15;
+export { MAX_PICKUP_KM };
 
 export type Candidate = {
   id: string;
@@ -26,18 +26,24 @@ export type Candidate = {
   lastLatitude: number | null;
   lastLongitude: number | null;
   lastLocationAt: Date | null;
+  // Rayon de livraison du livreur (src/deliveryRadius.ts) ; vide : pas de limite personnelle.
+  deliveryRadiusKm?: number | null;
 };
 
 // Meilleur livreur pour un point de retrait : le plus proche s'il a une position récente, sinon un livreur de la
 // même zone (ou sans zone) ; ceux sans position passent après ceux qui en ont une.
-export function pickDriver(drivers: Candidate[], pickup: Point | null, zoneId: string, now = new Date()): Candidate | null {
+// Un livreur qui a un rayon de livraison n'est proposé que si le retrait et l'adresse de livraison (drop, si connue)
+// y sont ; sans position récente, son rayon ne peut pas être vérifié et il n'est pas proposé.
+export function pickDriver(drivers: Candidate[], pickup: Point | null, zoneId: string, now = new Date(), drop: Point | null = null): Candidate | null {
   const ranked = drivers
     .map((d) => {
       const fresh = d.lastLatitude !== null && d.lastLongitude !== null && d.lastLocationAt && now.getTime() - d.lastLocationAt.getTime() < FRESH_POSITION_MS;
-      const km = pickup && fresh ? distanceKm(pickup, { latitude: d.lastLatitude!, longitude: d.lastLongitude! }) : null;
-      return { d, km };
+      const at = fresh ? { latitude: d.lastLatitude!, longitude: d.lastLongitude! } : null;
+      const km = pickup && at ? distanceKm(pickup, at) : null;
+      const ok = pickup && at ? withinRadius(d, at, pickup, drop) : d.deliveryRadiusKm == null && (!d.zoneId || d.zoneId === zoneId);
+      return { d, km, ok };
     })
-    .filter(({ d, km }) => (km !== null ? km <= MAX_PICKUP_KM : !d.zoneId || d.zoneId === zoneId))
+    .filter(({ ok }) => ok)
     .sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity) || Number(a.d.zoneId !== zoneId) - Number(b.d.zoneId !== zoneId));
   return ranked[0]?.d ?? null;
 }
@@ -103,6 +109,7 @@ export async function autoDispatch(prisma: PrismaClient, notifier: Notifier, now
       lastLatitude: true,
       lastLongitude: true,
       lastLocationAt: true,
+      deliveryRadiusKm: true,
       orders: { where: { status: { in: OPEN }, handedOverAt: null, pickupAt: { not: null } }, select: { pickupAt: true } },
     },
   });
@@ -130,7 +137,8 @@ export async function autoDispatch(prisma: PrismaClient, notifier: Notifier, now
             : null;
     // Réservation : pas deux retraits réservés à moins d'1 h d'écart pour le même livreur.
     const candidates = free.filter((d) => !already.has(d.id) && !(slot && slotClash(d.orders.map((o) => o.pickupAt), order.pickupAt!)));
-    const driver = pickDriver(candidates, pickup, order.zoneId, now);
+    const drop: Point | null = order.latitude != null && order.longitude != null ? { latitude: order.latitude, longitude: order.longitude } : null;
+    const driver = pickDriver(candidates, pickup, order.zoneId, now, drop);
     if (!driver) continue;
     // Prise de la commande seulement si personne ne l'a attribuée entre-temps.
     const { count } = await prisma.order.updateMany({ where: { id: order.id, driverId: null, status: { in: OPEN } }, data: { driverId: driver.id } });

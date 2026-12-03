@@ -74,6 +74,8 @@ export default function DriverProfilePage() {
           </section>
         )}
 
+        {me && <DeliveryRadius me={me} onSaved={(km) => setMe({ ...me, deliveryRadiusKm: km })} />}
+
         <DriverPapers kit={kit} setKit={setKit} />
 
         <section className={`${card} space-y-3 p-4`}>
@@ -215,6 +217,72 @@ export default function DriverProfilePage() {
         </button>
       </div>
     </div>
+  );
+}
+
+// Rayon de livraison : l'indépendant choisit jusqu'où il veut aller depuis sa position ; l'attribution automatique
+// ne lui propose que les courses dont le retrait et l'adresse du client sont dans ce rayon. Celui d'un salarié est
+// réglé par la répartition (affiché ici en lecture).
+const RADIUS_CHOICES = [null, 2, 3, 5, 8, 10, 15] as const;
+
+function DeliveryRadius({ me, onSaved }: { me: DriverProfile; onSaved: (km: number | null) => void }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const label = (km: number | null) => (km == null ? t("Sans limite") : t("{km} km", { km }));
+  const staff = me.employment === "STAFF";
+  const save = async (km: number | null) => {
+    if (km === me.deliveryRadiusKm) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      await driverFetch("/me/radius", { method: "PUT", body: { km } });
+      onSaved(km);
+      setNote({ ok: true, text: t("Rayon enregistré.") });
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className={`${card} space-y-3 p-4`}>
+      <h2 className="flex items-center gap-2 font-semibold">
+        <Icon name="pin" className="h-5 w-5" /> {t("Rayon de livraison")}
+      </h2>
+      {staff ? (
+        <p className="text-sm text-stone-600">
+          {me.deliveryRadiusKm == null
+            ? t("Pas de rayon réglé : vous recevez les courses de toute la ville. Votre rayon est réglé par la répartition.")
+            : t("Vous recevez les courses à {km} km au plus de votre position. Votre rayon est réglé par la répartition.", { km: me.deliveryRadiusKm })}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-stone-600">{t("Choisissez jusqu'où vous voulez aller. On vous propose seulement les courses dont le retrait et le client sont dans ce rayon autour de vous. Gardez la localisation activée.")}</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("Rayon de livraison")}>
+            {RADIUS_CHOICES.map((km) => {
+              const on = (me.deliveryRadiusKm ?? null) === km;
+              return (
+                <button
+                  key={km ?? "none"}
+                  role="radio"
+                  aria-checked={on}
+                  disabled={busy}
+                  onClick={() => save(km)}
+                  className={`rounded-full border px-3 py-1.5 text-sm font-medium ${on ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 bg-white text-stone-700"}`}
+                >
+                  {label(km)}
+                </button>
+              );
+            })}
+          </div>
+          {me.deliveryRadiusKm != null && !RADIUS_CHOICES.includes(me.deliveryRadiusKm as (typeof RADIUS_CHOICES)[number]) && (
+            <p className="text-xs text-stone-500">{t("Rayon actuel : {km} km.", { km: me.deliveryRadiusKm })}</p>
+          )}
+        </>
+      )}
+      {note && <p className={`text-sm ${note.ok ? "text-emerald-700" : "text-red-700"}`}>{note.text}</p>}
+    </section>
   );
 }
 

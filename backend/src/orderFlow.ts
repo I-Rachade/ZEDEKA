@@ -1,5 +1,6 @@
 import type { Order, OrderStatus, Prisma, PrismaClient } from "@prisma/client";
 import { cancellationFee, driverEarning } from "./delivery.js";
+import { deliveryBonus } from "./driverBonus.js";
 import { hasDeposit, paidByDriverOnSite, settlesOnDeposit } from "./deposit.js";
 import { newDeliveryCode } from "./receipt.js";
 import { HttpError } from "./routes/adminWrite.js";
@@ -94,7 +95,15 @@ export async function statusUpdate(
     // Les salariés de Zedeka touchent leur salaire, pas de part par course.
     const driver = current.driverId ? await prisma.driver.findUnique({ where: { id: current.driverId }, select: { employment: true } }) : null;
     const staffDriver = driver?.employment === "STAFF";
-    update.driverEarning = staffDriver ? 0 : driverEarning({ ...current, extraFee, deliveryFee }, await getSettings(prisma));
+    const settings = await getSettings(prisma);
+    update.driverEarning = staffDriver ? 0 : driverEarning({ ...current, extraFee, deliveryFee }, settings);
+    // Primes pluie et série (src/driverBonus.ts), comprises dans la part du livreur, salarié ou indépendant.
+    if (driver && current.driverId) {
+      const bonus = await deliveryBonus(prisma, current.driverId, settings);
+      update.driverEarning = (update.driverEarning as number) + bonus.amount;
+      update.driverBonus = bonus.amount;
+      update.driverBonusKinds = bonus.kinds.join(",");
+    }
     if (current.paymentMethod === "MOBILE_MONEY") update.paymentStatus = "PAID";
     // Retrait remis au client : payé au comptoir s'il ne l'était pas déjà.
     if (current.fulfillment === "PICKUP") update.paymentStatus = "PAID";

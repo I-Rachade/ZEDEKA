@@ -256,6 +256,9 @@ export type Driver = {
   plate?: string | null;
   zedDocuments?: { kind: "SELFIE" | "ID_CARD" | "LICENCE" | "MOTO"; createdAt: string; issuedAt?: string | null; expiresAt?: string | null }[];
   motorbike?: { id: string; plate: string; label: string | null } | null;
+  // Rayon de livraison en km autour de sa position (null : pas de limite personnelle). Salarié : réglé par l'équipe ;
+  // indépendant : choisi par le livreur dans son application.
+  deliveryRadiusKm?: number | null;
 };
 
 // Parc de motos de Zedeka (livreurs salariés).

@@ -315,6 +315,9 @@ model Order {
   total               Int
   commission          Int                   @default(0) // part Zedeka sur le sous-total
   driverEarning       Int                   @default(0)
+  // Primes comprises dans driverEarning (src/driverBonus.ts) : montant et types (« RAIN,STREAK »).
+  driverBonus         Int                   @default(0)
+  driverBonusKinds    String                @default("")
   cancellationFee     Int                   @default(0)
   cancellationReason  String?
   refundDue           Int                   @default(0) // à rembourser au client (mobile money) après modification
@@ -459,6 +462,12 @@ model Driver {
   lastLatitude      Float?
   lastLongitude     Float?
   lastLocationAt    DateTime?
+  // Rayon de livraison en km autour de sa position (src/deliveryRadius.ts) : l'attribution automatique ne lui propose
+  // que les courses dont le retrait et l'adresse de livraison sont dans ce rayon. Vide : pas de limite personnelle
+  // (seule la limite générale de 15 km au retrait). Indépendant : il le règle dans son application ; salarié : l'équipe.
+  deliveryRadiusKm  Int?
+  // Courses livrées d'affilée sans désistement (prime série, src/driverBonus.ts).
+  deliveryStreak    Int                @default(0)
   // Jetons émis avant cette date refusés (suspension, numéro changé, « tous les appareils »).
   sessionsValidFrom DateTime?
   // Code PIN à 4 chiffres (haché), comme les clients : choisi à la candidature, ou donné par le directeur.
@@ -666,6 +675,12 @@ model Settings {
   autoDispatchMaxTries    Int     @default(3) // propositions automatiques par commande avant de laisser la main à l'équipe
   slotOfferLeadMinutes    Int     @default(120) // retrait programmé : proposé aux livreurs à partir de ce délai avant l'heure
   slotOfferSeconds        Int     @default(180) // retrait programmé : délai pour accepter la réservation
+  // Primes des livreurs (src/driverBonus.ts), en FCFA, ajoutées à leur part de la course livrée.
+  rainBonus               Int     @default(200) // par course livrée pendant que l'équipe a déclaré « Il pleut »
+  streakBonus             Int     @default(300) // à chaque série de streakLength courses livrées sans désistement
+  streakLength            Int     @default(10)
+  raining                 Boolean @default(false) // bouton « Il pleut » de la répartition
+  rainingSince            DateTime?
   zedEnabled              Boolean @default(false) // appel d'un Zed proposé aux clients
   zedRadiusM              Int     @default(1000) // rayon de recherche des conducteurs Zed (m)
   zedOfferSeconds         Int     @default(15) // délai pour accepter une alerte Zed

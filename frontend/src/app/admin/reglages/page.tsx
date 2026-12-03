@@ -65,6 +65,9 @@ type Settings = {
   studentOneWayFee: number;
   schoolGraceDays: number;
   schoolMaxPerDriver: number;
+  rainBonus: number;
+  streakBonus: number;
+  streakLength: number;
 };
 
 const LOYALTY_FIELDS: typeof FIELDS = [
@@ -85,6 +88,13 @@ const LEASE_FIELDS: typeof FIELDS = [
     help: "Le livreur en retard de ce nombre de jours ne peut plus se mettre en ligne (ni recevoir les appels Zed) avant de payer. 0 : jamais bloqué.",
     max: 60,
   },
+];
+
+// Primes des livreurs (indépendants et salariés), ajoutées à leur part de chaque course livrée.
+const BONUS_FIELDS: typeof FIELDS = [
+  { key: "rainBonus", label: "Prime pluie par course (FCFA)", help: "Pendant que la répartition a activé « Il pleut ». 0 : pas de prime pluie.", max: 100_000 },
+  { key: "streakBonus", label: "Prime série (FCFA)", help: "Versée à chaque série de courses livrées d'affilée sans désistement. 0 : pas de prime série.", max: 100_000 },
+  { key: "streakLength", label: "Courses d'affilée pour la prime série", help: "Se désister d'une course acceptée remet la série à zéro. Refuser une proposition ne compte pas.", max: 100 },
 ];
 
 const SCHOOL_FIELDS: typeof FIELDS = [
@@ -447,6 +457,9 @@ export default function SettingsPage() {
           </label>
         </Card>
         {section("Zedeka+, fidélité et mises en avant", LOYALTY_FIELDS)}
+      </div>
+      <div id="primes" className="space-y-4">
+        {section("Primes des livreurs", BONUS_FIELDS)}
       </div>
       <div id="ecole">{section("Transport scolaire", SCHOOL_FIELDS)}</div>
     </DirectorEdits>

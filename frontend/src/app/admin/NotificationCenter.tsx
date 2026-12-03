@@ -9,6 +9,7 @@ import { usePush } from "@/components/panel/partner";
 import { adminFetch, getToken, type TeamRole } from "@/lib/admin";
 import { LIVE_EVENT } from "@/lib/live";
 import { useT } from "@/lib/i18n/client";
+import { serviceWorkers } from "@/lib/sw";
 
 // Centre de notifications de l'admin, pour tous les rôles de l'équipe : cloche avec le nombre de non lues,
 // fil des événements (commandes, restaurants, livreurs, candidatures, espèces) filtrable par catégorie,
@@ -58,7 +59,7 @@ async function systemPopup(n: StaffNotification) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const options = { body: n.body, tag: n.id, icon: "/pwa-icon/192", data: { url: n.url }, requireInteraction: n.alarm };
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    const reg = await serviceWorkers()?.getRegistration();
     if (reg) return void (await reg.showNotification(n.title, options));
     const popup = new Notification(n.title, options);
     popup.onclick = () => {
@@ -105,14 +106,15 @@ function useFeed(enabled: boolean, onNew: (items: StaffNotification[]) => void) 
     // Le service worker prévient la page ouverte qu'un événement vient d'arriver.
     const onMessage = (e: MessageEvent) => e.data?.type === "zedeka-staff-notification" && load();
     document.addEventListener("visibilitychange", onVisible);
-    navigator.serviceWorker?.addEventListener("message", onMessage);
+    const sw = serviceWorkers();
+    sw?.addEventListener("message", onMessage);
     // Temps réel (connexion ouverte par le cadre de l'admin) : un événement de l'équipe arrive aussitôt.
     const stopLive = onRealtime(load);
     return () => {
       clearInterval(timer);
       stopLive();
       document.removeEventListener("visibilitychange", onVisible);
-      navigator.serviceWorker?.removeEventListener("message", onMessage);
+      sw?.removeEventListener("message", onMessage);
     };
   }, [enabled, load]);
 

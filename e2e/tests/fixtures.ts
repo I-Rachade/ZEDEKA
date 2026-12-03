@@ -79,8 +79,11 @@ type Fixtures = {
   actor: (opts?: { desktop?: boolean; geolocation?: { latitude: number; longitude: number } }) => Promise<Page>;
 };
 
-// Le bandeau d'information sur les cookies est fermé d'avance : il couvrirait le haut de l'écran.
-const COOKIE_NOTICE_SEEN = () => localStorage.setItem("zedeka.cookieNotice", "true");
+// Le bandeau d'information sur les cookies et l'écran « Installer Zedeka » sont fermés d'avance : ils couvriraient l'écran.
+const COOKIE_NOTICE_SEEN = () => {
+  localStorage.setItem("zedeka.cookieNotice", "true");
+  sessionStorage.setItem("zedeka.installGate", "true");
+};
 
 export const test = base.extend<Fixtures>({
   context: async ({ context }, use) => {

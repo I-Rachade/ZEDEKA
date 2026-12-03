@@ -3,6 +3,7 @@ import { I18nProvider } from "@/lib/i18n/client";
 import { getLang, getT } from "@/lib/i18n/server";
 import { Poppins } from "next/font/google";
 import AppRuntime from "@/components/AppRuntime";
+import InstallGate from "@/components/InstallGate";
 import WebVitals from "@/components/WebVitals";
 import TechSignals from "@/components/TechSignals";
 import CookieNotice from "@/components/legal/CookieNotice";
@@ -48,6 +49,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <TechSignals />
           <PublicChrome>{children}</PublicChrome>
           <CookieNotice />
+          <InstallGate />
         </I18nProvider>
       </body>
     </html>

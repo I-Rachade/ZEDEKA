@@ -28,11 +28,36 @@ if (typeof window !== "undefined") {
   });
   window.addEventListener("appinstalled", () => {
     deferred = null;
+    markInstalled();
     notify();
   });
 }
 
-const subscribeInstall = (l: () => void) => {
+// Zedeka déjà posée sur l'écran d'accueil de cet appareil : retenu dans le navigateur, pour ne plus la proposer.
+export const INSTALLED_KEY = "zedeka.installed";
+export function markInstalled() {
+  try {
+    localStorage.setItem(INSTALLED_KEY, "true");
+  } catch {
+    // stockage indisponible : rien de retenu
+  }
+}
+
+export const installEvent = () => deferred;
+
+// Ouvre la fenêtre d'installation du navigateur (Android, Chrome, Edge). Renvoie false si le navigateur n'en propose pas.
+export async function promptInstall(): Promise<"accepted" | "dismissed" | false> {
+  const event = deferred;
+  if (!event) return false;
+  await event.prompt();
+  const choice = await event.userChoice;
+  deferred = null;
+  if (choice.outcome === "accepted") markInstalled();
+  notify();
+  return choice.outcome;
+}
+
+export const subscribeInstall = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
@@ -51,7 +76,7 @@ export function useOnline() {
 }
 
 // Dans les applications Android et iOS (mobile/), Zedeka est déjà installée.
-function standalone() {
+export function standalone() {
   return (
     isNativeApp() ||
     window.matchMedia("(display-mode: standalone)").matches ||
@@ -59,7 +84,7 @@ function standalone() {
   );
 }
 
-const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+export const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 const DISMISSED_KEY = "zedeka.installDismissed";
 
@@ -118,6 +143,11 @@ export default function AppRuntime() {
   const pathname = usePathname();
 
   useEffect(openNotificationTarget, []);
+
+  // Ouverte depuis l'écran d'accueil : sur Android, le navigateur partage ce stockage et ne proposera plus l'installation.
+  useEffect(() => {
+    if (standalone()) markInstalled();
+  }, []);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production") serviceWorkers()?.register("/sw.js").catch(() => {});

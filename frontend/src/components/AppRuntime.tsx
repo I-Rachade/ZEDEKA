@@ -10,6 +10,7 @@ import { useApplyEco } from "@/lib/eco";
 import { drop, isNetworkFailure, send, useOutbox } from "@/lib/outbox";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { serviceWorkers } from "@/lib/sw";
 
 // Installation sur l'écran d'accueil et mode hors ligne, pour tout le site public et l'application.
 
@@ -119,9 +120,7 @@ export default function AppRuntime() {
   useEffect(openNotificationTarget, []);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
+    if (process.env.NODE_ENV === "production") serviceWorkers()?.register("/sw.js").catch(() => {});
   }, []);
 
   useApplyEco();

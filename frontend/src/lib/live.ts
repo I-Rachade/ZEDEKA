@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { onForegroundNotification } from "@/lib/native";
+import { serviceWorkers } from "@/lib/sw";
 
 // Événement envoyé dans la page quand une notification vient d'arriver (centre de notifications de l'admin).
 export const LIVE_EVENT = "zedeka-live";
@@ -43,7 +44,8 @@ export function useLiveRefresh(check: () => void, { every = 4000, enabled = true
     window.addEventListener(LIVE_EVENT, onLive);
     window.addEventListener("focus", onVisible);
     window.addEventListener("online", onVisible);
-    navigator.serviceWorker?.addEventListener("message", onMessage);
+    const sw = serviceWorkers();
+    sw?.addEventListener("message", onMessage);
     const stopNative = onForegroundNotification(() => {
       last = Date.now();
       ref.current();
@@ -54,7 +56,7 @@ export function useLiveRefresh(check: () => void, { every = 4000, enabled = true
       window.removeEventListener(LIVE_EVENT, onLive);
       window.removeEventListener("focus", onVisible);
       window.removeEventListener("online", onVisible);
-      navigator.serviceWorker?.removeEventListener("message", onMessage);
+      sw?.removeEventListener("message", onMessage);
       stopNative();
     };
   }, [every, enabled]);

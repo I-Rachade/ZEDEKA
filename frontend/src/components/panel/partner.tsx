@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { createAlertChannel, FirebaseMessaging, isNativeApp, nativePlatform } from "@/lib/native";
 import { Icon } from "./icons";
+import { serviceWorkers } from "@/lib/sw";
 
 // Outils de l'espace restaurant : alarme de commande, écran allumé, notifications,
 // ouvert/fermé. Chaque espace fournit son client d'API.
@@ -203,7 +204,7 @@ export async function pushEndpoint(): Promise<string | null> {
       const { token } = await FirebaseMessaging.getToken();
       return token ? `fcm:${token}` : null;
     }
-    const reg = await navigator.serviceWorker?.getRegistration();
+    const reg = await serviceWorkers()?.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
     return sub?.endpoint ?? null;
   } catch {
@@ -240,7 +241,8 @@ export function usePush(api: Pick<PartnerClient, "apiFetch">) {
       }
       return;
     }
-    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    const sw = serviceWorkers();
+    if (!sw || !("PushManager" in window) || !("Notification" in window)) {
       setState("unsupported");
       return;
     }
@@ -248,7 +250,7 @@ export function usePush(api: Pick<PartnerClient, "apiFetch">) {
       setState("denied");
       return;
     }
-    const reg = await navigator.serviceWorker.getRegistration();
+    const reg = await sw.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
     setState(sub && Notification.permission === "granted" ? "on" : "off");
     api.apiFetch<{ devices: number }>("/push").then((r) => setDevices(r.devices), () => {});
@@ -277,8 +279,10 @@ export function usePush(api: Pick<PartnerClient, "apiFetch">) {
         setState(permission === "denied" ? "denied" : "off");
         return false;
       }
-      const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
-      await navigator.serviceWorker.ready;
+      const sw = serviceWorkers();
+      if (!sw) throw new Error("service worker indisponible");
+      const reg = (await sw.getRegistration()) ?? (await sw.register("/sw.js"));
+      await sw.ready;
       const { publicKey } = await api.apiFetch<{ publicKey: string }>("/push/key");
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ToBytes(publicKey) }));
       const r = await api.apiFetch<{ devices: number }>("/push", { method: "POST", body: sub.toJSON() });
@@ -301,7 +305,7 @@ export function usePush(api: Pick<PartnerClient, "apiFetch">) {
       setState("off");
       return;
     }
-    const reg = await navigator.serviceWorker.getRegistration();
+    const reg = await serviceWorkers()?.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
     if (sub) {
       await api.apiFetch("/push", { method: "DELETE", body: { endpoint: sub.endpoint } }).catch(() => {});

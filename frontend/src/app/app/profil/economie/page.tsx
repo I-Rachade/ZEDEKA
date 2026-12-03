@@ -27,7 +27,12 @@ async function measure(
 ) {
   const out = { n: 0, bytes: 0 };
   if (!("caches" in window)) return out;
-  const cache = await caches.open(name);
+  let cache: Cache;
+  try {
+    cache = await caches.open(name);
+  } catch {
+    return out; // stockage bloqué par le navigateur (navigation privée)
+  }
   for (const req of await cache.keys()) {
     if (!filter(req.url)) continue;
     const res = await cache.match(req);
@@ -94,7 +99,7 @@ export default function EconomyPage() {
   const clear = async () => {
     if ("caches" in window)
       await Promise.all(
-        ["zedeka-data", "zedeka-pages"].map((c) => caches.delete(c)),
+        ["zedeka-data", "zedeka-pages"].map((c) => caches.delete(c).catch(() => false)),
       );
     await load();
   };

@@ -117,6 +117,19 @@ const en: Record<string, string> = {
   "Copier le lundi du mardi au vendredi": "Copy Monday to Tuesday–Friday",
   "Effacer les horaires": "Clear hours",
   "Hors horaires": "Outside hours",
+  // Écran « Installer Zedeka » à chaque visite
+  "Installez Zedeka": "Install Zedeka",
+  "Vos repas et vos colis à Lomé, en un geste depuis l'écran d'accueil.": "Your meals and parcels in Lomé, one tap from your home screen.",
+  "Sans Play Store ni App Store": "No Play Store or App Store needed",
+  "S'ouvre en plein écran, comme une appli": "Opens full screen, like an app",
+  "Garde vos dernières pages quand le réseau coupe": "Keeps your last pages when the network drops",
+  "Touchez": "Tap",
+  "en bas de Safari": "at the bottom of Safari",
+  "Choisissez « Sur l'écran d'accueil »": "Choose “Add to Home Screen”",
+  "Touchez « Ajouter » : l'icône Zedeka apparaît": "Tap “Add”: the Zedeka icon appears",
+  "Installer Zedeka": "Install Zedeka",
+  "Touchez ⋮ en haut à droite du navigateur, puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».": "Tap ⋮ at the top right of the browser, then “Install app” or “Add to Home screen”.",
+  "Continuer sur le web": "Continue on the web",
 };
 
 export default en;

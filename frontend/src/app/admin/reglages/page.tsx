@@ -68,6 +68,15 @@ type Settings = {
   rainBonus: number;
   streakBonus: number;
   streakLength: number;
+  staffTenthRank: number;
+  staffTenthMin: number;
+  staffDayTier1Rank: number;
+  staffDayTier1Bonus: number;
+  staffDayTier2Rank: number;
+  staffDayTier2Bonus: number;
+  staffMonthRank: number;
+  staffMonthBonus: number;
+  staffRainStreak: boolean;
 };
 
 const LOYALTY_FIELDS: typeof FIELDS = [
@@ -95,6 +104,18 @@ const BONUS_FIELDS: typeof FIELDS = [
   { key: "rainBonus", label: "Prime pluie par course (FCFA)", help: "Pendant que la répartition a activé « Il pleut ». 0 : pas de prime pluie.", max: 100_000 },
   { key: "streakBonus", label: "Prime série (FCFA)", help: "Versée à chaque série de courses livrées d'affilée sans désistement. 0 : pas de prime série.", max: 100_000 },
   { key: "streakLength", label: "Courses d'affilée pour la prime série", help: "Se désister d'une course acceptée remet la série à zéro. Refuser une proposition ne compte pas.", max: 100 },
+];
+
+// Primes du contrat de travail « Livreur à temps plein » (article 5 et annexe 1), pour les livreurs salariés.
+const STAFF_BONUS_FIELDS: typeof FIELDS = [
+  { key: "staffTenthRank", label: "Salariés : livraison du jour qui revient au livreur", help: "Contrat : la 10e. Le livreur touche les frais de cette course. 0 : pas de prime.", max: 100 },
+  { key: "staffTenthMin", label: "Salariés : minimum de cette course (FCFA)", help: "Contrat : 1 000 F. Zedeka complète si les frais sont plus bas.", max: 100_000 },
+  { key: "staffDayTier1Rank", label: "Salariés : 1er palier du jour (livraison n°)", help: "Contrat : la 15e livraison du jour. 0 : pas de palier.", max: 100 },
+  { key: "staffDayTier1Bonus", label: "Salariés : prime du 1er palier (FCFA)", help: "Contrat : 1 000 F.", max: 100_000 },
+  { key: "staffDayTier2Rank", label: "Salariés : 2e palier du jour (livraison n°)", help: "Contrat : la 20e livraison du jour. 0 : pas de palier.", max: 100 },
+  { key: "staffDayTier2Bonus", label: "Salariés : prime du 2e palier (FCFA)", help: "Contrat : 1 500 F, en plus du 1er palier.", max: 100_000 },
+  { key: "staffMonthRank", label: "Salariés : livraisons du mois pour la prime de volume", help: "Contrat : 300 livraisons réussies dans le mois. 0 : pas de prime.", max: 5_000 },
+  { key: "staffMonthBonus", label: "Salariés : prime de volume (FCFA)", help: "Contrat : 10 000 F. Ajoutée au bulletin du mois.", max: 1_000_000 },
 ];
 
 const SCHOOL_FIELDS: typeof FIELDS = [
@@ -171,7 +192,7 @@ const GRID_FIELDS: typeof FIELDS = [
   { key: "gridTier2Fee", label: "2e tranche : prix (FCFA)", help: "Prix de la 2e tranche.", max: 1_000_000 },
   { key: "gridTier3Fee", label: "Au-delà : prix (FCFA)", help: "Prix au-delà de la 2e tranche. Le client ne paie jamais plus.", max: 1_000_000 },
 ];
-type NumberKey = Exclude<keyof Settings, "plusEnabled" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | ModeKey>;
+type NumberKey = Exclude<keyof Settings, "plusEnabled" | "staffRainStreak" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | ModeKey>;
 
 const PARCEL_FIELDS: typeof FIELDS = [
   {
@@ -460,6 +481,29 @@ export default function SettingsPage() {
       </div>
       <div id="primes" className="space-y-4">
         {section("Primes des livreurs", BONUS_FIELDS)}
+        <Card title="Primes pluie et série des salariés">
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={data.staffRainStreak}
+              onChange={async (e) => {
+                const on = e.target.checked;
+                const ok = await action.run(async () => {
+                  await adminFetch("/settings", { method: "PATCH", body: { staffRainStreak: on } });
+                  await reload();
+                });
+                setSaved(ok ? "StaffRainStreak" : null);
+              }}
+              className="mt-1 h-4 w-4 accent-emerald-600"
+            />
+            <span>
+              <span className="font-medium">{t("Donner aussi les primes pluie et série aux livreurs salariés")}</span>
+              <span className="block text-stone-500">{t("Désactivé : les salariés ont seulement les primes de leur contrat de travail. Ces deux primes ne sont pas dans le contrat.")}</span>
+              {saved === "StaffRainStreak" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+            </span>
+          </label>
+        </Card>
+        {section("Primes du contrat des livreurs salariés", STAFF_BONUS_FIELDS)}
       </div>
       <div id="ecole">{section("Transport scolaire", SCHOOL_FIELDS)}</div>
     </DirectorEdits>

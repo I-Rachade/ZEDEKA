@@ -679,6 +679,17 @@ model Settings {
   rainBonus               Int     @default(200) // par course livrée pendant que l'équipe a déclaré « Il pleut »
   streakBonus             Int     @default(300) // à chaque série de streakLength courses livrées sans désistement
   streakLength            Int     @default(10)
+  // Primes du contrat de travail des livreurs salariés (src/driverBonus.ts, staffContractBonus), en FCFA. Rang 0 ou
+  // montant 0 : prime coupée. 10e livraison du jour : frais de livraison de la course, au moins staffTenthMin.
+  staffTenthRank          Int     @default(10)
+  staffTenthMin           Int     @default(1000)
+  staffDayTier1Rank       Int     @default(15) // palier journalier : prime à la livraison de ce rang dans la journée
+  staffDayTier1Bonus      Int     @default(1000)
+  staffDayTier2Rank       Int     @default(20)
+  staffDayTier2Bonus      Int     @default(1500)
+  staffMonthRank          Int     @default(300) // prime de volume : à la livraison de ce rang dans le mois
+  staffMonthBonus         Int     @default(10000)
+  staffRainStreak         Boolean @default(false) // primes pluie et série aussi pour les salariés (hors contrat)
   raining                 Boolean @default(false) // bouton « Il pleut » de la répartition
   rainingSince            DateTime?
   zedEnabled              Boolean @default(false) // appel d'un Zed proposé aux clients

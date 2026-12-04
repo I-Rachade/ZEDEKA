@@ -34,7 +34,7 @@ import { leaseBlockError, leaseSummary } from "../lease.js";
 import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favoriteDispatch } from "../favorites.js";
 import { driverChatRoutes } from "../chat.js";
 import { radiusInput } from "../deliveryRadius.js";
-import { breakStreak } from "../driverBonus.js";
+import { breakStreak, deliveredCounts } from "../driverBonus.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -650,13 +650,29 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   // Primes du moment (src/driverBonus.ts) : pluie déclarée et série en cours.
   router.get("/bonus", async (_req, res) => {
     const driverId: string = res.locals.driverId;
-    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { deliveryStreak: true } })]);
+    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { deliveryStreak: true, employment: true } })]);
+    const staff = d.employment === "STAFF";
+    // Salarié : pluie et série seulement si l'équipe les lui accorde ; primes de son contrat avec ses compteurs.
+    const rainStreak = !staff || s.staffRainStreak;
     res.json({
       raining: s.raining,
-      rainBonus: s.rainBonus,
+      rainBonus: rainStreak ? s.rainBonus : 0,
       streak: d.deliveryStreak,
       streakLength: s.streakLength,
-      streakBonus: s.streakBonus,
+      streakBonus: rainStreak ? s.streakBonus : 0,
+      contract: staff
+        ? {
+            ...(await deliveredCounts(prisma, driverId, new Date())),
+            tenthRank: s.staffTenthRank,
+            tenthMin: s.staffTenthMin,
+            tier1Rank: s.staffDayTier1Rank,
+            tier1Bonus: s.staffDayTier1Bonus,
+            tier2Rank: s.staffDayTier2Rank,
+            tier2Bonus: s.staffDayTier2Bonus,
+            monthRank: s.staffMonthRank,
+            monthBonus: s.staffMonthBonus,
+          }
+        : null,
     });
   });
 

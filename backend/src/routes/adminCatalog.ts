@@ -204,6 +204,16 @@ const settingsInput = z.object({
   rainBonus: z.number().int().min(0).max(100_000),
   streakBonus: z.number().int().min(0).max(100_000),
   streakLength: z.number().int().min(2).max(100),
+  // Primes du contrat des livreurs salariés (src/driverBonus.ts). Rang 0 : prime coupée.
+  staffTenthRank: z.number().int().min(0).max(100),
+  staffTenthMin: z.number().int().min(0).max(100_000),
+  staffDayTier1Rank: z.number().int().min(0).max(100),
+  staffDayTier1Bonus: z.number().int().min(0).max(100_000),
+  staffDayTier2Rank: z.number().int().min(0).max(100),
+  staffDayTier2Bonus: z.number().int().min(0).max(100_000),
+  staffMonthRank: z.number().int().min(0).max(5_000),
+  staffMonthBonus: z.number().int().min(0).max(1_000_000),
+  staffRainStreak: z.boolean(),
 });
 
 export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigin: string; files?: FileStore } = { frontendOrigin: "" }) {

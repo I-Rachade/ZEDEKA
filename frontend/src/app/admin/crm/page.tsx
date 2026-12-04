@@ -61,6 +61,9 @@ function CrmList() {
             <Link href="/admin/crm/suivis" className={buttonGhost}>
               {t("Mes suivis")}
             </Link>
+            <Link href="/admin/crm/prospects" className={buttonGhost}>
+              {t("Prospects")}
+            </Link>
             <button className={buttonGhost} onClick={exportCsv} disabled={!data?.rows.length}>
               {t("Exporter")}
             </button>

@@ -698,6 +698,8 @@ model Settings {
   staffMonthRank          Int     @default(300) // prime de volume : à la livraison de ce rang dans le mois
   staffMonthBonus         Int     @default(10000)
   staffRainStreak         Boolean @default(false) // primes pluie et série aussi pour les salariés (hors contrat)
+  salesExclusiveMonthTarget Int   @default(50) // contrat commercial : partenariats exclusifs comptés par mois
+  salesBtobWeekTarget     Int     @default(5) // contrat commercial : partenariats BtoB comptés par semaine
   bagStartFee             Int     @default(2000) // sac des livreurs indépendants : forfait de départ (2 premiers mois)
   bagMonthlyFee           Int     @default(1000) // puis forfait par mois, à partir du 3e mois
   bagValue                Int     @default(0) // valeur du sac en cas de perte (contrat : à fixer ; 0 : non fixée)
@@ -2341,4 +2343,31 @@ model DriverBagPayment {
   createdAt DateTime  @default(now())
 
   @@index([bagId])
+}
+
+// Prospect suivi jusqu'au partenaire actif (contrat de la secrétaire, annexe 1 ; contrat du commercial, art. 4 et 5).
+// status : IDENTIFIED, CONTACTED, MEETING, VISITED, CONTRACT_SENT, SIGNED, ACTIVE, LOST. partnership : EXCLUSIVE
+// (boutique sur Zedeka et toutes ses livraisons) ou BTOB (livraisons sans exclusivité). Compté pour le commercial
+// quand il passe ACTIVE (activeAt), une seule fois (src/salesLeads.ts).
+model SalesLead {
+  id           String    @id @default(cuid())
+  name         String
+  contact      String?
+  phone        String?
+  area         String?
+  kind         String // RESTAURANT, SHOP, ONLINE_SELLER, COMPANY, OTHER
+  source       String?
+  status       String    @default("IDENTIFIED")
+  partnership  String?
+  commercial   String? // nom du commercial qui l'a prospecté et fait signer
+  note         String?
+  nextAction   String?
+  lastActionAt DateTime  @default(now())
+  signedAt     DateTime?
+  activeAt     DateTime?
+  createdBy    String
+  createdAt    DateTime  @default(now())
+
+  @@index([status, lastActionAt])
+  @@index([commercial, activeAt])
 }

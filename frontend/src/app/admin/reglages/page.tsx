@@ -85,6 +85,8 @@ type Settings = {
   bagStartFee: number;
   bagMonthlyFee: number;
   bagValue: number;
+  salesExclusiveMonthTarget: number;
+  salesBtobWeekTarget: number;
 };
 
 const LOYALTY_FIELDS: typeof FIELDS = [
@@ -127,6 +129,12 @@ const STAFF_BONUS_FIELDS: typeof FIELDS = [
   { key: "staffDayTier2Bonus", label: "Salariés : prime du 2e palier (FCFA)", help: "Contrat : 1 500 F, en plus du 1er palier.", max: 100_000 },
   { key: "staffMonthRank", label: "Salariés : livraisons du mois pour la prime de volume", help: "Contrat : 300 livraisons réussies dans le mois. 0 : pas de prime.", max: 5_000 },
   { key: "staffMonthBonus", label: "Salariés : prime de volume (FCFA)", help: "Contrat : 10 000 F. Ajoutée au bulletin du mois.", max: 1_000_000 },
+];
+
+// Objectifs du contrat des commerciaux (article 5), suivis dans Suivi CRM > Prospects.
+const SALES_FIELDS: typeof FIELDS = [
+  { key: "salesExclusiveMonthTarget", label: "Commerciaux : partenariats exclusifs par mois", help: "Contrat : 50. Comptés quand le partenaire devient actif.", max: 10_000 },
+  { key: "salesBtobWeekTarget", label: "Commerciaux : partenariats BtoB par semaine", help: "Contrat : 5. Semaine du lundi au dimanche.", max: 10_000 },
 ];
 
 const SCHOOL_FIELDS: typeof FIELDS = [
@@ -525,6 +533,7 @@ export default function SettingsPage() {
           </label>
         </Card>
         {section("Primes du contrat des livreurs salariés", STAFF_BONUS_FIELDS)}
+        {section("Objectifs des commerciaux", SALES_FIELDS)}
       </div>
       <div id="ecole">{section("Transport scolaire", SCHOOL_FIELDS)}</div>
     </DirectorEdits>

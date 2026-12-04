@@ -220,6 +220,8 @@ const settingsInput = z.object({
   staffRainStreak: z.boolean(),
   // Heure limite de remise des espèces par les livreurs (src/cashRemit.ts). 0 : pas d'heure.
   cashRemitHour: z.number().int().min(0).max(23),
+  salesExclusiveMonthTarget: z.number().int().min(0).max(10_000),
+  salesBtobWeekTarget: z.number().int().min(0).max(10_000),
   bagStartFee: z.number().int().min(0).max(100_000),
   bagMonthlyFee: z.number().int().min(0).max(100_000),
   bagValue: z.number().int().min(0).max(1_000_000),

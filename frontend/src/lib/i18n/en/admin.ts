@@ -1129,6 +1129,11 @@ const en: Record<string, string> = {
   "Contrat : 1 000 F à la fin de chaque mois, à partir du 3e.": "Contract: 1,000 F at the end of each month, from the 3rd.",
   "Sac : valeur en cas de perte (FCFA)": "Bag: value if lost (FCFA)",
   "À reporter dans le contrat (article 5). 0 : pas encore fixée.": "To copy into the contract (article 5). 0: not set yet.",
+  "Objectifs des commerciaux": "Sales reps' targets",
+  "Commerciaux : partenariats exclusifs par mois": "Sales reps: exclusive partnerships per month",
+  "Contrat : 50. Comptés quand le partenaire devient actif.": "Contract: 50. Counted when the partner becomes active.",
+  "Commerciaux : partenariats BtoB par semaine": "Sales reps: B2B partnerships per week",
+  "Contrat : 5. Semaine du lundi au dimanche.": "Contract: 5. Week from Monday to Sunday.",
 };
 
 export default en;

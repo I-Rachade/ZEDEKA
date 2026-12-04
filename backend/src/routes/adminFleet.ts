@@ -9,6 +9,8 @@ import type { FileStore } from "../storage.js";
 import { staffName } from "../team.js";
 import { DOCUMENT_KINDS, type DocumentKind } from "../zed.js";
 import { HttpError, write } from "./adminWrite.js";
+import { bagBalance } from "../driverBag.js";
+import { getSettings } from "../util.js";
 
 // Admin : parc de motos de Zedeka (ajout, photo, retrait du service), attribution aux livreurs salariés et
 // historique ; pièces des livreurs (photo de profil, pièce d'identité, permis, moto).
@@ -28,6 +30,54 @@ const sendFile = (res: import("express").Response, file: { body: ArrayBuffer | U
 
 export function adminFleetRouter(prisma: PrismaClient, config: { files?: FileStore; notifier?: Notifier }) {
   const router = Router();
+
+  // --- Sac de livraison des livreurs indépendants (src/driverBag.ts, contrat art. 5) ---
+  const bagView = async (driverId: string) => {
+    const [bags, s] = await Promise.all([
+      prisma.driverBag.findMany({ where: { driverId }, orderBy: { issuedAt: "desc" }, include: { payments: { orderBy: { createdAt: "desc" } } } }),
+      getSettings(prisma),
+    ]);
+    return {
+      settings: { startFee: s.bagStartFee, monthlyFee: s.bagMonthlyFee, value: s.bagValue },
+      bags: bags.map((b) => ({ ...b, balance: bagBalance(b, b.payments) })),
+    };
+  };
+  router.get("/drivers/:id/bag", async (req, res) => {
+    res.json(await bagView(String(req.params.id)));
+  });
+  router.post(
+    "/drivers/:id/bag",
+    write(z.object({ ref: z.string().trim().min(1).max(40), issuedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), condition: z.string().trim().max(200).optional() }), async (data, id, res) => {
+      const driver = await prisma.driver.findUnique({ where: { id }, select: { employment: true } });
+      if (!driver) throw new HttpError(404, "Livreur introuvable");
+      if (driver.employment !== "FREELANCE") throw new HttpError(409, "Le sac en location concerne les livreurs indépendants");
+      if (await prisma.driverBag.count({ where: { driverId: id, returnedAt: null } })) throw new HttpError(409, "Ce livreur a déjà un sac : enregistrez d'abord son retour");
+      const issuedAt = new Date(`${data.issuedAt}T00:00:00Z`);
+      if (Number.isNaN(issuedAt.getTime())) throw new HttpError(400, "Date invalide");
+      const s = await getSettings(prisma);
+      await prisma.driverBag.create({
+        data: { driverId: id, ref: data.ref, issuedAt, startFee: s.bagStartFee, monthlyFee: s.bagMonthlyFee, conditionOut: data.condition || null, createdBy: staffName(res) ?? "Direction" },
+      });
+      return bagView(id);
+    }),
+  );
+  router.post(
+    "/drivers/:id/bag/payments",
+    write(z.object({ amount: z.number().int().min(1).max(1_000_000), method: z.enum(["CASH", "MOBILE_MONEY", "RETENUE"]), note: z.string().trim().max(200).optional() }), async (data, id, res) => {
+      const bag = await prisma.driverBag.findFirst({ where: { driverId: id }, orderBy: { issuedAt: "desc" } });
+      if (!bag) throw new HttpError(404, "Aucun sac remis à ce livreur");
+      await prisma.driverBagPayment.create({ data: { bagId: bag.id, amount: data.amount, method: data.method, note: data.note || null, createdBy: staffName(res) ?? "Direction" } });
+      return bagView(id);
+    }),
+  );
+  router.post(
+    "/drivers/:id/bag/return",
+    write(z.object({ condition: z.string().trim().max(200).optional() }), async (data, id) => {
+      const { count } = await prisma.driverBag.updateMany({ where: { driverId: id, returnedAt: null }, data: { returnedAt: new Date(), conditionIn: data.condition || null } });
+      if (!count) throw new HttpError(404, "Aucun sac en cours chez ce livreur");
+      return bagView(id);
+    }),
+  );
 
   // Les motos, qui les a en ce moment, et les livreurs salariés à qui en donner une.
   router.get("/fleet", async (_req, res) => {

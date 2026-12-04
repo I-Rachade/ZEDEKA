@@ -82,6 +82,9 @@ type Settings = {
   staffMonthBonus: number;
   staffRainStreak: boolean;
   cashRemitHour: number;
+  bagStartFee: number;
+  bagMonthlyFee: number;
+  bagValue: number;
 };
 
 const LOYALTY_FIELDS: typeof FIELDS = [
@@ -94,6 +97,9 @@ const LOYALTY_FIELDS: typeof FIELDS = [
 ];
 
 const LEASE_FIELDS: typeof FIELDS = [
+  { key: "bagStartFee", label: "Sac des indépendants : forfait de départ (FCFA)", help: "Contrat : 2 000 F à la remise, pour les 2 premiers mois. Montant figé sur chaque nouveau sac.", max: 100_000 },
+  { key: "bagMonthlyFee", label: "Sac des indépendants : forfait par mois (FCFA)", help: "Contrat : 1 000 F à la fin de chaque mois, à partir du 3e.", max: 100_000 },
+  { key: "bagValue", label: "Sac : valeur en cas de perte (FCFA)", help: "À reporter dans le contrat (article 5). 0 : pas encore fixée.", max: 1_000_000 },
   { key: "leaseHomeRate", label: "Moto rechargeable à la maison : prix par jour (FCFA)", help: "Prix proposé pour les nouveaux contrats. Les contrats en cours gardent leur prix.", max: 100_000 },
   { key: "leaseZedekaRate", label: "Moto Zedeka : prix par jour (FCFA)", help: "Prix proposé pour les nouveaux contrats. Les contrats en cours gardent leur prix.", max: 100_000 },
   {

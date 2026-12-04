@@ -505,6 +505,7 @@ model Driver {
   motorbikeShifts   MotorbikeShift[]
   // Leasing d'une moto de Zedeka (indépendants) : contrats et paiements.
   leaseContracts    LeaseContract[]
+  bags              DriverBag[]
   leasePayments     LeasePayment[]
   challengeRewards  DriverChallengeReward[]
   // Transport scolaire : vérification renforcée (casier, entretien) avant de transporter des écoliers, abonnements
@@ -697,6 +698,9 @@ model Settings {
   staffMonthRank          Int     @default(300) // prime de volume : à la livraison de ce rang dans le mois
   staffMonthBonus         Int     @default(10000)
   staffRainStreak         Boolean @default(false) // primes pluie et série aussi pour les salariés (hors contrat)
+  bagStartFee             Int     @default(2000) // sac des livreurs indépendants : forfait de départ (2 premiers mois)
+  bagMonthlyFee           Int     @default(1000) // puis forfait par mois, à partir du 3e mois
+  bagValue                Int     @default(0) // valeur du sac en cas de perte (contrat : à fixer ; 0 : non fixée)
   cashRemitHour           Int     @default(0) // heure limite (0–23, Lomé) de remise des espèces du jour par les livreurs (contrats) ; 0 : pas d'heure
   raining                 Boolean @default(false) // bouton « Il pleut » de la répartition
   rainingSince            DateTime?
@@ -2302,4 +2306,39 @@ model RiderFinancePayment {
   createdAt  DateTime     @default(now())
 
   @@index([requestId])
+}
+
+// Sac de livraison Zedeka prêté à un livreur indépendant (contrat « Livreur partenaire indépendant », art. 5) :
+// forfait de départ pour les 2 premiers mois, puis forfait mensuel à la fin de chaque mois à partir du 3e.
+// Montants figés à la remise (src/driverBag.ts). returnedAt : sac rendu, plus rien ne court.
+model DriverBag {
+  id           String           @id @default(cuid())
+  driver       Driver           @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  driverId     String
+  ref          String
+  issuedAt     DateTime
+  startFee     Int
+  monthlyFee   Int
+  conditionOut String?
+  returnedAt   DateTime?
+  conditionIn  String?
+  createdBy    String?
+  createdAt    DateTime         @default(now())
+  payments     DriverBagPayment[]
+
+  @@index([driverId])
+}
+
+// Forfait payé par le livreur (espèces ou mobile money, saisi par l'équipe) ou retenu sur ses gains.
+model DriverBagPayment {
+  id        String    @id @default(cuid())
+  bag       DriverBag @relation(fields: [bagId], references: [id], onDelete: Cascade)
+  bagId     String
+  amount    Int
+  method    String // CASH, MOBILE_MONEY ou RETENUE (retenu sur les gains, avec relevé)
+  note      String?
+  createdBy String?
+  createdAt DateTime  @default(now())
+
+  @@index([bagId])
 }

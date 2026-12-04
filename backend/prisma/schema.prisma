@@ -468,6 +468,8 @@ model Driver {
   deliveryRadiusKm  Int?
   // Courses livrées d'affilée sans désistement (prime série, src/driverBonus.ts).
   deliveryStreak    Int                @default(0)
+  // Dernier jour (AAAA-MM-JJ) où le livreur et l'équipe ont été prévenus d'espèces non remises à l'heure (src/cashRemit.ts).
+  cashRemindedOn    String?
   // Jetons émis avant cette date refusés (suspension, numéro changé, « tous les appareils »).
   sessionsValidFrom DateTime?
   // Code PIN à 4 chiffres (haché), comme les clients : choisi à la candidature, ou donné par le directeur.
@@ -668,6 +670,11 @@ model Settings {
   gridTier2Km             Int     @default(10) // grille : 2e tranche jusqu'à ce nombre de km inclus
   gridTier2Fee            Int     @default(1000) // grille : prix de la 2e tranche (FCFA)
   gridTier3Fee            Int     @default(1500) // grille : prix au-delà, jamais plus (FCFA)
+  // Supplément de nuit et de week-end sur la grille (contrat de livraison exclusif), en FCFA par course ; 0 : aucun.
+  nightSurcharge          Int     @default(0)
+  weekendSurcharge        Int     @default(0)
+  dayStartHour            Int     @default(8) // début du tarif de jour (heure de Lomé)
+  nightStartHour          Int     @default(20) // début du tarif de nuit
   mobileMoneyEnabled      Boolean @default(false) // paiement mobile money proposé aux clients
   depositAmount           Int     @default(25000) // somme laissée par Zedeka chez chaque restaurant (FCFA)
   depositLowThreshold     Int     @default(5000) // alerte « dépôt bas » sous ce solde (FCFA)
@@ -690,6 +697,7 @@ model Settings {
   staffMonthRank          Int     @default(300) // prime de volume : à la livraison de ce rang dans le mois
   staffMonthBonus         Int     @default(10000)
   staffRainStreak         Boolean @default(false) // primes pluie et série aussi pour les salariés (hors contrat)
+  cashRemitHour           Int     @default(0) // heure limite (0–23, Lomé) de remise des espèces du jour par les livreurs (contrats) ; 0 : pas d'heure
   raining                 Boolean @default(false) // bouton « Il pleut » de la répartition
   rainingSince            DateTime?
   zedEnabled              Boolean @default(false) // appel d'un Zed proposé aux clients

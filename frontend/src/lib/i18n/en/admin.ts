@@ -1092,6 +1092,16 @@ const en: Record<string, string> = {
   "Contrat : 300 livraisons réussies dans le mois. 0 : pas de prime.": "Contract: 300 successful deliveries in the month. 0: no bonus.",
   "Salariés : prime de volume (FCFA)": "Employees: volume bonus (FCFA)",
   "Contrat : 10 000 F. Ajoutée au bulletin du mois.": "Contract: 10,000 F. Added to the month's payslip.",
+  "Heure limite de remise des espèces (h)": "Cash hand-in deadline (h)",
+  "Contrats des livreurs : les espèces du jour sont remises avant cette heure (heure de Lomé). Passé l'heure, le livreur reçoit un rappel et l'équipe une alerte. 0 : pas d'heure.": "Driver contracts: the day's cash is handed in before this hour (Lomé time). After it, the driver gets a reminder and the team an alert. 0: no deadline.",
+  "Supplément de nuit (FCFA par course)": "Night surcharge (FCFA per delivery)",
+  "Contrat de livraison exclusif : tarif de nuit. Ajouté au prix de la grille la nuit. 0 : pas de supplément.": "Exclusive delivery contract: night rate. Added to the grid price at night. 0: no surcharge.",
+  "Supplément week-end (FCFA par course)": "Weekend surcharge (FCFA per delivery)",
+  "Samedi et dimanche, en journée. La nuit du week-end, c'est le supplément de nuit. 0 : pas de supplément.": "Saturday and Sunday, daytime. At night on weekends, the night surcharge applies. 0: no surcharge.",
+  "Début du tarif de jour (h)": "Day rate starts at (h)",
+  "Contrat : 8 h. Avant cette heure, c'est la nuit.": "Contract: 8:00. Before this hour it is night.",
+  "Début du tarif de nuit (h)": "Night rate starts at (h)",
+  "Contrat : 20 h.": "Contract: 20:00.",
 };
 
 export default en;

@@ -24,6 +24,7 @@ type Today = {
   count: number;
   earnings: number;
   cash: number;
+  cashRemitHour: number | null;
   done: { id: string; code: string; type: "FOOD" | "PARCEL"; driverEarning: number; deliveredAt: string; address: string; restaurant: { name: string } | null }[];
   zed: { count: number; prices: number; rating: number | null; recent: { id: string; code: string; landmark: string | null; destination: string | null; completedAt: string; price: number | null; rating: number | null }[] };
 };
@@ -180,6 +181,9 @@ export default function DriverHome() {
               </div>
             ))}
           </div>
+        )}
+        {deliveries && !zedActive && today && today.cash > 0 && today.cashRemitHour != null && (
+          <p className="mt-2 text-[13px] text-[#d3eede]">{t("Espèces à remettre à Zedeka avant {hour} h.", { hour: today.cashRemitHour })}</p>
         )}
         {deliveries && !online && !zedActive && <p className="mt-3 text-[13px] text-[#d3eede]">{t("Passez en ligne pour recevoir des courses")}</p>}
         <div className="mt-3 empty:hidden">

@@ -199,7 +199,8 @@ export type LocationAnswer = { status: "PENDING" | "OPENED" | "SHARED" | "DECLIN
 // Tarif des colis (réglages) : même calcul que l'API.
 // mode : KM (tarif au km, par défaut) ou ZONE (prix fixe de la zone de livraison).
 // Grille par tranches (mode GRID) : 1re tranche jusqu'à tier1Km inclus, 2e jusqu'à tier2Km inclus, 3e au-delà.
-export type PriceGrid = { gridTier1Km: number; gridTier1Fee: number; gridTier2Km: number; gridTier2Fee: number; gridTier3Fee: number };
+// surcharge : supplément de nuit ou de week-end en cours, calculé par l'API au moment de la lecture (0 : aucun).
+export type PriceGrid = { gridTier1Km: number; gridTier1Fee: number; gridTier2Km: number; gridTier2Fee: number; gridTier3Fee: number; surcharge?: number };
 export type ParcelPricing = { mode?: "GRID" | "KM" | "ZONE"; minFee: number; perKmFee: number; maxFee: number | null; grid?: PriceGrid };
 export const GRID_DEFAULT: PriceGrid = { gridTier1Km: 5, gridTier1Fee: 500, gridTier2Km: 10, gridTier2Fee: 1000, gridTier3Fee: 1500 };
 
@@ -376,8 +377,8 @@ export const locateZone = (p: { latitude: number; longitude: number }) => apiGet
 // Même règle que l'API : grille par tranches (sans distance, la 1re tranche), ou au km.
 export function gridFee(g: PriceGrid, distance: number | null): number {
   const km = distance === null ? null : Math.round(distance * 10) / 10; // arrondi au dixième, comme l'API
-  if (km === null || km <= g.gridTier1Km) return g.gridTier1Fee;
-  return km <= g.gridTier2Km ? g.gridTier2Fee : g.gridTier3Fee;
+  const base = km === null || km <= g.gridTier1Km ? g.gridTier1Fee : km <= g.gridTier2Km ? g.gridTier2Fee : g.gridTier3Fee;
+  return base + (g.surcharge ?? 0);
 }
 
 export function parcelFee(t: ParcelPricing, km: number | null): number {

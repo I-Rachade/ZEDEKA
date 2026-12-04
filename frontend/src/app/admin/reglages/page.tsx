@@ -33,6 +33,10 @@ type Settings = {
   gridTier2Km: number;
   gridTier2Fee: number;
   gridTier3Fee: number;
+  nightSurcharge: number;
+  weekendSurcharge: number;
+  dayStartHour: number;
+  nightStartHour: number;
   mobileMoneyEnabled: boolean;
   depositAmount: number;
   depositLowThreshold: number;
@@ -77,6 +81,7 @@ type Settings = {
   staffMonthRank: number;
   staffMonthBonus: number;
   staffRainStreak: boolean;
+  cashRemitHour: number;
 };
 
 const LOYALTY_FIELDS: typeof FIELDS = [
@@ -191,6 +196,10 @@ const GRID_FIELDS: typeof FIELDS = [
   { key: "gridTier2Km", label: "2e tranche : jusqu'à (km)", help: "Au-delà de la 1re tranche et jusqu'à cette distance incluse.", max: 100 },
   { key: "gridTier2Fee", label: "2e tranche : prix (FCFA)", help: "Prix de la 2e tranche.", max: 1_000_000 },
   { key: "gridTier3Fee", label: "Au-delà : prix (FCFA)", help: "Prix au-delà de la 2e tranche. Le client ne paie jamais plus.", max: 1_000_000 },
+  { key: "nightSurcharge", label: "Supplément de nuit (FCFA par course)", help: "Contrat de livraison exclusif : tarif de nuit. Ajouté au prix de la grille la nuit. 0 : pas de supplément.", max: 100_000 },
+  { key: "weekendSurcharge", label: "Supplément week-end (FCFA par course)", help: "Samedi et dimanche, en journée. La nuit du week-end, c'est le supplément de nuit. 0 : pas de supplément.", max: 100_000 },
+  { key: "dayStartHour", label: "Début du tarif de jour (h)", help: "Contrat : 8 h. Avant cette heure, c'est la nuit.", max: 23 },
+  { key: "nightStartHour", label: "Début du tarif de nuit (h)", help: "Contrat : 20 h.", max: 24 },
 ];
 type NumberKey = Exclude<keyof Settings, "plusEnabled" | "staffRainStreak" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | ModeKey>;
 
@@ -229,6 +238,12 @@ const FOOD_FIELDS: typeof FIELDS = [
 ];
 
 const FIELDS: { key: NumberKey; label: string; help: string; max: number }[] = [
+  {
+    key: "cashRemitHour",
+    label: "Heure limite de remise des espèces (h)",
+    help: "Contrats des livreurs : les espèces du jour sont remises avant cette heure (heure de Lomé). Passé l'heure, le livreur reçoit un rappel et l'équipe une alerte. 0 : pas d'heure.",
+    max: 23,
+  },
   {
     key: "foodDriverCommission",
     label: "Part du livreur sur les repas (%)",

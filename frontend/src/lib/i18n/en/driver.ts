@@ -332,6 +332,7 @@ const en: Record<string, string> = {
   "🎯 {rank}e livraison du jour : +{amount}.": "🎯 {rank}th delivery of the day: +{amount}.",
   "📅 {rank} livraisons dans le mois : +{amount}.": "📅 {rank} deliveries in the month: +{amount}.",
   "✓ atteint": "✓ reached",
+  "Espèces à remettre à Zedeka avant {hour} h.": "Cash to hand in to Zedeka before {hour}:00.",
 };
 
 export default en;

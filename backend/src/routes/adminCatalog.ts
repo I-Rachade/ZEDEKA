@@ -168,6 +168,10 @@ const settingsInput = z.object({
   gridTier2Km: z.number().int().min(1).max(100),
   gridTier2Fee: z.number().int().min(0).max(1_000_000),
   gridTier3Fee: z.number().int().min(0).max(1_000_000),
+  nightSurcharge: z.number().int().min(0).max(100_000),
+  weekendSurcharge: z.number().int().min(0).max(100_000),
+  dayStartHour: z.number().int().min(0).max(23),
+  nightStartHour: z.number().int().min(1).max(24),
   mobileMoneyEnabled: z.boolean(),
   depositAmount: z.number().int().min(0).max(1_000_000),
   depositLowThreshold: z.number().int().min(0).max(1_000_000),
@@ -214,6 +218,8 @@ const settingsInput = z.object({
   staffMonthRank: z.number().int().min(0).max(5_000),
   staffMonthBonus: z.number().int().min(0).max(1_000_000),
   staffRainStreak: z.boolean(),
+  // Heure limite de remise des espèces par les livreurs (src/cashRemit.ts). 0 : pas d'heure.
+  cashRemitHour: z.number().int().min(0).max(23),
 });
 
 export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigin: string; files?: FileStore } = { frontendOrigin: "" }) {

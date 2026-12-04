@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancellationFee, deliveryFee, distanceKm, driverEarning, foodDeliveryFee, foodDistanceKm, foodFee, gridFee, parcelDeliveryFee, parcelExtraFee, PARCEL_ZONE_ID, pricingMode } from "./delivery.js";
+import { cancellationFee, deliveryFee, distanceKm, driverEarning, foodDeliveryFee, foodDistanceKm, foodFee, gridFee, timeSurcharge, parcelDeliveryFee, parcelExtraFee, PARCEL_ZONE_ID, pricingMode } from "./delivery.js";
 import { priceOrder } from "./pricing.js";
 import { settlementTotals } from "./routes/adminFinance.js";
 
@@ -183,5 +183,26 @@ describe("grille de prix par tranches (27/11/2026)", () => {
     expect(pricingMode("GRID")).toBe("GRID");
     expect(pricingMode("ZONE")).toBe("ZONE");
     expect(pricingMode(undefined)).toBe("KM");
+  });
+});
+
+describe("supplément de nuit et de week-end (contrat de livraison exclusif)", () => {
+  const g = { nightSurcharge: 500, weekendSurcharge: 300 };
+  it("0 par défaut : aucun changement de prix", () => {
+    expect(gridFee({}, 3, new Date("2026-12-05T22:00:00Z"))).toBe(500);
+  });
+  it("jour de semaine 8 h – 20 h : pas de supplément", () => {
+    expect(timeSurcharge(g, new Date("2026-12-04T08:00:00Z"))).toBe(0);
+    expect(timeSurcharge(g, new Date("2026-12-04T19:59:00Z"))).toBe(0);
+  });
+  it("nuit à partir de 20 h et avant 8 h", () => {
+    expect(timeSurcharge(g, new Date("2026-12-04T20:00:00Z"))).toBe(500);
+    expect(timeSurcharge(g, new Date("2026-12-04T07:59:00Z"))).toBe(500);
+    expect(gridFee(g, 7, new Date("2026-12-04T21:00:00Z"))).toBe(1500);
+  });
+  it("week-end en journée ; la nuit du week-end paie le tarif de nuit", () => {
+    expect(timeSurcharge(g, new Date("2026-12-05T12:00:00Z"))).toBe(300);
+    expect(timeSurcharge(g, new Date("2026-12-06T12:00:00Z"))).toBe(300);
+    expect(timeSurcharge(g, new Date("2026-12-05T22:00:00Z"))).toBe(500);
   });
 });

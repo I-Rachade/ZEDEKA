@@ -1037,7 +1037,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   router.get("/today", async (_req, res) => {
     const driverId: string = res.locals.driverId;
     const start = startOfLomeDay(new Date());
-    const [rated, done, cash, rides] = await Promise.all([
+    const [rated, done, cash, rides, settings] = await Promise.all([
       prisma.order.aggregate({ where: { driverId, driverRating: { not: null } }, _avg: { driverRating: true } }),
       prisma.order.findMany({
         where: { driverId, status: "DELIVERED", deliveredAt: { gte: start } },
@@ -1052,6 +1052,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         take: 30,
         select: { id: true, code: true, landmark: true, destination: true, completedAt: true, price: true, rating: true },
       }),
+      getSettings(prisma),
     ]);
     const zedToday = rides.filter((r) => r.completedAt && r.completedAt >= start);
     const zedRated = rides.filter((r) => r.rating !== null);
@@ -1060,6 +1061,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       count: done.length,
       earnings: done.reduce((s, o) => s + o.driverEarning, 0),
       cash: cash.reduce((s, o) => s + cashToRemit(o), 0),
+      // Heure limite de remise des espèces (contrat), null s'il n'y en a pas.
+      cashRemitHour: settings.cashRemitHour >= 1 && settings.cashRemitHour <= 23 ? settings.cashRemitHour : null,
       done,
       zed: {
         count: zedToday.length,

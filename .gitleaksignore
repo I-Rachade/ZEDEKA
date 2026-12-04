@@ -2,3 +2,8 @@
 8dd49a6d1950fad7baa345e9ddb7627abd3c941e:mdm/.dev.vars.example:generic-api-key:2
 # Mot de passe de test (adminPassword.test.ts), remplacé par une constante dans le commit suivant : pas un vrai secret.
 46ecfe8fc41bea56b5894b8e2d9b5d6a2742bc21:backend/src/adminPassword.test.ts:generic-api-key:78
+# Noms de réglages (« staffDayTier1Bonus »…) pris pour des clés d'API dans le tableau des primes des salariés : pas des secrets.
+664dd1af586e0e9afecf570feda45977a24e6b13:frontend/src/app/admin/reglages/page.tsx:generic-api-key:113
+664dd1af586e0e9afecf570feda45977a24e6b13:frontend/src/app/admin/reglages/page.tsx:generic-api-key:114
+664dd1af586e0e9afecf570feda45977a24e6b13:frontend/src/app/admin/reglages/page.tsx:generic-api-key:115
+664dd1af586e0e9afecf570feda45977a24e6b13:frontend/src/app/admin/reglages/page.tsx:generic-api-key:116

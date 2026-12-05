@@ -57,7 +57,18 @@ export type PricingMode = "GRID" | "KM" | "ZONE";
 export const pricingMode = (v: string | null | undefined): PricingMode => (v === "ZONE" ? "ZONE" : v === "GRID" ? "GRID" : "KM");
 
 // Grille de prix par tranches de distance, commune aux repas, aux colis et à la Course Zed (réglages).
-export type PriceGrid = { gridTier1Km?: number; gridTier1Fee?: number; gridTier2Km?: number; gridTier2Fee?: number; gridTier3Fee?: number };
+export type PriceGrid = {
+  gridTier1Km?: number;
+  gridTier1Fee?: number;
+  gridTier2Km?: number;
+  gridTier2Fee?: number;
+  gridTier3Fee?: number;
+  // Supplément de nuit et de week-end (contrat de livraison exclusif, annexe), en FCFA par course. 0 : aucun.
+  nightSurcharge?: number;
+  weekendSurcharge?: number;
+  dayStartHour?: number;
+  nightStartHour?: number;
+};
 export const GRID_DEFAULT = { gridTier1Km: 5, gridTier1Fee: 500, gridTier2Km: 10, gridTier2Fee: 1000, gridTier3Fee: 1500 };
 export const priceGrid = (g: PriceGrid) => ({
   gridTier1Km: g.gridTier1Km ?? GRID_DEFAULT.gridTier1Km,
@@ -69,11 +80,25 @@ export const priceGrid = (g: PriceGrid) => ({
 
 // Prix de la grille : 1re tranche jusqu'à gridTier1Km inclus, 2e jusqu'à gridTier2Km inclus, 3e au-delà (le plafond).
 // Sans distance connue, le prix de la 1re tranche (« dès »).
-export function gridFee(g: PriceGrid, km: number | null): number {
+export function gridFee(g: PriceGrid, km: number | null, now = new Date()): number {
   const t = priceGrid(g);
-  if (km === null || km <= t.gridTier1Km) return t.gridTier1Fee;
-  if (km <= t.gridTier2Km) return t.gridTier2Fee;
-  return t.gridTier3Fee;
+  const base = km === null || km <= t.gridTier1Km ? t.gridTier1Fee : km <= t.gridTier2Km ? t.gridTier2Fee : t.gridTier3Fee;
+  return base + timeSurcharge(g, now);
+}
+
+// Supplément selon le moment de la commande (heure de Lomé = UTC). Jour : de dayStartHour (8 h) à nightStartHour
+// (20 h). Nuit : le reste. Week-end : samedi et dimanche. Une course de nuit le week-end paie le tarif de nuit
+// (contrat de livraison exclusif). Les jours fériés ne sont pas connus de l'appli.
+export function timeSurcharge(g: PriceGrid, now: Date): number {
+  const night = g.nightSurcharge ?? 0;
+  const weekend = g.weekendSurcharge ?? 0;
+  if (night <= 0 && weekend <= 0) return 0;
+  const h = now.getUTCHours();
+  const isNight = h < (g.dayStartHour ?? 8) || h >= (g.nightStartHour ?? 20);
+  if (isNight && night > 0) return night;
+  const day = now.getUTCDay();
+  if ((day === 0 || day === 6) && weekend > 0) return weekend;
+  return 0;
 }
 
 // Zone de livraison retenue pour le prix : une vraie zone (pas la zone technique des colis en attente).

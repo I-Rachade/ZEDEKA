@@ -3,6 +3,8 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { HttpError, write } from "./adminWrite.js";
 import { staffName } from "../team.js";
+import { LEAD_KINDS, LEAD_STATUSES, needsFollowUp, PARTNERSHIPS, salesScoreboard, stampsFor, statusChangeError } from "../salesLeads.js";
+import { getSettings } from "../util.js";
 import { normalizePhone } from "../customer.js";
 import {
   CRM_TYPES,
@@ -603,6 +605,59 @@ export function adminCrmRouter(prisma: PrismaClient) {
     const members = await prisma.teamMember.findMany({ where: { active: true }, select: { name: true }, orderBy: { name: "asc" } });
     res.json(members.map((m) => m.name));
   });
+
+  // --- Prospects et partenariats des commerciaux (src/salesLeads.ts) --- (avant /crm/:type)
+  const leadInput = z.object({
+    name: z.string().trim().min(1).max(120),
+    contact: z.string().trim().max(120).nullable(),
+    phone: z.string().trim().max(30).nullable(),
+    area: z.string().trim().max(80).nullable(),
+    kind: z.enum(LEAD_KINDS),
+    source: z.string().trim().max(80).nullable(),
+    status: z.enum(LEAD_STATUSES),
+    partnership: z.enum(PARTNERSHIPS).nullable(),
+    commercial: z.string().trim().max(80).nullable(),
+    note: z.string().trim().max(1000).nullable(),
+    nextAction: z.string().trim().max(200).nullable(),
+  });
+  router.get("/crm/prospects", async (_req, res) => {
+    const now = new Date();
+    const [leads, s] = await Promise.all([prisma.salesLead.findMany({ orderBy: { lastActionAt: "desc" }, take: 2000 }), getSettings(prisma)]);
+    res.json({
+      leads: leads.map((l) => ({ ...l, followUp: needsFollowUp(l, now) })),
+      scoreboard: salesScoreboard(leads, { exclusiveMonth: s.salesExclusiveMonthTarget, btobWeek: s.salesBtobWeekTarget }, now),
+    });
+  });
+  router.post(
+    "/crm/prospects",
+    write(leadInput.partial({ status: true, contact: true, phone: true, area: true, source: true, partnership: true, commercial: true, note: true, nextAction: true }), async (data, _id, res) => {
+      const status = data.status ?? "IDENTIFIED";
+      const err = statusChangeError(status, { partnership: data.partnership ?? null, commercial: data.commercial ?? null, signedAt: null });
+      if (err) throw new HttpError(400, err);
+      const now = new Date();
+      return prisma.salesLead.create({ data: { ...data, status, ...stampsFor(status, { signedAt: null, activeAt: null }, now), lastActionAt: now, createdBy: who(res) } });
+    }),
+  );
+  router.patch(
+    "/crm/prospects/:id",
+    write(
+      leadInput,
+      async (data, id) => {
+        const lead = await prisma.salesLead.findUnique({ where: { id } });
+        if (!lead) throw new HttpError(404, "Prospect introuvable");
+        const next = { ...lead, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) };
+        // Un partenaire déjà compté garde son commercial et son type (il ne compte qu'une fois).
+        if (lead.activeAt && (next.commercial !== lead.commercial || next.partnership !== lead.partnership)) throw new HttpError(409, "Partenariat déjà compté : le commercial et le type ne changent plus");
+        if (data.status && data.status !== lead.status) {
+          const err = statusChangeError(data.status, { ...next, signedAt: lead.signedAt ?? stampsFor(data.status, lead, new Date()).signedAt ?? null });
+          if (err) throw new HttpError(400, err);
+        }
+        const now = new Date();
+        return prisma.salesLead.update({ where: { id }, data: { ...data, ...(data.status ? stampsFor(data.status, lead, now) : {}), lastActionAt: now } });
+      },
+      { partial: true },
+    ),
+  );
 
   // Rappels ouverts : ?mine=1 pour les miens (et ceux de toute l'équipe), sinon tous.
   router.get("/crm/tasks", async (req, res) => {

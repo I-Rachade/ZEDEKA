@@ -442,6 +442,12 @@ export function adminHrRouter(prisma: PrismaClient, config: { files?: FileStore 
 
   // Prépare la paie du mois : un bulletin pour chaque employé payé ce mois-là (salaire de la fiche, retenue des
   // absences non payées acceptées). Les bulletins encore en brouillon sont recalculés (prime et retenues gardées).
+  const driverMonthBonus = async (driverId: string | null, month: { start: Date; end: Date }) => {
+    if (!driverId) return 0;
+    const r = await prisma.order.aggregate({ where: { driverId, status: "DELIVERED", deliveredAt: { gte: month.start, lt: month.end } }, _sum: { driverBonus: true } });
+    return r._sum.driverBonus ?? 0;
+  };
+
   router.post("/hr/payroll/prepare", async (req, res) => {
     const month = parseMonth(req.body?.month);
     if (!month) {
@@ -463,7 +469,9 @@ export function adminHrRouter(prisma: PrismaClient, config: { files?: FileStore 
       const unpaidDays = unpaidDaysInMonth(e.leaves, month);
       const slip = byEmployee.get(e.id);
       if (slip && slip.status !== "DRAFT") continue;
-      const base = slip ? { bonus: slip.bonus, deductions: slip.deductions } : { bonus: 0, deductions: 0 };
+      // Nouveau bulletin d'un livreur salarié : prime = primes de son contrat gagnées dans le mois (courses livrées).
+      // Un brouillon déjà préparé garde sa prime (elle a pu être corrigée à la main).
+      const base = slip ? { bonus: slip.bonus, deductions: slip.deductions } : { bonus: await driverMonthBonus(e.driverId, month), deductions: 0 };
       const absence = absenceDeduction(e.monthlySalary, unpaidDays);
       const values = { baseSalary: e.monthlySalary, unpaidDays, absenceDeduction: absence, net: payslipNet({ baseSalary: e.monthlySalary, absenceDeduction: absence, ...base }) };
       if (slip) {

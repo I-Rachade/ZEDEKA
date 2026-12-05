@@ -326,6 +326,13 @@ const en: Record<string, string> = {
   "Merci, la répartition est prévenue. Elle active la prime pluie si c'est confirmé.": "Thanks, dispatch has been told. They turn on the rain bonus if confirmed.",
   "Il pleut ? Signaler à la répartition": "Raining? Tell dispatch",
   "dont prime {amount}": "incl. bonus {amount}",
+  "Primes de mon contrat": "My contract bonuses",
+  "Aujourd'hui : {n} livraison(s) réussie(s). Ce mois : {m}.": "Today: {n} successful deliveries. This month: {m}.",
+  "🎯 {rank}e livraison du jour : ses frais sont pour toi (au moins {amount}).": "🎯 {rank}th delivery of the day: its fee is yours (at least {amount}).",
+  "🎯 {rank}e livraison du jour : +{amount}.": "🎯 {rank}th delivery of the day: +{amount}.",
+  "📅 {rank} livraisons dans le mois : +{amount}.": "📅 {rank} deliveries in the month: +{amount}.",
+  "✓ atteint": "✓ reached",
+  "Espèces à remettre à Zedeka avant {hour} h.": "Cash to hand in to Zedeka before {hour}:00.",
 };
 
 export default en;

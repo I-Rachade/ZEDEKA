@@ -468,6 +468,8 @@ model Driver {
   deliveryRadiusKm  Int?
   // Courses livrées d'affilée sans désistement (prime série, src/driverBonus.ts).
   deliveryStreak    Int                @default(0)
+  // Dernier jour (AAAA-MM-JJ) où le livreur et l'équipe ont été prévenus d'espèces non remises à l'heure (src/cashRemit.ts).
+  cashRemindedOn    String?
   // Jetons émis avant cette date refusés (suspension, numéro changé, « tous les appareils »).
   sessionsValidFrom DateTime?
   // Code PIN à 4 chiffres (haché), comme les clients : choisi à la candidature, ou donné par le directeur.
@@ -503,6 +505,7 @@ model Driver {
   motorbikeShifts   MotorbikeShift[]
   // Leasing d'une moto de Zedeka (indépendants) : contrats et paiements.
   leaseContracts    LeaseContract[]
+  bags              DriverBag[]
   leasePayments     LeasePayment[]
   challengeRewards  DriverChallengeReward[]
   // Transport scolaire : vérification renforcée (casier, entretien) avant de transporter des écoliers, abonnements
@@ -668,6 +671,11 @@ model Settings {
   gridTier2Km             Int     @default(10) // grille : 2e tranche jusqu'à ce nombre de km inclus
   gridTier2Fee            Int     @default(1000) // grille : prix de la 2e tranche (FCFA)
   gridTier3Fee            Int     @default(1500) // grille : prix au-delà, jamais plus (FCFA)
+  // Supplément de nuit et de week-end sur la grille (contrat de livraison exclusif), en FCFA par course ; 0 : aucun.
+  nightSurcharge          Int     @default(0)
+  weekendSurcharge        Int     @default(0)
+  dayStartHour            Int     @default(8) // début du tarif de jour (heure de Lomé)
+  nightStartHour          Int     @default(20) // début du tarif de nuit
   mobileMoneyEnabled      Boolean @default(false) // paiement mobile money proposé aux clients
   depositAmount           Int     @default(25000) // somme laissée par Zedeka chez chaque restaurant (FCFA)
   depositLowThreshold     Int     @default(5000) // alerte « dépôt bas » sous ce solde (FCFA)
@@ -679,6 +687,23 @@ model Settings {
   rainBonus               Int     @default(200) // par course livrée pendant que l'équipe a déclaré « Il pleut »
   streakBonus             Int     @default(300) // à chaque série de streakLength courses livrées sans désistement
   streakLength            Int     @default(10)
+  // Primes du contrat de travail des livreurs salariés (src/driverBonus.ts, staffContractBonus), en FCFA. Rang 0 ou
+  // montant 0 : prime coupée. 10e livraison du jour : frais de livraison de la course, au moins staffTenthMin.
+  staffTenthRank          Int     @default(10)
+  staffTenthMin           Int     @default(1000)
+  staffDayTier1Rank       Int     @default(15) // palier journalier : prime à la livraison de ce rang dans la journée
+  staffDayTier1Bonus      Int     @default(1000)
+  staffDayTier2Rank       Int     @default(20)
+  staffDayTier2Bonus      Int     @default(1500)
+  staffMonthRank          Int     @default(300) // prime de volume : à la livraison de ce rang dans le mois
+  staffMonthBonus         Int     @default(10000)
+  staffRainStreak         Boolean @default(false) // primes pluie et série aussi pour les salariés (hors contrat)
+  salesExclusiveMonthTarget Int   @default(50) // contrat commercial : partenariats exclusifs comptés par mois
+  salesBtobWeekTarget     Int     @default(5) // contrat commercial : partenariats BtoB comptés par semaine
+  bagStartFee             Int     @default(2000) // sac des livreurs indépendants : forfait de départ (2 premiers mois)
+  bagMonthlyFee           Int     @default(1000) // puis forfait par mois, à partir du 3e mois
+  bagValue                Int     @default(0) // valeur du sac en cas de perte (contrat : à fixer ; 0 : non fixée)
+  cashRemitHour           Int     @default(0) // heure limite (0–23, Lomé) de remise des espèces du jour par les livreurs (contrats) ; 0 : pas d'heure
   raining                 Boolean @default(false) // bouton « Il pleut » de la répartition
   rainingSince            DateTime?
   zedEnabled              Boolean @default(false) // appel d'un Zed proposé aux clients
@@ -2283,4 +2308,66 @@ model RiderFinancePayment {
   createdAt  DateTime     @default(now())
 
   @@index([requestId])
+}
+
+// Sac de livraison Zedeka prêté à un livreur indépendant (contrat « Livreur partenaire indépendant », art. 5) :
+// forfait de départ pour les 2 premiers mois, puis forfait mensuel à la fin de chaque mois à partir du 3e.
+// Montants figés à la remise (src/driverBag.ts). returnedAt : sac rendu, plus rien ne court.
+model DriverBag {
+  id           String           @id @default(cuid())
+  driver       Driver           @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  driverId     String
+  ref          String
+  issuedAt     DateTime
+  startFee     Int
+  monthlyFee   Int
+  conditionOut String?
+  returnedAt   DateTime?
+  conditionIn  String?
+  createdBy    String?
+  createdAt    DateTime         @default(now())
+  payments     DriverBagPayment[]
+
+  @@index([driverId])
+}
+
+// Forfait payé par le livreur (espèces ou mobile money, saisi par l'équipe) ou retenu sur ses gains.
+model DriverBagPayment {
+  id        String    @id @default(cuid())
+  bag       DriverBag @relation(fields: [bagId], references: [id], onDelete: Cascade)
+  bagId     String
+  amount    Int
+  method    String // CASH, MOBILE_MONEY ou RETENUE (retenu sur les gains, avec relevé)
+  note      String?
+  createdBy String?
+  createdAt DateTime  @default(now())
+
+  @@index([bagId])
+}
+
+// Prospect suivi jusqu'au partenaire actif (contrat de la secrétaire, annexe 1 ; contrat du commercial, art. 4 et 5).
+// status : IDENTIFIED, CONTACTED, MEETING, VISITED, CONTRACT_SENT, SIGNED, ACTIVE, LOST. partnership : EXCLUSIVE
+// (boutique sur Zedeka et toutes ses livraisons) ou BTOB (livraisons sans exclusivité). Compté pour le commercial
+// quand il passe ACTIVE (activeAt), une seule fois (src/salesLeads.ts).
+model SalesLead {
+  id           String    @id @default(cuid())
+  name         String
+  contact      String?
+  phone        String?
+  area         String?
+  kind         String // RESTAURANT, SHOP, ONLINE_SELLER, COMPANY, OTHER
+  source       String?
+  status       String    @default("IDENTIFIED")
+  partnership  String?
+  commercial   String? // nom du commercial qui l'a prospecté et fait signer
+  note         String?
+  nextAction   String?
+  lastActionAt DateTime  @default(now())
+  signedAt     DateTime?
+  activeAt     DateTime?
+  createdBy    String
+  createdAt    DateTime  @default(now())
+
+  @@index([status, lastActionAt])
+  @@index([commercial, activeAt])
 }

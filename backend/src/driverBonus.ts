@@ -9,7 +9,7 @@ import type { PrismaClient } from "@prisma/client";
 //   proposition ne compte pas : le livreur choisit ses courses.
 
 export type BonusSettings = { rainBonus: number; streakBonus: number; streakLength: number; raining: boolean };
-export type BonusKind = "RAIN" | "STREAK";
+export type BonusKind = "RAIN" | "STREAK" | "DAY_TENTH" | "DAY_TIER1" | "DAY_TIER2" | "MONTH";
 
 // Course livrée : compte la série et renvoie les primes de la course.
 export async function deliveryBonus(prisma: PrismaClient, driverId: string, s: BonusSettings): Promise<{ amount: number; kinds: BonusKind[] }> {
@@ -28,4 +28,49 @@ export async function deliveryBonus(prisma: PrismaClient, driverId: string, s: B
 export async function breakStreak(prisma: PrismaClient, driverIds: (string | null | undefined)[]) {
   const ids = [...new Set(driverIds.filter((x): x is string => !!x))];
   if (ids.length) await prisma.driver.updateMany({ where: { id: { in: ids } }, data: { deliveryStreak: 0 } });
+}
+
+// --- Primes du contrat de travail des livreurs salariés (« Livreur à temps plein », art. 5.2 et annexe 1) ---
+// - 10e livraison du jour : les frais de livraison de la course reviennent au livreur, au moins staffTenthMin ;
+// - paliers du jour : prime à la 15e livraison (staffDayTier1), puis à la 20e (staffDayTier2) ;
+// - volume du mois : prime à la 300e livraison du mois (staffMonth).
+// Seules les livraisons réussies (DELIVERED) comptent : annulées ou échouées, rien. Journée et mois de Lomé (UTC).
+export type StaffBonusSettings = {
+  staffTenthRank: number;
+  staffTenthMin: number;
+  staffDayTier1Rank: number;
+  staffDayTier1Bonus: number;
+  staffDayTier2Rank: number;
+  staffDayTier2Bonus: number;
+  staffMonthRank: number;
+  staffMonthBonus: number;
+};
+
+export const dayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+export const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+// Primes dues pour la livraison de rang `dayRank` dans la journée et `monthRank` dans le mois (1 = la première).
+export function staffBonusFor(dayRank: number, monthRank: number, fee: number, s: StaffBonusSettings): { amount: number; kinds: BonusKind[] } {
+  const kinds: BonusKind[] = [];
+  let amount = 0;
+  if (s.staffTenthRank > 0 && dayRank === s.staffTenthRank) (kinds.push("DAY_TENTH"), (amount += Math.max(fee, s.staffTenthMin)));
+  if (s.staffDayTier1Rank > 0 && s.staffDayTier1Bonus > 0 && dayRank === s.staffDayTier1Rank) (kinds.push("DAY_TIER1"), (amount += s.staffDayTier1Bonus));
+  if (s.staffDayTier2Rank > 0 && s.staffDayTier2Bonus > 0 && dayRank === s.staffDayTier2Rank) (kinds.push("DAY_TIER2"), (amount += s.staffDayTier2Bonus));
+  if (s.staffMonthRank > 0 && s.staffMonthBonus > 0 && monthRank === s.staffMonthRank) (kinds.push("MONTH"), (amount += s.staffMonthBonus));
+  return { amount, kinds };
+}
+
+// Livraisons réussies d'un livreur depuis le début de la journée et du mois (la course en cours n'est pas comptée).
+export async function deliveredCounts(prisma: PrismaClient, driverId: string, now: Date): Promise<{ today: number; month: number }> {
+  const [today, month] = await Promise.all([
+    prisma.order.count({ where: { driverId, status: "DELIVERED", deliveredAt: { gte: dayStart(now) } } }),
+    prisma.order.count({ where: { driverId, status: "DELIVERED", deliveredAt: { gte: monthStart(now) } } }),
+  ]);
+  return { today, month };
+}
+
+// Course livrée par un salarié : primes du contrat selon son rang dans la journée et dans le mois.
+export async function staffContractBonus(prisma: PrismaClient, driverId: string, fee: number, s: StaffBonusSettings, now = new Date()) {
+  const c = await deliveredCounts(prisma, driverId, now);
+  return staffBonusFor(c.today + 1, c.month + 1, fee, s);
 }

@@ -34,7 +34,7 @@ import { leaseBlockError, leaseSummary } from "../lease.js";
 import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favoriteDispatch } from "../favorites.js";
 import { driverChatRoutes } from "../chat.js";
 import { radiusInput } from "../deliveryRadius.js";
-import { breakStreak } from "../driverBonus.js";
+import { breakStreak, deliveredCounts } from "../driverBonus.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -650,13 +650,29 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   // Primes du moment (src/driverBonus.ts) : pluie déclarée et série en cours.
   router.get("/bonus", async (_req, res) => {
     const driverId: string = res.locals.driverId;
-    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { deliveryStreak: true } })]);
+    const [s, d] = await Promise.all([getSettings(prisma), prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { deliveryStreak: true, employment: true } })]);
+    const staff = d.employment === "STAFF";
+    // Salarié : pluie et série seulement si l'équipe les lui accorde ; primes de son contrat avec ses compteurs.
+    const rainStreak = !staff || s.staffRainStreak;
     res.json({
       raining: s.raining,
-      rainBonus: s.rainBonus,
+      rainBonus: rainStreak ? s.rainBonus : 0,
       streak: d.deliveryStreak,
       streakLength: s.streakLength,
-      streakBonus: s.streakBonus,
+      streakBonus: rainStreak ? s.streakBonus : 0,
+      contract: staff
+        ? {
+            ...(await deliveredCounts(prisma, driverId, new Date())),
+            tenthRank: s.staffTenthRank,
+            tenthMin: s.staffTenthMin,
+            tier1Rank: s.staffDayTier1Rank,
+            tier1Bonus: s.staffDayTier1Bonus,
+            tier2Rank: s.staffDayTier2Rank,
+            tier2Bonus: s.staffDayTier2Bonus,
+            monthRank: s.staffMonthRank,
+            monthBonus: s.staffMonthBonus,
+          }
+        : null,
     });
   });
 
@@ -1021,7 +1037,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   router.get("/today", async (_req, res) => {
     const driverId: string = res.locals.driverId;
     const start = startOfLomeDay(new Date());
-    const [rated, done, cash, rides] = await Promise.all([
+    const [rated, done, cash, rides, settings] = await Promise.all([
       prisma.order.aggregate({ where: { driverId, driverRating: { not: null } }, _avg: { driverRating: true } }),
       prisma.order.findMany({
         where: { driverId, status: "DELIVERED", deliveredAt: { gte: start } },
@@ -1036,6 +1052,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         take: 30,
         select: { id: true, code: true, landmark: true, destination: true, completedAt: true, price: true, rating: true },
       }),
+      getSettings(prisma),
     ]);
     const zedToday = rides.filter((r) => r.completedAt && r.completedAt >= start);
     const zedRated = rides.filter((r) => r.rating !== null);
@@ -1044,6 +1061,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       count: done.length,
       earnings: done.reduce((s, o) => s + o.driverEarning, 0),
       cash: cash.reduce((s, o) => s + cashToRemit(o), 0),
+      // Heure limite de remise des espèces (contrat), null s'il n'y en a pas.
+      cashRemitHour: settings.cashRemitHour >= 1 && settings.cashRemitHour <= 23 ? settings.cashRemitHour : null,
       done,
       zed: {
         count: zedToday.length,

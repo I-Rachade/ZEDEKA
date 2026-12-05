@@ -168,6 +168,10 @@ const settingsInput = z.object({
   gridTier2Km: z.number().int().min(1).max(100),
   gridTier2Fee: z.number().int().min(0).max(1_000_000),
   gridTier3Fee: z.number().int().min(0).max(1_000_000),
+  nightSurcharge: z.number().int().min(0).max(100_000),
+  weekendSurcharge: z.number().int().min(0).max(100_000),
+  dayStartHour: z.number().int().min(0).max(23),
+  nightStartHour: z.number().int().min(1).max(24),
   mobileMoneyEnabled: z.boolean(),
   depositAmount: z.number().int().min(0).max(1_000_000),
   depositLowThreshold: z.number().int().min(0).max(1_000_000),
@@ -204,6 +208,23 @@ const settingsInput = z.object({
   rainBonus: z.number().int().min(0).max(100_000),
   streakBonus: z.number().int().min(0).max(100_000),
   streakLength: z.number().int().min(2).max(100),
+  // Primes du contrat des livreurs salariés (src/driverBonus.ts). Rang 0 : prime coupée.
+  staffTenthRank: z.number().int().min(0).max(100),
+  staffTenthMin: z.number().int().min(0).max(100_000),
+  staffDayTier1Rank: z.number().int().min(0).max(100),
+  staffDayTier1Bonus: z.number().int().min(0).max(100_000),
+  staffDayTier2Rank: z.number().int().min(0).max(100),
+  staffDayTier2Bonus: z.number().int().min(0).max(100_000),
+  staffMonthRank: z.number().int().min(0).max(5_000),
+  staffMonthBonus: z.number().int().min(0).max(1_000_000),
+  staffRainStreak: z.boolean(),
+  // Heure limite de remise des espèces par les livreurs (src/cashRemit.ts). 0 : pas d'heure.
+  cashRemitHour: z.number().int().min(0).max(23),
+  salesExclusiveMonthTarget: z.number().int().min(0).max(10_000),
+  salesBtobWeekTarget: z.number().int().min(0).max(10_000),
+  bagStartFee: z.number().int().min(0).max(100_000),
+  bagMonthlyFee: z.number().int().min(0).max(100_000),
+  bagValue: z.number().int().min(0).max(1_000_000),
 });
 
 export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigin: string; files?: FileStore } = { frontendOrigin: "" }) {

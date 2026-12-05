@@ -33,6 +33,10 @@ type Settings = {
   gridTier2Km: number;
   gridTier2Fee: number;
   gridTier3Fee: number;
+  nightSurcharge: number;
+  weekendSurcharge: number;
+  dayStartHour: number;
+  nightStartHour: number;
   mobileMoneyEnabled: boolean;
   depositAmount: number;
   depositLowThreshold: number;
@@ -68,6 +72,21 @@ type Settings = {
   rainBonus: number;
   streakBonus: number;
   streakLength: number;
+  staffTenthRank: number;
+  staffTenthMin: number;
+  staffDayTier1Rank: number;
+  staffDayTier1Bonus: number;
+  staffDayTier2Rank: number;
+  staffDayTier2Bonus: number;
+  staffMonthRank: number;
+  staffMonthBonus: number;
+  staffRainStreak: boolean;
+  cashRemitHour: number;
+  bagStartFee: number;
+  bagMonthlyFee: number;
+  bagValue: number;
+  salesExclusiveMonthTarget: number;
+  salesBtobWeekTarget: number;
 };
 
 const LOYALTY_FIELDS: typeof FIELDS = [
@@ -80,6 +99,9 @@ const LOYALTY_FIELDS: typeof FIELDS = [
 ];
 
 const LEASE_FIELDS: typeof FIELDS = [
+  { key: "bagStartFee", label: "Sac des indépendants : forfait de départ (FCFA)", help: "Contrat : 2 000 F à la remise, pour les 2 premiers mois. Montant figé sur chaque nouveau sac.", max: 100_000 },
+  { key: "bagMonthlyFee", label: "Sac des indépendants : forfait par mois (FCFA)", help: "Contrat : 1 000 F à la fin de chaque mois, à partir du 3e.", max: 100_000 },
+  { key: "bagValue", label: "Sac : valeur en cas de perte (FCFA)", help: "À reporter dans le contrat (article 5). 0 : pas encore fixée.", max: 1_000_000 },
   { key: "leaseHomeRate", label: "Moto rechargeable à la maison : prix par jour (FCFA)", help: "Prix proposé pour les nouveaux contrats. Les contrats en cours gardent leur prix.", max: 100_000 },
   { key: "leaseZedekaRate", label: "Moto Zedeka : prix par jour (FCFA)", help: "Prix proposé pour les nouveaux contrats. Les contrats en cours gardent leur prix.", max: 100_000 },
   {
@@ -95,6 +117,24 @@ const BONUS_FIELDS: typeof FIELDS = [
   { key: "rainBonus", label: "Prime pluie par course (FCFA)", help: "Pendant que la répartition a activé « Il pleut ». 0 : pas de prime pluie.", max: 100_000 },
   { key: "streakBonus", label: "Prime série (FCFA)", help: "Versée à chaque série de courses livrées d'affilée sans désistement. 0 : pas de prime série.", max: 100_000 },
   { key: "streakLength", label: "Courses d'affilée pour la prime série", help: "Se désister d'une course acceptée remet la série à zéro. Refuser une proposition ne compte pas.", max: 100 },
+];
+
+// Primes du contrat de travail « Livreur à temps plein » (article 5 et annexe 1), pour les livreurs salariés.
+const STAFF_BONUS_FIELDS: typeof FIELDS = [
+  { key: "staffTenthRank", label: "Salariés : livraison du jour qui revient au livreur", help: "Contrat : la 10e. Le livreur touche les frais de cette course. 0 : pas de prime.", max: 100 },
+  { key: "staffTenthMin", label: "Salariés : minimum de cette course (FCFA)", help: "Contrat : 1 000 F. Zedeka complète si les frais sont plus bas.", max: 100_000 },
+  { key: "staffDayTier1Rank", label: "Salariés : 1er palier du jour (livraison n°)", help: "Contrat : la 15e livraison du jour. 0 : pas de palier.", max: 100 },
+  { key: "staffDayTier1Bonus", label: "Salariés : prime du 1er palier (FCFA)", help: "Contrat : 1 000 F.", max: 100_000 },
+  { key: "staffDayTier2Rank", label: "Salariés : 2e palier du jour (livraison n°)", help: "Contrat : la 20e livraison du jour. 0 : pas de palier.", max: 100 },
+  { key: "staffDayTier2Bonus", label: "Salariés : prime du 2e palier (FCFA)", help: "Contrat : 1 500 F, en plus du 1er palier.", max: 100_000 },
+  { key: "staffMonthRank", label: "Salariés : livraisons du mois pour la prime de volume", help: "Contrat : 300 livraisons réussies dans le mois. 0 : pas de prime.", max: 5_000 },
+  { key: "staffMonthBonus", label: "Salariés : prime de volume (FCFA)", help: "Contrat : 10 000 F. Ajoutée au bulletin du mois.", max: 1_000_000 },
+];
+
+// Objectifs du contrat des commerciaux (article 5), suivis dans Suivi CRM > Prospects.
+const SALES_FIELDS: typeof FIELDS = [
+  { key: "salesExclusiveMonthTarget", label: "Commerciaux : partenariats exclusifs par mois", help: "Contrat : 50. Comptés quand le partenaire devient actif.", max: 10_000 },
+  { key: "salesBtobWeekTarget", label: "Commerciaux : partenariats BtoB par semaine", help: "Contrat : 5. Semaine du lundi au dimanche.", max: 10_000 },
 ];
 
 const SCHOOL_FIELDS: typeof FIELDS = [
@@ -170,8 +210,12 @@ const GRID_FIELDS: typeof FIELDS = [
   { key: "gridTier2Km", label: "2e tranche : jusqu'à (km)", help: "Au-delà de la 1re tranche et jusqu'à cette distance incluse.", max: 100 },
   { key: "gridTier2Fee", label: "2e tranche : prix (FCFA)", help: "Prix de la 2e tranche.", max: 1_000_000 },
   { key: "gridTier3Fee", label: "Au-delà : prix (FCFA)", help: "Prix au-delà de la 2e tranche. Le client ne paie jamais plus.", max: 1_000_000 },
+  { key: "nightSurcharge", label: "Supplément de nuit (FCFA par course)", help: "Contrat de livraison exclusif : tarif de nuit. Ajouté au prix de la grille la nuit. 0 : pas de supplément.", max: 100_000 },
+  { key: "weekendSurcharge", label: "Supplément week-end (FCFA par course)", help: "Samedi et dimanche, en journée. La nuit du week-end, c'est le supplément de nuit. 0 : pas de supplément.", max: 100_000 },
+  { key: "dayStartHour", label: "Début du tarif de jour (h)", help: "Contrat : 8 h. Avant cette heure, c'est la nuit.", max: 23 },
+  { key: "nightStartHour", label: "Début du tarif de nuit (h)", help: "Contrat : 20 h.", max: 24 },
 ];
-type NumberKey = Exclude<keyof Settings, "plusEnabled" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | ModeKey>;
+type NumberKey = Exclude<keyof Settings, "plusEnabled" | "staffRainStreak" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | ModeKey>;
 
 const PARCEL_FIELDS: typeof FIELDS = [
   {
@@ -208,6 +252,12 @@ const FOOD_FIELDS: typeof FIELDS = [
 ];
 
 const FIELDS: { key: NumberKey; label: string; help: string; max: number }[] = [
+  {
+    key: "cashRemitHour",
+    label: "Heure limite de remise des espèces (h)",
+    help: "Contrats des livreurs : les espèces du jour sont remises avant cette heure (heure de Lomé). Passé l'heure, le livreur reçoit un rappel et l'équipe une alerte. 0 : pas d'heure.",
+    max: 23,
+  },
   {
     key: "foodDriverCommission",
     label: "Part du livreur sur les repas (%)",
@@ -460,6 +510,30 @@ export default function SettingsPage() {
       </div>
       <div id="primes" className="space-y-4">
         {section("Primes des livreurs", BONUS_FIELDS)}
+        <Card title="Primes pluie et série des salariés">
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={data.staffRainStreak}
+              onChange={async (e) => {
+                const on = e.target.checked;
+                const ok = await action.run(async () => {
+                  await adminFetch("/settings", { method: "PATCH", body: { staffRainStreak: on } });
+                  await reload();
+                });
+                setSaved(ok ? "StaffRainStreak" : null);
+              }}
+              className="mt-1 h-4 w-4 accent-emerald-600"
+            />
+            <span>
+              <span className="font-medium">{t("Donner aussi les primes pluie et série aux livreurs salariés")}</span>
+              <span className="block text-stone-500">{t("Désactivé : les salariés ont seulement les primes de leur contrat de travail. Ces deux primes ne sont pas dans le contrat.")}</span>
+              {saved === "StaffRainStreak" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+            </span>
+          </label>
+        </Card>
+        {section("Primes du contrat des livreurs salariés", STAFF_BONUS_FIELDS)}
+        {section("Objectifs des commerciaux", SALES_FIELDS)}
       </div>
       <div id="ecole">{section("Transport scolaire", SCHOOL_FIELDS)}</div>
     </DirectorEdits>

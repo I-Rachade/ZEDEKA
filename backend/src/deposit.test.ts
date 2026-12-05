@@ -37,6 +37,7 @@ describe("dépôt de Zedeka chez les restaurants", () => {
         settings: { findFirst: async () => ({ foodDriverCommission: 0, parcelDriverCommission: 0 }) },
         restaurantDeposit: { count: async () => deposits },
         driver: { findUnique: async () => ({ employment }) },
+        order: { count: async () => 0 },
       }) as unknown as PrismaClient;
     const order = { ...food, status: "PICKED_UP", deliveryFee: 500, extraFee: 0, driverId: "d1" } as unknown as Order;
     expect((await statusUpdate(prisma(1), order, "DELIVERED")).paidFromDeposit).toBe(true);

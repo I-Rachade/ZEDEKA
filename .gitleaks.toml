@@ -13,3 +13,9 @@ paths = [
   '''(^|/)[^/]+\.test\.ts$''',
   '''^e2e/env\.mjs$''',
 ]
+# Champs de réglage de l'admin ({ key: "staffDayTier1Rank", label: "…" }) : le nom du champ ressemble à une clé d'API
+# pour la règle generic-api-key, mais ce n'est qu'un identifiant de réglage.
+regexTarget = "line"
+regexes = [
+  '''^\s*\{ key: "[A-Za-z0-9]+", label: "''',
+]

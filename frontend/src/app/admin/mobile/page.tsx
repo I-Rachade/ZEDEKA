@@ -11,6 +11,7 @@ import { onRealtime } from "@/lib/realtime";
 import type { Category as DeliveryCategory, ScreenSummary } from "@/lib/screen";
 import { formatVital, LEVEL_COLOR, type Level, type TechData } from "@/lib/techScreen";
 import { CATEGORY, type StaffNotification } from "../NotificationCenter";
+import { settledAuditAlerts } from "@/lib/auditAlerts";
 import { useAdmin } from "../useAdmin";
 
 // Appli mobile de l'admin (/admin/mobile), installable sur l'écran d'accueil du téléphone : les deux écrans (bureau et
@@ -159,10 +160,10 @@ function InstallHint() {
   );
 }
 
-function HomeTab({ live, feed, go }: { live: Live; feed: Feed | null; go: (t: Tab) => void }) {
+function HomeTab({ live, feed, settled, go }: { live: Live; feed: Feed | null; settled: Set<string>; go: (t: Tab) => void }) {
   const t = useT();
   const { office, field, tech } = live;
-  const alerts = (feed?.items ?? []).filter(critical).slice(0, 3);
+  const alerts = (feed?.items ?? []).filter((n) => critical(n) && !settled.has(n.id)).slice(0, 3);
   const level = tech?.vitality.level ?? "none";
   return (
     <div className="space-y-3">
@@ -204,7 +205,7 @@ function HomeTab({ live, feed, go }: { live: Live; feed: Feed | null; go: (t: Ta
           </button>
         }
       >
-        {alerts.length ? <AlertList items={alerts} /> : <p className="text-sm text-stone-500">{t("Aucune alerte critique.")}</p>}
+        {alerts.length ? <AlertList items={alerts} settled={settled} /> : <p className="text-sm text-stone-500">{t("Aucune alerte critique.")}</p>}
       </Section>
     </div>
   );
@@ -412,18 +413,21 @@ function TechTab({ tech }: { tech: TechData | null }) {
   );
 }
 
-function AlertList({ items }: { items: StaffNotification[] }) {
+function AlertList({ items, settled }: { items: StaffNotification[]; settled: Set<string> }) {
   const t = useT();
   return (
     <ul className="space-y-2">
       {items.map((n) => (
         <li key={n.id}>
-          <Link href={n.url} className={`block rounded-xl p-3 text-sm ${critical(n) ? "bg-red-50" : "bg-stone-50"}`}>
+          <Link href={n.url} className={`block rounded-xl p-3 text-sm ${critical(n) && !settled.has(n.id) ? "bg-red-50" : "bg-stone-50"}`}>
             <p className="flex items-center justify-between gap-2">
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${CATEGORY[n.category].tone}`}>{t(CATEGORY[n.category].label)}</span>
+              <span className="flex items-center gap-1">
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${CATEGORY[n.category].tone}`}>{t(CATEGORY[n.category].label)}</span>
+                {settled.has(n.id) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">{t("Réglée")}</span>}
+              </span>
               <span className="text-xs text-stone-500">{ago(n.createdAt, t)}</span>
             </p>
-            <p className={`mt-1 font-semibold ${critical(n) ? "text-red-900" : ""}`}>{n.title}</p>
+            <p className={`mt-1 font-semibold ${critical(n) && !settled.has(n.id) ? "text-red-900" : "text-stone-600"}`}>{n.title}</p>
             <p className="text-xs text-stone-600">{n.body}</p>
           </Link>
         </li>
@@ -432,7 +436,7 @@ function AlertList({ items }: { items: StaffNotification[] }) {
   );
 }
 
-function AlertsTab({ feed }: { feed: Feed | null }) {
+function AlertsTab({ feed, settled }: { feed: Feed | null; settled: Set<string> }) {
   const t = useT();
   const push = usePush(adminApi);
   const [onlyCritical, setOnlyCritical] = useState(true);
@@ -515,7 +519,7 @@ function AlertsTab({ feed }: { feed: Feed | null }) {
           </button>
         ))}
       </div>
-      {items.length ? <AlertList items={items} /> : <p className="rounded-2xl bg-surface p-4 text-sm text-stone-500">{t("Aucune alerte pour le moment.")}</p>}
+      {items.length ? <AlertList items={items} settled={settled} /> : <p className="rounded-2xl bg-surface p-4 text-sm text-stone-500">{t("Aucune alerte pour le moment.")}</p>}
     </div>
   );
 }
@@ -556,7 +560,8 @@ export default function MobileAdminPage() {
     };
   }, [reload, loadFeed]);
 
-  const criticalCount = (feed?.items ?? []).filter((n) => critical(n) && Date.now() - new Date(n.createdAt).getTime() < 86_400_000).length;
+  const settled = settledAuditAlerts(feed?.items ?? [], live?.tech?.audit);
+  const criticalCount = (feed?.items ?? []).filter((n) => critical(n) && !settled.has(n.id) && Date.now() - new Date(n.createdAt).getTime() < 86_400_000).length;
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-stone-100 pb-24">
@@ -576,10 +581,10 @@ export default function MobileAdminPage() {
         {savedAt && <p className="rounded-xl bg-amber-100 p-2 text-xs text-amber-900">{t("Hors ligne : derniers chiffres reçus.")}</p>}
         {error && !live && <p className="rounded-xl bg-red-100 p-3 text-sm text-red-800">{error}</p>}
         {!live && !error && <p className="p-4 text-sm text-stone-500">{t("Chargement…")}</p>}
-        {live && tab === "home" && <HomeTab live={live} feed={feed} go={setTab} />}
+        {live && tab === "home" && <HomeTab live={live} feed={feed} settled={settled} go={setTab} />}
         {live && tab === "office" && <OfficeTab office={live.office} field={live.field} />}
         {live && tab === "tech" && <TechTab tech={live.tech} />}
-        {tab === "alerts" && <AlertsTab feed={feed} />}
+        {tab === "alerts" && <AlertsTab feed={feed} settled={settled} />}
         {staff && <p className="pt-2 text-center text-xs text-stone-400">{staff.name}</p>}
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-lg border-t border-stone-200 bg-surface pb-[env(safe-area-inset-bottom)]">

@@ -27,6 +27,7 @@ const en: Record<string, string> = {
   "Alertes critiques": "Critical alerts",
   "Tout voir": "See all",
   "Aucune alerte critique.": "No critical alerts.",
+  "Réglée": "Resolved",
   "Livrées": "Delivered",
   "Par type": "By type",
   "Courses Zed terminées : {n}": "Zed rides completed: {n}",

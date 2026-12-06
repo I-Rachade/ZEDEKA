@@ -74,7 +74,7 @@ export default function ZedSignup() {
         >
           <div>
             <h1 className="text-2xl font-bold">{t("Votre numéro")}</h1>
-            <p className="text-sm text-stone-600">{t("Nous envoyons un code par SMS pour le vérifier. Les clients vous appelleront sur ce numéro.")}</p>
+            <p className="text-sm text-stone-600">{t("Nous envoyons un code par WhatsApp ou SMS pour le vérifier. Les clients vous appelleront sur ce numéro.")}</p>
           </div>
           <div className="flex items-stretch gap-2">
             <span className="grid place-items-center rounded-xl border border-stone-300 bg-stone-100 px-3 font-medium">+228</span>
@@ -137,7 +137,7 @@ export default function ZedSignup() {
           </div>
           {step.devCode && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t("Mode test : votre code est {code}", { code: step.devCode })}</p>}
           <label className="block">
-            <span className="mb-2 block text-[13px] font-medium text-stone-600">{t("Code reçu par SMS")}</span>
+            <span className="mb-2 block text-[13px] font-medium text-stone-600">{t("Code reçu par WhatsApp ou SMS")}</span>
             <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required className={input} defaultValue={step.devCode} />
           </label>
           <label className="block">

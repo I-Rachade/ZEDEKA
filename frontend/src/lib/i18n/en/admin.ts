@@ -461,7 +461,7 @@ const en: Record<string, string> = {
   "E-mail de {name}": "Email of {name}",
   "E-mail (connexion)": "Email (sign-in)",
   "E-mail (facultatif)": "Email (optional)",
-  "Le livreur se connecte avec son numéro ou son e-mail et ce code PIN. Sans code, il en crée un après un code reçu par SMS ou e-mail.": "The rider signs in with their number or email and this PIN. Without one, they create it after a code sent by text or email.",
+  "Le livreur se connecte avec son numéro ou son e-mail et ce code PIN. Sans code, il en crée un après un code reçu par WhatsApp, SMS ou e-mail.": "The rider signs in with their number or email and this PIN. Without one, they create it after a code sent by text or email.",
   // Position obligatoire des restaurants
   "(obligatoire)": "(required)",
   "Position du restaurant": "Restaurant location",

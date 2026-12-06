@@ -346,7 +346,7 @@ export default function DriversPage() {
                   className={`${input} sm:col-span-3`}
                 />
                 <p className="text-xs text-stone-500 sm:col-span-5">
-                  {t("Le livreur se connecte avec son numéro ou son e-mail et ce code PIN. Sans code, il en crée un après un code reçu par SMS ou e-mail.")}
+                  {t("Le livreur se connecte avec son numéro ou son e-mail et ce code PIN. Sans code, il en crée un après un code reçu par WhatsApp, SMS ou e-mail.")}
                 </p>
                 <button className={`${button} sm:col-span-5`}>{t("Ajouter un livreur")}</button>
               </form>

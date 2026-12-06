@@ -145,6 +145,8 @@ export function diditVerifier(
   apiKey: string,
   // Appelé à travers une fonction : le fetch du runtime ne doit pas être détaché de son contexte.
   fetcher: typeof fetch = (input, init) => fetch(input, init),
+  // Canal préféré : WhatsApp par défaut. Didit repasse seul en SMS si WhatsApp n'est pas possible pour ce numéro.
+  channel: "whatsapp" | "sms" = "whatsapp",
 ): PhoneVerifier {
   async function post(path: "send" | "check", body: unknown) {
     const res = await fetcher(`${DIDIT_API}/${path}/`, {
@@ -163,7 +165,7 @@ export function diditVerifier(
     ttlMs: 5 * 60 * 1000,
     maxAttempts: 3,
     async send(phone) {
-      const { status, data } = await post("send", { phone_number: phone, options: { code_size: 6, locale: "fr", preferred_channel: "sms" } });
+      const { status, data } = await post("send", { phone_number: phone, options: { code_size: 6, locale: "fr", preferred_channel: channel } });
       if (status === 400) return "invalid";
       if (status === 429) return "blocked";
       if (status !== 200) throw new Error(`didit send ${status} ${JSON.stringify(data)}`);

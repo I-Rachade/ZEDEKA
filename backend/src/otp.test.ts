@@ -126,7 +126,10 @@ describe("diditVerifier", () => {
     expect(await diditVerifier("k", fetcherFor(200, { status: "Success" }, calls)).send(PHONE)).toBe("sent");
     expect(calls[0].url).toBe("https://verification.didit.me/v3/phone/send/");
     expect((calls[0].init.headers as Record<string, string>)["x-api-key"]).toBe("k");
-    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ phone_number: PHONE, options: { preferred_channel: "sms" } });
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ phone_number: PHONE, options: { preferred_channel: "whatsapp" } });
+    // SMS seul si demandé (DIDIT_CHANNEL=sms).
+    await diditVerifier("k", fetcherFor(200, { status: "Success" }, calls), "sms").send(PHONE);
+    expect(JSON.parse(String(calls[1].init.body))).toMatchObject({ options: { preferred_channel: "sms" } });
   });
 
   it("traduit les réponses d'envoi", async () => {

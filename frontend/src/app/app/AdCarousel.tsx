@@ -39,7 +39,7 @@ function HouseBanner({ slide = false }: { slide?: boolean }) {
   return (
     <div className={slide ? "h-full w-full shrink-0 snap-center bg-amber-500" : `${frame} bg-amber-500`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- fichier statique déjà à la bonne taille (WebP 1440×630) */}
-      <img src="/pubs/zedeka-lome.webp" alt={`${t("Livré partout à Lomé")} · ${t("Repas, colis et courses Zed")}`} fetchPriority="high" draggable={false} className="h-full w-full object-cover" />
+      <img src="/pubs/zedeka-lome.webp" alt={`${t("Livré partout à Lomé")} · ${t("Repas, colis et courses libres")}`} fetchPriority="high" draggable={false} className="h-full w-full object-cover" />
     </div>
   );
 }

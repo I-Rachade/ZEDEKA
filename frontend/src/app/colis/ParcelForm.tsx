@@ -1053,6 +1053,7 @@ export default function ParcelForm({
                 <dd className="tabular-nums">{priceLater ? t("à venir") : fcfa(total)}</dd>
               </div>
               {priceLater && <p className="pt-1 text-stone-500">{t("Le prix de livraison sera calculé sur la distance dès que le destinataire aura partagé sa position.")}</p>}
+              {!priceLater && !priceToConfirm && fee > 0 && <p className="pt-1 text-stone-500">{t("Prix de livraison approximatif : le prix final est calculé par la route quand vous validez l'envoi.")}</p>}
               {priceToConfirm && <p className="pt-1 text-stone-500">{t("Sans les deux positions, la livraison est au tarif minimum : Zedeka confirmera le prix d'après l'adresse.")}</p>}
             </dl>
             <p className="flex items-start gap-2 rounded-[12px] bg-emerald-50 p-3 text-[14px] text-emerald-900">

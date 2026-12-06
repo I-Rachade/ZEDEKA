@@ -19,6 +19,8 @@ test("code promo activé sur l'accueil puis appliqué à la caisse", async ({ pa
     minSubtotal: 3000,
     restaurantId: restaurant.id,
     payer: "ZEDEKA",
+    // Sans limite par client : utilisable sans compte (un code « 1 par client » demande un compte).
+    perCustomer: 0,
     showOnHome: true,
   });
   await context.grantPermissions(["geolocation"]);

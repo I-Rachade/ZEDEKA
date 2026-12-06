@@ -355,7 +355,7 @@ export default function CoursePage() {
       </div>
 
       {sheet === "handover" && <HandoverSheet due={order.cashDue} busy={busy} onCancel={() => setSheet(null)} onConfirm={(c) => step("DELIVERED", c)} />}
-      {sheet === "issue" && <IssueSheet orderId={order.id} onClose={() => setSheet(null)} />}
+      {sheet === "issue" && <IssueSheet orderId={order.id} enRoute={order.status === "PICKED_UP"} onUpdated={setOrder} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -471,12 +471,40 @@ function HandoverSheet({ due, busy, onCancel, onConfirm }: { due: number; busy: 
   );
 }
 
-function IssueSheet({ orderId, onClose }: { orderId: string; onClose: () => void }) {
+function IssueSheet({ orderId, enRoute, onUpdated, onClose }: { orderId: string; enRoute: boolean; onUpdated: (o: DriverOrder) => void; onClose: () => void }) {
   const [kind, setKind] = useState<string>("");
   const [note, setNote] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [repriced, setRepriced] = useState<string | null>(null);
   const t = useT();
+
+  // Point de livraison faux : le livreur est au vrai lieu, le prix est recalculé par la route jusqu'à lui.
+  async function wrongPoint() {
+    setState("busy");
+    setError(null);
+    const position = await new Promise<GeolocationPosition | null>((resolve) => {
+      if (!("geolocation" in navigator)) return resolve(null);
+      navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 });
+    });
+    if (!position) {
+      setError(t("Position introuvable : activez la localisation, puis réessayez."));
+      setState("idle");
+      return;
+    }
+    try {
+      const r = await driverFetch<DriverOrder & { repriced: { deliveryFee: number; total: number; diff: number } | null; message: string | null }>(`/orders/${orderId}/wrong-point`, {
+        method: "POST",
+        body: { latitude: position.coords.latitude, longitude: position.coords.longitude },
+      });
+      onUpdated(r);
+      setRepriced(r.repriced ? t("Nouveau prix de livraison : {fee}. Encaissez {total} (+{diff}).", { fee: fcfa(r.repriced.deliveryFee), total: fcfa(r.repriced.total), diff: fcfa(r.repriced.diff) }) : t(r.message ?? "La répartition est prévenue."));
+      setState("sent");
+    } catch (e) {
+      setError(e instanceof NetworkError ? t("Pas de réseau : appelez la répartition.") : (e as Error).message);
+      setState("idle");
+    }
+  }
 
   async function send() {
     setState("busy");
@@ -501,13 +529,19 @@ function IssueSheet({ orderId, onClose }: { orderId: string; onClose: () => void
     <BottomSheet title="Un problème ?" onClose={onClose}>
       {state === "sent" ? (
         <>
-          <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{t("La répartition est prévenue et va vous rappeler. Restez joignable.")}</p>
+          <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{repriced ?? t("La répartition est prévenue et va vous rappeler. Restez joignable.")}</p>
           <button onClick={onClose} className={primary}>
             {t("Fermer")}
           </button>
         </>
       ) : (
         <>
+          {enRoute && (
+            <button disabled={state === "busy"} onClick={wrongPoint} className="w-full rounded-xl border border-amber-400 bg-amber-50 p-3 text-left text-sm text-amber-900 disabled:opacity-50">
+              <b className="block">{t("Le point de livraison est faux")}</b>
+              {t("Vous êtes au vrai lieu de livraison : le prix est recalculé par la route jusqu'ici.")}
+            </button>
+          )}
           <div className="space-y-2">
             {ISSUE_KINDS.map((k) => (
               <label key={k.value} className={`flex items-center gap-3 rounded-xl border p-3 ${kind === k.value ? "border-red-500 bg-red-50" : "border-stone-200"}`}>

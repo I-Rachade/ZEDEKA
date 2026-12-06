@@ -1,7 +1,8 @@
 import { type Request, Router } from "express";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { type ParcelTariff, type PriceGrid, parcelDeliveryFee, parcelDistanceKm, zoneForPoint } from "../delivery.js";
+import { type ParcelTariff, type PriceGrid, parcelDeliveryFee, zoneForPoint } from "../delivery.js";
+import { parcelRoadKm } from "../roadDistance.js";
 import { addressWithLandmark, firstName, hashLocationToken, isTokenShape, issueLocationLink, issueStandaloneLink, linkUsable, locationLink } from "../locationRequest.js";
 import { followMapsLink } from "../mapsLink.js";
 import { searchPlaces } from "../places.js";
@@ -60,7 +61,7 @@ export function positionRouter(prisma: PrismaClient, config: Config) {
   ) {
     const zoneId = await zoneForPoint(prisma, p);
     const zone = zoneId ? await prisma.zone.findUnique({ where: { id: zoneId }, select: { id: true, deliveryFee: true } }) : null;
-    const km = parcelDistanceKm({ latitude: o.pickupLatitude, longitude: o.pickupLongitude }, p);
+    const km = await parcelRoadKm({ latitude: o.pickupLatitude, longitude: o.pickupLongitude }, p);
     // Colis au tarif boutique : le prix fixe reste acquis, sauf si la distance donne moins cher.
     const fee = o.flatRate ? Math.min(parcelDeliveryFee(tariff, km, zone), o.deliveryFee) : parcelDeliveryFee(tariff, km, zone);
     return {

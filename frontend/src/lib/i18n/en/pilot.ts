@@ -30,7 +30,7 @@ const en: Record<string, string> = {
   "Réglée": "Resolved",
   "Livrées": "Delivered",
   "Par type": "By type",
-  "Courses Zed terminées : {n}": "Zed rides completed: {n}",
+  "Courses libres terminées : {n}": "Free rides completed: {n}",
   "Livraisons par heure": "Deliveries per hour",
   "Barres : aujourd'hui. Trait : hier.": "Bars: today. Line: yesterday.",
   "Terrain": "Field",

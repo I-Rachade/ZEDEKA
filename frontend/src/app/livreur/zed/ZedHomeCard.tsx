@@ -19,7 +19,7 @@ export default function ZedHomeCard() {
         <span className="flex-1">
           <span className="block text-lg font-bold">{zed.ride.status === "ONBOARD" ? t("Client à bord") : t("Client à chercher")}</span>
           <span className="block text-sm">
-            {t("Course Zed {code} · touchez pour l'ouvrir", {
+            {t("Course libre {code} · touchez pour l'ouvrir", {
               code: zed.ride.code,
             })}
           </span>

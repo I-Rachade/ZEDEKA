@@ -18,6 +18,8 @@ const vars = {
   ADMIN_PASSWORD,
   ADMIN_SECRET,
   OTP_DEV_CODES: "true",
+  // Prix à vol d'oiseau : les montants attendus ne dépendent pas d'un serveur d'itinéraires sur Internet.
+  ROAD_PRICING: "off",
   FRONTEND_ORIGIN: `http://localhost:${WEB_PORT}`,
 };
 const api = spawn(

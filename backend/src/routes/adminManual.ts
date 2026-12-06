@@ -10,7 +10,8 @@ import { type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { normalizePhone } from "../customer.js";
-import { foodDeliveryFee, foodDistanceKm, zoneForPoint } from "../delivery.js";
+import { foodDeliveryFee, zoneForPoint } from "../delivery.js";
+import { foodRoadKm } from "../roadDistance.js";
 import type { Notifier } from "../notify.js";
 import { availability } from "../openingHours.js";
 import { priceParcel } from "../parcel.js";
@@ -269,7 +270,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       const zones = zoneIds.length ? await prisma.zone.findMany({ where: { id: { in: zoneIds } } }) : [];
       const zone = zoneIds.map((id) => zones.find((z) => z.id === id)).find((z) => z !== undefined);
       if (!zone) throw new HttpError(400, "Zone de livraison inconnue : placez le client sur la carte");
-      const km = foodDistanceKm({ point: drop, zone: null }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
+      const km = await foodRoadKm({ point: drop, zone: null }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
       const fee = foodDeliveryFee(settings, km, zone);
       const menuItems = await prisma.menuItem.findMany({
         where: { restaurantId: restaurant.id, available: true, id: { in: input.items.map((i) => i.menuItemId) } },
@@ -421,7 +422,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       // passer l'appel au suivant (src/zed.ts). Réservée : elle part 15 min avant l'heure.
       if (!scheduledFor) await advanceRide(prisma, notifier, ride.id, now, s);
       void notifier.staff("ORDERS", {
-        title: `Course Zed ${ride.code} (${CHANNEL_LABEL[input.channel]})`,
+        title: `Course libre ${ride.code} (${CHANNEL_LABEL[input.channel]})`,
         body: `Saisie par ${author(res)} · ${input.customerName}${scheduledFor ? ` · réservée le ${hhmm(scheduledFor)}` : ""}`,
         url: "/admin/zed",
         tag: `zed-${ride.id}`,

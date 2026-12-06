@@ -193,7 +193,7 @@ export async function driverEligibilityError(prisma: PrismaClient, driverId: str
   ]);
   if (!driver || driver.deletedAt) return "Conducteur introuvable";
   if (driver.status !== "APPROVED" || !driver.active) return "Ce conducteur n'est pas validé ou son compte est suspendu";
-  if (driver.zedStatus !== "ACTIVE") return "Seuls les conducteurs Course Zed actifs assurent le transport scolaire";
+  if (driver.zedStatus !== "ACTIVE") return "Seuls les conducteurs Course libre actifs assurent le transport scolaire";
   if (kind === "SCHOOL" && !driver.schoolCleared) return "Ce conducteur n'est pas encore vérifié pour le transport d'enfants";
   if (s.schoolMaxPerDriver > 0 && load >= s.schoolMaxPerDriver) return `Ce conducteur a déjà ${load} abonnement(s) (maximum ${s.schoolMaxPerDriver} dans les réglages)`;
   return null;

@@ -230,7 +230,7 @@ function OfficeTab({ office, field }: { office: ScreenSummary; field: Field }) {
             </div>
           ))}
         </div>
-        {office.today.zedRides > 0 && <p className="mt-2 text-xs text-stone-500">{t("Courses Zed terminées : {n}", { n: office.today.zedRides })}</p>}
+        {office.today.zedRides > 0 && <p className="mt-2 text-xs text-stone-500">{t("Courses libres terminées : {n}", { n: office.today.zedRides })}</p>}
       </Section>
       <Section title="Livraisons par heure">
         <Hours today={office.hourly} yesterday={office.hourlyYesterday} hour={hour} />

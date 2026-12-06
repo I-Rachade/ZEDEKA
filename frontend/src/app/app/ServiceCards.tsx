@@ -12,7 +12,7 @@ type Card = { key: string; module?: ModuleCode; href: string; emoji: string; ima
 const CARDS: Card[] = [
   { key: "meal", href: "/app#repas", emoji: "🍽️", image: "/services/repas.webp", title: "Repas", action: "Commander", tone: "bg-emerald-50 text-emerald-800" },
   { key: "parcel", module: "PARCEL", href: "/colis", emoji: "📦", image: "/services/colis.webp", title: "Colis", action: "Envoyer", tone: "bg-sun-soft text-amber-900" },
-  { key: "ride", module: "RIDE", href: "/app/zed", emoji: "🏍️", image: "/services/zed.webp", title: "Course Zed", action: "Appeler", tone: "bg-ink-deep text-white" },
+  { key: "ride", module: "RIDE", href: "/app/zed", emoji: "🏍️", image: "/services/zed.webp", title: "Course libre", action: "Appeler", tone: "bg-ink-deep text-white" },
 ];
 
 // Les modules repris par ces cartes : la feuille Services ne les répète pas dans ses autres listes.

@@ -295,7 +295,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
         <p className="text-sm text-stone-600">
           {noPin
             ? t("Zedeka passe au code PIN : recevez un code une dernière fois, puis choisissez votre PIN.")
-            : t("Recevez un code par SMS ou par e-mail, puis choisissez un nouveau PIN.")}
+            : t("Recevez un code par WhatsApp, SMS ou e-mail, puis choisissez un nouveau PIN.")}
         </p>
       </div>
 
@@ -311,7 +311,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
           <Identifier via={via} defaultPhone={phone} note={via === "email" ? t("L'e-mail enregistré sur votre compte.") : undefined} />
           <ErrorNote message={error} />
           <button disabled={busy || wait > 0} className={primary}>
-            {busy ? t("Envoi…") : wait > 0 ? t("Patientez {n} s", { n: wait }) : via === "phone" ? t("Recevoir le code par SMS") : t("Recevoir le code par e-mail")}
+            {busy ? t("Envoi…") : wait > 0 ? t("Patientez {n} s", { n: wait }) : via === "phone" ? t("Recevoir le code par WhatsApp ou SMS") : t("Recevoir le code par e-mail")}
           </button>
         </form>
       ) : (
@@ -334,7 +334,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
           }
         >
           <p className="text-sm text-stone-600">
-            {sent.via === "phone" ? t("Code envoyé par SMS au {phone}.", { phone: prettyPhone(sent.id) }) : t("Code envoyé à {email}, s'il correspond à un compte.", { email: sent.id })}{" "}
+            {sent.via === "phone" ? t("Code envoyé par WhatsApp ou SMS au {phone}.", { phone: prettyPhone(sent.id) }) : t("Code envoyé à {email}, s'il correspond à un compte.", { email: sent.id })}{" "}
             <button type="button" onClick={() => setSent(null)} className="text-emerald-700 underline">
               {t("Changer")}
             </button>
@@ -342,7 +342,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
           <DevCode code={sent.devCode} email={sent.via === "email"} />
           <div className={`${card} space-y-4 p-4`}>
             {!verified && (
-              <Labeled label={sent.via === "phone" ? t("Code reçu par SMS") : t("Code reçu par e-mail")}>
+              <Labeled label={sent.via === "phone" ? t("Code reçu par WhatsApp ou SMS") : t("Code reçu par e-mail")}>
                 <CodeInput />
               </Labeled>
             )}

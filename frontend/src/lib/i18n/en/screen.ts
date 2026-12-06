@@ -29,7 +29,7 @@ const en: Record<string, string> = {
   "Reçues": "Received",
   "min": "min",
   "hier : {n}": "yesterday: {n}",
-  "{n} courses Zed": "{n} Zed rides",
+  "{n} courses libres": "{n} free rides",
   "livreurs en ligne": "riders online",
   "libres": "free",
   "en course": "on a job",

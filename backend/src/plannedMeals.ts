@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { foodDeliveryFee, foodDistanceKm, zoneForPoint } from "./delivery.js";
+import { foodDeliveryFee, zoneForPoint } from "./delivery.js";
+import { foodRoadKm } from "./roadDistance.js";
 import type { Notifier } from "./notify.js";
 import { availability } from "./openingHours.js";
 import { formatFcfa, priceOrder, type CartLine } from "./pricing.js";
@@ -131,7 +132,7 @@ export async function quotePlanned(
   const zones = await prisma.zone.findMany({ where: { id: { in: [zoneId, restaurant.zoneId].filter((x): x is string => !!x) } } });
   const zone = zones.find((z) => z.id === zoneId);
   if (!zone || !zone.active) throw new PlanError("Ce point de livraison est hors de nos zones");
-  const km = foodDistanceKm({ point: drop }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
+  const km = await foodRoadKm({ point: drop }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
   const fee = foodDeliveryFee(settings, km, zone);
   let priced;
   try {

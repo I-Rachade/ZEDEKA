@@ -198,7 +198,7 @@ export default function DriverLogin() {
         >
           <div>
             <h1 className="text-2xl font-bold">{t("Code PIN oublié")}</h1>
-            <p className="text-sm text-stone-600">{t("Recevez un code par SMS ou par e-mail, puis choisissez un nouveau code PIN.")}</p>
+            <p className="text-sm text-stone-600">{t("Recevez un code par WhatsApp, SMS ou e-mail, puis choisissez un nouveau code PIN.")}</p>
           </div>
           {viaChoice}
           {idField(step.id)}

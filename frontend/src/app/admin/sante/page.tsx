@@ -25,7 +25,7 @@ const vitalText = (name: VitalName, v: number | null) => (v === null ? "–" : n
 const LAST: { key: keyof Health["last"]; label: string }[] = [
   { key: "order", label: "Dernière commande de repas" },
   { key: "parcel", label: "Dernier colis" },
-  { key: "ride", label: "Dernière course Zed" },
+  { key: "ride", label: "Dernière course libre" },
   { key: "driver", label: "Dernier signal d'un livreur" },
   { key: "customer", label: "Dernière connexion d'un client" },
   { key: "restaurant", label: "Dernière connexion d'un restaurant" },
@@ -96,7 +96,7 @@ export default function HealthPage() {
             <StatTile label="Base de données" value={`${data.db.ms} ms`} hint={data.db.ms > 1000 ? "lente" : "répond"} />
             <StatTile label="Commandes de repas" value={data.today.orders} hint="aujourd'hui" />
             <StatTile label="Colis" value={data.today.parcels} hint="aujourd'hui" />
-            <StatTile label="Courses Zed" value={data.today.rides} hint="aujourd'hui" />
+            <StatTile label="Courses libres" value={data.today.rides} hint="aujourd'hui" />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Terrain" icon="rider">

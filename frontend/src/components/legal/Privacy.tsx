@@ -68,7 +68,7 @@ export default function Privacy() {
       <section>
         <h2>Durées de conservation</h2>
         <ul>
-          <li>Compte client : jusqu&apos;à sa suppression. À la suppression, compte et adresses effacés ; les commandes et courses Zed restent pour la comptabilité, sans nom, numéro, adresse ni position.</li>
+          <li>Compte client : jusqu&apos;à sa suppression. À la suppression, compte et adresses effacés ; les commandes et courses libres restent pour la comptabilité, sans nom, numéro, adresse ni position.</li>
           <li>Compte livreur ou conducteur Zed : jusqu&apos;à sa suppression (depuis le profil de l&apos;application, ou par l&apos;équipe). À la suppression, numéro, e-mail, code PIN, positions, plaque et photos du dossier Zed effacés ; le nom reste sur les courses passées et les remises d&apos;espèces.</li>
           <li>Compte partenaire : jusqu&apos;à la fin du partenariat. À la suppression, accès, équipe et dossier de candidature (coordonnées du gérant, numéro mobile money, RCCM, NIF, fichiers envoyés) effacés ; le nom du commerce reste sur les commandes et relevés.</li>
           <li>Commandes et pièces comptables : 10 ans (Acte uniforme OHADA relatif au droit comptable).</li>

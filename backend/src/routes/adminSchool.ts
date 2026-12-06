@@ -196,7 +196,7 @@ export function adminSchoolRouter(prisma: PrismaClient, config: { notifier: Noti
       return;
     }
     if (parsed.data.cleared && driver.zedStatus !== "ACTIVE") {
-      res.status(409).json({ error: "Seuls les conducteurs Course Zed actifs peuvent être vérifiés pour le transport scolaire" });
+      res.status(409).json({ error: "Seuls les conducteurs Course libre actifs peuvent être vérifiés pour le transport scolaire" });
       return;
     }
     const { cleared } = parsed.data;

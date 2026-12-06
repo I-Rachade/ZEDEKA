@@ -20,7 +20,7 @@ const MapPicker = dynamic(() => import("@/components/MapPicker"), { ssr: false }
 
 type Kind = "RIDE" | "PARCEL" | "FOOD";
 const KINDS: { value: Kind; label: string; hint: string; icon: IconName }[] = [
-  { value: "RIDE", label: "Course Zed", hint: "Moto avec chauffeur", icon: "rider" },
+  { value: "RIDE", label: "Course libre", hint: "Moto avec chauffeur", icon: "rider" },
   { value: "PARCEL", label: "Envoi de colis", hint: "Retrait et livraison", icon: "box" },
   { value: "FOOD", label: "Livraison de repas", hint: "Plats d'un restaurant", icon: "orders" },
 ];

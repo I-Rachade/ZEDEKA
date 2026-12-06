@@ -453,7 +453,7 @@ export function zedDriverRoutes(router: Router, prisma: PrismaClient, config: Dr
         data: { status: "COMPLETED", completedAt: new Date(), onboardAt: ride.onboardAt ?? new Date(), price: parsed.data.price ?? null },
       });
       if (!count) throw new HttpError(409, "Course déjà close");
-      void notifier.push("customer", ride.customerId, { title: "Course Zed terminée", body: "Merci ! Notez votre conducteur.", url: "/app/zed", tag: `zed-${ride.id}` }).catch(() => {});
+      void notifier.push("customer", ride.customerId, { title: "Course libre terminée", body: "Merci ! Notez votre conducteur.", url: "/app/zed", tag: `zed-${ride.id}` }).catch(() => {});
       res.json(await prisma.zedRide.findUniqueOrThrow({ where: { id: ride.id }, select: rideForDriver }));
     } catch (e) {
       sendError(res, e);
@@ -795,7 +795,7 @@ export function zedCustomerRoutes(router: Router, prisma: PrismaClient, notifier
       if (!count) throw new HttpError(409, ride.status === "ONBOARD" ? "Vous êtes déjà à bord" : "Course déjà close");
       await prisma.zedOffer.updateMany({ where: { rideId: ride.id, status: "SENT" }, data: { status: "CANCELLED", respondedAt: now } });
       const driverId = (await prisma.zedRide.findUniqueOrThrow({ where: { id: ride.id }, select: { driverId: true } })).driverId;
-      if (driverId) await notifier.push("driver", driverId, { title: "Course Zed annulée", body: "Le client a annulé sa demande.", url: "/livreur", tag: `zed-${ride.id}` });
+      if (driverId) await notifier.push("driver", driverId, { title: "Course libre annulée", body: "Le client a annulé sa demande.", url: "/livreur", tag: `zed-${ride.id}` });
       const { customerId: _c, ...view } = await ownRide(ride.id, customerId);
       res.json(customerView(view, secret));
     } catch (e) {

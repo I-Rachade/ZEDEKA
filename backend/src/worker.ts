@@ -55,6 +55,10 @@ export type Env = {
   ADMIN_SECRET?: string;
   OTP_DEV_CODES?: string;
   DIDIT_API_KEY?: string;
+  // Canal des codes : « sms » pour forcer le SMS ; sinon WhatsApp d'abord, SMS en secours (Didit).
+  DIDIT_CHANNEL?: string;
+  // « off » : prix des livraisons à vol d'oiseau, sans serveur d'itinéraires (tests de bout en bout).
+  ROAD_PRICING?: string;
   // E-mails des codes « PIN oublié » (Cloudflare Email Service) et adresse d'expédition, ex. « Zedeka <noreply@zedeka.poinderecharge.com> ».
   EMAIL?: SendEmailBinding;
   EMAIL_FROM?: string;
@@ -211,10 +215,11 @@ createApp(prisma, {
     ssoSecret: config.MDM_SSO_SECRET ?? "",
     fetcher: config.MDM ? (url, init) => config.MDM!.fetch(url, init) : undefined,
   },
-  // Codes de connexion par SMS via Didit (secret DIDIT_API_KEY, comme poinderecharge).
-  phoneVerifier: config.DIDIT_API_KEY ? diditVerifier(config.DIDIT_API_KEY) : undefined,
+  // Codes de connexion via Didit (secret DIDIT_API_KEY) : WhatsApp d'abord, SMS en secours ; DIDIT_CHANNEL=sms pour le SMS seul.
+  phoneVerifier: config.DIDIT_API_KEY ? diditVerifier(config.DIDIT_API_KEY, undefined, config.DIDIT_CHANNEL === "sms" ? "sms" : "whatsapp") : undefined,
   // Codes affichés à l'écran tant qu'aucun fournisseur SMS n'est branché : seulement si OTP_DEV_CODES=true.
   otpDevCodes: config.OTP_DEV_CODES === "true",
+  roadPricing: config.ROAD_PRICING !== "off",
   // Accueil et carte des restaurants gardés 20 s en mémoire (vidé à chaque modification reçue par cette instance).
   catalogCacheMs: 20_000,
   // Itinéraires : ROUTING_URL s'il est défini, sinon notre serveur OSRM (secours : serveur public de démonstration).

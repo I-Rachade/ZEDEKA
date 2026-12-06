@@ -83,7 +83,7 @@ function SchoolAdmin() {
         icon="user"
         title="Transport scolaire"
         count={s?.pending || undefined}
-        description="Abonnements mensuels maison-école des écoliers (inscrits par leur parent) et des étudiants, assurés par des conducteurs Course Zed attitrés. Paiement encaissé au bureau, enregistré ici."
+        description="Abonnements mensuels maison-école des écoliers (inscrits par leur parent) et des étudiants, assurés par des conducteurs Course libre attitrés. Paiement encaissé au bureau, enregistré ici."
       />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Abonnements en cours" value={s?.active ?? "–"} hint={s ? t("{school} écolier(s) · {student} étudiant(s)", { school: s.activeSchool, student: s.activeStudent }) : undefined} icon="user" />
@@ -274,13 +274,13 @@ function Drivers({ onChange }: { onChange: () => void }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-stone-600">
-        {t("Conducteurs Course Zed actifs. Les étudiants peuvent être confiés à tout conducteur Zed actif ; les écoliers seulement aux conducteurs vérifiés pour le transport d'enfants (casier judiciaire, entretien, références, casque enfant).")}
+        {t("Conducteurs Course libre actifs. Les étudiants peuvent être confiés à tout conducteur Zed actif ; les écoliers seulement aux conducteurs vérifiés pour le transport d'enfants (casier judiciaire, entretien, références, casque enfant).")}
       </p>
       <ErrorNote message={action.error} />
       <DataTable
         rows={data}
         rowKey={(d) => d.id}
-        empty="Aucun conducteur Course Zed actif."
+        empty="Aucun conducteur Course libre actif."
         columns={[
           {
             header: "Conducteur",

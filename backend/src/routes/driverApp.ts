@@ -35,6 +35,9 @@ import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favorite
 import { driverChatRoutes } from "../chat.js";
 import { radiusInput } from "../deliveryRadius.js";
 import { breakStreak, deliveredCounts } from "../driverBonus.js";
+import { foodDeliveryFee, parcelDeliveryFee } from "../delivery.js";
+import { roadKm } from "../roadDistance.js";
+import { wrongPointPrice } from "../wrongPoint.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -316,6 +319,8 @@ const locationInput = z.object({
   accuracy: z.number().min(0).max(100_000).optional(),
   orderId: z.string().optional(),
 });
+
+const pointInput = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) });
 
 const issueInput = z.object({
   orderId: z.string().optional(),
@@ -996,6 +1001,50 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       alarm: true,
     });
     res.status(201).json({ id: issue.id });
+  });
+
+  // Point de livraison faux (src/wrongPoint.ts) : prix recalculé par la route jusqu'à la position du livreur, au vrai
+  // lieu de livraison. Le problème est toujours signalé à l'équipe, avec l'ancien et le nouveau prix.
+  router.post("/orders/:id/wrong-point", async (req, res) => {
+    const parsed = pointInput.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    try {
+      const driverId: string = res.locals.driverId;
+      const view = await ownOrder(req.params.id, driverId);
+      if (view.driverId !== driverId) throw new HttpError(409, "La répartition a confié cette course à un autre livreur");
+      const order = await prisma.order.findUniqueOrThrow({ where: { id: view.id }, include: { restaurant: { select: { latitude: true, longitude: true } } } });
+      const from =
+        order.type === "FOOD"
+          ? order.restaurant && order.restaurant.latitude !== null && order.restaurant.longitude !== null
+            ? { latitude: order.restaurant.latitude, longitude: order.restaurant.longitude }
+            : null
+          : order.pickupLatitude !== null && order.pickupLongitude !== null
+            ? { latitude: order.pickupLatitude, longitude: order.pickupLongitude }
+            : null;
+      if (!from) throw new HttpError(409, "Position du retrait inconnue : appelez la répartition");
+      const here = parsed.data;
+      const [km, settings] = await Promise.all([roadKm(from, here), getSettings(prisma)]);
+      const newFee = order.type === "FOOD" ? foodDeliveryFee(settings, km) : parcelDeliveryFee(settings, km);
+      const result = wrongPointPrice(order, newFee);
+      if (result.applied) {
+        const { count } = await prisma.order.updateMany({
+          where: { id: order.id, status: "PICKED_UP", deliveryFee: order.deliveryFee },
+          data: { deliveryFee: result.deliveryFee, total: result.total, distanceKm: km, latitude: here.latitude, longitude: here.longitude },
+        });
+        if (!count) throw new HttpError(409, "La commande vient de changer : rechargez la course");
+      }
+      const note = `${km} km par la route. Livraison ${formatFcfa(order.deliveryFee)} → ${formatFcfa(newFee)}${result.applied ? `, à encaisser ${formatFcfa(result.total)}` : ` (non appliqué : ${result.reason})`}`;
+      const issue = await prisma.driverIssue.create({ data: { driverId, orderId: order.id, kind: "WRONG_POINT", note, latitude: here.latitude, longitude: here.longitude } });
+      const driver = await prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { name: true } });
+      await notifier.staff("DRIVERS", { title: `Point de livraison faux : ${order.code}`, body: `${driver.name} · ${note}`, url: "/admin/dispatch", tag: `issue-${issue.id}` });
+      const after = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, select: orderSelect });
+      res.json({ ...withCash(after, await employmentOf(prisma, driverId)), repriced: result.applied ? { deliveryFee: result.deliveryFee, total: result.total, diff: result.diff } : null, message: result.applied ? null : result.reason });
+    } catch (e) {
+      sendError(res, e);
+    }
   });
 
   // Espèces encaissées et pas encore remises à Zedeka : même calcul que l'écran Finances de l'admin (espèces reçues,

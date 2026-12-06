@@ -5,6 +5,7 @@ import { type NextFunction, type Request, type Response, Router } from "express"
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { foodDeliveryFee, foodDistanceKm, nearestZone, PARCEL_ZONE_ID, priceGrid, timeSurcharge, pricingMode, zoneForPoint } from "../delivery.js";
+import { foodRoadKm } from "../roadDistance.js";
 import { availability, parseHours } from "../openingHours.js";
 import { foodDetails, formatFcfa, normalizeCode, priceOrder, whatsappMessage, whatsappUrl } from "../pricing.js";
 import { fold } from "../customer.js";
@@ -479,7 +480,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Prix au km entre le restaurant et le point de livraison (tarif repas des réglages). Position inconnue d'un
     // côté : centre de la zone choisie par le client, ou de la zone du restaurant ; sinon le minimum.
     const restaurantZone = zones.find((z) => z.id === restaurant.zoneId);
-    const km = foodDistanceKm({ point: drop, zone: zone.id === input.zoneId ? zone : null }, { point: restaurant, zone: restaurantZone });
+    const km = await foodRoadKm({ point: drop, zone: zone.id === input.zoneId ? zone : null }, { point: restaurant, zone: restaurantZone });
     // Facturation par zone (réglages) : prix de la zone de livraison retenue ci-dessus.
     const fee = delivery ? foodDeliveryFee(settings, km, zone) : 0;
 
@@ -508,7 +509,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         return;
       }
       const uses = await promoUses(prisma, rule.id, { customerId: owner, phone: input.customerPhone ?? "" });
-      const r = promoDiscount(rule, { subtotal: priced.subtotal, deliveryFee: priced.deliveryFee, restaurantId: restaurant.id, ...uses }, now);
+      const r = promoDiscount(rule, { subtotal: priced.subtotal, deliveryFee: priced.deliveryFee, restaurantId: restaurant.id, ...uses, signedIn: !!owner }, now);
       if ("error" in r) {
         res.status(400).json({ error: r.error });
         return;
@@ -666,8 +667,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(404).json({ error: "Code promo inconnu" });
       return;
     }
-    const uses = await promoUses(prisma, rule.id, { customerId: await customerId(req), phone: customerPhone ?? "" });
-    const r = promoDiscount(rule, { subtotal, deliveryFee, restaurantId: restaurant.id, ...uses });
+    const who = await customerId(req);
+    const uses = await promoUses(prisma, rule.id, { customerId: who, phone: customerPhone ?? "" });
+    const r = promoDiscount(rule, { subtotal, deliveryFee, restaurantId: restaurant.id, ...uses, signedIn: !!who });
     if ("error" in r) {
       res.status(400).json({ error: r.error });
       return;

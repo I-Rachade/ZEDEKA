@@ -210,7 +210,7 @@ export default function CounterView({ data, fresh }: { data: ScreenSummary; fres
             label={t("Temps moyen")}
             value={today.avgMinutes ?? "–"}
             unit={today.avgMinutes != null ? t("min") : undefined}
-            hint={today.zedRides ? t("{n} courses Zed", { n: today.zedRides }) : today.cancelled ? t("{n} annulée(s)", { n: today.cancelled }) : undefined}
+            hint={today.zedRides ? t("{n} courses libres", { n: today.zedRides }) : today.cancelled ? t("{n} annulée(s)", { n: today.cancelled }) : undefined}
           />
         </div>
 

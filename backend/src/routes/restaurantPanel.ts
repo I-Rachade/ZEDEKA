@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { Router, type Response } from "express";
 import type { OrderStatus, Prisma, PrismaClient } from "@prisma/client";
-import { distanceKm, foodDeliveryFee, foodDistanceKm, zoneForPoint } from "../delivery.js";
+import { distanceKm, foodDeliveryFee, zoneForPoint } from "../delivery.js";
+import { foodRoadKm } from "../roadDistance.js";
 import { DISPATCH_ROUTES, favoriteDispatch } from "../favorites.js";
 import { mountFavoriteRoutes } from "./favoriteRoutes.js";
 import { normalizePhone, payoutPhoneInput, phoneTail } from "../customer.js";
@@ -657,7 +658,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     const zone = zoneIds.map((id) => zones.find((z) => z.id === id)).find((z) => z !== undefined);
     if (!zone) throw new HttpError(400, "Zone de livraison inconnue : placez le client sur la carte");
     const settings = await getSettings(prisma);
-    const km = foodDistanceKm({ point: drop, zone: drop ? null : zone }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
+    const km = await foodRoadKm({ point: drop, zone: drop ? null : zone }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
     const fee = foodDeliveryFee(settings, km, zone);
     return { restaurant, drop, zone, km, fee, toCollect: input.amount + fee };
   }

@@ -439,7 +439,7 @@ export default function Checkout({ restaurant, zones, mobileMoney, pricing, canc
                       </p>
                       {km !== null && <p className="text-[13px] text-stone-500">{t(shop ? "{km} de la boutique" : "{km} du restaurant", { km: kmLabel(km) })}</p>}
                       <p key={deliveryFee} className="anim-fade-up text-[13px] font-semibold text-stone-800">
-                        {t("Livraison : {fee}", { fee: deliveryFee === 0 ? t("gratuite") : fcfa(deliveryFee) })}
+                        {deliveryFee === 0 ? t("Livraison : {fee}", { fee: t("gratuite") }) : t("Livraison : environ {fee}", { fee: fcfa(deliveryFee) })}
                       </p>
                     </div>
                     <button type="button" onClick={() => setChanging(true)} className="shrink-0 text-[15px] font-semibold text-emerald-700">
@@ -542,7 +542,7 @@ export default function Checkout({ restaurant, zones, mobileMoney, pricing, canc
                         .join(" · ")}
                     </p>
                     {/* Le prix de la livraison dès que le point est connu, sans attendre la dernière étape. */}
-                    <p className="font-semibold text-stone-900">{t("Livraison : {fee}", { fee: deliveryFee === 0 ? t("gratuite") : fcfa(deliveryFee) })}</p>
+                    <p className="font-semibold text-stone-900">{deliveryFee === 0 ? t("Livraison : {fee}", { fee: t("gratuite") }) : t("Livraison : environ {fee}", { fee: fcfa(deliveryFee) })}</p>
                     {from !== "recipient" && (
                       <button type="button" onClick={() => setPicker(true)} className="text-emerald-700 underline">
                         {t("Ajuster sur la carte")}
@@ -832,6 +832,8 @@ export default function Checkout({ restaurant, zones, mobileMoney, pricing, canc
               <dd>{fcfa(total)}</dd>
             </div>
           </dl>
+          {/* Prix estimé à vol d'oiseau ici ; le serveur le recalcule par la route à la commande. */}
+          {delivery && feeKnown && deliveryFee > 0 && <p className="text-xs text-stone-500">{t("Prix de livraison approximatif : le prix final est calculé par la route quand vous validez la commande.")}</p>}
           {noPoint && (
             <p className="text-xs text-stone-500">{shop ? t("Indiquez le point de livraison : le prix se calcule sur la distance depuis la boutique.") : t("Indiquez le point de livraison : le prix se calcule sur la distance depuis le restaurant.")}</p>
           )}

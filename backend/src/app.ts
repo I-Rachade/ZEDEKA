@@ -1,3 +1,4 @@
+import { configureRoadDistance } from "./roadDistance.js";
 import { catalogCache, invalidateCatalog } from "./catalogCache.js";
 import { screenRouter } from "./routes/screen.js";
 import { vitalsRouter } from "./routes/vitals.js";
@@ -73,6 +74,8 @@ type Config = {
 };
 
 export function createApp(prisma: PrismaClient, config: Config) {
+  // Prix des livraisons à la distance par la route (src/roadDistance.ts) quand un serveur d'itinéraires est configuré.
+  configureRoadDistance(config.routingUrl || config.routeFetcher ? { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, timeoutMs: config.routeTimeoutMs } : null);
   const app = express();
   app.disable("x-powered-by");
   // Temps de réponse et erreurs de chaque route, pour la page « Performance » de l'admin.

@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
-import { parcelDeliveryFee, parcelDistanceKm, parcelExtraFee, PARCEL_ZONE_ID, pricingMode, zoneForPoint, type Point } from "./delivery.js";
+import { parcelDeliveryFee, parcelExtraFee, PARCEL_ZONE_ID, pricingMode, zoneForPoint, type Point } from "./delivery.js";
+import { parcelRoadKm } from "./roadDistance.js";
 import type { getSettings } from "./util.js";
 
 type Settings = Awaited<ReturnType<typeof getSettings>>;
@@ -17,7 +18,7 @@ export async function priceParcel(
 ) {
   const zoneId = (drop && (await zoneForPoint(prisma, drop))) || PARCEL_ZONE_ID;
   if (zoneId === PARCEL_ZONE_ID) await prisma.zone.upsert({ where: { id: PARCEL_ZONE_ID }, update: {}, create: { id: PARCEL_ZONE_ID, name: "Zone à déterminer", pricing: "DISTANCE", deliveryFee: 0, active: false } });
-  const km = parcelDistanceKm(pickup, { latitude: drop?.latitude ?? null, longitude: drop?.longitude ?? null });
+  const km = await parcelRoadKm(pickup, { latitude: drop?.latitude ?? null, longitude: drop?.longitude ?? null });
   const priceZone = zoneId === PARCEL_ZONE_ID ? null : await prisma.zone.findUnique({ where: { id: zoneId }, select: { id: true, name: true, deliveryFee: true } });
   const byZone = pricingMode(settings.parcelPricingMode) === "ZONE" && !!priceZone;
   return { zoneId, zoneName: priceZone?.name ?? "", km, byZone, fee: parcelDeliveryFee(settings, km, priceZone), extraFee: parcelExtraFee(category, weightKg) };

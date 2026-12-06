@@ -63,6 +63,14 @@ function Grille({ entete, lignes }: { entete: [string, string, string]; lignes: 
 
 const AConfirmer = ({ children = "à confirmer" }: { children?: string }) => <span className={s.afc}>{children}</span>;
 
+// Consigne du 6 décembre 2026 : prix et formules des commerces négociables, faits sur mesure.
+const SurMesure = ({ qui }: { qui: string }) => (
+  <p className={s.note}>
+    <strong>Prix et formules négociables.</strong> Chaque formule peut être faite sur mesure pour {qui}. Parlons-en au{" "}
+    {NUMERO}.
+  </p>
+);
+
 // Formules d'abonnement (restaurants et boutiques) : une carte par palier, la carte du milieu mise en avant.
 type Formule = { nom: string; prix: string | null; tag?: string; avantages: string[] };
 function Formules({ formules }: { formules: Formule[] }) {
@@ -73,7 +81,7 @@ function Formules({ formules }: { formules: Formule[] }) {
           {f.tag && <span className={s.tag}>{f.tag}</span>}
           <h3>{f.nom}</h3>
           <p className={s.montant}>
-            {f.prix === null ? <AConfirmer>prix à confirmer</AConfirmer> : <>{f.prix} <small>/ mois</small></>}
+            {f.prix === null ? <>Sur mesure</> : <>{f.prix} <small>/ mois</small></>}
           </p>
           <ul className={s.avantages}>
             {f.avantages.map((a) => (
@@ -254,6 +262,7 @@ export default function Decouvrir() {
                         Free : aucun abonnement, votre client paie la course. Standard et Pro : un abonnement fixe, aucun
                         pourcentage sur vos ventes, caution de 25 000 F.
                       </p>
+                      <SurMesure qui="votre restaurant" />
                     </>
                   ),
                 },
@@ -269,7 +278,8 @@ export default function Decouvrir() {
                           { nom: "Pro", prix: null, avantages: ["Tout Standard", "Stock gardé à l'entrepôt Zedeka, prêt à partir", "Vos livreurs favoris servis en premier"] },
                         ]}
                       />
-                      <p className={s.note}>Free : aucun abonnement, chaque livraison est une course. Standard et Pro : prix <AConfirmer /></p>
+                      <p className={s.note}>Free : aucun abonnement, chaque livraison est une course. Standard et Pro : prix fixé avec vous.</p>
+                      <SurMesure qui="votre boutique" />
                       <Grille
                         entete={["Offre", "Prix", "Détail"]}
                         lignes={[

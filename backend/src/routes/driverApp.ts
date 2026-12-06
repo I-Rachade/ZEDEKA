@@ -38,6 +38,7 @@ import { breakStreak, deliveredCounts } from "../driverBonus.js";
 import { foodDeliveryFee, parcelDeliveryFee } from "../delivery.js";
 import { roadKm } from "../roadDistance.js";
 import { wrongPointPrice } from "../wrongPoint.js";
+import { feeSummary } from "../driverFee.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -1078,8 +1079,14 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       orderBy: { deliveredAt: "desc" },
       select: { id: true, code: true, type: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, deliveredAt: true, zone: { select: { name: true } } },
     });
-    const driver = await prisma.driver.findUniqueOrThrow({ where: { id: res.locals.driverId }, select: { employment: true, monthlySalary: true } });
-    res.json({ ...earningsSummary(orders), ...driver, recent: orders.slice(0, 30) });
+    const [{ feeMode, zedekaShare, ...driver }, subs, settings] = await Promise.all([
+      prisma.driver.findUniqueOrThrow({ where: { id: res.locals.driverId }, select: { employment: true, monthlySalary: true, feeMode: true, zedekaShare: true } }),
+      prisma.driverSubscription.findMany({ where: { driverId: res.locals.driverId }, select: { endsAt: true } }),
+      getSettings(prisma),
+    ]);
+    // Part de Zedeka (indépendants) : pourcentage ou abonnement, montrée au livreur.
+    const fee = driver.employment === "FREELANCE" ? feeSummary({ feeMode, zedekaShare }, settings, subs) : null;
+    res.json({ ...earningsSummary(orders), ...driver, fee, recent: orders.slice(0, 30) });
   });
 
   // Accueil du livreur : note, compteurs du jour (courses, gains, espèces en main) et courses terminées aujourd'hui.

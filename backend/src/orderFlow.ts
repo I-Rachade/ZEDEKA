@@ -1,3 +1,4 @@
+import { driverRates } from "./driverFee.js";
 import type { Order, OrderStatus, Prisma, PrismaClient } from "@prisma/client";
 import { cancellationFee, driverEarning } from "./delivery.js";
 import { deliveryBonus, staffContractBonus } from "./driverBonus.js";
@@ -93,10 +94,11 @@ export async function statusUpdate(
   }
   if (to === "DELIVERED") {
     // Les salariés de Zedeka touchent leur salaire, pas de part par course.
-    const driver = current.driverId ? await prisma.driver.findUnique({ where: { id: current.driverId }, select: { employment: true } }) : null;
+    const driver = current.driverId ? await prisma.driver.findUnique({ where: { id: current.driverId }, select: { employment: true, feeMode: true, zedekaShare: true } }) : null;
     const staffDriver = driver?.employment === "STAFF";
     const settings = await getSettings(prisma);
-    update.driverEarning = staffDriver ? 0 : driverEarning({ ...current, extraFee, deliveryFee }, settings);
+    // Indépendant : pourcentage propre, ou abonnement (il garde tout) ; sinon la part des Réglages (src/driverFee.ts).
+    update.driverEarning = staffDriver ? 0 : driverEarning({ ...current, extraFee, deliveryFee }, driverRates(driver, settings));
     // Primes (src/driverBonus.ts), comprises dans la part du livreur. Indépendant : pluie et série. Salarié : primes
     // de son contrat de travail (10e livraison, paliers du jour, volume du mois), plus pluie et série si l'équipe
     // l'a choisi (réglage staffRainStreak).

@@ -1134,6 +1134,20 @@ const en: Record<string, string> = {
   "Contrat : 50. Comptés quand le partenaire devient actif.": "Contract: 50. Counted when the partner becomes active.",
   "Commerciaux : partenariats BtoB par semaine": "Sales reps: B2B partnerships per week",
   "Contrat : 5. Semaine du lundi au dimanche.": "Contract: 5. Week from Monday to Sunday.",
+  "Part de Zedeka": "Zedeka's share",
+  "Abonnement : le livreur garde 100 % des frais de livraison.": "Subscription: the rider keeps 100% of delivery fees.",
+  "Pourcentage : le livreur garde {food} % sur les repas et {parcel} % sur les colis.": "Percentage: the rider keeps {food}% on meals and {parcel}% on parcels.",
+  "Pourcentage sur la livraison": "Percentage of delivery",
+  "Réglages : {food} % / {parcel} %": "Settings: {food}% / {parcel}%",
+  "Part de Zedeka (%)": "Zedeka's share (%)",
+  "Part de Zedeka (%) : vide pour suivre les Réglages. Ignorée en mode abonnement.": "Zedeka's share (%): leave empty to follow Settings. Ignored in subscription mode.",
+  "Abonnement payé jusqu'au {date}.": "Subscription paid until {date}.",
+  "Abonnement non payé.": "Subscription not paid.",
+  "Nombre": "Number",
+  "jour(s) à {price}": "day(s) at {price}",
+  "mois à {price}": "month(s) at {price}",
+  "{days} j, du {from} au {to}": "{days} d, from {from} to {to}",
+  "{amount} d'abonnements de livreurs ({n} indépendant(s), part du jour)": "{amount} of rider subscriptions ({n} independent rider(s), today's share)",
 };
 
 export default en;

@@ -10,6 +10,7 @@ import { staffName } from "../team.js";
 import { DOCUMENT_KINDS, type DocumentKind } from "../zed.js";
 import { HttpError, write } from "./adminWrite.js";
 import { bagBalance } from "../driverBag.js";
+import { FEE_MODES, feeSummary, SUB_PLANS, subscriptionEnd, subscriptionPeriod, type SubPlan } from "../driverFee.js";
 import { getSettings } from "../util.js";
 
 // Admin : parc de motos de Zedeka (ajout, photo, retrait du service), attribution aux livreurs salariés et
@@ -69,6 +70,62 @@ export function adminFleetRouter(prisma: PrismaClient, config: { files?: FileSto
       await prisma.driverBagPayment.create({ data: { bagId: bag.id, amount: data.amount, method: data.method, note: data.note || null, createdBy: staffName(res) ?? "Direction" } });
       return bagView(id);
     }),
+  );
+  // --- Part de Zedeka sur un livreur indépendant : pourcentage, ou abonnement (src/driverFee.ts) ---
+  const feeView = async (driverId: string) => {
+    const [driver, subs, s] = await Promise.all([
+      prisma.driver.findUnique({ where: { id: driverId }, select: { employment: true, feeMode: true, zedekaShare: true } }),
+      prisma.driverSubscription.findMany({ where: { driverId }, orderBy: { createdAt: "desc" }, take: 50 }),
+      getSettings(prisma),
+    ]);
+    if (!driver) throw new HttpError(404, "Livreur introuvable");
+    return {
+      ...feeSummary(driver, s, subs),
+      employment: driver.employment,
+      settings: { foodDriverCommission: s.foodDriverCommission, parcelDriverCommission: s.parcelDriverCommission, dayPrice: s.driverSubDayPrice, monthPrice: s.driverSubMonthPrice },
+      subscriptions: subs,
+    };
+  };
+  router.get("/drivers/:id/fee", async (req, res) => {
+    try {
+      res.json(await feeView(String(req.params.id)));
+    } catch (e) {
+      if (e instanceof HttpError) res.status(e.status).json({ error: e.message });
+      else throw e;
+    }
+  });
+  router.put(
+    "/drivers/:id/fee",
+    write(z.object({ feeMode: z.enum(FEE_MODES), zedekaShare: z.number().int().min(0).max(100).nullable() }), async (data, id) => {
+      const driver = await prisma.driver.findUnique({ where: { id }, select: { employment: true } });
+      if (!driver) throw new HttpError(404, "Livreur introuvable");
+      if (driver.employment !== "FREELANCE") throw new HttpError(409, "Seul un livreur indépendant paie une part ou un abonnement");
+      await prisma.driver.update({ where: { id }, data: { feeMode: data.feeMode, zedekaShare: data.feeMode === "COMMISSION" ? data.zedekaShare : null } });
+      return feeView(id);
+    }),
+  );
+  router.post(
+    "/drivers/:id/subscriptions",
+    write(
+      z.object({
+        plan: z.enum(Object.keys(SUB_PLANS) as [SubPlan, ...SubPlan[]]),
+        count: z.number().int().min(1).max(31),
+        method: z.enum(["CASH", "MOBILE_MONEY", "RETENUE"]),
+        note: z.string().trim().max(200).optional(),
+      }),
+      async (data, id, res) => {
+        const driver = await prisma.driver.findUnique({ where: { id }, select: { employment: true } });
+        if (!driver) throw new HttpError(404, "Livreur introuvable");
+        if (driver.employment !== "FREELANCE") throw new HttpError(409, "L'abonnement concerne les livreurs indépendants");
+        const [s, subs] = await Promise.all([getSettings(prisma), prisma.driverSubscription.findMany({ where: { driverId: id }, select: { endsAt: true } })]);
+        const period = subscriptionPeriod(data.plan, data.count, subscriptionEnd(subs));
+        const amount = (data.plan === "DAY" ? s.driverSubDayPrice : s.driverSubMonthPrice) * data.count;
+        await prisma.driverSubscription.create({
+          data: { driverId: id, plan: data.plan, count: data.count, amount, method: data.method, note: data.note || null, ...period, createdBy: staffName(res) ?? "Direction" },
+        });
+        return feeView(id);
+      },
+    ),
   );
   router.post(
     "/drivers/:id/bag/return",

@@ -224,6 +224,8 @@ const settingsInput = z.object({
   salesBtobWeekTarget: z.number().int().min(0).max(10_000),
   bagStartFee: z.number().int().min(0).max(100_000),
   bagMonthlyFee: z.number().int().min(0).max(100_000),
+  driverSubDayPrice: z.number().int().min(0).max(100_000),
+  driverSubMonthPrice: z.number().int().min(0).max(1_000_000),
   bagValue: z.number().int().min(0).max(1_000_000),
 });
 

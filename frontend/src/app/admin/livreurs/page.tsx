@@ -11,6 +11,7 @@ import Link from "next/link";
 import { ConfirmDelete } from "../ConfirmDelete";
 import { DriverDocs } from "./DriverDocs";
 import { DriverBag } from "./DriverBag";
+import { DriverFee } from "./DriverFee";
 
 // Rayons de livraison proposés pour un salarié (km). La limite générale au retrait est de 15 km.
 const RADIUS_KM = Array.from({ length: 15 }, (_, i) => i + 1);
@@ -281,6 +282,7 @@ export default function DriversPage() {
                   <ServiceCodes driver={d} editable={manages} onChange={(codes) => setServices(d, codes)} />
                   <DriverDocs driver={d} showPhotos={manages} onSaved={reload} />
                   {manages && d.employment === "FREELANCE" && <DriverBag driverId={d.id} />}
+                  {manages && d.employment === "FREELANCE" && <DriverFee driverId={d.id} />}
                 </li>
               ))}
             </ul>

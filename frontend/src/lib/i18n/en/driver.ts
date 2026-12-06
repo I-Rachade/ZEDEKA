@@ -341,6 +341,12 @@ const en: Record<string, string> = {
   "Le prix ne change pas : la distance réelle reste dans la même tranche": "The price does not change: the real distance stays in the same band",
   "Commande déjà payée : le prix ne change pas, l'équipe est prévenue": "Order already paid: the price does not change, the team has been notified",
   "Colis au tarif boutique : le prix ne change pas, l'équipe est prévenue": "Parcel at shop rate: the price does not change, the team has been notified",
+  "Indépendant · ce que vous gardez": "Independent · what you keep",
+  "Abonnement : vous gardez 100 % des frais de livraison.": "Subscription: you keep 100% of delivery fees.",
+  "Payé jusqu'au {date}.": "Paid until {date}.",
+  "Abonnement à payer : voyez avec Zedeka.": "Subscription due: see Zedeka.",
+  "Vous gardez {n} % des frais de livraison.": "You keep {n}% of delivery fees.",
+  "Vous gardez {food} % sur les repas et {parcel} % sur les colis.": "You keep {food}% on meals and {parcel}% on parcels.",
 };
 
 export default en;

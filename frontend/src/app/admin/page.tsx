@@ -22,6 +22,8 @@ type Dashboard = {
     zedPlanDrivers?: number;
     leasing?: number;
     leasedBikes?: number;
+    driverPlans?: number;
+    subscribedDrivers?: number;
     cancellationFees?: number;
     salaries?: number;
     staffDrivers?: number;
@@ -231,7 +233,7 @@ export default function DashboardPage() {
     Math.round((today.revenue / today.breakEven) * 100),
   );
   const perOrder = today.orders
-    ? (today.revenue - (today.subscriptions ?? 0) - (today.zedPlans ?? 0) - (today.leasing ?? 0) - (today.cancellationFees ?? 0)) / today.orders
+    ? (today.revenue - (today.subscriptions ?? 0) - (today.zedPlans ?? 0) - (today.leasing ?? 0) - (today.driverPlans ?? 0) - (today.cancellationFees ?? 0)) / today.orders
     : 0;
   const ordersLeft =
     today.revenue < today.breakEven && perOrder > 0
@@ -483,6 +485,8 @@ export default function DashboardPage() {
             {!!today.zedPlans &&
               ` · ${t("{amount} de plans Zed ({n} conducteur(s), part du jour)", { amount: fcfa(today.zedPlans), n: today.zedPlanDrivers ?? 0 })}`}
             {!!today.leasing && ` · ${t("{amount} de leasing de motos ({n} moto(s) louée(s), part du jour)", { amount: fcfa(today.leasing), n: today.leasedBikes ?? 0 })}`}
+            {!!today.driverPlans &&
+              ` · ${t("{amount} d'abonnements de livreurs ({n} indépendant(s), part du jour)", { amount: fcfa(today.driverPlans), n: today.subscribedDrivers ?? 0 })}`}
             {!!today.cancellationFees && ` · ${t("{amount} de frais d'annulation retenus", { amount: fcfa(today.cancellationFees) })}`}
             {!!today.salaries &&
               ` · ${t(

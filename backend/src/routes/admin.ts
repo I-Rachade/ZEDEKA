@@ -269,16 +269,29 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   // Revenus fixes du jour : abonnements des commerces actifs (restaurants et boutiques), plans Zed en cours
   // (chacun ramené à la journée). Les mêmes sommes servent au tableau de bord et au rapport.
   async function recurringPerDay(now = new Date()) {
-    const [restaurants, plans, leases] = await Promise.all([
+    const [restaurants, plans, leases, driverSubs] = await Promise.all([
       prisma.restaurant.findMany({ where: { active: true, subscriptionFee: { not: null } }, select: { subscriptionFee: true } }),
       prisma.zedPayment.findMany({ where: { status: "CONFIRMED", startsAt: { lte: now }, endsAt: { gt: now } }, select: { amount: true, days: true } }),
       // Leasing de motos : prix par jour des contrats en cours.
       Promise.resolve(prisma.leaseContract?.findMany({ where: { status: "ACTIVE" }, select: { dailyRate: true } }) ?? []).catch(() => []),
+      // Abonnements des livreurs indépendants en cours (src/driverFee.ts), ramenés à la journée.
+      Promise.resolve(prisma.driverSubscription?.findMany({ where: { startsAt: { lte: now }, endsAt: { gt: now } }, select: { amount: true, days: true, driverId: true } }) ?? []).catch(() => []),
     ]);
     const subscriptions = subscriptionsPerDay(restaurants);
     const zedPlans = zedPlansPerDay(plans);
     const leasing = leasingPerDay(leases);
-    return { subscriptions, zedPlans, leasing, leasedBikes: leases.length, total: subscriptions + zedPlans + leasing, subscribedRestaurants: restaurants.length, zedPlanDrivers: plans.length };
+    const driverPlans = zedPlansPerDay(driverSubs);
+    return {
+      subscriptions,
+      zedPlans,
+      leasing,
+      driverPlans,
+      leasedBikes: leases.length,
+      total: subscriptions + zedPlans + leasing + driverPlans,
+      subscribedRestaurants: restaurants.length,
+      zedPlanDrivers: plans.length,
+      subscribedDrivers: new Set(driverSubs.map((d) => d.driverId)).size,
+    };
   }
 
   router.get("/dashboard", async (_req, res) => {
@@ -340,6 +353,8 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
               zedPlanDrivers: recurring.zedPlanDrivers,
               leasing: recurring.leasing,
               leasedBikes: recurring.leasedBikes,
+              driverPlans: recurring.driverPlans,
+              subscribedDrivers: recurring.subscribedDrivers,
               cancellationFees,
               salaries,
               staffDrivers: staff.length,

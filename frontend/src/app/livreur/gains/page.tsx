@@ -17,6 +17,8 @@ type Earnings = {
   days: { date: string; amount: number; count: number }[];
   employment: "FREELANCE" | "STAFF";
   monthlySalary: number | null;
+  // Part de Zedeka pour un indépendant : pourcentage, ou abonnement (null pour un salarié).
+  fee: { mode: "COMMISSION" | "SUBSCRIPTION"; keepFood: number; keepParcel: number; subscriptionUntil: string | null; subscriptionLate: boolean } | null;
   recent: { id: string; code: string; type: "FOOD" | "PARCEL"; driverEarning: number; driverBonus?: number; deliveredAt: string; zone: { name: string } }[];
 };
 
@@ -89,6 +91,27 @@ export default function EarningsPage() {
               <div className={`${card} p-4`}>
                 <p className="text-xs text-stone-500">{t("Salarié Zedeka · salaire mensuel")}</p>
                 <p className="text-2xl font-bold">{data.monthlySalary ? fcfa(data.monthlySalary) : t("À confirmer avec Zedeka")}</p>
+              </div>
+            )}
+            {data.fee && (
+              <div className={`${card} p-4 text-[14px]`}>
+                <p className="text-xs text-stone-500">{t("Indépendant · ce que vous gardez")}</p>
+                {data.fee.mode === "SUBSCRIPTION" ? (
+                  <>
+                    <p className="font-semibold">{t("Abonnement : vous gardez 100 % des frais de livraison.")}</p>
+                    <p className={data.fee.subscriptionLate ? "font-semibold text-red-700" : "text-stone-600"}>
+                      {data.fee.subscriptionUntil && !data.fee.subscriptionLate
+                        ? t("Payé jusqu'au {date}.", { date: new Date(data.fee.subscriptionUntil).toLocaleDateString(dateLocale(currentLang()), { day: "numeric", month: "long", timeZone: "UTC" }) })
+                        : t("Abonnement à payer : voyez avec Zedeka.")}
+                    </p>
+                  </>
+                ) : (
+                  <p className="font-semibold">
+                    {data.fee.keepFood === data.fee.keepParcel
+                      ? t("Vous gardez {n} % des frais de livraison.", { n: data.fee.keepFood })
+                      : t("Vous gardez {food} % sur les repas et {parcel} % sur les colis.", { food: data.fee.keepFood, parcel: data.fee.keepParcel })}
+                  </p>
+                )}
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">

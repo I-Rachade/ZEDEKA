@@ -449,6 +449,10 @@ model Driver {
   vehicle           VehicleType        @default(MOTO)
   employment        DriverEmployment   @default(FREELANCE)
   monthlySalary     Int? // salaire mensuel en FCFA des livreurs salariés de Zedeka
+  // Indépendant (src/driverFee.ts) : COMMISSION, Zedeka prend un % des frais ; SUBSCRIPTION, abonnement payé, il garde tout.
+  feeMode           String             @default("COMMISSION")
+  zedekaShare       Int? // % pris par Zedeka (COMMISSION) ; vide : part du livreur des Réglages
+  subscriptions     DriverSubscription[]
   zone              Zone?              @relation(fields: [zoneId], references: [id])
   zoneId            String?
   orders            Order[]
@@ -701,6 +705,8 @@ model Settings {
   salesExclusiveMonthTarget Int   @default(50) // contrat commercial : partenariats exclusifs comptés par mois
   salesBtobWeekTarget     Int     @default(5) // contrat commercial : partenariats BtoB comptés par semaine
   bagStartFee             Int     @default(2000) // sac des livreurs indépendants : forfait de départ (2 premiers mois)
+  driverSubDayPrice       Int     @default(600) // abonnement livreur indépendant à la journée (FCFA)
+  driverSubMonthPrice     Int     @default(15000) // abonnement livreur indépendant au mois (FCFA, 30 jours)
   bagMonthlyFee           Int     @default(1000) // puis forfait par mois, à partir du 3e mois
   bagValue                Int     @default(0) // valeur du sac en cas de perte (contrat : à fixer ; 0 : non fixée)
   cashRemitHour           Int     @default(0) // heure limite (0–23, Lomé) de remise des espèces du jour par les livreurs (contrats) ; 0 : pas d'heure
@@ -2370,4 +2376,24 @@ model SalesLead {
 
   @@index([status, lastActionAt])
   @@index([commercial, activeAt])
+}
+
+// Abonnement payé par un livreur indépendant (src/driverFee.ts) : plan DAY ou MONTH, `count` périodes, à la suite de
+// l'abonnement en cours. method : CASH, MOBILE_MONEY, RETENUE.
+model DriverSubscription {
+  id        String   @id @default(cuid())
+  driver    Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  driverId  String
+  plan      String
+  count     Int
+  days      Int
+  amount    Int
+  method    String
+  note      String?
+  startsAt  DateTime
+  endsAt    DateTime
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([driverId])
 }

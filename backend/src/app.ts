@@ -62,6 +62,8 @@ type Config = {
   routeFetcher?: RouteFetcher;
   // Délai d'attente d'un itinéraire : plus long avec notre serveur, qui peut être en train de démarrer.
   routeTimeoutMs?: number;
+  // Prix des livraisons par la route (src/roadDistance.ts). false : ligne droite (tests de bout en bout, sans réseau).
+  roadPricing?: boolean;
   // Parc mobile (MDM, Worker zedeka-mdm) : adresse de la console et secret partagé pour l'ouvrir depuis l'admin.
   mdm?: MdmConfig;
   // Mesure de la performance de l'API (src/apiMetrics.ts). Absente dans les tests.
@@ -75,7 +77,7 @@ type Config = {
 
 export function createApp(prisma: PrismaClient, config: Config) {
   // Prix des livraisons à la distance par la route (src/roadDistance.ts) quand un serveur d'itinéraires est configuré.
-  configureRoadDistance(config.routingUrl || config.routeFetcher ? { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, timeoutMs: config.routeTimeoutMs } : null);
+  configureRoadDistance(config.roadPricing !== false && (config.routingUrl || config.routeFetcher) ? { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, timeoutMs: config.routeTimeoutMs } : null);
   const app = express();
   app.disable("x-powered-by");
   // Temps de réponse et erreurs de chaque route, pour la page « Performance » de l'admin.

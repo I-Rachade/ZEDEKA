@@ -284,7 +284,7 @@ export default function DashboardPage() {
       >
         <Tile value={today.orders - today.parcels} label="commandes" />
         <Tile value={today.parcels} label="colis" />
-        <Tile value={data.zedToday ?? 0} label="courses Zed" />
+        <Tile value={data.zedToday ?? 0} label="courses libres" />
         {money && (
           <Tile
             value={fcfa(today.revenue).replace("FCFA", "F")}

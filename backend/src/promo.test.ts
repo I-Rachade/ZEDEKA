@@ -22,6 +22,9 @@ describe("codes promo", () => {
     expect(promoDiscount({ ...base, maxUses: 5 }, { ...order, uses: 5 }, now)).toHaveProperty("error");
     expect(promoDiscount(base, { ...order, customerUses: 1 }, now)).toEqual({ error: "Vous avez déjà utilisé ce code" });
     expect(promoDiscount({ ...base, active: false }, order, now)).toEqual({ error: "Ce code n'est pas actif" });
+    // Code limité par client : compte obligatoire.
+    expect(promoDiscount({ ...base, perCustomer: 1 }, { ...order, signedIn: false }, now)).toEqual({ error: "Connectez-vous pour utiliser ce code" });
+    expect(promoDiscount({ ...base, perCustomer: 0 }, { ...order, signedIn: false }, now)).toEqual({ discount: 1400 });
   });
   it("le code se tape sans souci de casse ni d'espaces", () => {
     expect(normalizeCode(" zed 20 ")).toBe("ZED20");

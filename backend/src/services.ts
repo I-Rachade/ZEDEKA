@@ -31,7 +31,7 @@ export type ModuleDef = {
 
 export const MODULES: readonly ModuleDef[] = [
   { code: "PARCEL", family: "DELIVERY", emoji: "📦", label: "Envoyer un colis", hint: "Un livreur récupère et dépose où vous voulez.", href: "/colis", built: true, defaultState: "ON", price: null },
-  { code: "RIDE", family: "DELIVERY", emoji: "🛵", label: "Une course pour moi", hint: "Un Zed vient vous chercher là où vous êtes.", href: "/app/zed", built: true, defaultState: "OFF", price: null },
+  { code: "RIDE", family: "DELIVERY", emoji: "🛵", label: "Course libre", hint: "Un conducteur vient vous chercher là où vous êtes.", href: "/app/zed", built: true, defaultState: "OFF", price: null },
   { code: "ERRAND", family: "ERRAND", emoji: "🛒", label: "Courses pour moi", hint: "Un livreur achète votre liste et vous l'apporte.", href: "/app/services/ERRAND", built: true, defaultState: "OFF", price: { base: 1000, unit: 0, unitLabel: null } },
   { code: "GAS", family: "ERRAND", emoji: "🔥", label: "Gaz et eau", hint: "Bouteille de gaz ou bidons d'eau livrés chez vous.", href: "/app/services/GAS", built: true, defaultState: "OFF", price: { base: 500, unit: 500, unitLabel: "article" } },
   { code: "LAUNDRY", family: "HOME", emoji: "🧺", label: "Lessive", hint: "Ramassage du linge, retour lavé et plié.", href: "/app/services/LAUNDRY", built: true, defaultState: "OFF", price: { base: 500, unit: 2500, unitLabel: "sac" } },

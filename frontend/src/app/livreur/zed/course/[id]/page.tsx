@@ -89,7 +89,7 @@ export default function ZedCourse() {
   if (!ride)
     return (
       <div>
-        <TopBar title="Course Zed" back="/livreur" />
+        <TopBar title="Course libre" back="/livreur" />
         <div className="p-4">{error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p> : <Skeleton rows={3} />}</div>
       </div>
     );

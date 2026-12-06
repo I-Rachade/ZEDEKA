@@ -235,7 +235,7 @@ function RideEntry({ r, featured = false }: { r: Ride; featured?: boolean }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">
-            {r.landmark ?? t("Course Zed")}
+            {r.landmark ?? t("Course libre")}
             {r.destination && ` → ${r.destination}`}
           </span>
           <span className="block truncate text-[13px] text-stone-500">
@@ -317,7 +317,7 @@ function ServiceEntry({ r }: { r: ServiceRequest }) {
 const ALL_PANES = [
   { key: "FOOD", label: "Repas", icon: "menu", emoji: "🍗" },
   { key: "PARCEL", label: "Colis", icon: "box", emoji: "📦" },
-  { key: "RIDE", label: "Courses Zed", icon: "rider", emoji: "🛵" },
+  { key: "RIDE", label: "Courses libres", icon: "rider", emoji: "🛵" },
   { key: "SERVICE", label: "Services", icon: "grid", emoji: "🧰" },
 ] as const;
 type Pane = (typeof ALL_PANES)[number]["key"];
@@ -406,7 +406,7 @@ export default function Orders() {
   }
 
   const empty = (k: Pane) => (
-    <Empty icon={k === "RIDE" ? "rider" : "orders"} title={k === "FOOD" ? "Aucun repas commandé" : k === "PARCEL" ? "Aucun colis envoyé" : "Aucune course Zed"}>
+    <Empty icon={k === "RIDE" ? "rider" : "orders"} title={k === "FOOD" ? "Aucun repas commandé" : k === "PARCEL" ? "Aucun colis envoyé" : "Aucune course libre"}>
       <Link href={k === "FOOD" ? "/app" : k === "PARCEL" ? "/colis" : "/app/zed"} className="text-emerald-700 underline">
         {tr(k === "FOOD" ? "Découvrir les restaurants" : k === "PARCEL" ? "Envoyer un colis" : "Appeler un Zed")}
       </Link>
@@ -459,7 +459,7 @@ export default function Orders() {
               <Split items={requests ?? []} ongoing={(r) => OPEN_STATUSES.includes(r.status)} render={(r) => <ServiceEntry key={r.id} r={r} />} />
             ) : p.key === "RIDE" ? (
               !session ? (
-                <Empty icon="rider" title="Connectez-vous pour voir vos courses Zed">
+                <Empty icon="rider" title="Connectez-vous pour voir vos courses libres">
                   <Link href="/app/connexion?suite=/app/commandes" className="text-emerald-700 underline">
                     {tr("Se connecter")}
                   </Link>

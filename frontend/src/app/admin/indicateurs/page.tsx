@@ -66,7 +66,7 @@ const PERIODS = [
 const SERVICES: { key: Service; label: string }[] = [
   { key: "food", label: "Repas" },
   { key: "parcel", label: "Colis" },
-  { key: "ride", label: "Courses Zed" },
+  { key: "ride", label: "Courses libres" },
   { key: "shop", label: "Boutiques" },
   { key: "service", label: "Services" },
 ];
@@ -79,7 +79,7 @@ const STAGES: { key: keyof Kpis["stages"]; label: string }[] = [
   { key: "deliverFood", label: "Trajet jusqu'au client (repas)" },
   { key: "parcelPickup", label: "Prise en charge d'un colis" },
   { key: "deliverParcel", label: "Trajet d'un colis" },
-  { key: "rideAccept", label: "Prise d'une course Zed" },
+  { key: "rideAccept", label: "Prise d'une course libre" },
   { key: "serviceAccept", label: "Prise d'une demande de service" },
 ];
 
@@ -140,7 +140,7 @@ export default function KpiPage() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KpiTile label="Temps de livraison" value={mins(c.deliveryMinutes.median)} now={c.deliveryMinutes.median} before={p.deliveryMinutes.median} better="down" hint="médiane, commande → livrée" />
             <KpiTile label="Livraisons les plus lentes" value={mins(c.deliveryMinutes.p90)} now={c.deliveryMinutes.p90} before={p.deliveryMinutes.p90} better="down" hint="9 sur 10 livrées avant" />
-            <KpiTile label="Courses Zed prises" value={pct(c.rideAcceptanceRate)} now={c.rideAcceptanceRate} before={p.rideAcceptanceRate} unit="pts" />
+            <KpiTile label="Courses libres prises" value={pct(c.rideAcceptanceRate)} now={c.rideAcceptanceRate} before={p.rideAcceptanceRate} unit="pts" />
             <KpiTile label="Demandes de services prises" value={pct(c.serviceAcceptanceRate)} now={c.serviceAcceptanceRate} before={p.serviceAcceptanceRate} unit="pts" />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">

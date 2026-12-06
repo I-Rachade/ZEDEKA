@@ -127,7 +127,7 @@ export default function SchoolPassAdminPage({ params }: { params: Promise<{ id: 
             }}
           >
             <label className="min-w-64 flex-1 text-sm">
-              {child ? t("Conducteur vérifié pour les enfants") : t("Conducteur Course Zed")}
+              {child ? t("Conducteur vérifié pour les enfants") : t("Conducteur Course libre")}
               <select name="driverId" required defaultValue={p.driver?.id ?? ""} className={input}>
                 <option value="" disabled>
                   {t("Choisir…")}

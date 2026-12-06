@@ -244,7 +244,7 @@ function Rides() {
     <DataTable
       rows={data}
       rowKey={(r) => r.id}
-      empty="Aucune course Zed pour l'instant."
+      empty="Aucune course libre pour l'instant."
       columns={[
         {
           header: "Course",

@@ -509,7 +509,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         return;
       }
       const uses = await promoUses(prisma, rule.id, { customerId: owner, phone: input.customerPhone ?? "" });
-      const r = promoDiscount(rule, { subtotal: priced.subtotal, deliveryFee: priced.deliveryFee, restaurantId: restaurant.id, ...uses }, now);
+      const r = promoDiscount(rule, { subtotal: priced.subtotal, deliveryFee: priced.deliveryFee, restaurantId: restaurant.id, ...uses, signedIn: !!owner }, now);
       if ("error" in r) {
         res.status(400).json({ error: r.error });
         return;
@@ -667,8 +667,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(404).json({ error: "Code promo inconnu" });
       return;
     }
-    const uses = await promoUses(prisma, rule.id, { customerId: await customerId(req), phone: customerPhone ?? "" });
-    const r = promoDiscount(rule, { subtotal, deliveryFee, restaurantId: restaurant.id, ...uses });
+    const who = await customerId(req);
+    const uses = await promoUses(prisma, rule.id, { customerId: who, phone: customerPhone ?? "" });
+    const r = promoDiscount(rule, { subtotal, deliveryFee, restaurantId: restaurant.id, ...uses, signedIn: !!who });
     if ("error" in r) {
       res.status(400).json({ error: r.error });
       return;

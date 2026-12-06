@@ -333,6 +333,14 @@ const en: Record<string, string> = {
   "📅 {rank} livraisons dans le mois : +{amount}.": "📅 {rank} deliveries in the month: +{amount}.",
   "✓ atteint": "✓ reached",
   "Espèces à remettre à Zedeka avant {hour} h.": "Cash to hand in to Zedeka before {hour}:00.",
+  "Le point de livraison est faux": "The delivery point is wrong",
+  "Vous êtes au vrai lieu de livraison : le prix est recalculé par la route jusqu'ici.": "You are at the real delivery place: the price is recalculated by road up to here.",
+  "Position introuvable : activez la localisation, puis réessayez.": "Location not found: turn on location, then try again.",
+  "Nouveau prix de livraison : {fee}. Encaissez {total} (+{diff}).": "New delivery price: {fee}. Collect {total} (+{diff}).",
+  "La répartition est prévenue.": "Dispatch has been notified.",
+  "Le prix ne change pas : la distance réelle reste dans la même tranche": "The price does not change: the real distance stays in the same band",
+  "Commande déjà payée : le prix ne change pas, l'équipe est prévenue": "Order already paid: the price does not change, the team has been notified",
+  "Colis au tarif boutique : le prix ne change pas, l'équipe est prévenue": "Parcel at shop rate: the price does not change, the team has been notified",
 };
 
 export default en;

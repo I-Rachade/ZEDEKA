@@ -2,7 +2,7 @@
 const en: Record<string, string> = {
   "Zed": "Zed",
   "Mode Zed": "Zed mode",
-  "Course Zed": "Zed ride",
+  "Course libre": "Free ride",
   "Mode Zed activé": "Zed mode enabled",
   "Activé : le bouton Zed apparaît au milieu de la barre de l'appli client et les clients peuvent appeler un Zed. Désactivé : rien n'est visible côté client ; les conducteurs peuvent toujours s'inscrire et payer leur plan.":
     "On: the Zed button appears in the middle of the customer app bar and customers can call a Zed. Off: nothing is visible to customers; drivers can still sign up and pay their plan.",
@@ -72,7 +72,7 @@ const en: Record<string, string> = {
   "Référence": "Reference",
   "Envoyé le": "Sent on",
   "Confirmer": "Confirm",
-  "Aucune course Zed pour l'instant.": "No Zed rides yet.",
+  "Aucune course libre pour l'instant.": "No free rides yet.",
   "Alertés": "Alerted",
   "Prix": "Price",
   "Note": "Rating",
@@ -136,7 +136,7 @@ const en: Record<string, string> = {
   "Photo de la moto avec la plaque": "Photo of the motorbike with its plate",
   "Client à bord": "Customer on board",
   "Client à chercher": "Customer to pick up",
-  "Course Zed {code} · touchez pour l'ouvrir": "Zed ride {code} · tap to open",
+  "Course libre {code} · touchez pour l'ouvrir": "Free ride {code} · tap to open",
   "Disponible pour les Zed": "Available for Zed",
   "Zed : pas disponible": "Zed: not available",
   "Les clients à moins de 1 km peuvent vous appeler": "Customers within 1 km can call you",

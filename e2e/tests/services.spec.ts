@@ -41,12 +41,12 @@ test("le directeur active les modules un par un et le client voit la feuille Ser
     await boss.getByRole("link", { name: "Services", exact: true }).click();
     await expect(boss).toHaveURL(/\/admin\/services$/);
     await settle(boss);
-    await setState(boss, "Course Zed", "Caché");
+    await setState(boss, "Course libre", "Caché");
     await boss.screenshot({ path: shots("01-admin-depart") });
   });
 
   await test.step("mode « livraison et moto seulement » : colis et course Zed ouverts", async () => {
-    await setState(boss, "Course Zed", "Ouvert");
+    await setState(boss, "Course libre", "Ouvert");
     await boss.screenshot({ path: shots("02-admin-livraison-et-moto") });
 
     await page.goto("/app");
@@ -56,7 +56,7 @@ test("le directeur active les modules un par un et le client voit la feuille Ser
     await page.screenshot({ path: shots("03-client-accueil-bouton-services") });
     const sheet = await openSheet(page);
     await expect(sheet.getByRole("link", { name: /^Colis/ })).toBeVisible();
-    await expect(sheet.getByRole("link", { name: /^Course Zed/ })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: /^Course libre/ })).toBeVisible();
     await expect(sheet.getByText("Autres services")).toHaveCount(0);
     await page.screenshot({ path: shots("04-client-feuille-livraison-et-moto") });
   });
@@ -99,7 +99,7 @@ test("le directeur active les modules un par un et le client voit la feuille Ser
     await setState(boss, "Colis", "Caché");
     const sheet = await openSheet(page);
     await expect(sheet.getByRole("link", { name: /^Colis/ })).toHaveCount(0);
-    await expect(sheet.getByRole("link", { name: /^Course Zed/ })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: /^Course libre/ })).toBeVisible();
     await page.screenshot({ path: shots("08-client-feuille-sans-colis") });
     await page.goto("/colis");
     await settle(page);
@@ -124,7 +124,7 @@ test("le directeur active les modules un par un et le client voit la feuille Ser
   });
 
   await test.step("tout caché : plus de bouton du milieu, l'appli garde les repas", async () => {
-    await setState(boss, "Course Zed", "Caché");
+    await setState(boss, "Course libre", "Caché");
     for (const name of ["Courses", "Lessive", "Ménage"]) await setState(boss, name, "Caché");
     await boss.screenshot({ path: shots("10-admin-tout-cache") });
     await page.goto("/app");

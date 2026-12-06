@@ -36,13 +36,16 @@ export function promoLabel(p: Pick<PromoRule, "kind" | "value" | "maxDiscount" |
 // Remise d'un code pour une commande, ou la raison du refus (message montré au client tel quel).
 export function promoDiscount(
   p: PromoRule,
-  o: { subtotal: number; deliveryFee: number; restaurantId: string; uses: number; customerUses: number },
+  o: { subtotal: number; deliveryFee: number; restaurantId: string; uses: number; customerUses: number; signedIn?: boolean },
   now = new Date(),
 ): { discount: number } | { error: string } {
   if (!p.active || (p.startsAt && p.startsAt > now)) return { error: "Ce code n'est pas actif" };
   if (p.endsAt && p.endsAt <= now) return { error: "Ce code a expiré" };
   if (p.restaurantId && p.restaurantId !== o.restaurantId) return { error: "Ce code ne vaut pas pour ce restaurant" };
   if (p.maxUses !== null && o.uses >= p.maxUses) return { error: "Ce code a déjà été utilisé le nombre de fois prévu" };
+  // Limite par client (BIENVENUE…) : seul un compte vérifié par code la fait respecter, un numéro saisi sans compte
+  // peut changer à chaque commande.
+  if (p.perCustomer > 0 && o.signedIn === false) return { error: "Connectez-vous pour utiliser ce code" };
   if (p.perCustomer > 0 && o.customerUses >= p.perCustomer) return { error: "Vous avez déjà utilisé ce code" };
   if (o.subtotal < p.minSubtotal) return { error: `Ce code vaut dès ${formatFcfa(p.minSubtotal)} de commande` };
   const raw =

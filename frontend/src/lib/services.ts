@@ -84,7 +84,7 @@ export function useModuleText() {
   const t = useT();
   const text: Record<ModuleCode, { label: string; hint: string; short: string }> = {
     PARCEL: { label: t("Envoyer un colis"), hint: t("Un livreur récupère et dépose où vous voulez."), short: t("Colis") },
-    RIDE: { label: t("Une course pour moi"), hint: t("Un Zed vient vous chercher là où vous êtes."), short: t("Course Zed") },
+    RIDE: { label: t("Course libre"), hint: t("Un conducteur vient vous chercher là où vous êtes."), short: t("Course libre") },
     ERRAND: { label: t("Courses pour moi"), hint: t("Un livreur achète votre liste et vous l'apporte."), short: t("Courses") },
     GAS: { label: t("Gaz et eau"), hint: t("Bouteille de gaz ou bidons d'eau livrés chez vous."), short: t("Gaz et eau") },
     LAUNDRY: { label: t("Lessive"), hint: t("Ramassage du linge, retour lavé et plié."), short: t("Lessive") },

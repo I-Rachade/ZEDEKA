@@ -379,7 +379,7 @@ export default function DriverHome() {
 
         {zedActive && today && today.zed.recent.length > 0 && (
           <section>
-            <h2 className="text-[17px] font-bold">{t("Dernières courses Zed")}</h2>
+            <h2 className="text-[17px] font-bold">{t("Dernières courses libres")}</h2>
             <ul className="divide-y divide-stone-200/70">
               {today.zed.recent.map((r) => (
                 <li key={r.id} className="flex items-center gap-3 py-3">
@@ -388,7 +388,7 @@ export default function DriverHome() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">
-                      {r.landmark ?? t("Course Zed")}
+                      {r.landmark ?? t("Course libre")}
                       {r.destination && ` → ${r.destination}`}
                     </span>
                     <span className="block text-[13px] text-stone-500">{[hm(r.completedAt), r.price !== null ? fcfa(r.price) : null, r.rating !== null ? `★ ${r.rating}` : null].filter(Boolean).join(" · ")}</span>

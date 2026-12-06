@@ -422,7 +422,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       // passer l'appel au suivant (src/zed.ts). Réservée : elle part 15 min avant l'heure.
       if (!scheduledFor) await advanceRide(prisma, notifier, ride.id, now, s);
       void notifier.staff("ORDERS", {
-        title: `Course Zed ${ride.code} (${CHANNEL_LABEL[input.channel]})`,
+        title: `Course libre ${ride.code} (${CHANNEL_LABEL[input.channel]})`,
         body: `Saisie par ${author(res)} · ${input.customerName}${scheduledFor ? ` · réservée le ${hhmm(scheduledFor)}` : ""}`,
         url: "/admin/zed",
         tag: `zed-${ride.id}`,

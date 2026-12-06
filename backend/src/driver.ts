@@ -92,6 +92,7 @@ export const ISSUE_KINDS = {
   RESTAURANT_CLOSED: "Restaurant fermé ou commande pas prête",
   CUSTOMER_UNREACHABLE: "Client injoignable",
   ADDRESS_NOT_FOUND: "Adresse introuvable",
+  WRONG_POINT: "Point de livraison faux",
   ACCIDENT: "Accident ou panne",
   PAYMENT: "Problème de paiement",
   OTHER: "Autre",

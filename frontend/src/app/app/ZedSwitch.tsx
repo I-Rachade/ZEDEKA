@@ -31,7 +31,7 @@ export default function ZedSwitch({ current, compact = false }: { current: "parc
           <Icon name="box" className="h-4 w-4" /> {t("Colis")}
         </Link>
         <Link href="/app/zed" replace aria-current={current === "ride" ? "page" : undefined} className={tab(current === "ride")}>
-          <Icon name="rider" className="h-4 w-4" /> {t("Course Zed")}
+          <Icon name="rider" className="h-4 w-4" /> {t("Course libre")}
         </Link>
       </nav>
       {!compact && (

@@ -9,6 +9,7 @@ import TechSignals from "@/components/TechSignals";
 import CookieNotice from "@/components/legal/CookieNotice";
 import PublicChrome from "@/components/PublicChrome";
 import { SITE_URL } from "@/lib/site";
+import { splashLinks } from "@/lib/splash";
 import "./globals.css";
 
 // Une seule famille téléchargée, pour les titres, servie par le site lui-même et mise en cache.
@@ -23,7 +24,8 @@ export async function generateMetadata(): Promise<Metadata> {
     description: t("Commandé, livré. En un clic."),
     applicationName: "Zedeka",
     openGraph: { type: "website", siteName: "Zedeka", locale: lang === "en" ? "en_GB" : "fr_FR" },
-    appleWebApp: { capable: true, title: "Zedeka", statusBarStyle: "default" },
+    // startupImage : écran vert avec le logo à l'ouverture sur iPhone, au lieu d'une page blanche.
+    appleWebApp: { capable: true, title: "Zedeka", statusBarStyle: "default", startupImage: splashLinks() },
   };
 }
 

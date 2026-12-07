@@ -13,6 +13,8 @@ const STATIC_MAX = 120; // fichiers gardés au plus (les plus anciens partent ap
 const PAGES_MAX = 40;
 const DATA_MAX = 80;
 const OFFLINE = "/hors-ligne";
+// Attente du réseau avant de montrer la dernière copie gardée d'une page de l'appli client.
+const SLOW_MS = 3000;
 // Pages de l'appli client gardées pour le hors-ligne.
 const KEPT_PAGES = /^\/(app(\/(recherche|commandes|zed))?|r\/[^/]+|colis|commande\/[^/]+)\/?$/;
 // Lectures publiques de l'API gardées pour le hors-ligne.
@@ -39,14 +41,34 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.mode === "navigate") {
     const keep = url.origin === self.location.origin && KEPT_PAGES.test(url.pathname);
+    const network = Promise.resolve(event.preloadResponse)
+      .then((preloaded) => preloaded || fetch(request))
+      .then((response) => {
+        if (keep && response.ok) event.waitUntil(save(PAGES, pageKey(url), response.clone(), PAGES_MAX));
+        return response;
+      });
+    const kept = () => (keep ? caches.open(PAGES).then((c) => c.match(pageKey(url))) : Promise.resolve(null));
+    const fallback = () => kept().then((hit) => hit || caches.match(OFFLINE)).then((hit) => hit || offlineStub());
+    if (!keep) {
+      event.respondWith(network.catch(fallback));
+      return;
+    }
+    // Réseau lent (2G/3G, antenne chargée) : au bout de SLOW_MS, la dernière copie gardée s'affiche tout de suite
+    // au lieu d'un écran vide ; la réponse du réseau, quand elle arrive, remplace la copie pour la prochaine fois.
+    // Les fichiers JS/CSS de cette copie sont gardés sur le téléphone, et les données se rechargent au réseau.
+    event.waitUntil(network.catch(() => {}));
     event.respondWith(
-      Promise.resolve(event.preloadResponse)
-        .then((preloaded) => preloaded || fetch(request))
-        .then((response) => {
-          if (keep && response.ok) event.waitUntil(save(PAGES, pageKey(url), response.clone(), PAGES_MAX));
-          return response;
-        })
-        .catch(() => (keep ? caches.open(PAGES).then((c) => c.match(pageKey(url))) : Promise.resolve(null)).then((hit) => hit || caches.match(OFFLINE)).then((hit) => hit || offlineStub())),
+      new Promise((resolve) => {
+        let done = false;
+        const answer = (r) => {
+          if (!done && r) {
+            done = true;
+            resolve(r);
+          }
+        };
+        network.then(answer, () => fallback().then(answer));
+        setTimeout(() => kept().then((hit) => (hit ? answer(hit) : network.catch(fallback).then(answer))), SLOW_MS);
+      }),
     );
     return;
   }

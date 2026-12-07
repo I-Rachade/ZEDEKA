@@ -198,6 +198,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
           closedUntil: true,
           openingHours: true,
           sponsoredUntil: true,
+          // Première bannière image active : elle devient la photo de couverture du restaurant.
+          banners: { where: { active: true, kind: "IMAGE" }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 1, select: { url: true } },
           menuItems: { where: { available: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, category: true, price: true, imageUrl: true } },
         },
       }),
@@ -243,8 +245,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
           minOrderAmount: r.minOrderAmount,
           categories,
           cuisines: cuisinesOf(r.menuItems),
-          // Photo de la carte du restaurant sur l'accueil : le premier plat qui en a une.
-          coverUrl: r.menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
+          // Photo de la carte du restaurant sur l'accueil : sa bannière s'il en a ajouté une, sinon le premier plat qui a une photo.
+          coverUrl: r.banners[0]?.url ?? r.menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
           rating: ratingOf.get(r.id) ?? null,
           promoBadge: badgeOf.get(r.id) ?? null,
           // Mise en avant payée (pub) : en tête des restaurants ouverts, badge « Sponsorisé ».
@@ -275,7 +277,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       promo: shopPromo
         ? { code: shopPromo.code, title: shopPromo.title, label: promoLabel(shopPromo), kind: shopPromo.kind, value: shopPromo.value, maxDiscount: shopPromo.maxDiscount, minSubtotal: shopPromo.minSubtotal, endsAt: shopPromo.endsAt }
         : null,
-      coverUrl: restaurant.menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
+      // Couverture en haut de la page : la première bannière image du restaurant, sinon la photo du premier plat.
+      coverUrl: restaurant.banners.find((b) => b.kind === "IMAGE")?.url ?? restaurant.menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
       rating,
       openingHours: parseHours(restaurant.openingHours),
       // Ouvert ou fermé : recalculé à chaque visite (l'heure change, pas la carte).

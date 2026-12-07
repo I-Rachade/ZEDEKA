@@ -26,6 +26,9 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: { type: "website", siteName: "Zedeka", locale: lang === "en" ? "en_GB" : "fr_FR" },
     // startupImage : écran vert avec le logo à l'ouverture sur iPhone, au lieu d'une page blanche.
     appleWebApp: { capable: true, title: "Zedeka", statusBarStyle: "default", startupImage: splashLinks() },
+    // Next 15 n'écrit plus que « mobile-web-app-capable » ; Safari sur iPhone lit encore l'ancienne balise pour
+    // afficher l'écran de démarrage (apple-touch-startup-image). Sans elle, l'iPhone garde la page blanche.
+    other: { "apple-mobile-web-app-capable": "yes" },
   };
 }
 

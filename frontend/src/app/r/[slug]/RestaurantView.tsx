@@ -66,13 +66,17 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
   const open = restaurant.availability.open;
   // Commerce de type Boutique : mêmes écrans, avec les mots d'une boutique (article au lieu de plat).
   const shop = restaurant.kind === "SHOP";
-  const banners = restaurant.banners ?? [];
   const t = useT();
   const router = useRouter();
   const favorites = useStored<string[]>(FAVORITES_KEY) ?? [];
   const favorite = favorites.includes(restaurant.slug);
   const toggleFavorite = () => writeStored(FAVORITES_KEY, favorite ? favorites.filter((s) => s !== restaurant.slug) : [restaurant.slug, ...favorites]);
-  const cover = restaurant.coverUrl ?? null;
+  // La première bannière image du commerce sert de couverture, en entier sur toute la largeur (le serveur la met dans coverUrl).
+  const allBanners = restaurant.banners ?? [];
+  const coverBanner = allBanners.find((b) => b.kind === "IMAGE") ?? null;
+  const cover = coverBanner?.url ?? restaurant.coverUrl ?? null;
+  // Les autres bannières restent dans le carrousel sous la fiche, sans répéter celle du haut.
+  const banners = coverBanner ? allBanners.filter((b) => b.id !== coverBanner.id) : allBanners;
   // Pourcentage sur toute la carte, sans minimum : prix remisés, l'ancien barré (le serveur applique la remise).
   const pct = restaurant.promo?.kind === "PERCENT" && !restaurant.promo.minSubtotal && !restaurant.promo.maxDiscount ? restaurant.promo.value : 0;
   const struck = pct > 0;
@@ -151,10 +155,12 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
         <div className="min-w-0">
           {/* Photo de couverture, boutons ronds par-dessus, puis la carte d'identité qui la chevauche. */}
           <header className="-mx-4 sm:mx-0">
-            <div className={`relative h-56 overflow-hidden sm:h-64 sm:rounded-[12px] ${cover ? "bg-stone-200" : patternClass(restaurant.name)} ${open ? "" : "grayscale"}`}>
+            <div
+              className={`relative overflow-hidden sm:rounded-[12px] ${coverBanner ? "aspect-[16/9]" : "h-56 sm:h-64"} ${cover ? "bg-stone-200" : patternClass(restaurant.name)} ${open ? "" : "grayscale"}`}
+            >
               {cover && (
-                // eslint-disable-next-line @next/next/no-img-element -- photo d'un plat du restaurant, décorative
-                <img src={cover} alt="" decoding="async" fetchPriority="high" className="h-full w-full object-cover" />
+                // eslint-disable-next-line @next/next/no-img-element -- bannière ou photo d'un plat du restaurant
+                <img src={cover} alt={coverBanner?.title ?? ""} decoding="async" fetchPriority="high" className="h-full w-full object-cover" />
               )}
               <div className="absolute inset-x-0 top-0 flex justify-between px-4 pt-[calc(0.75rem+env(safe-area-inset-top))]">
                 <button
@@ -176,7 +182,8 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
                 </button>
               </div>
             </div>
-            <div className="relative mx-4 -mt-16 card-gloss rounded-[12px] bg-surface/95 p-4 backdrop-blur">
+            {/* Avec une bannière, la fiche passe dessous pour ne rien cacher (logo, plats) ; sinon elle chevauche la photo. */}
+            <div className={`relative mx-4 ${coverBanner ? "mt-3 sm:mx-0" : "-mt-16"} card-gloss rounded-[12px] bg-surface/95 p-4 backdrop-blur`}>
               <div className="flex items-start gap-3">
                 {restaurant.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element -- logo fourni par le restaurant

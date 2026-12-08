@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiGet, fcfa, type Restaurant } from "@/lib/api";
 import { getCart, reorderLines, saveCart } from "@/lib/cart";
-import { customerFetch, useSession, type HistoryEntry } from "@/lib/customer";
+import { customerFetch, km, useSession, type HistoryEntry } from "@/lib/customer";
 import { trackHref } from "@/lib/device";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { MODULE_EMOJI, OPEN_STATUSES, STATUS_COLOR, STATUS_TEXT, type ServiceRequest } from "@/lib/serviceRequests";
@@ -70,6 +70,7 @@ function Entry({ h }: { h: HistoryEntry }) {
               </span>
               <span className="block truncate text-[13px] text-stone-500">
                 {h.code} · {h.items?.length ? `${t("{n} article(s)", { n: h.items.reduce((n, i) => n + i.quantity, 0) })} · ` : ""}
+                {h.distanceKm != null ? `${km(h.distanceKm)} · ` : ""}
                 {fcfa(h.total)}
               </span>
             </span>
@@ -99,7 +100,8 @@ function Entry({ h }: { h: HistoryEntry }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{t(h.title)}</span>
           <span className="block truncate text-[13px] text-stone-500">
-            {h.status === "CANCELLED" ? t("Annulée") : h.kind === "PARCEL" ? t("Livré") : t("Livrée")} · {dateTime(h.createdAt, locale)} · {fcfa(h.total)}
+            {h.status === "CANCELLED" ? t("Annulée") : h.kind === "PARCEL" ? t("Livré") : t("Livrée")} · {dateTime(h.createdAt, locale)} · {h.distanceKm != null ? `${km(h.distanceKm)} · ` : ""}
+            {fcfa(h.total)}
           </span>
         </span>
       </Link>

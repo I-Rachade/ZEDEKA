@@ -207,6 +207,9 @@ export default function CoursePage() {
               </span>
               <h1 className="mt-2 text-[24px] font-bold leading-tight">{title}</h1>
               <p className="text-[14px] text-stone-600">{address}</p>
+              {order.distanceKm != null && (
+                <p className="mt-1 text-[13px] font-semibold text-stone-700">{t("Distance de livraison : {km} km", { km: order.distanceKm.toFixed(1).replace(".", ",") })}</p>
+              )}
               {pickedUp && dropHint && <p className="mt-1 text-sm font-medium text-emerald-700">{dropHint}</p>}
               {!pickedUp && !order.restaurant && order.pickupLatitude !== null && <p className="mt-1 text-sm font-medium text-emerald-700">{t("Position GPS donnée par l'expéditeur")}</p>}
             </div>

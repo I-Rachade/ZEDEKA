@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import Shell, { type NavBadge, type NavGroup } from "@/components/panel/Shell";
+import Shell, { type NavBadge, type NavGroup, type NavItem } from "@/components/panel/Shell";
 import { adminFetch, BACK_OFFICE_HOME, backOfficeMayOpen, getToken, onSessionExpired, ROLE_LABEL, roleOf, saveStaff, seesEverything, sessionHasExpired, setToken, useStaff, type Staff } from "@/lib/admin";
 import { onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 import NotificationCenter from "./NotificationCenter";
@@ -144,87 +144,82 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           ]
         : null;
 
-  const nav: NavGroup[] = backOfficeNav ?? [
-    { items: [{ href: "/admin", label: "Tableau de bord", icon: "home", exact: true }] },
-    {
-      title: "Commandes",
-      items: [
+  // Menu rangé par métier. Chaque groupe se replie ; on ne garde que les entrées permises au rôle,
+  // et un groupe vide disparaît. Dispatcheur : opérations et livreurs ; managerin : + clients et partenaires.
+  const notDispatcher = role !== "DISPATCHER";
+  type Entry = NavItem & { show?: boolean };
+  const group = (title: string | undefined, entries: Entry[]): NavGroup => ({ title, items: entries.filter((e) => e.show !== false) });
+  const nav: NavGroup[] = (
+    backOfficeNav ?? [
+      group(undefined, [{ href: "/admin", label: "Tableau de bord", icon: "home", exact: true }]),
+      group("Opérations", [
         { href: "/admin/dispatch", label: "Répartition", icon: "dispatch", count: counts?.toDispatch, badges: badges.dispatch },
         { href: "/admin/commandes", label: "Commandes", icon: "orders", count: counts?.newOrders, badges: badges.orders },
         { href: "/admin/colis", label: "Colis", icon: "box", badges: badges.parcels },
+        { href: "/admin/repas-planifies", label: "Repas planifiés", icon: "clock", show: notDispatcher },
+        { href: "/admin/bilan", label: "Bilan du jour", icon: "shield", show: director },
+      ]),
+      group("Clients", [
+        { href: "/admin/demandes", label: "Demandes", icon: "phone", count: counts?.openRequests, badges: badges.requests, show: notDispatcher },
+        { href: "/admin/crm", label: "Suivi CRM", icon: "team", count: counts?.crmDue, badges: badges.crm, show: notDispatcher },
+        { href: "/admin/crm/prospects", label: "Prospects", icon: "pin", show: notDispatcher },
+        { href: "/admin/entreprises", label: "Entreprises", icon: "team", show: notDispatcher },
+      ]),
+      group("Services", [
         { href: "/admin/services/demandes", label: "Demandes services", icon: "grid" },
-        ...(role !== "DISPATCHER" ? [{ href: "/admin/repas-planifies", label: "Repas planifiés", icon: "clock" as const }] : []),
-        ...(role !== "DISPATCHER" ? [{ href: "/admin/entreprises", label: "Entreprises", icon: "team" as const }] : []),
-        ...(role !== "DISPATCHER" ? [{ href: "/admin/demandes", label: "Demandes", icon: "phone" as const, count: counts?.openRequests, badges: badges.requests }] : []),
-        ...(role !== "DISPATCHER" ? [{ href: "/admin/crm", label: "Suivi CRM", icon: "team" as const, count: counts?.crmDue, badges: badges.crm }] : []),
-      ],
-    },
-    director
-      ? {
-          title: "Partenaires",
-          items: [
-            { href: "/admin/candidatures", label: "Candidatures", icon: "bell", count: counts?.pendingVendors, badges: badges.vendors },
-            { href: "/admin/restaurants", label: "Commerces", icon: "store", badges: badges.restaurants },
-            { href: "/admin/marchands", label: "Marchands", icon: "bag" },
-            { href: "/admin/logistique", label: "Logistique", icon: "box" },
-            { href: "/admin/livreurs", label: "Livreurs", icon: "rider", count: counts?.pendingDrivers, badges: badges.drivers },
-            { href: "/admin/motos", label: "Parc motos", icon: "rider" },
-            { href: "/admin/leasing", label: "Leasing motos", icon: "wallet", count: counts?.leasePayments, badges: badges.lease },
-            { href: "/admin/recharge", label: "Recharge", icon: "fire" },
-            { href: "/admin/assurance", label: "Assurance et crédit", icon: "shield" },
-            { href: "/admin/zed", label: "Zed", icon: "car", count: counts?.zedToReview, badges: badges.zed },
-            { href: "/admin/ecole", label: "Transport scolaire", icon: "user", count: counts?.schoolPending, badges: badges.school },
-            { href: "/admin/zones", label: "Zones", icon: "map" },
-          ],
-        }
-      : manager
-        ? {
-            title: "Partenaires",
-            items: [
-              { href: "/admin/partenaires", label: "Restaurants et boutiques", icon: "store", badges: badges.restaurants },
-              { href: "/admin/livreurs", label: "Livreurs", icon: "rider", count: counts?.pendingDrivers, badges: badges.drivers },
-              { href: "/admin/motos", label: "Parc motos", icon: "rider" },
-            ],
-          }
-        : {
-            title: "Équipe terrain",
-            items: [{ href: "/admin/livreurs", label: "Livreurs", icon: "rider", count: counts?.pendingDrivers, badges: badges.drivers }, { href: "/admin/motos", label: "Parc motos", icon: "rider" }],
-          },
-    ...(director
-      ? [
-          {
-            title: "Gestion",
-            items: [
-              { href: "/admin/finances", label: "Finances", icon: "wallet", count: counts?.cashOrders, badges: badges.finances },
-              { href: "/admin/rapport", label: "Rapport", icon: "chart" },
-              { href: "/admin/indicateurs", label: "Indicateurs (KPI)", icon: "chart" },
-              { href: "/admin/comptabilite", label: "Comptabilité", icon: "receipt", count: counts?.payrollToPay, badges: badges.accounting },
-              { href: "/admin/rh", label: "Ressources humaines", icon: "team", count: counts?.hrLeaves, badges: badges.hr },
-              { href: "/admin/publicites", label: "Publicités", icon: "globe" },
-              { href: "/admin/mises-en-avant", label: "Mises en avant", icon: "globe" },
-              { href: "/admin/zedeka-plus", label: "Zedeka+", icon: "tag" },
-              { href: "/admin/defis", label: "Défis livreurs", icon: "chart" },
-              { href: "/admin/nouveautes", label: "Nouveautés", icon: "reel" },
-              { href: "/admin/promotions", label: "Promotions", icon: "tag" },
-              { href: "/admin/equipe", label: "Équipe", icon: "user" },
-              { href: "/admin/services", label: "Services", icon: "grid", exact: true },
-              { href: "/admin/reglages", label: "Réglages", icon: "settings" },
-              { href: "/admin/sante", label: "Santé", icon: "shield" },
-              { href: "/admin/performance", label: "Performance de l'appli", icon: "clock" },
-              { href: "/admin/bilan", label: "Bilan du jour", icon: "shield" },
-              { href: "/admin/ecrans", label: "Écran du bureau", icon: "chart" },
-              { href: "/admin/mobile", label: "Appli mobile", icon: "phone" },
-              { href: "/admin/mdm", label: "Parc mobile", icon: "phone" },
-            ],
-          } satisfies NavGroup,
-        ]
-      : []),
-  ];
+        { href: "/admin/zed", label: "Zed", icon: "car", count: counts?.zedToReview, badges: badges.zed, show: director },
+        { href: "/admin/ecole", label: "Transport scolaire", icon: "user", count: counts?.schoolPending, badges: badges.school, show: director },
+        { href: "/admin/logistique", label: "Logistique", icon: "box", show: director },
+        { href: "/admin/services", label: "Catalogue des services", icon: "grid", exact: true, show: director },
+      ]),
+      group("Partenaires", [
+        { href: "/admin/candidatures", label: "Candidatures", icon: "bell", count: counts?.pendingVendors, badges: badges.vendors, show: director },
+        { href: "/admin/restaurants", label: "Commerces", icon: "store", badges: badges.restaurants, show: director },
+        { href: "/admin/partenaires", label: "Restaurants et boutiques", icon: "store", badges: badges.restaurants, show: manager },
+        { href: "/admin/marchands", label: "Marchands", icon: "bag", show: director },
+      ]),
+      group("Livreurs et motos", [
+        { href: "/admin/livreurs", label: "Livreurs", icon: "rider", count: counts?.pendingDrivers, badges: badges.drivers },
+        { href: "/admin/motos", label: "Parc motos", icon: "rider" },
+        { href: "/admin/leasing", label: "Leasing motos", icon: "wallet", count: counts?.leasePayments, badges: badges.lease, show: director },
+        { href: "/admin/recharge", label: "Recharge", icon: "fire", show: director },
+        { href: "/admin/assurance", label: "Assurance et crédit", icon: "shield", show: director },
+        { href: "/admin/defis", label: "Défis livreurs", icon: "chart", show: director },
+      ]),
+      group("Marketing", [
+        { href: "/admin/promotions", label: "Promotions", icon: "tag", show: director },
+        { href: "/admin/zedeka-plus", label: "Zedeka+", icon: "tag", show: director },
+        { href: "/admin/publicites", label: "Publicités", icon: "globe", show: director },
+        { href: "/admin/mises-en-avant", label: "Mises en avant", icon: "globe", show: director },
+        { href: "/admin/nouveautes", label: "Nouveautés", icon: "reel", show: director },
+      ]),
+      group("Argent et chiffres", [
+        { href: "/admin/finances", label: "Finances", icon: "wallet", count: counts?.cashOrders, badges: badges.finances, show: director },
+        { href: "/admin/comptabilite", label: "Comptabilité", icon: "receipt", count: counts?.payrollToPay, badges: badges.accounting, show: director },
+        { href: "/admin/rapport", label: "Rapport", icon: "chart", show: director },
+        { href: "/admin/indicateurs", label: "Indicateurs (KPI)", icon: "chart", show: director },
+      ]),
+      group("Équipe", [
+        { href: "/admin/equipe", label: "Comptes de l'équipe", icon: "user", show: director },
+        { href: "/admin/rh", label: "Ressources humaines", icon: "team", count: counts?.hrLeaves, badges: badges.hr, show: director },
+      ]),
+      group("Système", [
+        { href: "/admin/reglages", label: "Réglages", icon: "settings", show: director },
+        { href: "/admin/zones", label: "Zones", icon: "map", show: director },
+        { href: "/admin/sante", label: "Santé", icon: "shield", show: director },
+        { href: "/admin/performance", label: "Performance de l'appli", icon: "clock", show: director },
+        { href: "/admin/ecrans", label: "Écran du bureau", icon: "chart", show: director },
+        { href: "/admin/mobile", label: "Appli mobile", icon: "phone", show: director },
+        { href: "/admin/mdm", label: "Parc mobile", icon: "phone", show: director },
+      ]),
+    ]
+  ).filter((g) => g.items.length > 0);
 
   return (
     <Shell
       area="Admin"
       nav={nav}
+      collapsible
       mobileNav={
         role === "ACCOUNTANT"
           ? ["/admin/comptabilite", "/admin/finances", "/admin/rapport", "/admin/leasing"]

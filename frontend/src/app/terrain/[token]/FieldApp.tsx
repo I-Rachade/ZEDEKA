@@ -362,7 +362,10 @@ function LeadForm({
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   // Brouillon gardé sur le téléphone : une coupure de réseau ou un appel ne fait rien perdre.
   useEffect(() => {
-    if (draftKey) localStorage.setItem(draftKey, JSON.stringify(d));
+    // Sans la position : elle n'est pas gardée en clair sur le téléphone, le prospecteur la reprend sur place.
+    if (!draftKey) return;
+    const { latitude: _lat, longitude: _lng, locationAccuracy: _acc, ...kept } = d;
+    localStorage.setItem(draftKey, JSON.stringify(kept));
   }, [d, draftKey]);
   const locked = !!lead?.accountCreatedAt;
 

@@ -89,6 +89,7 @@ export type Env = {
   FORMS_LIMITER?: RateLimit;
   APPLY_LIMITER?: RateLimit;
   IP_BURST_LIMITER?: RateLimit;
+  PARTNER_LIMITER?: RateLimit;
   // Dépôt GitHub dont la branche « bilan » porte le rapport du workflow « Bilan quotidien » (défaut : I-Rachade/ZEDEKA).
   GITHUB_REPO?: string;
   // Jeton GitHub à grain fin (ce dépôt seulement, « Actions : lecture et écriture ») : lance le workflow « Bilan
@@ -166,6 +167,7 @@ const audit: AuditConfig = {
     formulaires: Boolean(config.FORMS_LIMITER),
     candidatures: Boolean(config.APPLY_LIMITER),
     rafales: Boolean(config.IP_BURST_LIMITER),
+    "API partenaires": Boolean(config.PARTNER_LIMITER),
   },
 };
 // Toutes les 5 minutes : tests de santé de l'API, relevés d'activité, puis anomalies (alerte si grave).
@@ -237,6 +239,7 @@ createApp(prisma, {
     forms: config.FORMS_LIMITER,
     applications: config.APPLY_LIMITER,
     ipBurst: config.IP_BURST_LIMITER,
+    partner: config.PARTNER_LIMITER,
   },
 }).listen(PORT);
 

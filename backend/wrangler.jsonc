@@ -33,7 +33,9 @@
     { "name": "FORMS_LIMITER", "namespace_id": "72804", "simple": { "limit": 10, "period": 60 } },
     { "name": "APPLY_LIMITER", "namespace_id": "72805", "simple": { "limit": 3, "period": 60 } },
     // Plafond large par adresse seule (connexions et codes) : une adresse d'opérateur sert des centaines de téléphones.
-    { "name": "IP_BURST_LIMITER", "namespace_id": "72806", "simple": { "limit": 120, "period": 60 } }
+    { "name": "IP_BURST_LIMITER", "namespace_id": "72806", "simple": { "limit": 120, "period": 60 } },
+    // API des partenaires (Asigame Live) : un seul serveur envoie positions et statuts de tous ses livreurs.
+    { "name": "PARTNER_LIMITER", "namespace_id": "72807", "simple": { "limit": 600, "period": 60 } }
   ],
   // Serveur d'itinéraires (OSRM, réseau routier du Togo) pour l'écran « Naviguer » des livreurs : Cloudflare Containers,
   // image construite depuis osrm/Dockerfile à chaque déploiement. Démarré à la demande, arrêté après 30 min sans

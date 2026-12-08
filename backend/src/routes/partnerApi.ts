@@ -2,14 +2,14 @@
 // en-tête « Authorization: Bearer zdk_… ». Documentation pour le partenaire : backend/API-PARTENAIRES.md.
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { z } from "zod";
-import type { ApiPartner, PrismaClient } from "@prisma/client";
+import type { ApiPartner, Prisma, PrismaClient } from "@prisma/client";
 import { cashDue } from "../driver.js";
 import type { Notifier } from "../notify.js";
 import { OPEN } from "../orderFlow.js";
 import { priceParcel } from "../parcel.js";
 import { formatFcfa } from "../pricing.js";
 import { hashPartnerToken, KEY_PREFIX, newPartnerToken, newWebhookSecret, partnerView } from "../partnerApi.js";
-import { isDirector } from "../team.js";
+import { isDirector, staffName } from "../team.js";
 import { createOrderWithCode, firstError, getSettings, phone, webUrl } from "../util.js";
 
 const point = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) });
@@ -175,7 +175,8 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
   // ----- API 2 : courses Zedeka livrées par les livreurs du partenaire -----
 
   async function offeredJob(partnerId: string, code: string) {
-    return prisma.partnerOrder.findFirst({ where: { partnerId, direction: "OFFER", order: { code: code.toUpperCase() } }, include: { order: { select: { id: true, code: true } } } });
+    // releasedAt posé quand le livreur du partenaire a rendu la course (« failed ») : elle n'est plus à lui.
+    return prisma.partnerOrder.findFirst({ where: { partnerId, direction: "OFFER", releasedAt: null, order: { code: code.toUpperCase() } }, include: { order: { select: { id: true, code: true } } } });
   }
 
   // Un livreur du partenaire accepte : premier arrivé, et seulement si aucun livreur Zedeka ne l'a prise entre-temps.
@@ -213,7 +214,8 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
   });
 
   async function takenJob(partnerId: string, code: string) {
-    return prisma.partnerOrder.findFirst({ where: { partnerId, direction: "OFFER", takenAt: { not: null }, order: { code: code.toUpperCase() } }, include: { order: { select: { id: true, code: true } } } });
+    // Course réattribuée à un livreur Zedeka depuis l'admin : le partenaire n'y touche plus (ni position, ni statut).
+    return prisma.partnerOrder.findFirst({ where: { partnerId, direction: "OFFER", takenAt: { not: null }, releasedAt: null, order: { code: code.toUpperCase(), driverId: null } }, include: { order: { select: { id: true, code: true } } } });
   }
 
   router.post("/courses/:code/position", async (req, res) => {
@@ -238,17 +240,22 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
       await prisma.partnerOrder.update({ where: { id: link.id }, data: { latitude: parsed.data.latitude, longitude: parsed.data.longitude, locationAt: now } });
     }
     if (parsed.data.status === "picked_up") {
-      const { count } = await prisma.order.updateMany({ where: { id: job.id, status: { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] } }, data: { status: "PICKED_UP", pickedUpAt: now } });
+      // Repas : récupéré seulement une fois prêt (le restaurant l'a marqué « prêt ») ; colis : dès qu'il est ouvert.
+      const { count } = await prisma.order.updateMany({
+        where: { id: job.id, driverId: null, OR: [{ type: "PARCEL", status: { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] } }, { status: "READY" }] },
+        data: { status: "PICKED_UP", pickedUpAt: now },
+      });
       if (!count) return send(res, 409, "Statut impossible pour cette course");
     } else if (parsed.data.status === "delivered") {
-      const { count } = await prisma.order.updateMany({ where: { id: job.id, status: "PICKED_UP" }, data: { status: "DELIVERED", deliveredAt: now, closedBy: "PARTNER" } });
+      const { count } = await prisma.order.updateMany({ where: { id: job.id, driverId: null, status: "PICKED_UP" }, data: { status: "DELIVERED", deliveredAt: now, closedBy: "PARTNER" } });
       if (!count) return send(res, 409, "La course doit d'abord être récupérée");
     } else {
       // Échec : la course revient à Zedeka, qui la répartit à nouveau (elle n'est plus reproposée au partenaire).
       const open = await prisma.order.findFirst({ where: { id: job.id, status: { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] } }, select: { id: true } });
       if (!open) return send(res, 409, "Course déjà récupérée : appelez le support Zedeka");
       // Le lien reste (sans livreur) : la course n'est pas reproposée au partenaire et revient à la répartition Zedeka.
-      await prisma.partnerOrder.update({ where: { id: link.id }, data: { takenAt: null, courierName: null, courierPhone: null, latitude: null, longitude: null, locationAt: null } });
+      // releasedAt : le partenaire ne peut plus la reprendre (ni accepter, ni position, ni statut).
+      await prisma.partnerOrder.update({ where: { id: link.id }, data: { takenAt: null, releasedAt: now, courierName: null, courierPhone: null, latitude: null, longitude: null, locationAt: null } });
       void config.notifier.staff("ORDERS", { title: `${job.code} rendu par ${p.name}`, body: parsed.data.reason ?? "Le livreur du partenaire ne peut pas faire la course", url: `/admin/commandes/${job.id}`, tag: `order-${job.id}`, alarm: true });
     }
     res.json({ ok: true, status: parsed.data.status });
@@ -289,6 +296,48 @@ export function adminApiPartnersRouter(prisma: PrismaClient) {
     if (!parsed.success) return send(res, 400, firstError(parsed.error));
     const { count } = await prisma.apiPartner.updateMany({ where: { id: String(req.params.id) }, data: parsed.data });
     if (!count) return send(res, 404, "Partenaire introuvable");
+    res.json({ ok: true });
+  });
+
+  // Reversements (Finances) : courses Zedeka livrées par un livreur du partenaire. L'argent encaissé auprès du client
+  // est reversé par le partenaire à Zedeka, puis la course est marquée « versé ». Droits : ceux de /finance (team.ts).
+  const remittanceWhere = { direction: "OFFER", takenAt: { not: null }, releasedAt: null, order: { status: "DELIVERED" as const, driverId: null } };
+  const remittanceInclude = {
+    partner: { select: { name: true } },
+    order: { select: { id: true, code: true, deliveredAt: true, deliveryFee: true, extraFee: true, paymentMethod: true, paymentStatus: true, total: true, companyId: true } },
+  } as const;
+  type RemittanceLink = Prisma.PartnerOrderGetPayload<{ include: typeof remittanceInclude }>;
+  const remittanceRow = (l: RemittanceLink) => ({
+    id: l.id,
+    partner: l.partner.name,
+    code: l.order.code,
+    orderId: l.order.id,
+    courierName: l.courierName,
+    deliveredAt: l.order.deliveredAt,
+    fee: l.order.deliveryFee + l.order.extraFee,
+    amount: cashDue(l.order),
+    remittedAt: l.remittedAt,
+    remittedBy: l.remittedBy,
+  });
+
+  router.get("/finance/partner-remittances", async (_req, res) => {
+    const [due, done] = await Promise.all([
+      prisma.partnerOrder.findMany({ where: { ...remittanceWhere, remittedAt: null }, include: remittanceInclude, orderBy: { createdAt: "asc" }, take: 500 }),
+      prisma.partnerOrder.findMany({ where: { ...remittanceWhere, remittedAt: { not: null } }, include: remittanceInclude, orderBy: { remittedAt: "desc" }, take: 30 }),
+    ]);
+    const dueRows = due.map(remittanceRow);
+    res.json({ due: dueRows, totalDue: dueRows.reduce((sum, r) => sum + r.amount, 0), done: done.map(remittanceRow) });
+  });
+
+  // Marquer « versé » (ou annuler une erreur de saisie).
+  router.post("/finance/partner-remittances/:id", async (req, res) => {
+    const parsed = z.object({ paid: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) return send(res, 400, firstError(parsed.error));
+    const { count } = await prisma.partnerOrder.updateMany({
+      where: { id: String(req.params.id), ...remittanceWhere },
+      data: parsed.data.paid ? { remittedAt: new Date(), remittedBy: staffName(res) ?? "Direction" } : { remittedAt: null, remittedBy: null },
+    });
+    if (!count) return send(res, 404, "Course introuvable");
     res.json({ ok: true });
   });
 

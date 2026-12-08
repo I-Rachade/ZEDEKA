@@ -9,6 +9,7 @@ import { useAction, useAdmin } from "../useAdmin";
 import { currentLang, dateLocale } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 import { DepositsCard } from "./Deposits";
+import { PartnerRemittancesCard } from "./PartnerRemittances";
 
 type Cash = {
   drivers: {
@@ -130,6 +131,8 @@ export default function FinancePage() {
       </Card>
 
       <DepositsCard />
+
+      <PartnerRemittancesCard />
 
       <Card title="Reversements aux restaurants (sans dépôt)">
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">

@@ -90,7 +90,8 @@ async function post(fetcher: Fetcher, url: string, secret: string, payload: unkn
 
 // fetch avec un délai : un partenaire lent ne doit pas bloquer le cron.
 export const httpFetcher: Fetcher = async (url, init) => {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+  // redirect: « manual » : une redirection n'est pas suivie (le message signé ne part qu'à l'adresse enregistrée).
+  const res = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
   return { ok: res.ok, status: res.status };
 };
 

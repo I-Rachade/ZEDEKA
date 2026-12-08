@@ -15,6 +15,8 @@ export type Limiters = {
   // Plafond large par adresse IP seule, devant les limites par compte (connexion, codes) : au Togo, beaucoup de
   // téléphones sortent par la même adresse chez l'opérateur, une limite serrée par IP bloquerait des inconnus entre eux.
   ipBurst?: Limiter;
+  // API des partenaires : plafond plus large (un serveur pour tous les livreurs du partenaire).
+  partner?: Limiter;
 };
 
 // Le site transmet la requête d'origine : CF-Connecting-IP est posé par Cloudflare, le visiteur ne peut pas le choisir.

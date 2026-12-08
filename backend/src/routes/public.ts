@@ -699,6 +699,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     const input = parsed.data;
+    // Grand colis : il partira en tricycle, annoncé mais pas encore ouvert.
+    if (input.parcelSize === "LARGE") {
+      res.status(400).json({ error: "Le grand colis (tricycle) arrive bientôt : pour l'instant, seuls les petits colis sont livrés." });
+      return;
+    }
     const sent = await alreadySent(input.clientKey);
     if (sent) {
       res.json(sent);

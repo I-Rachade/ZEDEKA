@@ -89,7 +89,7 @@ const emptyForm = {
   paymentMethod: "CASH" as "CASH" | "MOBILE_MONEY",
   parcelCategoryId: "",
   weightKg: "1",
-  parcelSize: "" as "" | "SMALL" | "MEDIUM" | "LARGE",
+  parcelSize: "" as "" | "SMALL" | "LARGE",
   // Repas
   restaurantId: "",
 };
@@ -389,7 +389,6 @@ export default function NewOrderPage() {
                     <select value={form.parcelSize} onChange={set("parcelSize")} className={input}>
                       <option value="">–</option>
                       <option value="SMALL">{t("Petit")}</option>
-                      <option value="MEDIUM">{t("Moyen")}</option>
                       <option value="LARGE">{t("Grand")}</option>
                     </select>
                   </label>

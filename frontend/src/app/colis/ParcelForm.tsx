@@ -51,40 +51,19 @@ import {
   type Zone,
 } from "@/lib/api";
 
-// Classes de poids proposées ; le tarif se calcule sur le poids retenu pour chaque classe.
-const WEIGHTS = [
-  { label: "Moins de 1 kg", kg: 0.5 },
-  { label: "1 à 5 kg", kg: 3 },
-  { label: "5 à 10 kg", kg: 8 },
-  { label: "10 à 20 kg", kg: 15 },
-  { label: "Plus de 20 kg", kg: 25 },
+// Deux tailles seulement, sans supplément : le petit colis part en moto ; le grand colis partira en tricycle,
+// annoncé mais pas encore ouvert. Le type de colis enregistré est pris d'office (« Petit colis » s'il existe).
+type Size = "SMALL" | "LARGE";
+const SIZES = [
+  { size: "SMALL" as Size, emoji: "🛵", label: "Petit colis", hint: "Livré en moto", open: true },
+  { size: "LARGE" as Size, emoji: "🛺", label: "Grand colis", hint: "En tricycle, bientôt disponible", open: false },
 ];
+const SMALL_KG = 3;
+const smallCategory = (list: ParcelCategory[]) => list.find((c) => /petit/i.test(c.name)) ?? list[0];
 
-// Taille demandée par l'API, déduite du poids (le client ne la choisit plus).
-type Size = "SMALL" | "MEDIUM" | "LARGE";
-
-// Pictogramme d'un type de colis, d'après son nom choisi dans l'admin.
-const CATEGORY_EMOJI: [RegExp, string][] = [
-  [/docu|papier|lettre|enveloppe/i, "📄"],
-  [/v[eê]te|habit|tissu|pagne/i, "👕"],
-  [/nourrit|repas|aliment|plat|food/i, "🍲"],
-  [/fragile|[ée]lectro|t[ée]l[ée]phone|verre/i, "📱"],
-  [/m[ée]dic|pharma/i, "💊"],
-];
-const emojiOf = (name: string) =>
-  CATEGORY_EMOJI.find(([re]) => re.test(name))?.[1] ?? "📦";
 // Envoi pas à pas : une question par écran. Le récapitulatif (5e écran) n'a pas de pastille de progression.
 const STEP_TITLES = ["D'où part le colis ?", "Qui le reçoit ?", "Où le livrer ?", "Qu'envoyez-vous ?", "Tout est bon ?"] as const;
 const STEP_OF: Record<string, number> = { pickupAddress: 0, name: 1, phone: 1, recipientName: 1, recipientPhone: 1, address: 2, category: 3, weight: 3 };
-
-// Poids retenu d'office pour un type de colis, d'après son nom choisi dans l'admin ; la taille en découle.
-const KG_OF: [RegExp, number][] = [
-  [/docu|papier|lettre|enveloppe/i, 0.5],
-  [/gros|lourd|grand/i, 15],
-  [/petit/i, 3],
-];
-const defaultKg = (name: string) => KG_OF.find(([re]) => re.test(name))?.[1] ?? 3;
-const sizeOf = (kg: number): Size => (kg < 1 ? "SMALL" : kg <= 10 ? "MEDIUM" : "LARGE");
 
 // Champs texte de l'étape 2 et leur règle, dans l'ordre de l'écran. Adresses : l'adresse écrite ou la position
 // suffit, la règle est donc vérifiée avec la position (voir missingFor).
@@ -118,40 +97,8 @@ const written = (v: string) => v.trim().length >= 3;
 
 type DropMode = "map" | "link" | "ask";
 
-// Même arrondi que l'API : supplément au poids arrondi aux 50 FCFA supérieurs.
-function extraFee(c: ParcelCategory | undefined, kg: number) {
-  if (!c) return 0;
-  return c.surcharge + Math.ceil((Math.max(0, kg) * c.perKgFee) / 50) * 50;
-}
-
-// Pastille de choix, comme sur la planche : ronde, cerclée de vert quand elle est choisie.
-const pill = (on: boolean, missing = false) =>
-  `inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-[15px] transition ${on ? "bg-emerald-600 font-semibold text-white" : missing ? "bg-red-50 ring-1 ring-red-400" : "bg-surface ring-1 ring-stone-200"}`;
-
 const chip = (on: boolean, missing = false) =>
   `min-h-11 rounded-[10px] px-3 py-3 text-left text-[15px] [overflow-wrap:anywhere] transition active:scale-[0.97] ${on ? "bg-emerald-600/10 font-semibold text-emerald-800 ring-2 ring-emerald-600" : missing ? "bg-red-50 ring-1 ring-red-400" : "bg-stone-100"}`;
-
-function Legend({
-  children,
-  missing,
-}: {
-  children: React.ReactNode;
-  missing?: boolean;
-}) {
-  const t = useT();
-  return (
-    <legend
-      className={`mb-2 text-[13px] uppercase tracking-wide ${missing ? "text-red-600" : "text-stone-500"}`}
-    >
-      {children}
-      {missing && (
-        <span className="ml-1 normal-case tracking-normal">
-          · {t("à choisir")}
-        </span>
-      )}
-    </legend>
-  );
-}
 
 // Envoi d'un colis sur un seul écran, comme sur la planche : départ et arrivée, type, poids et taille, qui paie,
 // puis le prix détaillé. Le bouton du bas n'est jamais grisé : s'il manque quelque chose, il le signale et y conduit.
@@ -266,8 +213,7 @@ export default function ParcelForm({
     setMissing((m) => m.filter((x) => x !== "pickupAddress"));
   }
 
-  const category = categories.find((c) => c.id === categoryId);
-  const extra = extraFee(category, weight ?? 0);
+  const extra = 0;
   const km = pickupPos && dropPos ? distanceKm(pickupPos, dropPos) : null;
   // Facturation par zone (réglages) : prix fixe de la zone du point de livraison, connu dès que ce point l'est.
   const dropZone =
@@ -314,7 +260,7 @@ export default function ParcelForm({
     if (st === 0) return pickupPos || written(value("pickupAddress")) ? [] : ["pickupAddress"];
     if (st === 1) return bad(["name", "phone", "recipientName", "recipientPhone"]);
     if (st === 2) return dropPos || request || written(value("address")) ? [] : ["address"];
-    if (st === 3) return [!categoryId && "category", weight === null && "weight"].filter((x): x is string => !!x);
+    if (st === 3) return !categoryId || size !== "SMALL" ? ["category"] : [];
     return [];
   }
 
@@ -343,14 +289,15 @@ export default function ParcelForm({
     go(step + 1);
   }
 
-  function chooseCategory(c: ParcelCategory) {
+  // Petit colis : seul choix ouvert, il passe tout seul au récapitulatif.
+  function chooseSmall() {
+    const c = smallCategory(categories);
+    if (!c) return;
     setCategoryId(c.id);
-    const kg = defaultKg(c.name);
-    setWeight(kg);
-    setSize(sizeOf(kg));
+    setWeight(SMALL_KG);
+    setSize("SMALL");
     setMissing([]);
-    // Sans supplément au poids, rien d'autre à demander : on passe tout seul au récapitulatif.
-    if (!c.perKgFee) setTimeout(() => go(4), 250);
+    setTimeout(() => go(4), 250);
   }
 
   function setDrop(p: Point, from: NonNullable<typeof dropFrom>) {
@@ -901,47 +848,26 @@ export default function ParcelForm({
 
         {step === 3 && (
           <>
-            <p className="-mt-2 text-[15px] text-stone-500">{t("Le livreur adapte son sac. Touchez votre type de colis.")}</p>
+            <p className="-mt-2 text-[15px] text-stone-500">{t("Touchez la taille de votre colis. Pas de supplément.")}</p>
             <div id="colis-category" className="grid grid-cols-2 gap-3">
-              {categories.map((c) => {
-                const on = categoryId === c.id;
+              {SIZES.map((o) => {
+                const on = o.open && size === o.size && !!categoryId;
                 return (
                   <button
-                    key={c.id}
+                    key={o.size}
                     type="button"
-                    onClick={() => chooseCategory(c)}
+                    onClick={o.open ? chooseSmall : undefined}
+                    disabled={!o.open}
                     aria-pressed={on}
-                    className={`flex min-h-[140px] flex-col items-center justify-center gap-1 rounded-[18px] border-2 p-3 text-center transition active:scale-[0.97] ${on ? "border-emerald-600 bg-emerald-50" : missing.includes("category") ? "border-red-300 bg-red-50/60" : "border-transparent bg-surface"}`}
+                    className={`flex min-h-[140px] flex-col items-center justify-center gap-1 rounded-[18px] border-2 p-3 text-center transition ${o.open ? "active:scale-[0.97]" : "cursor-not-allowed opacity-50"} ${on ? "border-emerald-600 bg-emerald-50" : o.open && missing.includes("category") ? "border-red-300 bg-red-50/60" : "border-transparent bg-surface"}`}
                   >
-                    <span className="text-[40px]" aria-hidden="true">{emojiOf(c.name)}</span>
-                    <span className="text-[16px] font-semibold leading-tight">{c.name}</span>
-                    <span className="text-[12px] text-stone-500">{c.surcharge || c.perKgFee ? `+${fcfa(extraFee(c, defaultKg(c.name)))}` : t("sans supplément")}</span>
+                    <span className="text-[40px]" aria-hidden="true">{o.emoji}</span>
+                    <span className="text-[16px] font-semibold leading-tight">{t(o.label)}</span>
+                    <span className="text-[12px] text-stone-500">{t(o.hint)}</span>
                   </button>
                 );
               })}
             </div>
-            {/* Supplément au poids : le poids exact compte pour le prix, avec une valeur déjà proposée. */}
-            {category && category.perKgFee > 0 && (
-              <fieldset id="colis-weight" className="anim-fade-up space-y-2">
-                <Legend missing={missing.includes("weight")}>{t("Poids approximatif")}</Legend>
-                <div className="flex flex-wrap gap-2">
-                  {WEIGHTS.map((w) => (
-                    <button
-                      key={w.label}
-                      type="button"
-                      onClick={() => {
-                        setWeight(w.kg);
-                        setSize(sizeOf(w.kg));
-                      }}
-                      aria-pressed={weight === w.kg}
-                      className={pill(weight === w.kg)}
-                    >
-                      {t(w.label)}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
           </>
         )}
 
@@ -955,7 +881,7 @@ export default function ParcelForm({
                 value={`${value("recipientName").trim()} · ${firstLine(value("address")) || (dropPos ? t("position reçue") : priceLater ? t("position demandée") : t("à préciser"))}`}
                 onEdit={() => go(2)}
               />
-              <SummaryRow emoji={category ? emojiOf(category.name) : "📦"} label={t("Colis")} value={`${category?.name ?? ""}${category && category.perKgFee > 0 && weight !== null ? ` · ${t(WEIGHTS.find((w) => w.kg === weight)?.label ?? "")}` : ""}`} onEdit={() => go(3)} />
+              <SummaryRow emoji="🛵" label={t("Colis")} value={t("Petit colis · en moto")} onEdit={() => go(3)} />
             </section>
 
             <div className={`${card} space-y-3 p-4`}>
@@ -1044,10 +970,6 @@ export default function ParcelForm({
                 </dt>
                 <dd className="shrink-0 tabular-nums">{priceLater ? t("à la réponse") : priceToConfirm ? `${fcfa(fee)} ${t("min.")}` : fcfa(fee)}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt>{t("Supplément colis")}</dt>
-                <dd className="tabular-nums">{fcfa(extra)}</dd>
-              </div>
               <div className="flex justify-between border-t border-stone-100 pt-2 text-base font-semibold">
                 <dt>{t("Total")}</dt>
                 <dd className="tabular-nums">{priceLater ? t("à venir") : fcfa(total)}</dd>
@@ -1091,7 +1013,7 @@ export default function ParcelForm({
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md bg-gradient-to-t from-surface from-80% to-transparent px-4 pb-6 pt-6">
         <div className="space-y-2">
           {gapNote}
-          {step === 3 && category && !category.perKgFee ? null : step < 4 ? (
+          {step === 3 && size === "SMALL" && categoryId ? null : step < 4 ? (
             <button
               type="button"
               onClick={forward}

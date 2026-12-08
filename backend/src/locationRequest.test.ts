@@ -247,7 +247,7 @@ function formDb() {
         return r;
       },
     },
-    parcelCategory: { findFirst: async () => ({ id: "cat", name: "Documents", surcharge: 500, perKgFee: 0 }) },
+    parcelCategory: { findFirst: async () => ({ id: "cat", name: "Documents", surcharge: 500, perKgFee: 0 }) }, // supplément ignoré : plus de frais extra sur les colis
     ...geo,
     order: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -304,7 +304,7 @@ describe("demande de position avant la commande", () => {
       .post("/api/parcels")
       .send({ ...parcel, pickupLatitude: 6.1319, pickupLongitude: 1.2386, locationRequestKey: body.pollKey })
       .expect(201);
-    expect(res.body).toMatchObject({ total: 1500, awaitingPosition: false, priceToConfirm: false, locationLink: null });
+    expect(res.body).toMatchObject({ total: 1000, awaitingPosition: false, priceToConfirm: false, locationLink: null });
     expect(state.orders[0]).toMatchObject({ zoneId: "z-adidogome", latitude: 6.1475, longitude: 1.2125, locationSource: "RECIPIENT", distanceKm: 3.4, deliveryFee: 1000 });
     expect(state.requests[0]).toMatchObject({ orderId: "o1", status: "SHARED" });
   });
@@ -331,14 +331,14 @@ describe("adresse ou position", () => {
 
     // Position du retrait seule (pas d'adresse écrite) et point de livraison : prix à la distance.
     const a = await request(app).post("/api/parcels").send({ ...parcel, pickupLatitude: 6.1319, pickupLongitude: 1.2386, latitude: 6.1475, longitude: 1.2125 }).expect(201);
-    expect(a.body).toMatchObject({ total: 1500, priceToConfirm: false });
+    expect(a.body).toMatchObject({ total: 1000, priceToConfirm: false });
     expect(state.orders[0].zoneId).toBe("z-adidogome");
     // Point près de Bè : zone de Bè, sans que le client la choisisse.
     await request(app).post("/api/parcels").send({ ...parcel, pickupLatitude: 6.1475, pickupLongitude: 1.2125, latitude: 6.131, longitude: 1.238 }).expect(201);
     expect(state.orders[1].zoneId).toBe("z-be");
     // Adresses écrites seules : tarif minimum, à confirmer par Zedeka.
     const b = await request(app).post("/api/parcels").send({ ...parcel, pickupAddress: "Bè Kpota", address: "Adidogomé, rond-point" }).expect(201);
-    expect(b.body).toMatchObject({ total: 1500, priceToConfirm: true, awaitingPosition: false });
+    expect(b.body).toMatchObject({ total: 1000, priceToConfirm: true, awaitingPosition: false });
     // Sans position : zone à déterminer, attribuée par la répartition.
     expect(state.orders[2]).toMatchObject({ zoneId: "parcels", distanceKm: null, locationSource: null });
   });
@@ -361,6 +361,15 @@ describe("paiement d'un colis", () => {
     const { prisma, state } = formDb();
     await request(appFor(prisma)).post("/api/parcels").send({ ...parcel, pickupAddress: "Bè Kpota", address: "Adidogomé", payer: "RECIPIENT", paymentMethod: "MOBILE_MONEY" }).expect(201);
     expect(state.orders[0]).toMatchObject({ payer: "RECIPIENT", paymentMethod: "CASH" });
+  });
+});
+
+describe("taille du colis", () => {
+  it("refuse le grand colis tant que le tricycle n'est pas ouvert", async () => {
+    const { prisma, state } = formDb();
+    const res = await request(appFor(prisma)).post("/api/parcels").send({ ...parcel, pickupAddress: "Bè Kpota", address: "Adidogomé", parcelSize: "LARGE" }).expect(400);
+    expect(res.body.error).toContain("tricycle");
+    expect(state.orders).toHaveLength(0);
   });
 });
 

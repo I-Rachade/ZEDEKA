@@ -7,6 +7,7 @@ import { LEAD_KINDS, LEAD_STATUSES, needsFollowUp, PARTNERSHIPS, salesScoreboard
 import { getSettings } from "../util.js";
 import { normalizePhone } from "../customer.js";
 import { accountTypeFor, domainOf, newFieldToken } from "../fieldLinks.js";
+import { addDays, dayOf, MISSION_NEAR_M, missionState, parseDay } from "../fieldMissions.js";
 import {
   CRM_TYPES,
   CUSTOMER_SEGMENT_RULES,
@@ -722,6 +723,77 @@ export function adminCrmRouter(prisma: PrismaClient) {
       checkins: checkins.map((c) => ({ id: c.id, agent: `${c.firstName} ${c.lastName}`, link: c.fieldLink.name, latitude: c.latitude, longitude: c.longitude, createdAt: c.createdAt })),
     });
   });
+  // --- Prospections planifiées (src/fieldMissions.ts) ---
+  const missionInput = z.object({
+    fieldLinkId: z.string().min(1, "Choisissez le prospecteur"),
+    title: z.string().trim().min(2, "Lieu ou commerce : 2 caractères minimum").max(120),
+    area: z
+      .string()
+      .trim()
+      .max(80)
+      .nullish()
+      .transform((v) => v || null),
+    latitude: z.number({ message: "Placez le lieu sur la carte" }).min(-90).max(90),
+    longitude: z.number({ message: "Placez le lieu sur la carte" }).min(-180).max(180),
+    plannedFor: z.string().transform((v, ctx) => {
+      const d = parseDay(v);
+      if (!d) {
+        ctx.addIssue({ code: "custom", message: "Date invalide" });
+        return z.NEVER;
+      }
+      return d;
+    }),
+    note: z
+      .string()
+      .trim()
+      .max(500)
+      .nullish()
+      .transform((v) => v || null),
+  });
+  router.get("/crm/field-missions", async (req, res) => {
+    const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+    const now = new Date();
+    const missions = await prisma.fieldMission.findMany({
+      where: { plannedFor: { gte: addDays(dayOf(now), -days) } },
+      orderBy: { plannedFor: "asc" },
+      take: 1000,
+      include: { fieldLink: { select: { name: true, endedAt: true } }, _count: { select: { leads: true } } },
+    });
+    res.json(
+      missions.map(({ fieldLink, _count, ...m }) => ({
+        ...m,
+        link: fieldLink.name,
+        linkEnded: !!fieldLink.endedAt,
+        state: missionState(m, now),
+        leads: _count.leads,
+        far: m.doneDistance != null && m.doneDistance > MISSION_NEAR_M,
+      })),
+    );
+  });
+  router.post(
+    "/crm/field-missions",
+    write(missionInput, async (data, _id, res) => {
+      const link = await prisma.fieldLink.findUnique({ where: { id: data.fieldLinkId } });
+      if (!link) throw new HttpError(404, "Lien introuvable");
+      if (link.endedAt) throw new HttpError(409, "Ce lien est terminé : créez un nouveau lien pour ce prospecteur");
+      if (data.plannedFor < dayOf(new Date())) throw new HttpError(400, "Choisissez aujourd'hui ou un jour à venir");
+      return prisma.fieldMission.create({ data: { ...data, createdBy: who(res) } });
+    }),
+  );
+  router.patch(
+    "/crm/field-missions/:id",
+    write(
+      missionInput.omit({ fieldLinkId: true }).extend({ status: z.enum(["PLANNED", "CANCELLED"]) }),
+      async (data, id) => {
+        const mission = await prisma.fieldMission.findUnique({ where: { id } });
+        if (!mission) throw new HttpError(404, "Mission introuvable");
+        if (mission.status === "DONE") throw new HttpError(409, "Cette mission est déjà terminée");
+        return prisma.fieldMission.update({ where: { id }, data });
+      },
+      { partial: true },
+    ),
+  );
+
   router.post("/crm/field-links/:id/end", async (req, res) => {
     const link = await prisma.fieldLink.findUnique({ where: { id: String(req.params.id) } });
     if (!link) {

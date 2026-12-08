@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Prospections planifiées
+
+- Admin, Prospects : carte « Prospections planifiées ». On choisit le prospecteur (son lien), le jour, le lieu ou le commerce, le quartier, une consigne, et on place le lieu sur la carte. Annulation possible tant qu'elle n'est pas faite.
+- Sur son lien, le prospecteur voit ses missions (aujourd'hui, à venir, en retard) avec l'itinéraire, ajoute des fiches rattachées à la mission (« Fiche ici ») et la termine sur place : sa position GPS et la distance au lieu prévu sont gardées.
+- Suivi : missions prévues, faites (par qui, à combien de mètres, compte rendu, alerte si terminée à plus de 300 m) et manquées (jour passé). Elles apparaissent aussi sur la carte de la prospection.
+- Migration 0101 (additive) : table `FieldMission`, colonne facultative `SalesLead.fieldMissionId`.
+
 ### Prospection sur le terrain : un lien par prospecteur
 
 - Admin, Suivi CRM > Prospects : carte « Liens des prospecteurs ». On crée un lien par prospecteur (nom, numéro facultatif), on le copie ou l'envoie par WhatsApp, et on le termine quand il ne sert plus (le lien ne s'ouvre plus, les fiches restent).

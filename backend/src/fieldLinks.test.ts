@@ -4,6 +4,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { accountTypeFor, domainOf, isFieldToken, newFieldToken, statusForInterest, storeCategoryOf } from "./fieldLinks.js";
 import { checkPin } from "./pin.js";
+import { distanceMeters, missionState, parseDay } from "./fieldMissions.js";
 import { fieldLinkRouter } from "./routes/fieldLinks.js";
 
 const TOKEN = "abcdefghijklmnopqrstuvwx";
@@ -16,7 +17,15 @@ function fake(opts: { ended?: boolean; customers?: { id: string; phone: string }
   const link = { id: "fl1", token: TOKEN, name: "Romeo", endedAt: opts.ended ? new Date() : null };
   const pick = (row: Record<string, unknown>) => row;
   const checkins: Record<string, unknown>[] = [{ id: "ck1", fieldLinkId: "fl1", firstName: "Romeo", lastName: "Agbo", createdAt: new Date() }];
+  const missions: Record<string, unknown>[] = [
+    { id: "mi1", fieldLinkId: "fl1", title: "Marché de Bè", latitude: 6.13, longitude: 1.22, plannedFor: new Date(), status: "PLANNED" },
+  ];
   const prisma = {
+    fieldMission: {
+      findMany: async () => missions.map((m) => ({ ...m, _count: { leads: 0 } })),
+      findFirst: async ({ where }: { where: { id: string; fieldLinkId: string } }) => missions.find((m) => m.id === where.id && m.fieldLinkId === where.fieldLinkId) ?? null,
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => Object.assign(missions.find((m) => m.id === where.id)!, data),
+    },
     fieldCheckin: {
       findFirst: async ({ where }: { where: { id: string; fieldLinkId: string } }) => checkins.find((c) => c.id === where.id && c.fieldLinkId === where.fieldLinkId) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -70,7 +79,7 @@ function fake(opts: { ended?: boolean; customers?: { id: string; phone: string }
   const app = express();
   app.use(express.json());
   app.use("/api", fieldLinkRouter(prisma));
-  return { app, leads, customers, merchants, restaurants, checkins };
+  return { app, leads, customers, merchants, restaurants, checkins, missions };
 }
 
 const visit = {
@@ -181,5 +190,28 @@ describe("prospection sur le terrain", () => {
     const { app } = fake();
     await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, category: "entreprise" });
     expect((await request(app).post(`/api/terrain/${TOKEN}/leads/l1/account`).send({ pin: "2580", acceptTerms: true })).status).toBe(400);
+  });
+
+  it("missions : jour, état manqué, distance", () => {
+    expect(parseDay("2026-12-09")?.toISOString()).toBe("2026-12-09T00:00:00.000Z");
+    expect(parseDay("2026-02-30")).toBeNull();
+    const now = new Date("2026-12-09T10:00:00Z");
+    expect(missionState({ status: "PLANNED", plannedFor: new Date("2026-12-08T00:00:00Z") }, now)).toBe("MISSED");
+    expect(missionState({ status: "PLANNED", plannedFor: new Date("2026-12-09T00:00:00Z") }, now)).toBe("PLANNED");
+    expect(missionState({ status: "DONE", plannedFor: new Date("2026-12-01T00:00:00Z") }, now)).toBe("DONE");
+    expect(distanceMeters({ latitude: 6.13, longitude: 1.22 }, { latitude: 6.131, longitude: 1.22 })).toBe(111);
+  });
+
+  it("mission : fiches rattachées, terminée sur place avec la distance", async () => {
+    const { app, leads, missions } = fake();
+    expect((await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, missionId: "autre" })).status).toBe(400);
+    expect((await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, missionId: "mi1" })).status).toBe(201);
+    expect(leads[0].fieldMissionId).toBe("mi1");
+    const done = await request(app).post(`/api/terrain/${TOKEN}/missions/mi1/done`).send({ checkinId: "ck1", agent: { latitude: 6.131, longitude: 1.22, accuracy: 10 } });
+    expect(done.status).toBe(200);
+    expect(missions[0]).toMatchObject({ status: "DONE", doneBy: "Romeo Agbo", doneDistance: 111 });
+    expect((await request(app).post(`/api/terrain/${TOKEN}/missions/mi1/done`).send({ checkinId: "ck1", agent: { latitude: 6.13, longitude: 1.22 } })).status).toBe(409);
+    const list = await request(app).get(`/api/terrain/${TOKEN}`);
+    expect(list.body.missions[0]).toMatchObject({ id: "mi1", state: "DONE" });
   });
 });

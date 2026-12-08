@@ -38,7 +38,19 @@ type Lead = {
   account: AccountType;
 };
 type Checkin = { id: string; firstName: string; lastName: string };
-type Data = { name: string; checkin: Checkin | null; domains: Domain[]; leads: Lead[] };
+type Mission = {
+  id: string;
+  title: string;
+  area: string | null;
+  latitude: number;
+  longitude: number;
+  plannedFor: string;
+  note: string | null;
+  state: "PLANNED" | "DONE" | "MISSED";
+  doneDistance: number | null;
+  leads: number;
+};
+type Data = { name: string; checkin: Checkin | null; missions: Mission[]; domains: Domain[]; leads: Lead[] };
 type Gps = { latitude: number; longitude: number; accuracy: number };
 type Draft = {
   name: string;
@@ -147,7 +159,7 @@ export default function FieldApp({ token }: { token: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [gone, setGone] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<{ mode: "list" } | { mode: "form"; lead: Lead | null } | { mode: "account"; lead: Lead } | { mode: "done"; lead: Lead; message: string }>({ mode: "list" });
+  const [view, setView] = useState<{ mode: "list" } | { mode: "form"; lead: Lead | null; mission?: Mission | null } | { mode: "account"; lead: Lead } | { mode: "done"; lead: Lead; message: string }>({ mode: "list" });
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -224,13 +236,15 @@ export default function FieldApp({ token }: { token: string }) {
         <LeadForm
           domains={data.domains}
           lead={view.lead}
+          mission={view.mission ?? null}
           draftKey={view.lead ? null : draftKey}
           onCancel={() => setView({ mode: "list" })}
           onSave={async (body) => {
             if (view.lead) return saved(await call<Lead>(`${base}/leads/${view.lead.id}`, "PATCH", body));
             // Nouvelle fiche : envoyée avec la position du prospecteur à cet instant.
             const agent = await currentPosition();
-            saved(await call<Lead>(`${base}/leads`, "POST", { ...(body as object), checkinId: checkin.id, agent }));
+            saved(await call<Lead>(`${base}/leads`, "POST", { ...(body as object), checkinId: checkin.id, agent, missionId: view.mission?.id ?? null }));
+            if (view.mission) void load();
           }}
         />
       </Page>
@@ -271,6 +285,25 @@ export default function FieldApp({ token }: { token: string }) {
       <button className={primary} onClick={() => setView({ mode: "form", lead: null })}>
         <Icon name="plus" className="h-5 w-5" /> Nouvelle visite
       </button>
+      {data.missions.length > 0 && (
+        <>
+          <h2 className="mt-6 mb-2 font-semibold">Prospections prévues</h2>
+          <ul className="space-y-2">
+            {data.missions.map((m) => (
+              <MissionCard
+                key={m.id}
+                mission={m}
+                onNewLead={() => setView({ mode: "form", lead: null, mission: m })}
+                onDone={async (note) => {
+                  const agent = await currentPosition();
+                  await call(`${base}/missions/${m.id}/done`, "POST", { checkinId: checkin.id, agent, note });
+                  await load();
+                }}
+              />
+            ))}
+          </ul>
+        </>
+      )}
       <h2 className="mt-6 mb-2 font-semibold">Mes fiches</h2>
       {data.leads.length === 0 ? (
         <p className="text-stone-500">Aucune fiche pour l&apos;instant.</p>
@@ -305,6 +338,81 @@ export default function FieldApp({ token }: { token: string }) {
   );
 }
 
+const dayLabel = (iso: string) => {
+  const day = iso.slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  if (day === today) return "Aujourd'hui";
+  if (day === tomorrow) return "Demain";
+  return new Date(iso).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+};
+
+function MissionCard({ mission: m, onNewLead, onDone }: { mission: Mission; onNewLead: () => void; onDone: (note: string) => Promise<void> }) {
+  const [closing, setClosing] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const done = m.state === "DONE";
+  const finish = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onDone(note);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <li className={`${card} space-y-2 p-3 ${m.state === "MISSED" ? "ring-2 ring-amber-300" : ""}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-semibold">{m.title}</p>
+          <p className="text-sm text-stone-600">{[dayLabel(m.plannedFor), m.area].filter(Boolean).join(" · ")}</p>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${done ? "bg-emerald-100 text-emerald-800" : m.state === "MISSED" ? "bg-amber-100 text-amber-800" : "bg-sky-100 text-sky-800"}`}
+        >
+          {done ? "Faite" : m.state === "MISSED" ? "En retard" : "Prévue"}
+        </span>
+      </div>
+      {m.note && <p className="whitespace-pre-line text-sm text-stone-700">{m.note}</p>}
+      <p className="text-xs text-stone-500">
+        {m.leads} fiche{m.leads > 1 ? "s" : ""} pour cette mission
+        {done && m.doneDistance != null ? ` · terminée à ${m.doneDistance} m du lieu prévu` : ""}
+      </p>
+      {!done && (
+        <div className="grid grid-cols-2 gap-2">
+          <a
+            className={`${secondary} !py-2 text-[15px]`}
+            href={`https://www.google.com/maps/dir/?api=1&destination=${m.latitude},${m.longitude}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Icon name="map" className="h-4 w-4" /> Itinéraire
+          </a>
+          <button className={`${secondary} !py-2 text-[15px]`} onClick={onNewLead}>
+            <Icon name="plus" className="h-4 w-4" /> Fiche ici
+          </button>
+          {closing ? (
+            <div className="col-span-2 space-y-2">
+              <textarea className={input} rows={2} maxLength={500} placeholder="Compte rendu (facultatif)" value={note} onChange={(e) => setNote(e.target.value)} />
+              <button className={`${primary} !py-3`} disabled={busy} onClick={finish}>
+                {busy ? "Position…" : "Je suis sur place : terminer"}
+              </button>
+            </div>
+          ) : (
+            <button className="col-span-2 py-1 text-sm font-medium text-emerald-700 underline" onClick={() => setClosing(true)}>
+              Mission terminée
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p className="text-sm text-red-700">{error}</p>}
+    </li>
+  );
+}
+
 function Page({ children }: { children: React.ReactNode }) {
   return <main className="mx-auto min-h-dvh max-w-lg bg-stone-50 px-4 pt-6 pb-16">{children}</main>;
 }
@@ -334,18 +442,21 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function LeadForm({
   domains,
   lead,
+  mission,
   draftKey,
   onSave,
   onCancel,
 }: {
   domains: Domain[];
   lead: Lead | null;
+  mission: Mission | null;
   draftKey: string | null;
   onSave: (body: unknown) => Promise<void>;
   onCancel: () => void;
 }) {
   const [d, setD] = useState<Draft>(() => {
     if (lead) return draftOf(lead);
+    if (mission) return { ...emptyDraft(), area: mission.area ?? "" };
     try {
       const kept = draftKey && localStorage.getItem(draftKey);
       if (kept) return { ...emptyDraft(), ...JSON.parse(kept) };
@@ -423,6 +534,7 @@ function LeadForm({
           Retour
         </button>
       </div>
+      {mission && <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">Mission : {mission.title}</p>}
 
       <Section title="La structure">
         <input className={input} required minLength={2} maxLength={120} placeholder="Nom de la structure" value={d.name} onChange={(e) => set({ name: e.target.value })} />

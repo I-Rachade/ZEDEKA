@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/client";
 import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "../../ui";
 import { useAction, useAdmin } from "../../useAdmin";
 import FieldMap from "./FieldMap";
+import FieldMissions from "./FieldMissions";
 
 type Status = "IDENTIFIED" | "CONTACTED" | "MEETING" | "VISITED" | "CONTRACT_SENT" | "SIGNED" | "ACTIVE" | "LOST";
 type Kind = "RESTAURANT" | "SHOP" | "ONLINE_SELLER" | "COMPANY" | "OTHER";
@@ -167,6 +168,7 @@ export default function ProspectsPage() {
       ) : (
         <>
           <FieldLinks />
+          <FieldMissions />
           <FieldMap />
           <Card title="Résultats des commerciaux">
             {data.scoreboard.length === 0 ? (

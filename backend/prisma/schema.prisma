@@ -2376,9 +2376,38 @@ model SalesLead {
   activeAt     DateTime?
   createdBy    String
   createdAt    DateTime  @default(now())
+  // Fiche remplie sur le terrain par un prospecteur, depuis son lien (src/fieldLinks.ts) : domaine précis, position
+  // prise sur place, repère, horaires d'ouverture, intérêt du responsable et compte créé (restaurant ou marchand).
+  fieldLink        FieldLink? @relation(fields: [fieldLinkId], references: [id], onDelete: SetNull)
+  fieldLinkId      String?
+  category         String?
+  latitude         Float?
+  longitude        Float?
+  locationAccuracy Int?
+  landmark         String?
+  openingHours     Json?
+  interest         String? // YES (veut être ajouté), LATER (à rappeler), NO
+  restaurantId     String?
+  merchantId       String?
+  accountCreatedAt DateTime?
 
   @@index([status, lastActionAt])
   @@index([commercial, activeAt])
+  @@index([fieldLinkId, createdAt])
+}
+
+// Lien de prospection d'un prospecteur (src/fieldLinks.ts) : créé dans l'admin (Prospects), ouvert sur son téléphone
+// sans compte ; il y remplit les fiches des commerces visités. Terminé dans l'admin : le lien ne s'ouvre plus.
+model FieldLink {
+  id        String     @id @default(cuid())
+  token     String     @unique
+  name      String
+  phone     String?
+  createdBy String
+  createdAt DateTime   @default(now())
+  endedAt   DateTime?
+  endedBy   String?
+  leads     SalesLead[]
 }
 
 // Abonnement payé par un livreur indépendant (src/driverFee.ts) : plan DAY ou MONTH, `count` périodes, à la suite de

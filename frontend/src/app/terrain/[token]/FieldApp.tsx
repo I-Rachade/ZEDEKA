@@ -1,0 +1,608 @@
+"use client";
+
+// i18n-ignore-file : outil interne des prospecteurs de Zedeka à Lomé, en français seulement.
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import MapPicker from "@/components/MapPicker";
+import { card, input, primary, secondary } from "@/app/app/ui";
+import { Icon } from "@/components/panel/icons";
+import { whatsappLink } from "@/lib/admin";
+
+// Application du prospecteur, ouverte depuis son lien : fiche de chaque commerce visité (structure, responsable,
+// numéro, domaine, position, horaires), puis création du compte restaurant ou marchand si le responsable est d'accord.
+
+type AccountType = "RESTAURANT" | "MERCHANT" | null;
+type Domain = { key: string; label: string; kind: string; account: AccountType };
+type Slot = { day: number; open: string; close: string };
+type Interest = "YES" | "LATER" | "NO";
+type Lead = {
+  id: string;
+  name: string;
+  contact: string | null;
+  phone: string | null;
+  area: string | null;
+  landmark: string | null;
+  kind: string;
+  category: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  locationAccuracy: number | null;
+  openingHours: Slot[] | null;
+  interest: Interest | null;
+  status: string;
+  note: string | null;
+  nextAction: string | null;
+  accountCreatedAt: string | null;
+  createdAt: string;
+  account: AccountType;
+};
+type Data = { name: string; domains: Domain[]; leads: Lead[] };
+type Draft = {
+  name: string;
+  contact: string;
+  phone: string;
+  category: string;
+  area: string;
+  landmark: string;
+  latitude: number | null;
+  longitude: number | null;
+  locationAccuracy: number | null;
+  hours: Record<number, { on: boolean; open: string; close: string }>;
+  interest: Interest;
+  note: string;
+  nextAction: string;
+};
+
+// Lundi en premier ; 0 = dimanche, comme les horaires des restaurants.
+const DAYS: [number, string][] = [
+  [1, "Lundi"],
+  [2, "Mardi"],
+  [3, "Mercredi"],
+  [4, "Jeudi"],
+  [5, "Vendredi"],
+  [6, "Samedi"],
+  [0, "Dimanche"],
+];
+// Heures proposées, par demi-heure (un créneau qui passe minuit, ex. 18:00 à 02:00, est accepté).
+const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+const GROUPS: [string, (d: Domain) => boolean][] = [
+  ["Restauration", (d) => d.kind === "RESTAURANT"],
+  ["Boutiques et commerces", (d) => d.kind === "SHOP"],
+  ["Autres", (d) => d.kind !== "RESTAURANT" && d.kind !== "SHOP"],
+];
+const INTEREST: Record<Interest, string> = { YES: "Veut être sur Zedeka", LATER: "À rappeler", NO: "Pas intéressé" };
+const ACCOUNT_LABEL = { RESTAURANT: "compte restaurant", MERCHANT: "compte marchand" } as const;
+
+const emptyHours = () => Object.fromEntries(DAYS.map(([d]) => [d, { on: false, open: "08:00", close: "20:00" }])) as Draft["hours"];
+const emptyDraft = (): Draft => ({
+  name: "",
+  contact: "",
+  phone: "",
+  category: "",
+  area: "",
+  landmark: "",
+  latitude: null,
+  longitude: null,
+  locationAccuracy: null,
+  hours: emptyHours(),
+  interest: "YES",
+  note: "",
+  nextAction: "",
+});
+function draftOf(l: Lead): Draft {
+  const hours = emptyHours();
+  for (const s of l.openingHours ?? []) hours[s.day] = { on: true, open: s.open, close: s.close };
+  return {
+    name: l.name,
+    contact: l.contact ?? "",
+    phone: (l.phone ?? "").replace(/^\+228/, ""),
+    category: l.category ?? "",
+    area: l.area ?? "",
+    landmark: l.landmark ?? "",
+    latitude: l.latitude,
+    longitude: l.longitude,
+    locationAccuracy: l.locationAccuracy,
+    hours,
+    interest: l.interest ?? "YES",
+    note: l.note ?? "",
+    nextAction: l.nextAction ?? "",
+  };
+}
+const hoursText = (slots: Slot[] | null) => {
+  if (!slots?.length) return "Horaires non relevés";
+  return DAYS.filter(([d]) => slots.some((s) => s.day === d))
+    .map(([d, label]) => `${label.slice(0, 3)} ${slots.filter((s) => s.day === d).map((s) => `${s.open}–${s.close}`).join(", ")}`)
+    .join(" · ");
+};
+const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
+const today = (iso: string) => new Date(iso).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+
+async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> {
+  const res = await fetch(url, { method, cache: "no-store", headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.error ?? "Problème de connexion. Réessayez."), { status: res.status });
+  return json as T;
+}
+
+export default function FieldApp({ token }: { token: string }) {
+  const base = `/api/terrain/${encodeURIComponent(token)}`;
+  const draftKey = `zedeka-terrain-${token}`;
+  const [data, setData] = useState<Data | null>(null);
+  const [gone, setGone] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [view, setView] = useState<{ mode: "list" } | { mode: "form"; lead: Lead | null } | { mode: "account"; lead: Lead } | { mode: "done"; lead: Lead; loginPath: string }>({ mode: "list" });
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setData(await call<Data>(base));
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 404 || status === 410) setGone((e as Error).message);
+      else setLoadError("Pas de connexion. Vérifiez le réseau et réessayez.");
+    }
+  }, [base]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  // Nouvel écran : on revient en haut de la page.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
+
+  if (gone)
+    return (
+      <Page>
+        <div className={`${card} p-6 text-center`}>
+          <p className="text-lg font-semibold">Lien fermé</p>
+          <p className="mt-2 text-stone-600">{gone}</p>
+        </div>
+      </Page>
+    );
+  if (!data)
+    return (
+      <Page>
+        {loadError ? (
+          <div className="py-16 text-center">
+            <p className="text-stone-600">{loadError}</p>
+            <button className={`${secondary} mt-4`} onClick={() => void load()}>
+              Réessayer
+            </button>
+          </div>
+        ) : (
+          <p className="py-16 text-center text-stone-500">Chargement…</p>
+        )}
+      </Page>
+    );
+
+  const saved = (lead: Lead) => {
+    setData((d) => d && { ...d, leads: [lead, ...d.leads.filter((l) => l.id !== lead.id)] });
+    localStorage.removeItem(draftKey);
+    setView(lead.interest === "YES" && lead.account && !lead.accountCreatedAt ? { mode: "account", lead } : { mode: "list" });
+  };
+
+  if (view.mode === "form")
+    return (
+      <Page>
+        <LeadForm
+          domains={data.domains}
+          lead={view.lead}
+          draftKey={view.lead ? null : draftKey}
+          onCancel={() => setView({ mode: "list" })}
+          onSave={async (body) => saved(await call<Lead>(view.lead ? `${base}/leads/${view.lead.id}` : `${base}/leads`, view.lead ? "PATCH" : "POST", body))}
+        />
+      </Page>
+    );
+  if (view.mode === "account")
+    return (
+      <Page>
+        <AccountForm
+          lead={view.lead}
+          onCancel={() => setView({ mode: "list" })}
+          onCreate={async (body) => {
+            const r = await call<{ loginPath: string }>(`${base}/leads/${view.lead.id}/account`, "POST", body);
+            const lead = { ...view.lead, accountCreatedAt: new Date().toISOString() };
+            setData((d) => d && { ...d, leads: d.leads.map((l) => (l.id === lead.id ? lead : l)) });
+            setView({ mode: "done", lead, loginPath: r.loginPath });
+          }}
+        />
+      </Page>
+    );
+  if (view.mode === "done") return <Page><Done lead={view.lead} loginPath={view.loginPath} onBack={() => setView({ mode: "list" })} /></Page>;
+
+  const todays = data.leads.filter((l) => today(l.createdAt));
+  return (
+    <Page>
+      <div className="mb-4">
+        <p className="text-sm text-stone-500">Prospection Zedeka</p>
+        <h1 className="text-2xl font-bold">Bonjour {data.name}</h1>
+        <p className="text-stone-600">
+          {todays.length} visite{todays.length > 1 ? "s" : ""} aujourd&apos;hui · {data.leads.filter((l) => l.accountCreatedAt).length} compte(s) créé(s) au total
+        </p>
+      </div>
+      <button className={primary} onClick={() => setView({ mode: "form", lead: null })}>
+        <Icon name="plus" className="h-5 w-5" /> Nouvelle visite
+      </button>
+      <h2 className="mt-6 mb-2 font-semibold">Mes fiches</h2>
+      {data.leads.length === 0 ? (
+        <p className="text-stone-500">Aucune fiche pour l&apos;instant.</p>
+      ) : (
+        <ul className="space-y-2">
+          {data.leads.map((l) => (
+            <li key={l.id} className={`${card} p-3`}>
+              <button className="w-full text-left" onClick={() => setView({ mode: "form", lead: l })}>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold">{l.name}</p>
+                  <Badge lead={l} />
+                </div>
+                <p className="text-sm text-stone-600">
+                  {[data.domains.find((d) => d.key === l.category)?.label, l.contact, l.phone, l.area].filter(Boolean).join(" · ")}
+                </p>
+                <p className="text-xs text-stone-500">
+                  {new Date(l.createdAt).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}
+                  {l.latitude == null ? " · sans position" : ""}
+                </p>
+                <p className="text-xs text-stone-500">{hoursText(l.openingHours)}</p>
+              </button>
+              {l.interest === "YES" && l.account && !l.accountCreatedAt && (
+                <button className={`${secondary} mt-2 !py-2 text-[15px]`} onClick={() => setView({ mode: "account", lead: l })}>
+                  Créer le {ACCOUNT_LABEL[l.account]}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Page>
+  );
+}
+
+function Page({ children }: { children: React.ReactNode }) {
+  return <main className="mx-auto min-h-dvh max-w-lg bg-stone-50 px-4 pt-6 pb-16">{children}</main>;
+}
+
+function Badge({ lead }: { lead: Lead }) {
+  const [text, tone] = lead.accountCreatedAt
+    ? ["Compte créé", "bg-emerald-100 text-emerald-800"]
+    : lead.interest === "NO"
+      ? ["Pas intéressé", "bg-stone-200 text-stone-700"]
+      : lead.interest === "LATER"
+        ? ["À rappeler", "bg-amber-100 text-amber-800"]
+        : lead.account
+          ? ["Compte à créer", "bg-sky-100 text-sky-800"]
+          : ["Intéressé", "bg-sky-100 text-sky-800"];
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{text}</span>;
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className={`${card} space-y-2 p-4`}>
+      <h2 className="font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function LeadForm({
+  domains,
+  lead,
+  draftKey,
+  onSave,
+  onCancel,
+}: {
+  domains: Domain[];
+  lead: Lead | null;
+  draftKey: string | null;
+  onSave: (body: unknown) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [d, setD] = useState<Draft>(() => {
+    if (lead) return draftOf(lead);
+    try {
+      const kept = draftKey && localStorage.getItem(draftKey);
+      if (kept) return { ...emptyDraft(), ...JSON.parse(kept) };
+    } catch {
+      // brouillon illisible : fiche vide
+    }
+    return emptyDraft();
+  });
+  const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
+  const [map, setMap] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
+  // Brouillon gardé sur le téléphone : une coupure de réseau ou un appel ne fait rien perdre.
+  useEffect(() => {
+    if (draftKey) localStorage.setItem(draftKey, JSON.stringify(d));
+  }, [d, draftKey]);
+  const locked = !!lead?.accountCreatedAt;
+
+  const locate = () => {
+    setLocError(null);
+    if (!("geolocation" in navigator)) return setLocError("Ce téléphone ne donne pas sa position.");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setLocating(false);
+        set({ latitude: p.coords.latitude, longitude: p.coords.longitude, locationAccuracy: p.coords.accuracy });
+      },
+      () => {
+        setLocating(false);
+        setLocError("Position refusée ou indisponible. Activez la localisation (GPS) et autorisez le navigateur, ou placez le point sur la carte.");
+      },
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
+    );
+  };
+  const preset = (days: number[], open: string, close: string) =>
+    set({ hours: Object.fromEntries(DAYS.map(([day]) => [day, { on: days.includes(day), open, close }])) as Draft["hours"] });
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const slots = DAYS.filter(([day]) => d.hours[day].on).map(([day]) => ({ day, open: d.hours[day].open, close: d.hours[day].close }));
+    try {
+      await onSave({
+        name: d.name,
+        contact: d.contact,
+        phone: d.phone,
+        category: d.category,
+        area: d.area,
+        landmark: d.landmark,
+        latitude: d.latitude,
+        longitude: d.longitude,
+        locationAccuracy: d.locationAccuracy,
+        openingHours: slots,
+        interest: d.interest,
+        note: d.note,
+        nextAction: d.nextAction,
+      });
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const domain = domains.find((x) => x.key === d.category);
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">{lead ? "Modifier la fiche" : "Nouvelle visite"}</h1>
+        <button type="button" onClick={onCancel} className="text-emerald-700">
+          Retour
+        </button>
+      </div>
+
+      <Section title="La structure">
+        <input className={input} required minLength={2} maxLength={120} placeholder="Nom de la structure" value={d.name} onChange={(e) => set({ name: e.target.value })} />
+        <select className={input} required value={d.category} disabled={locked} onChange={(e) => set({ category: e.target.value })} aria-label="Domaine">
+          <option value="">Domaine d&apos;activité…</option>
+          {GROUPS.map(([label, test]) => (
+            <optgroup key={label} label={label}>
+              {domains.filter(test).map((x) => (
+                <option key={x.key} value={x.key}>
+                  {x.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </Section>
+
+      <Section title="Le responsable">
+        <input className={input} maxLength={120} placeholder="Nom du responsable" value={d.contact} onChange={(e) => set({ contact: e.target.value })} />
+        <div className="flex items-center gap-2">
+          <span className="rounded-xl bg-stone-100 px-3 py-3 text-stone-600">+228</span>
+          <input
+            className={input}
+            required
+            disabled={locked}
+            type="tel"
+            inputMode="tel"
+            placeholder="Numéro (8 chiffres)"
+            value={d.phone}
+            onChange={(e) => set({ phone: e.target.value })}
+          />
+        </div>
+      </Section>
+
+      <Section title="Emplacement">
+        {d.latitude != null && d.longitude != null ? (
+          <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+            <p className="font-medium">
+              <Icon name="pin" className="mr-1 inline h-4 w-4" />
+              Position enregistrée{d.locationAccuracy != null ? ` (à ${Math.round(d.locationAccuracy)} m près)` : " (placée sur la carte)"}
+            </p>
+            {d.locationAccuracy != null && d.locationAccuracy > 100 && <p className="mt-1 text-amber-800">Signal faible : réessayez dehors, ou ajustez sur la carte.</p>}
+            <a href={mapsLink(d.latitude, d.longitude)} target="_blank" rel="noreferrer" className="underline">
+              Voir sur la carte
+            </a>
+          </div>
+        ) : (
+          <p className="text-sm text-stone-600">Prenez la position devant l&apos;entrée du commerce.</p>
+        )}
+        <button type="button" className={secondary} onClick={locate} disabled={locating}>
+          {locating ? "Recherche de la position…" : d.latitude != null ? "Reprendre la position" : "Je suis sur place : prendre la position"}
+        </button>
+        <button type="button" className="w-full py-2 text-sm text-emerald-700 underline" onClick={() => setMap(true)}>
+          Placer ou ajuster sur la carte
+        </button>
+        {locError && <p className="text-sm text-red-700">{locError}</p>}
+        <input className={input} maxLength={80} placeholder="Quartier (ex. Bè, Tokoin)" value={d.area} onChange={(e) => set({ area: e.target.value })} />
+        <input className={input} maxLength={200} placeholder="Repère (ex. face à la pharmacie)" value={d.landmark} onChange={(e) => set({ landmark: e.target.value })} />
+      </Section>
+
+      <Section title="Horaires d'ouverture">
+        <div className="flex flex-wrap gap-2 text-sm">
+          <button type="button" className="rounded-full bg-stone-100 px-3 py-1" onClick={() => preset([1, 2, 3, 4, 5, 6], "08:00", "20:00")}>
+            Lun–Sam 8 h–20 h
+          </button>
+          <button type="button" className="rounded-full bg-stone-100 px-3 py-1" onClick={() => preset([0, 1, 2, 3, 4, 5, 6], "08:00", "22:00")}>
+            Tous les jours 8 h–22 h
+          </button>
+          <button type="button" className="rounded-full bg-stone-100 px-3 py-1" onClick={() => preset([], "08:00", "20:00")}>
+            Effacer
+          </button>
+        </div>
+        <ul className="space-y-1">
+          {DAYS.map(([day, label]) => {
+            const h = d.hours[day];
+            const put = (p: Partial<typeof h>) => set({ hours: { ...d.hours, [day]: { ...h, ...p } } });
+            return (
+              <li key={day} className="flex items-center gap-1.5 text-sm">
+                <label className="flex w-[6.5rem] shrink-0 items-center gap-2">
+                  <input type="checkbox" checked={h.on} onChange={(e) => put({ on: e.target.checked })} className="h-5 w-5 accent-emerald-600" />
+                  {label}
+                </label>
+                {h.on ? (
+                  <>
+                    <select value={h.open} onChange={(e) => put({ open: e.target.value })} className="rounded-lg bg-stone-100 px-2 py-1.5" aria-label={`Ouverture ${label}`}>
+                      {TIMES.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                    <span>à</span>
+                    <select value={h.close} onChange={(e) => put({ close: e.target.value })} className="rounded-lg bg-stone-100 px-2 py-1.5" aria-label={`Fermeture ${label}`}>
+                      {TIMES.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                  </>
+                ) : (
+                  <span className="text-stone-400">Fermé</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-xs text-stone-500">Aucun jour coché : horaires non relevés.</p>
+      </Section>
+
+      <Section title="Intérêt pour Zedeka">
+        <div className="grid gap-2">
+          {(Object.keys(INTEREST) as Interest[]).map((k) => (
+            <label key={k} className={`flex items-center gap-3 rounded-xl px-3 py-3 ${d.interest === k ? "bg-emerald-50 ring-2 ring-emerald-600/40" : "bg-stone-100"}`}>
+              <input type="radio" name="interest" checked={d.interest === k} onChange={() => set({ interest: k })} className="h-5 w-5 accent-emerald-600" />
+              {INTEREST[k]}
+            </label>
+          ))}
+        </div>
+        {d.interest === "YES" && domain?.account && !locked && (
+          <p className="text-sm text-stone-600">Après l&apos;enregistrement, vous pourrez créer son {ACCOUNT_LABEL[domain.account]} tout de suite.</p>
+        )}
+        {d.interest === "LATER" && <input className={input} maxLength={200} placeholder="Quand rappeler ? (ex. jeudi matin)" value={d.nextAction} onChange={(e) => set({ nextAction: e.target.value })} />}
+        <textarea className={input} rows={3} maxLength={1000} placeholder="Remarques (besoins, objections, formule proposée)" value={d.note} onChange={(e) => set({ note: e.target.value })} />
+      </Section>
+
+      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <button className={primary} disabled={busy}>
+        {busy ? "Enregistrement…" : "Enregistrer la fiche"}
+      </button>
+      {map && (
+        <MapPicker
+          title="Position du commerce"
+          initial={d.latitude != null && d.longitude != null ? { latitude: d.latitude, longitude: d.longitude } : null}
+          onPick={(p) => {
+            set({ latitude: p.latitude, longitude: p.longitude, locationAccuracy: null });
+            setMap(false);
+          }}
+          onClose={() => setMap(false)}
+        />
+      )}
+    </form>
+  );
+}
+
+function AccountForm({ lead, onCreate, onCancel }: { lead: Lead; onCreate: (body: unknown) => Promise<void>; onCancel: () => void }) {
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [terms, setTerms] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const label = lead.account ? ACCOUNT_LABEL[lead.account] : "compte";
+  const mismatch = pin2.length === 4 && pin !== pin2;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pin !== pin2) return setError("Les deux codes PIN ne sont pas les mêmes.");
+    setBusy(true);
+    setError(null);
+    try {
+      await onCreate({ pin, acceptTerms: terms });
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">Créer le {label}</h1>
+        <button type="button" onClick={onCancel} className="text-emerald-700">
+          Plus tard
+        </button>
+      </div>
+      <Section title={lead.name}>
+        <p className="text-sm text-stone-700">
+          Numéro de connexion : <strong>{lead.phone}</strong>
+        </p>
+        {lead.account === "RESTAURANT" ? (
+          <p className="text-sm text-stone-600">
+            Le restaurant aura son espace pour recevoir ses commandes. Il reste masqué aux clients jusqu&apos;à ce que l&apos;équipe Zedeka ajoute sa carte (plats et prix) avec lui.
+          </p>
+        ) : (
+          <p className="text-sm text-stone-600">Le commerce aura l&apos;appli marchand : envoi de colis à ses clients et, s&apos;il le veut, sa boutique en ligne sur Zedeka.</p>
+        )}
+      </Section>
+      <Section title="Code PIN du responsable">
+        <p className="text-sm text-stone-600">Donnez votre téléphone au responsable : il choisit lui-même son code à 4 chiffres. Ne le notez nulle part.</p>
+        <input className={input} type="password" inputMode="numeric" autoComplete="off" pattern="\d{4}" maxLength={4} required placeholder="Code PIN (4 chiffres)" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+        <input className={input} type="password" inputMode="numeric" autoComplete="off" pattern="\d{4}" maxLength={4} required placeholder="Retapez le code PIN" value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, ""))} />
+        {mismatch && <p className="text-sm text-red-700">Les deux codes ne sont pas les mêmes.</p>}
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} required className="mt-0.5 h-5 w-5 accent-emerald-600" />
+          <span>
+            Le responsable a lu et accepte les{" "}
+            <Link href="/conditions-partenaires" target="_blank" className="text-emerald-700 underline">
+              conditions des partenaires Zedeka
+            </Link>
+            .
+          </span>
+        </label>
+      </Section>
+      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <button className={primary} disabled={busy || pin.length !== 4 || mismatch || !terms}>
+        {busy ? "Création…" : `Créer le ${label}`}
+      </button>
+    </form>
+  );
+}
+
+function Done({ lead, loginPath, onBack }: { lead: Lead; loginPath: string; onBack: () => void }) {
+  const url = useMemo(() => (typeof window === "undefined" ? loginPath : `${window.location.origin}${loginPath}`), [loginPath]);
+  const restaurant = lead.account === "RESTAURANT";
+  const message = `Bonjour${lead.contact ? ` ${lead.contact}` : ""}, bienvenue chez Zedeka ! Votre ${restaurant ? "espace restaurant" : "compte marchand"} « ${lead.name} » est créé. Connectez-vous ici avec votre numéro et le code PIN que vous avez choisi : ${url}`;
+  return (
+    <div className="space-y-3">
+      <div className={`${card} p-6 text-center`}>
+        <Icon name="check" className="mx-auto h-10 w-10 text-emerald-600" />
+        <p className="mt-2 text-lg font-semibold">Compte créé</p>
+        <p className="mt-1 text-stone-600">
+          {lead.name} se connecte avec le numéro {lead.phone} et son code PIN.
+        </p>
+        {restaurant && <p className="mt-2 text-sm text-stone-600">L&apos;équipe Zedeka est prévenue : elle ajoute la carte avec le gérant, puis rend le restaurant visible.</p>}
+      </div>
+      {lead.phone && (
+        <a className={primary} href={whatsappLink(lead.phone, message)} target="_blank" rel="noreferrer">
+          <Icon name="chat" className="h-5 w-5" /> Envoyer le lien de connexion par WhatsApp
+        </a>
+      )}
+      <button className={secondary} onClick={onBack}>
+        Retour à mes fiches
+      </button>
+    </div>
+  );
+}

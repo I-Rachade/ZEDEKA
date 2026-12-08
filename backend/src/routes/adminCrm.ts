@@ -6,6 +6,7 @@ import { staffName } from "../team.js";
 import { LEAD_KINDS, LEAD_STATUSES, needsFollowUp, PARTNERSHIPS, salesScoreboard, stampsFor, statusChangeError } from "../salesLeads.js";
 import { getSettings } from "../util.js";
 import { normalizePhone } from "../customer.js";
+import { accountTypeFor, domainOf, newFieldToken } from "../fieldLinks.js";
 import {
   CRM_TYPES,
   CUSTOMER_SEGMENT_RULES,
@@ -624,7 +625,7 @@ export function adminCrmRouter(prisma: PrismaClient) {
     const now = new Date();
     const [leads, s] = await Promise.all([prisma.salesLead.findMany({ orderBy: { lastActionAt: "desc" }, take: 2000 }), getSettings(prisma)]);
     res.json({
-      leads: leads.map((l) => ({ ...l, followUp: needsFollowUp(l, now) })),
+      leads: leads.map((l) => ({ ...l, categoryLabel: domainOf(l.category)?.label ?? null, followUp: needsFollowUp(l, now) })),
       scoreboard: salesScoreboard(leads, { exclusiveMonth: s.salesExclusiveMonthTarget, btobWeek: s.salesBtobWeekTarget }, now),
     });
   });
@@ -658,6 +659,46 @@ export function adminCrmRouter(prisma: PrismaClient) {
       { partial: true },
     ),
   );
+
+  // --- Liens de prospection sur le terrain (src/fieldLinks.ts) : un par prospecteur, terminé ici. ---
+  router.get("/crm/field-links", async (_req, res) => {
+    const [links, counts] = await Promise.all([
+      prisma.fieldLink.findMany({ orderBy: [{ endedAt: "asc" }, { createdAt: "desc" }], take: 200 }),
+      prisma.salesLead.findMany({ where: { fieldLinkId: { not: null } }, select: { fieldLinkId: true, kind: true, accountCreatedAt: true, createdAt: true } }),
+    ]);
+    const today = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
+    res.json(
+      links.map((l) => {
+        const mine = counts.filter((c) => c.fieldLinkId === l.id);
+        return {
+          ...l,
+          leads: mine.length,
+          today: mine.filter((c) => c.createdAt >= today).length,
+          accounts: mine.filter((c) => c.accountCreatedAt && accountTypeFor(c.kind)).length,
+        };
+      }),
+    );
+  });
+  router.post(
+    "/crm/field-links",
+    write(z.object({ name: z.string().trim().min(2, "Nom du prospecteur : 2 caractères minimum").max(80), phone: z.string().trim().max(30).nullish() }), async (data, _id, res) => {
+      const phone = data.phone ? normalizePhone(data.phone) : null;
+      if (data.phone && !phone) throw new HttpError(400, "Numéro du prospecteur invalide : 8 chiffres du Togo");
+      return prisma.fieldLink.create({ data: { name: data.name, phone, token: newFieldToken(), createdBy: who(res) } });
+    }),
+  );
+  router.post("/crm/field-links/:id/end", async (req, res) => {
+    const link = await prisma.fieldLink.findUnique({ where: { id: String(req.params.id) } });
+    if (!link) {
+      res.status(404).json({ error: "Lien introuvable" });
+      return;
+    }
+    if (link.endedAt) {
+      res.json(link);
+      return;
+    }
+    res.json(await prisma.fieldLink.update({ where: { id: link.id }, data: { endedAt: new Date(), endedBy: who(res) } }));
+  });
 
   // Rappels ouverts : ?mine=1 pour les miens (et ceux de toute l'équipe), sinon tous.
   router.get("/crm/tasks", async (req, res) => {

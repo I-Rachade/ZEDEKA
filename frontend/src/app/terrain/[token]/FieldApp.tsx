@@ -3,14 +3,14 @@
 // i18n-ignore-file : outil interne des prospecteurs de Zedeka à Lomé, en français seulement.
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import MapPicker from "@/components/MapPicker";
 import { card, input, primary, secondary } from "@/app/app/ui";
 import { Icon } from "@/components/panel/icons";
 import { whatsappLink } from "@/lib/admin";
 
-// Application du prospecteur, ouverte depuis son lien : fiche de chaque commerce visité (structure, responsable,
-// numéro, domaine, position, horaires), puis création du compte restaurant ou marchand si le responsable est d'accord.
+// Application du prospecteur, ouverte depuis son lien : check-in du jour (nom et prénom), fiche de chaque commerce visité (structure, responsable,
+// numéro, domaine, position, horaires), envoyée avec la position GPS du prospecteur (carte de la prospection), puis création du compte restaurant ou marchand si le responsable est d'accord.
 
 type AccountType = "RESTAURANT" | "MERCHANT" | null;
 type Domain = { key: string; label: string; kind: string; account: AccountType };
@@ -37,7 +37,9 @@ type Lead = {
   createdAt: string;
   account: AccountType;
 };
-type Data = { name: string; domains: Domain[]; leads: Lead[] };
+type Checkin = { id: string; firstName: string; lastName: string };
+type Data = { name: string; checkin: Checkin | null; domains: Domain[]; leads: Lead[] };
+type Gps = { latitude: number; longitude: number; accuracy: number };
 type Draft = {
   name: string;
   contact: string;
@@ -118,6 +120,19 @@ const hoursText = (slots: Slot[] | null) => {
 const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
 const today = (iso: string) => new Date(iso).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
 
+const GPS_HELP = "Activez la localisation (GPS) du téléphone et autorisez le navigateur à l'utiliser, puis réessayez.";
+// Position actuelle du téléphone (une position de moins d'une minute suffit).
+function currentPosition(): Promise<Gps> {
+  return new Promise((resolve, reject) => {
+    if (!("geolocation" in navigator)) return reject(new Error("Ce téléphone ne donne pas sa position."));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => reject(new Error(`Position indisponible. ${GPS_HELP}`)),
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 60_000 },
+    );
+  });
+}
+
 async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(url, { method, cache: "no-store", headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   const json = await res.json().catch(() => ({}));
@@ -128,21 +143,23 @@ async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> 
 export default function FieldApp({ token }: { token: string }) {
   const base = `/api/terrain/${encodeURIComponent(token)}`;
   const draftKey = `zedeka-terrain-${token}`;
+  const checkinKey = `zedeka-terrain-checkin-${token}`;
   const [data, setData] = useState<Data | null>(null);
   const [gone, setGone] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<{ mode: "list" } | { mode: "form"; lead: Lead | null } | { mode: "account"; lead: Lead } | { mode: "done"; lead: Lead; loginPath: string }>({ mode: "list" });
+  const [view, setView] = useState<{ mode: "list" } | { mode: "form"; lead: Lead | null } | { mode: "account"; lead: Lead } | { mode: "done"; lead: Lead; message: string }>({ mode: "list" });
 
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      setData(await call<Data>(base));
+      const kept = localStorage.getItem(checkinKey);
+      setData(await call<Data>(kept ? `${base}?checkin=${encodeURIComponent(kept)}` : base));
     } catch (e) {
       const status = (e as { status?: number }).status;
       if (status === 404 || status === 410) setGone((e as Error).message);
       else setLoadError("Pas de connexion. Vérifiez le réseau et réessayez.");
     }
-  }, [base]);
+  }, [base, checkinKey]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -176,6 +193,25 @@ export default function FieldApp({ token }: { token: string }) {
       </Page>
     );
 
+  const checkin = data.checkin;
+  if (!checkin)
+    return (
+      <Page>
+        <CheckinForm
+          linkName={data.name}
+          onDone={async (body) => {
+            const c = await call<Checkin>(`${base}/checkin`, "POST", body);
+            localStorage.setItem(checkinKey, c.id);
+            setData((d) => d && { ...d, checkin: c });
+          }}
+        />
+      </Page>
+    );
+  const redoCheckin = () => {
+    localStorage.removeItem(checkinKey);
+    setData((d) => d && { ...d, checkin: null });
+  };
+
   const saved = (lead: Lead) => {
     setData((d) => d && { ...d, leads: [lead, ...d.leads.filter((l) => l.id !== lead.id)] });
     localStorage.removeItem(draftKey);
@@ -190,7 +226,12 @@ export default function FieldApp({ token }: { token: string }) {
           lead={view.lead}
           draftKey={view.lead ? null : draftKey}
           onCancel={() => setView({ mode: "list" })}
-          onSave={async (body) => saved(await call<Lead>(view.lead ? `${base}/leads/${view.lead.id}` : `${base}/leads`, view.lead ? "PATCH" : "POST", body))}
+          onSave={async (body) => {
+            if (view.lead) return saved(await call<Lead>(`${base}/leads/${view.lead.id}`, "PATCH", body));
+            // Nouvelle fiche : envoyée avec la position du prospecteur à cet instant.
+            const agent = await currentPosition();
+            saved(await call<Lead>(`${base}/leads`, "POST", { ...(body as object), checkinId: checkin.id, agent }));
+          }}
         />
       </Page>
     );
@@ -201,22 +242,28 @@ export default function FieldApp({ token }: { token: string }) {
           lead={view.lead}
           onCancel={() => setView({ mode: "list" })}
           onCreate={async (body) => {
-            const r = await call<{ loginPath: string }>(`${base}/leads/${view.lead.id}/account`, "POST", body);
+            const r = await call<{ welcomeMessage: string }>(`${base}/leads/${view.lead.id}/account`, "POST", body);
             const lead = { ...view.lead, accountCreatedAt: new Date().toISOString() };
             setData((d) => d && { ...d, leads: d.leads.map((l) => (l.id === lead.id ? lead : l)) });
-            setView({ mode: "done", lead, loginPath: r.loginPath });
+            setView({ mode: "done", lead, message: r.welcomeMessage });
           }}
         />
       </Page>
     );
-  if (view.mode === "done") return <Page><Done lead={view.lead} loginPath={view.loginPath} onBack={() => setView({ mode: "list" })} /></Page>;
+  if (view.mode === "done") return <Page><Done lead={view.lead} message={view.message} onBack={() => setView({ mode: "list" })} /></Page>;
 
   const todays = data.leads.filter((l) => today(l.createdAt));
   return (
     <Page>
       <div className="mb-4">
         <p className="text-sm text-stone-500">Prospection Zedeka</p>
-        <h1 className="text-2xl font-bold">Bonjour {data.name}</h1>
+        <h1 className="text-2xl font-bold">Bonjour {checkin.firstName}</h1>
+        <p className="text-sm text-stone-500">
+          Check-in : {checkin.firstName} {checkin.lastName} ·{" "}
+          <button className="text-emerald-700 underline" onClick={redoCheckin}>
+            Pas vous ?
+          </button>
+        </p>
         <p className="text-stone-600">
           {todays.length} visite{todays.length > 1 ? "s" : ""} aujourd&apos;hui · {data.leads.filter((l) => l.accountCreatedAt).length} compte(s) créé(s) au total
         </p>
@@ -500,6 +547,7 @@ function LeadForm({
       <button className={primary} disabled={busy}>
         {busy ? "Enregistrement…" : "Enregistrer la fiche"}
       </button>
+      {!lead && <p className="text-center text-xs text-stone-500">Votre position GPS est envoyée avec la fiche.</p>}
       {map && (
         <MapPicker
           title="Position du commerce"
@@ -511,6 +559,46 @@ function LeadForm({
           onClose={() => setMap(false)}
         />
       )}
+    </form>
+  );
+}
+
+function CheckinForm({ linkName, onDone }: { linkName: string; onDone: (body: unknown) => Promise<void> }) {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const at = await currentPosition();
+      await onDone({ firstName, lastName, ...at });
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div>
+        <p className="text-sm text-stone-500">Prospection Zedeka · {linkName}</p>
+        <h1 className="text-2xl font-bold">Check-in</h1>
+        <p className="text-stone-600">Avant de commencer, indiquez qui vous êtes. Le check-in vaut pour la journée.</p>
+      </div>
+      <Section title="Vous">
+        <input className={input} required minLength={2} maxLength={60} autoComplete="given-name" placeholder="Prénom" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+        <input className={input} required minLength={2} maxLength={60} autoComplete="family-name" placeholder="Nom" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+        <p className="text-sm text-stone-600">
+          <Icon name="pin" className="mr-1 inline h-4 w-4" />
+          Votre position GPS est envoyée au check-in et avec chaque fiche. Elle sert à savoir quels quartiers ont été prospectés, et par qui. Elle n&apos;est pas suivie entre deux fiches.
+        </p>
+      </Section>
+      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <button className={primary} disabled={busy}>
+        {busy ? "Recherche de votre position…" : "Commencer"}
+      </button>
     </form>
   );
 }
@@ -581,10 +669,8 @@ function AccountForm({ lead, onCreate, onCancel }: { lead: Lead; onCreate: (body
   );
 }
 
-function Done({ lead, loginPath, onBack }: { lead: Lead; loginPath: string; onBack: () => void }) {
-  const url = useMemo(() => (typeof window === "undefined" ? loginPath : `${window.location.origin}${loginPath}`), [loginPath]);
-  const restaurant = lead.account === "RESTAURANT";
-  const message = `Bonjour${lead.contact ? ` ${lead.contact}` : ""}, bienvenue chez Zedeka ! Votre ${restaurant ? "espace restaurant" : "compte marchand"} « ${lead.name} » est créé. Connectez-vous ici avec votre numéro et le code PIN que vous avez choisi : ${url}`;
+function Done({ lead, message, onBack }: { lead: Lead; message: string; onBack: () => void }) {
+  const [sent, setSent] = useState(false);
   return (
     <div className="space-y-3">
       <div className={`${card} p-6 text-center`}>
@@ -593,11 +679,14 @@ function Done({ lead, loginPath, onBack }: { lead: Lead; loginPath: string; onBa
         <p className="mt-1 text-stone-600">
           {lead.name} se connecte avec le numéro {lead.phone} et son code PIN.
         </p>
-        {restaurant && <p className="mt-2 text-sm text-stone-600">L&apos;équipe Zedeka est prévenue : elle ajoute la carte avec le gérant, puis rend le restaurant visible.</p>}
       </div>
+      <Section title="Dernière étape : le message de bienvenue">
+        <p className="text-sm text-stone-600">Envoyez-le sur WhatsApp au responsable : lien de connexion, vidéo d&apos;explication et numéro officiel de Zedeka.</p>
+        <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl bg-stone-100 p-3 font-sans text-sm text-stone-700">{message}</pre>
+      </Section>
       {lead.phone && (
-        <a className={primary} href={whatsappLink(lead.phone, message)} target="_blank" rel="noreferrer">
-          <Icon name="chat" className="h-5 w-5" /> Envoyer le lien de connexion par WhatsApp
+        <a className={primary} href={whatsappLink(lead.phone, message)} target="_blank" rel="noreferrer" onClick={() => setSent(true)}>
+          <Icon name="chat" className="h-5 w-5" /> {sent ? "Renvoyer sur WhatsApp" : "Envoyer sur WhatsApp"}
         </a>
       )}
       <button className={secondary} onClick={onBack}>

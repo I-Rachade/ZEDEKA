@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { accountTypeFor, DOMAIN_KEYS, DOMAINS, domainOf, INTERESTS, isFieldToken, statusForInterest, storeCategoryOf } from "../fieldLinks.js";
+import { accountTypeFor, DOMAIN_KEYS, DOMAINS, domainOf, INTERESTS, isFieldToken, statusForInterest, storeCategoryOf, welcomeMessage } from "../fieldLinks.js";
 import { normalizePhone, phoneTail } from "../customer.js";
 import { openingHoursInput } from "../openingHours.js";
 import { planFee } from "../offers.js";
@@ -10,7 +10,8 @@ import { firstError, getSettings } from "../util.js";
 import { silentNotifier, type Notifier } from "../notify.js";
 import { slugify } from "./adminVendors.js";
 
-// Page du prospecteur (/terrain/<jeton>) : fiches des commerces visités et création de leur compte. Voir src/fieldLinks.ts.
+// Page du prospecteur (/terrain/<jeton>) : check-in (nom, prénom), fiches des commerces visités avec la position GPS du
+// prospecteur à chaque envoi, et création de leur compte. Voir src/fieldLinks.ts.
 
 const GONE = "Ce lien de prospection est terminé. Demandez un nouveau lien à l'équipe Zedeka.";
 
@@ -48,6 +49,25 @@ const leadInput = z
   })
   .refine((l) => (l.latitude == null) === (l.longitude == null), { message: "Position incomplète" });
 
+const name = (label: string) => z.string().trim().min(2, `${label} : 2 caractères minimum`).max(60);
+const gps = {
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(100_000).nullish(),
+};
+const checkinInput = z.object({
+  firstName: name("Prénom"),
+  lastName: name("Nom"),
+  latitude: gps.latitude.nullish(),
+  longitude: gps.longitude.nullish(),
+  accuracy: gps.accuracy,
+});
+// Position du prospecteur à l'envoi de la fiche, obligatoire : elle trace les quartiers prospectés.
+const agentInput = z.object({
+  checkinId: z.string().min(1, "Faites d'abord votre check-in"),
+  agent: z.object(gps, { message: "Votre position GPS est nécessaire pour envoyer la fiche" }),
+});
+
 const accountInput = z.object({
   pin: newPinInput,
   acceptTerms: z.literal(true, { message: "Le responsable doit accepter les conditions des partenaires" }),
@@ -73,16 +93,23 @@ const leadSelect = {
   restaurantId: true,
   merchantId: true,
   accountCreatedAt: true,
+  commercial: true,
   createdAt: true,
 } as const;
+const checkinSelect = { id: true, firstName: true, lastName: true, createdAt: true } as const;
+const fullName = (c: { firstName: string; lastName: string }) => `${c.firstName} ${c.lastName}`;
+// Un check-in vaut pour la journée (Lomé, UTC+0) : le lendemain, le prospecteur le refait.
+const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 function fail(res: Response, status: number, error: string) {
   res.status(status).json({ error });
 }
 
-export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notifier } = {}) {
+export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notifier; frontendOrigin?: string } = {}) {
   const router = Router();
   const notifier = config.notifier ?? silentNotifier;
+  const welcome = (type: "RESTAURANT" | "MERCHANT", lead: { contact: string | null; name: string }, phone: string) =>
+    welcomeMessage(type, { ...lead, phone }, config.frontendOrigin ?? "https://zedeka.poinderecharge.com");
 
   async function linkOf(token: string, res: Response) {
     const link = isFieldToken(token) ? await prisma.fieldLink.findUnique({ where: { token } }) : null;
@@ -114,12 +141,32 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
   router.get("/terrain/:token", async (req, res) => {
     const link = await linkOf(String(req.params.token), res);
     if (!link) return;
-    const leads = await prisma.salesLead.findMany({ where: { fieldLinkId: link.id }, orderBy: { createdAt: "desc" }, take: 200, select: leadSelect });
+    const checkinId = typeof req.query.checkin === "string" ? req.query.checkin : null;
+    const [leads, checkin] = await Promise.all([
+      prisma.salesLead.findMany({ where: { fieldLinkId: link.id }, orderBy: { createdAt: "desc" }, take: 200, select: leadSelect }),
+      checkinId ? prisma.fieldCheckin.findFirst({ where: { id: checkinId, fieldLinkId: link.id, createdAt: { gte: startOfDay(new Date()) } }, select: checkinSelect }) : null,
+    ]);
     res.json({
       name: link.name,
+      checkin,
       domains: DOMAINS.map((d) => ({ ...d, account: accountTypeFor(d.kind) })),
       leads: leads.map((l) => ({ ...l, account: accountTypeFor(l.kind) })),
     });
+  });
+
+  // Check-in du prospecteur : nom, prénom et position à l'arrivée.
+  router.post("/terrain/:token/checkin", async (req, res) => {
+    const link = await linkOf(String(req.params.token), res);
+    if (!link) return;
+    const parsed = checkinInput.safeParse(req.body ?? {});
+    if (!parsed.success) return fail(res, 400, firstError(parsed.error));
+    const { latitude, longitude, accuracy, ...who } = parsed.data;
+    const placed = latitude != null && longitude != null;
+    const checkin = await prisma.fieldCheckin.create({
+      data: { ...who, fieldLinkId: link.id, latitude: placed ? latitude : null, longitude: placed ? longitude : null, accuracy: placed && accuracy != null ? Math.round(accuracy) : null },
+      select: checkinSelect,
+    });
+    res.status(201).json(checkin);
   });
 
   router.post("/terrain/:token/leads", async (req, res) => {
@@ -127,9 +174,25 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
     if (!link) return;
     const parsed = leadInput.safeParse(req.body ?? {});
     if (!parsed.success) return fail(res, 400, firstError(parsed.error));
+    const sent = agentInput.safeParse(req.body ?? {});
+    if (!sent.success) return fail(res, 400, firstError(sent.error));
+    const checkin = await prisma.fieldCheckin.findFirst({ where: { id: sent.data.checkinId, fieldLinkId: link.id }, select: checkinSelect });
+    if (!checkin) return fail(res, 400, "Faites d'abord votre check-in");
+    const { agent } = sent.data;
     const now = new Date();
     const lead = await prisma.salesLead.create({
-      data: { ...fields(parsed.data), source: "Terrain", commercial: link.name, createdBy: `Terrain : ${link.name}`, fieldLinkId: link.id, lastActionAt: now },
+      data: {
+        ...fields(parsed.data),
+        source: "Terrain",
+        commercial: fullName(checkin),
+        createdBy: `Terrain : ${fullName(checkin)} (lien ${link.name})`,
+        fieldLinkId: link.id,
+        fieldCheckinId: checkin.id,
+        agentLatitude: agent.latitude,
+        agentLongitude: agent.longitude,
+        agentAccuracy: agent.accuracy == null ? null : Math.round(agent.accuracy),
+        lastActionAt: now,
+      },
       select: leadSelect,
     });
     res.status(201).json({ ...lead, account: accountTypeFor(lead.kind) });
@@ -199,11 +262,11 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
       await prisma.salesLead.update({ where: { id: lead.id }, data: { restaurantId: restaurant.id, accountCreatedAt: now, lastActionAt: now } });
       void notifier.staff("RESTAURANTS", {
         title: "Restaurant inscrit sur le terrain",
-        body: `${lead.name} · ${owner} · par ${link.name}. Ajoutez la carte puis rendez-le visible.`,
+        body: `${lead.name} · ${owner} · par ${lead.commercial ?? link.name}. Ajoutez la carte puis rendez-le visible.`,
         url: `/admin/restaurants/${restaurant.id}`,
         tag: `field-${lead.id}`,
       });
-      res.status(201).json({ type, phone: owner, loginPath: "/restaurant/connexion" });
+      res.status(201).json({ type, phone: owner, loginPath: "/restaurant/connexion", welcomeMessage: welcome(type, lead, owner) });
       return;
     }
 
@@ -228,7 +291,7 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
       await prisma.salesLead.update({ where: { id: lead.id }, data: { merchantId: merchant.id, accountCreatedAt: now, lastActionAt: now } });
       void notifier.staff("APPLICATIONS", {
         title: "Marchand inscrit sur le terrain",
-        body: `${lead.name} · ${owner} · par ${link.name}`,
+        body: `${lead.name} · ${owner} · par ${lead.commercial ?? link.name}`,
         url: "/admin/marchands",
         tag: `field-${lead.id}`,
       });
@@ -237,7 +300,7 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
       await prisma.customer.delete({ where: { id: customer.id } }).catch(() => {});
       throw e;
     }
-    res.status(201).json({ type, phone: owner, loginPath: "/marchand/connexion?suite=/marchand" });
+    res.status(201).json({ type, phone: owner, loginPath: "/marchand/connexion?suite=/marchand", welcomeMessage: welcome(type, lead, owner) });
   });
 
   return router;

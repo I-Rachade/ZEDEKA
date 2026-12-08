@@ -6,6 +6,7 @@ import { adminFetch, whatsappLink } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "../../ui";
 import { useAction, useAdmin } from "../../useAdmin";
+import FieldMap from "./FieldMap";
 
 type Status = "IDENTIFIED" | "CONTACTED" | "MEETING" | "VISITED" | "CONTRACT_SENT" | "SIGNED" | "ACTIVE" | "LOST";
 type Kind = "RESTAURANT" | "SHOP" | "ONLINE_SELLER" | "COMPANY" | "OTHER";
@@ -166,6 +167,7 @@ export default function ProspectsPage() {
       ) : (
         <>
           <FieldLinks />
+          <FieldMap />
           <Card title="Résultats des commerciaux">
             {data.scoreboard.length === 0 ? (
               <p className="text-sm text-stone-500">{t("Aucun partenariat actif pour l'instant.")}</p>

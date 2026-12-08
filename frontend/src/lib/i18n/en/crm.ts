@@ -127,6 +127,18 @@ const en: Record<string, string> = {
   "Ouvrir": "Open",
   "Terminer": "End",
   "Liens terminés : {names}": "Ended links: {names}",
+  "Carte de la prospection": "Field sales map",
+  "Position du prospecteur à chaque fiche envoyée (point plein) et à chaque check-in (cercle). Une couleur par prospecteur.": "Field agent's location for each record sent (solid dot) and each check-in (circle). One colour per agent.",
+  "{n} jours": "{n} days",
+  "Check-in": "Check-in",
+  "Compte créé": "Account created",
+  "Prospecteur": "Field agent",
+  "Fiches": "Records",
+  "Comptes": "Accounts",
+  "Check-ins": "Check-ins",
+  "Quartiers": "Neighbourhoods",
+  "Aucune prospection sur cette période.": "No field sales in this period.",
+  "Voir tous les prospecteurs": "Show all field agents",
 };
 
 export default en;

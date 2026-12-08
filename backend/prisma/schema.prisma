@@ -2390,6 +2390,12 @@ model SalesLead {
   restaurantId     String?
   merchantId       String?
   accountCreatedAt DateTime?
+  // Prospecteur (check-in nom et prénom) et sa position GPS au moment de l'envoi de la fiche : carte de la prospection.
+  fieldCheckin     FieldCheckin? @relation(fields: [fieldCheckinId], references: [id], onDelete: SetNull)
+  fieldCheckinId   String?
+  agentLatitude    Float?
+  agentLongitude   Float?
+  agentAccuracy    Int?
 
   @@index([status, lastActionAt])
   @@index([commercial, activeAt])
@@ -2408,6 +2414,23 @@ model FieldLink {
   endedAt   DateTime?
   endedBy   String?
   leads     SalesLead[]
+  checkins  FieldCheckin[]
+}
+
+// Check-in d'un prospecteur sur son lien (nom et prénom, position GPS à l'arrivée). Ses fiches y sont rattachées.
+model FieldCheckin {
+  id          String      @id @default(cuid())
+  fieldLink   FieldLink   @relation(fields: [fieldLinkId], references: [id], onDelete: Cascade)
+  fieldLinkId String
+  firstName   String
+  lastName    String
+  latitude    Float?
+  longitude   Float?
+  accuracy    Int?
+  createdAt   DateTime    @default(now())
+  leads       SalesLead[]
+
+  @@index([fieldLinkId, createdAt])
 }
 
 // Abonnement payé par un livreur indépendant (src/driverFee.ts) : plan DAY ou MONTH, `count` périodes, à la suite de

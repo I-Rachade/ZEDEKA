@@ -199,7 +199,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", chargingPublicRouter(prisma, { notifier }));
   app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog }));
   app.use("/api", shopPublicRouter(prisma));
-  app.use("/api", fieldLinkRouter(prisma, { notifier }));
+  app.use("/api", fieldLinkRouter(prisma, { notifier, frontendOrigin: config.frontendOrigin }));
   // Commandes groupées : lien partagé /groupe/<code> (src/routes/companyRoutes.ts).
   app.use("/api", groupOrderPublicRouter(prisma));
   // Messagerie client ↔ livreur depuis la page de suivi (compte ou appareil qui a commandé).

@@ -15,7 +15,16 @@ function fake(opts: { ended?: boolean; customers?: { id: string; phone: string }
   const restaurants = [...(opts.restaurants ?? [])].map((r, i) => ({ id: `r${i}`, slug: `x${i}`, deletedAt: null, ...r })) as Record<string, unknown>[];
   const link = { id: "fl1", token: TOKEN, name: "Romeo", endedAt: opts.ended ? new Date() : null };
   const pick = (row: Record<string, unknown>) => row;
+  const checkins: Record<string, unknown>[] = [{ id: "ck1", fieldLinkId: "fl1", firstName: "Romeo", lastName: "Agbo", createdAt: new Date() }];
   const prisma = {
+    fieldCheckin: {
+      findFirst: async ({ where }: { where: { id: string; fieldLinkId: string } }) => checkins.find((c) => c.id === where.id && c.fieldLinkId === where.fieldLinkId) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        const row = { id: `ck${checkins.length + 1}`, createdAt: new Date(), ...data };
+        checkins.push(row);
+        return row;
+      },
+    },
     fieldLink: { findUnique: async ({ where }: { where: { token: string } }) => (where.token === TOKEN ? link : null) },
     salesLead: {
       findMany: async () => leads,
@@ -61,7 +70,7 @@ function fake(opts: { ended?: boolean; customers?: { id: string; phone: string }
   const app = express();
   app.use(express.json());
   app.use("/api", fieldLinkRouter(prisma));
-  return { app, leads, customers, merchants, restaurants };
+  return { app, leads, customers, merchants, restaurants, checkins };
 }
 
 const visit = {
@@ -76,6 +85,8 @@ const visit = {
   locationAccuracy: 12.4,
   openingHours: [{ day: 1, open: "08:00", close: "22:00" }],
   interest: "YES",
+  checkinId: "ck1",
+  agent: { latitude: 6.1301, longitude: 1.2201, accuracy: 8.6 },
 };
 
 describe("prospection sur le terrain", () => {
@@ -99,12 +110,29 @@ describe("prospection sur le terrain", () => {
     expect(res.body.error).toMatch(/terminé/);
   });
 
-  it("fiche : numéro normalisé, type déduit du domaine, prospecteur noté comme commercial", async () => {
+  it("check-in : nom et prénom obligatoires, position gardée", async () => {
+    const { app, checkins } = fake();
+    expect((await request(app).post(`/api/terrain/${TOKEN}/checkin`).send({ firstName: "A", lastName: "" })).status).toBe(400);
+    const res = await request(app).post(`/api/terrain/${TOKEN}/checkin`).send({ firstName: " Afi ", lastName: "Mensah", latitude: 6.14, longitude: 1.21, accuracy: 20.2 });
+    expect(res.status).toBe(201);
+    expect(checkins.at(-1)).toMatchObject({ firstName: "Afi", lastName: "Mensah", fieldLinkId: "fl1", latitude: 6.14, accuracy: 20 });
+  });
+
+  it("fiche : sans check-in ou sans position du prospecteur, refusée", async () => {
+    const { app, leads } = fake();
+    expect((await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, checkinId: "autre" })).status).toBe(400);
+    const noGps = await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, agent: null });
+    expect(noGps.status).toBe(400);
+    expect(noGps.body.error).toMatch(/position GPS/);
+    expect(leads).toHaveLength(0);
+  });
+
+  it("fiche : numéro normalisé, type déduit du domaine, prospecteur et sa position notés", async () => {
     const { app, leads } = fake();
     const res = await request(app).post(`/api/terrain/${TOKEN}/leads`).send(visit);
     expect(res.status).toBe(201);
     expect(res.body.account).toBe("RESTAURANT");
-    expect(leads[0]).toMatchObject({ phone: "+22890112233", kind: "RESTAURANT", status: "VISITED", commercial: "Romeo", source: "Terrain", fieldLinkId: "fl1", locationAccuracy: 12 });
+    expect(leads[0]).toMatchObject({ phone: "+22890112233", kind: "RESTAURANT", status: "VISITED", commercial: "Romeo Agbo", source: "Terrain", fieldLinkId: "fl1", fieldCheckinId: "ck1", locationAccuracy: 12, agentLatitude: 6.1301, agentAccuracy: 9 });
     const bad = await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, phone: "123" });
     expect(bad.status).toBe(400);
   });
@@ -117,6 +145,9 @@ describe("prospection sur le terrain", () => {
     const res = await request(app).post(`/api/terrain/${TOKEN}/leads/l1/account`).send({ pin: "2580", acceptTerms: true });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ type: "RESTAURANT", loginPath: "/restaurant/connexion" });
+    expect(res.body.welcomeMessage).toContain("/tutoriels/video-appli-restaurant.mp4");
+    expect(res.body.welcomeMessage).toContain("+228 78 27 87 44");
+    expect(res.body.welcomeMessage).not.toContain("71 57 35 47");
     const r = restaurants.at(-1)!;
     expect(r).toMatchObject({ name: "Chez Ama", slug: "chez-ama", phone: "+22890112233", active: false, latitude: 6.13, address: "Bè, face à la pharmacie", subscriptionFee: 15000 });
     expect(await checkPin("2580", r.pinHash as string)).toBe(true);

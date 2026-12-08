@@ -687,6 +687,41 @@ export function adminCrmRouter(prisma: PrismaClient) {
       return prisma.fieldLink.create({ data: { name: data.name, phone, token: newFieldToken(), createdBy: who(res) } });
     }),
   );
+  // Carte de la prospection : où chaque prospecteur a envoyé ses fiches (sa position GPS) et ses check-ins, sur
+  // 7, 30 ou 90 jours.
+  router.get("/crm/field-activity", async (req, res) => {
+    const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+    const since = new Date(Date.now() - days * DAY);
+    const [leads, checkins] = await Promise.all([
+      prisma.salesLead.findMany({
+        where: { fieldLinkId: { not: null }, agentLatitude: { not: null }, createdAt: { gte: since } },
+        orderBy: { createdAt: "desc" },
+        take: 3000,
+        select: { id: true, name: true, area: true, commercial: true, status: true, interest: true, accountCreatedAt: true, agentLatitude: true, agentLongitude: true, agentAccuracy: true, createdAt: true },
+      }),
+      prisma.fieldCheckin.findMany({ where: { createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: 1000, include: { fieldLink: { select: { name: true } } } }),
+    ]);
+    const agents = new Map<string, { name: string; leads: number; accounts: number; checkins: number; areas: Set<string>; lastAt: Date | null }>();
+    const agent = (name: string) => agents.get(name) ?? agents.set(name, { name, leads: 0, accounts: 0, checkins: 0, areas: new Set(), lastAt: null }).get(name)!;
+    for (const l of leads) {
+      const a = agent(l.commercial ?? "?");
+      a.leads++;
+      if (l.accountCreatedAt) a.accounts++;
+      if (l.area) a.areas.add(l.area.trim());
+      if (!a.lastAt || l.createdAt > a.lastAt) a.lastAt = l.createdAt;
+    }
+    for (const c of checkins) {
+      const a = agent(`${c.firstName} ${c.lastName}`);
+      a.checkins++;
+      if (!a.lastAt || c.createdAt > a.lastAt) a.lastAt = c.createdAt;
+    }
+    res.json({
+      days,
+      agents: [...agents.values()].map((a) => ({ ...a, areas: [...a.areas].sort() })).sort((x, y) => y.leads - x.leads),
+      leads: leads.map(({ agentLatitude, agentLongitude, agentAccuracy, commercial, ...l }) => ({ ...l, agent: commercial ?? "?", latitude: agentLatitude, longitude: agentLongitude, accuracy: agentAccuracy })),
+      checkins: checkins.map((c) => ({ id: c.id, agent: `${c.firstName} ${c.lastName}`, link: c.fieldLink.name, latitude: c.latitude, longitude: c.longitude, createdAt: c.createdAt })),
+    });
+  });
   router.post("/crm/field-links/:id/end", async (req, res) => {
     const link = await prisma.fieldLink.findUnique({ where: { id: String(req.params.id) } });
     if (!link) {

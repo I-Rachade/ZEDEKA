@@ -29,7 +29,9 @@ export default function OfferAlarm({ offer, serverTime, onDone }: { offer: Offer
   const o = offer.order;
   const pickup = o.restaurant ? `${o.restaurant.name} · ${o.restaurant.address}` : (o.pickupAddress ?? "");
   const earning = o.driverEarning || o.deliveryFee + o.extraFee;
-  const trip = o.restaurant?.latitude != null && o.restaurant.longitude != null ? distanceKm({ latitude: o.restaurant.latitude, longitude: o.restaurant.longitude }, o) : null;
+  // Distance de livraison : celle de la commande (par la route, base du prix), sinon à vol d'oiseau entre le retrait et le client.
+  const from = o.restaurant ? o.restaurant : { latitude: o.pickupLatitude, longitude: o.pickupLongitude };
+  const trip = o.distanceKm ?? (from.latitude != null && from.longitude != null ? distanceKm({ latitude: from.latitude, longitude: from.longitude }, o) : null);
   const at = o.pickupAt ? new Date(o.pickupAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lome" }) : null;
   const R = 25;
   const ring = 2 * Math.PI * R;
@@ -107,8 +109,8 @@ export default function OfferAlarm({ offer, serverTime, onDone }: { offer: Offer
       </ol>
       <dl className="mt-3 grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-white/10 p-3">
-          <dt className="text-xs text-[#d3eede]">{t("Trajet")}</dt>
-          <dd className="font-display text-lg font-extrabold">{trip !== null ? km(trip) : o.zone.name.split(" (")[0]}</dd>
+          <dt className="text-xs text-[#d3eede]">{t("Distance de livraison")}</dt>
+          <dd className="font-display text-lg font-extrabold">{trip !== null ? km(trip) : t("à confirmer")}</dd>
         </div>
         <div className={`rounded-2xl p-3 ${o.cashDue ? "bg-sun/20" : "bg-white/10"}`}>
           <dt className="text-xs text-[#d3eede]">{t("À encaisser")}</dt>

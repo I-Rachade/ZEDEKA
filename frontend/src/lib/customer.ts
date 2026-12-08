@@ -49,6 +49,8 @@ export type HistoryEntry = {
   total: number;
   createdAt: string;
   ongoing: boolean;
+  // Distance de livraison en km (null : à emporter ou position inconnue).
+  distanceKm?: number | null;
   title: string;
   subtitle: string;
   logoUrl: string | null;

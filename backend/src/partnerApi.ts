@@ -22,12 +22,14 @@ export const TIMESTAMP_HEADER = "X-Zedeka-Timestamp";
 const SYNC_WINDOW_MS = 48 * 3600_000;
 const CALL_TIMEOUT_MS = 8_000;
 
-export function newApiKey(): { key: string; hash: string; prefix: string } {
-  const key = KEY_PREFIX + randomBytes(24).toString("base64url");
-  return { key, hash: hashApiKey(key), prefix: key.slice(0, 10) };
+// Jeton du partenaire (« clé API ») : 192 bits aléatoires créés par Zedeka, jamais choisis par une personne. Un
+// SHA-256 suffit pour le ranger (pas de mot de passe à protéger contre une recherche exhaustive).
+export function newPartnerToken(): { token: string; hash: string; prefix: string } {
+  const token = KEY_PREFIX + randomBytes(24).toString("base64url");
+  return { token, hash: hashPartnerToken(token), prefix: token.slice(0, 10) };
 }
 
-export const hashApiKey = (key: string) => createHash("sha256").update(key).digest("hex");
+export const hashPartnerToken = (token: string) => createHash("sha256").update(`zedeka-partner:${token}`).digest("hex");
 export const newWebhookSecret = () => "whsec_" + randomBytes(24).toString("base64url");
 
 // Signature d'un appel de Zedeka : HMAC-SHA256 de « horodatage.corps » avec le secret du partenaire.

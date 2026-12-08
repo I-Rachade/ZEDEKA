@@ -8,7 +8,7 @@ import type { Notifier } from "../notify.js";
 import { OPEN } from "../orderFlow.js";
 import { priceParcel } from "../parcel.js";
 import { formatFcfa } from "../pricing.js";
-import { hashApiKey, KEY_PREFIX, newApiKey, newWebhookSecret, partnerView } from "../partnerApi.js";
+import { hashPartnerToken, KEY_PREFIX, newPartnerToken, newWebhookSecret, partnerView } from "../partnerApi.js";
 import { isDirector } from "../team.js";
 import { createOrderWithCode, firstError, getSettings, phone, webUrl } from "../util.js";
 
@@ -61,7 +61,7 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
   router.use(async (req: Request, res: Response, next: NextFunction) => {
     const key = (req.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
     if (!key.startsWith(KEY_PREFIX)) return send(res, 401, "Clé API manquante");
-    const partner = await prisma.apiPartner.findUnique({ where: { keyHash: hashApiKey(key) } });
+    const partner = await prisma.apiPartner.findUnique({ where: { keyHash: hashPartnerToken(key) } });
     if (!partner || !partner.active) return send(res, 401, "Clé API invalide");
     res.locals.apiPartner = partner;
     next();
@@ -277,10 +277,10 @@ export function adminApiPartnersRouter(prisma: PrismaClient) {
     if (!director(res)) return;
     const parsed = partnerSettings.safeParse(req.body);
     if (!parsed.success) return send(res, 400, firstError(parsed.error));
-    const key = newApiKey();
+    const key = newPartnerToken();
     const webhookSecret = newWebhookSecret();
     const partner = await prisma.apiPartner.create({ data: { ...parsed.data, keyHash: key.hash, keyPrefix: key.prefix, webhookSecret }, select: publicFields });
-    res.status(201).json({ ...partner, apiKey: key.key, webhookSecret });
+    res.status(201).json({ ...partner, apiKey: key.token, webhookSecret });
   });
 
   router.patch("/api-partners/:id", async (req, res) => {
@@ -294,11 +294,11 @@ export function adminApiPartnersRouter(prisma: PrismaClient) {
 
   router.post("/api-partners/:id/rotate", async (req, res) => {
     if (!director(res)) return;
-    const key = newApiKey();
+    const key = newPartnerToken();
     const webhookSecret = newWebhookSecret();
     const { count } = await prisma.apiPartner.updateMany({ where: { id: String(req.params.id) }, data: { keyHash: key.hash, keyPrefix: key.prefix, webhookSecret } });
     if (!count) return send(res, 404, "Partenaire introuvable");
-    res.json({ apiKey: key.key, webhookSecret });
+    res.json({ apiKey: key.token, webhookSecret });
   });
 
   return router;

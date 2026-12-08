@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { Notifier } from "./notify.js";
-import { acceptBy, hashApiKey, newApiKey, offerToPartners, partnerStatus, partnerView, pushPartnerStatuses, releaseExpiredPartnerOrders, signBody, RELEASE_REASON, type Fetcher } from "./partnerApi.js";
+import { acceptBy, hashPartnerToken, newPartnerToken, offerToPartners, partnerStatus, partnerView, pushPartnerStatuses, releaseExpiredPartnerOrders, signBody, RELEASE_REASON, type Fetcher } from "./partnerApi.js";
 
 const now = new Date("2026-12-08T08:00:00Z");
 const base = {
@@ -25,11 +25,11 @@ const link = { ref: "ASG-1", releasedAt: null };
 
 describe("API partenaires : clés et signature", () => {
   it("crée une clé zdk_ dont seule l'empreinte est gardée", () => {
-    const k = newApiKey();
-    expect(k.key.startsWith("zdk_")).toBe(true);
-    expect(k.hash).toBe(hashApiKey(k.key));
-    expect(k.hash).not.toContain(k.key);
-    expect(k.key.startsWith(k.prefix)).toBe(true);
+    const k = newPartnerToken();
+    expect(k.token.startsWith("zdk_")).toBe(true);
+    expect(k.hash).toBe(hashPartnerToken(k.token));
+    expect(k.hash).not.toContain(k.token);
+    expect(k.token.startsWith(k.prefix)).toBe(true);
   });
 
   it("signe « horodatage.corps » en HMAC-SHA256", () => {

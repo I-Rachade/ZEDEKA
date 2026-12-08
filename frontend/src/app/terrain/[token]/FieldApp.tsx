@@ -364,8 +364,7 @@ function LeadForm({
   useEffect(() => {
     // Sans la position : elle n'est pas gardée en clair sur le téléphone, le prospecteur la reprend sur place.
     if (!draftKey) return;
-    const { latitude: _lat, longitude: _lng, locationAccuracy: _acc, ...kept } = d;
-    localStorage.setItem(draftKey, JSON.stringify(kept));
+    localStorage.setItem(draftKey, JSON.stringify({ ...d, latitude: null, longitude: null, locationAccuracy: null }));
   }, [d, draftKey]);
   const locked = !!lead?.accountCreatedAt;
 

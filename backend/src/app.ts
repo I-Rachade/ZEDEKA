@@ -15,6 +15,7 @@ import { groupOrderPublicRouter } from "./routes/companyRoutes.js";
 import type { EmailSender } from "./email.js";
 import type { PhoneVerifier } from "./otp.js";
 import { publicRouter } from "./routes/public.js";
+import { fieldLinkRouter } from "./routes/fieldLinks.js";
 import { chargingPublicRouter } from "./routes/chargingPublic.js";
 import { tableCallPublicRouter } from "./tableCalls.js";
 import { positionRouter } from "./routes/position.js";
@@ -120,6 +121,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // leurs comptes sont créés dans l'admin.
   app.use(["/api/orders", "/api/parcels", "/api/maps-link"], limitFor(["POST"], limits.forms));
   app.use("/api/shops", limitFor(["POST"], limits.forms));
+  // Liens de prospection (/terrain/<jeton>) : fiches et comptes créés sur le terrain.
+  app.use("/api/terrain", limitFor(["POST", "PATCH"], limits.forms), limitFor(["GET"], limits.lookup));
   app.use("/api/group-orders", limitFor(["POST", "DELETE"], limits.forms));
   app.use("/api/group-orders", limitFor(["GET"], limits.lookup));
   // Recharge ouverte : réservations (formulaire) et tickets (code + numéro).
@@ -196,6 +199,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", chargingPublicRouter(prisma, { notifier }));
   app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog }));
   app.use("/api", shopPublicRouter(prisma));
+  app.use("/api", fieldLinkRouter(prisma, { notifier, frontendOrigin: config.frontendOrigin }));
   // Commandes groupées : lien partagé /groupe/<code> (src/routes/companyRoutes.ts).
   app.use("/api", groupOrderPublicRouter(prisma));
   // Messagerie client ↔ livreur depuis la page de suivi (compte ou appareil qui a commandé).

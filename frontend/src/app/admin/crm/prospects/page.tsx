@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { adminFetch } from "@/lib/admin";
+import { adminFetch, whatsappLink } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "../../ui";
 import { useAction, useAdmin } from "../../useAdmin";
+import FieldMap from "./FieldMap";
 
 type Status = "IDENTIFIED" | "CONTACTED" | "MEETING" | "VISITED" | "CONTRACT_SENT" | "SIGNED" | "ACTIVE" | "LOST";
 type Kind = "RESTAURANT" | "SHOP" | "ONLINE_SELLER" | "COMPANY" | "OTHER";
@@ -25,7 +26,21 @@ type Lead = {
   lastActionAt: string;
   activeAt: string | null;
   followUp: boolean;
+  // Fiche remplie sur le terrain (lien du prospecteur).
+  fieldLinkId: string | null;
+  category: string | null;
+  categoryLabel: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  locationAccuracy: number | null;
+  landmark: string | null;
+  openingHours: { day: number; open: string; close: string }[] | null;
+  interest: "YES" | "LATER" | "NO" | null;
+  restaurantId: string | null;
+  merchantId: string | null;
+  accountCreatedAt: string | null;
 };
+type FieldLink = { id: string; token: string; name: string; phone: string | null; createdAt: string; endedAt: string | null; leads: number; today: number; accounts: number };
 type Row = { commercial: string; exclusiveMonth: number; btobWeek: number; exclusiveTarget: number; btobTarget: number };
 type Data = { leads: Lead[]; scoreboard: Row[] };
 
@@ -42,6 +57,13 @@ const STATUS: Record<Status, string> = {
 };
 const KIND: Record<Kind, string> = { RESTAURANT: "Restaurant", SHOP: "Boutique ou commerce", ONLINE_SELLER: "Vendeuse en ligne", COMPANY: "Entreprise", OTHER: "Autre" };
 const PARTNERSHIP = { EXCLUSIVE: "Exclusif", BTOB: "BtoB" } as const;
+const DAY_SHORT = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
+const hoursText = (slots: Lead["openingHours"]) =>
+  [1, 2, 3, 4, 5, 6, 0]
+    .filter((d) => slots?.some((s) => s.day === d))
+    .map((d) => `${DAY_SHORT[d]} ${slots!.filter((s) => s.day === d).map((s) => `${s.open}–${s.close}`).join(", ")}`) // i18n-ignore : jours abrégés et heures
+    .join(" · ");
+const INTEREST = { YES: "Veut être sur Zedeka", LATER: "À rappeler", NO: "Pas intéressé" } as const;
 const date = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 
 // Prospects et partenariats : suivi en 7 étapes, relance après 7 jours, résultats de chaque commercial.
@@ -144,6 +166,8 @@ export default function ProspectsPage() {
         <Loading />
       ) : (
         <>
+          <FieldLinks />
+          <FieldMap />
           <Card title="Résultats des commerciaux">
             {data.scoreboard.length === 0 ? (
               <p className="text-sm text-stone-500">{t("Aucun partenariat actif pour l'instant.")}</p>
@@ -213,6 +237,31 @@ export default function ProspectsPage() {
                           {l.followUp ? ` · ${t("à relancer")}` : ""}
                           {l.nextAction ? ` · ${t("Prochaine action : {action}", { action: l.nextAction })}` : ""}
                         </p>
+                        {l.fieldLinkId && (
+                          <p className="text-stone-600">
+                            {[l.categoryLabel && t("Domaine : {x}", { x: l.categoryLabel }), l.interest && t(INTEREST[l.interest]), l.landmark].filter(Boolean).join(" · ")}
+                            {l.latitude != null && l.longitude != null && (
+                              <>
+                                {" · "}
+                                <a href={`https://www.google.com/maps?q=${l.latitude},${l.longitude}`} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                                  {t("Position")}
+                                </a>
+                                {l.locationAccuracy != null ? ` (${l.locationAccuracy} m)` : ""}
+                              </>
+                            )}
+                          </p>
+                        )}
+                        {l.fieldLinkId && <p className="text-stone-500">{l.openingHours?.length ? hoursText(l.openingHours) : t("Horaires non relevés")}</p>}
+                        {l.restaurantId && (
+                          <Link href={`/admin/restaurants/${l.restaurantId}`} className="font-medium text-emerald-700 underline">
+                            {t("Compte restaurant créé : ajouter la carte et le rendre visible")}
+                          </Link>
+                        )}
+                        {l.merchantId && (
+                          <Link href="/admin/marchands" className="font-medium text-emerald-700 underline">
+                            {t("Compte marchand créé")}
+                          </Link>
+                        )}
                         {l.note && <p className="mt-1 whitespace-pre-line text-stone-600">{l.note}</p>}
                       </div>
                       <button onClick={() => setEditing(l.id)} className={buttonGhost}>
@@ -227,5 +276,88 @@ export default function ProspectsPage() {
         </>
       )}
     </div>
+  );
+}
+
+// Liens de prospection : un par prospecteur. Il l'ouvre sur son téléphone, sans compte, et y remplit les fiches des
+// commerces visités (position, horaires…) et crée leur compte. « Terminer » ferme le lien pour de bon.
+function FieldLinks() {
+  const t = useT();
+  const { data, error: loadError, reload } = useAdmin<FieldLink[]>("/crm/field-links");
+  const { error, run } = useAction();
+  const [copied, setCopied] = useState<string | null>(null);
+  const url = (l: FieldLink) => `${typeof window === "undefined" ? "" : window.location.origin}/terrain/${l.token}`;
+  const copy = async (l: FieldLink) => {
+    await navigator.clipboard?.writeText(url(l)).catch(() => {});
+    setCopied(l.id);
+  };
+  const end = (l: FieldLink) => {
+    if (!window.confirm(t("Terminer le lien de {name} ? Il ne s'ouvrira plus. Ses fiches restent dans les prospects.", { name: l.name }))) return;
+    void run(async () => {
+      await adminFetch(`/crm/field-links/${l.id}/end`, { method: "POST" });
+      await reload();
+    });
+  };
+  const open = (data ?? []).filter((l) => !l.endedAt);
+  const ended = (data ?? []).filter((l) => l.endedAt);
+  return (
+    <Card title="Liens des prospecteurs">
+      <p className="mb-2 text-sm text-stone-600">
+        {t("Chaque prospecteur ouvre son lien sur son téléphone et remplit la fiche de chaque commerce visité : structure, responsable, numéro, domaine, position, horaires. Il peut créer le compte restaurant ou marchand sur place.")}
+      </p>
+      {(loadError || error) && <ErrorNote message={loadError ?? error} />}
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const f = new FormData(form);
+          const ok = await run(async () => {
+            await adminFetch("/crm/field-links", { method: "POST", body: { name: String(f.get("name") ?? ""), phone: String(f.get("phone") ?? "") || null } });
+            await reload();
+          });
+          if (ok) form.reset();
+        }}
+      >
+        <input name="name" required minLength={2} maxLength={80} placeholder={t("Nom du prospecteur")} className={`${input} min-w-0 flex-1`} />
+        <input name="phone" maxLength={30} placeholder={t("Son numéro (facultatif)")} className={`${input} min-w-0 flex-1`} />
+        <button className={button}>{t("Créer un lien")}</button>
+      </form>
+      {open.length > 0 && (
+        <ul className="mt-3 space-y-2">
+          {open.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 p-2 text-sm">
+              <div className="min-w-0">
+                <p className="font-medium">{l.name}</p>
+                <p className="text-stone-500">
+                  {t("{n} fiches, dont {today} aujourd'hui · {accounts} comptes créés", { n: l.leads, today: l.today, accounts: l.accounts })}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => copy(l)} className={buttonGhost}>
+                  {copied === l.id ? t("Lien copié") : t("Copier le lien")}
+                </button>
+                {l.phone && (
+                  <a href={whatsappLink(l.phone, t("Votre lien de prospection Zedeka : {url}", { url: url(l) }))} target="_blank" rel="noreferrer" className={buttonGhost}>
+                    WhatsApp
+                  </a>
+                )}
+                <a href={url(l)} target="_blank" rel="noreferrer" className={buttonGhost}>
+                  {t("Ouvrir")}
+                </a>
+                <button onClick={() => end(l)} className={buttonGhost}>
+                  {t("Terminer")}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ended.length > 0 && (
+        <p className="mt-3 text-sm text-stone-500">
+          {t("Liens terminés : {names}", { names: ended.map((l) => `${l.name} (${l.leads})`).join(", ") })}
+        </p>
+      )}
+    </Card>
   );
 }

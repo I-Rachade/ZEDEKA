@@ -2,6 +2,17 @@
 
 ## 2.0.0 (en cours)
 
+### Prospection sur le terrain : un lien par prospecteur
+
+- Admin, Suivi CRM > Prospects : carte « Liens des prospecteurs ». On crée un lien par prospecteur (nom, numéro facultatif), on le copie ou l'envoie par WhatsApp, et on le termine quand il ne sert plus (le lien ne s'ouvre plus, les fiches restent).
+- Page du lien `/terrain/<jeton>` (téléphone, sans compte) : fiche de chaque commerce visité avec nom de la structure, responsable, numéro, domaine (restaurant, maquis, boutiques par catégorie, vente en ligne, entreprise…), position GPS prise sur place ou placée sur la carte, quartier, repère, horaires d'ouverture par jour, intérêt (veut être sur Zedeka, à rappeler, pas intéressé) et remarques. Brouillon gardé sur le téléphone.
+- Si le responsable est d'accord, le prospecteur crée son compte sur place : il choisit lui-même son code PIN et accepte les conditions des partenaires. Restaurant : commerce créé masqué (carte à ajouter par l'équipe), connexion à l'espace restaurant par numéro et PIN. Autre commerce : compte marchand (appli marchand). Un numéro déjà utilisé est refusé. L'équipe est prévenue.
+- Les fiches arrivent dans les prospects (étape « Visite effectuée », ou « Perdu » si pas intéressé) avec le prospecteur comme commercial, la position, les horaires et le lien vers le compte créé.
+- Check-in du prospecteur à l'ouverture du lien (prénom et nom, position GPS), valable la journée. Chaque nouvelle fiche part avec la position GPS du prospecteur à cet instant (obligatoire) ; le prospecteur du check-in devient le commercial de la fiche.
+- Admin : « Carte de la prospection » (7, 30 ou 90 jours) avec un point par fiche et un cercle par check-in, une couleur par prospecteur, et un tableau fiches, comptes, check-ins et quartiers par prospecteur (clic : ne montrer que lui).
+- Compte créé : message de bienvenue prêt à envoyer sur WhatsApp au numéro du responsable (lien de connexion, vidéo d'explication, numéro officiel +228 78 27 87 44). Vidéos tutoriels Restaurant et Marchand servies par le site (`/tutoriels/`). L'envoi automatique depuis le numéro officiel viendra avec WhatsApp Business.
+- Migration 0100 (additive) : tables `FieldLink` et `FieldCheckin`, colonnes facultatives sur `SalesLead`.
+
 ### API partenaires (Asigame Live) : livraisons dans les deux sens
 
 - API 1 : un partenaire envoie ses commandes à livrer (`POST /api/partenaires/v1/livraisons`, clé `zdk_…`). Zedeka a un délai de priorité (60 s par défaut) ; sans livreur Zedeka, la course est rendue au partenaire. Statuts renvoyés au partenaire, signés (HMAC-SHA256).

@@ -57,8 +57,9 @@ test("colis : le destinataire partage sa position, le prix suit la distance", as
     await expect(page.getByTestId("price-pill")).toHaveText(fcfa(1000));
     await page.getByRole("button", { name: /^Continuer/ }).click();
 
-    // Type de colis : une tuile, et l'on passe tout seul au récapitulatif.
-    await page.getByRole("button", { name: /Documents/ }).click();
+    // Taille : petit colis en moto, sans supplément ; le grand colis (tricycle) est annoncé mais fermé.
+    await expect(page.getByRole("button", { name: /Grand colis/ })).toBeDisabled();
+    await page.getByRole("button", { name: /Petit colis/ }).click();
     await expect(page.getByRole("heading", { name: "Tout est bon ?" })).toBeVisible();
     await expect(page.getByText("Livraison (8 km)")).toBeVisible();
     await expect(page.getByText(fcfa(1000)).first()).toBeVisible();

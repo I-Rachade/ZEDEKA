@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { parcelDeliveryFee, parcelExtraFee, PARCEL_ZONE_ID, pricingMode, zoneForPoint, type Point } from "./delivery.js";
+import { parcelDeliveryFee, PARCEL_ZONE_ID, pricingMode, zoneForPoint, type Point } from "./delivery.js";
 import { parcelRoadKm } from "./roadDistance.js";
 import type { getSettings } from "./util.js";
 
@@ -8,20 +8,22 @@ type Settings = Awaited<ReturnType<typeof getSettings>>;
 // Prix d'un colis, commun au formulaire public et à l'appli marchand. La zone se déduit de la position de
 // livraison ; sans position ou hors des zones connues, « Zone à déterminer » (la répartition l'attribue).
 // Le prix vient de la distance entre retrait et livraison, ou du prix de la zone selon les réglages.
+// Plus de supplément selon le type ou le poids du colis (décision du 8 décembre 2026) : petit colis en moto,
+// grand colis en tricycle (bientôt), au même prix de livraison.
 export async function priceParcel(
   prisma: PrismaClient,
   settings: Settings,
   pickup: { latitude: number | null; longitude: number | null },
   drop: Point | null,
-  category: { surcharge: number; perKgFee: number },
-  weightKg: number,
+  _category: { surcharge: number; perKgFee: number },
+  _weightKg: number,
 ) {
   const zoneId = (drop && (await zoneForPoint(prisma, drop))) || PARCEL_ZONE_ID;
   if (zoneId === PARCEL_ZONE_ID) await prisma.zone.upsert({ where: { id: PARCEL_ZONE_ID }, update: {}, create: { id: PARCEL_ZONE_ID, name: "Zone à déterminer", pricing: "DISTANCE", deliveryFee: 0, active: false } });
   const km = await parcelRoadKm(pickup, { latitude: drop?.latitude ?? null, longitude: drop?.longitude ?? null });
   const priceZone = zoneId === PARCEL_ZONE_ID ? null : await prisma.zone.findUnique({ where: { id: zoneId }, select: { id: true, name: true, deliveryFee: true } });
   const byZone = pricingMode(settings.parcelPricingMode) === "ZONE" && !!priceZone;
-  return { zoneId, zoneName: priceZone?.name ?? "", km, byZone, fee: parcelDeliveryFee(settings, km, priceZone), extraFee: parcelExtraFee(category, weightKg) };
+  return { zoneId, zoneName: priceZone?.name ?? "", km, byZone, fee: parcelDeliveryFee(settings, km, priceZone), extraFee: 0 };
 }
 
 // Total d'une commande, ce que le livreur encaisse en espèces à la livraison. Colis d'un marchand dont il paie

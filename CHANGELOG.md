@@ -8,6 +8,8 @@
 - API 2 : une course Zedeka sans livreur après 120 s (par défaut) est proposée au partenaire ; un de ses livreurs l'accepte, envoie position et statuts, et le client Zedeka le voit sur son suivi. Zedeka garde le support.
 - Nouvelles tables `ApiPartner` et `PartnerOrder` (migration 0098, additive). La table des commandes n'a pas de nouvelle colonne : D1 limite une table à 100 colonnes.
 - Partenaires gérés par le directeur (`/api/admin/api-partners`). Documentation : backend/API-PARTENAIRES.md.
+- Sécurité : une course rendue par le partenaire ne peut plus être reprise ; plus d'accès du partenaire à une course réattribuée à un livreur Zedeka ; repas « récupéré » seulement une fois prêt ; redirections non suivies ; limite dédiée de 600 requêtes/min.
+- Finances : carte « Reversements des partenaires ». L'argent encaissé par les livreurs du partenaire est reversé à Zedeka, puis marqué « versé » (migration 0099, additive).
 
 ### Bilan de 6 h : rapport du dépôt du jour
 

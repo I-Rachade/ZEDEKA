@@ -2,14 +2,14 @@
 // en-tête « Authorization: Bearer zdk_… ». Documentation pour le partenaire : backend/API-PARTENAIRES.md.
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { z } from "zod";
-import type { ApiPartner, PrismaClient } from "@prisma/client";
+import type { ApiPartner, Prisma, PrismaClient } from "@prisma/client";
 import { cashDue } from "../driver.js";
 import type { Notifier } from "../notify.js";
 import { OPEN } from "../orderFlow.js";
 import { priceParcel } from "../parcel.js";
 import { formatFcfa } from "../pricing.js";
 import { hashPartnerToken, KEY_PREFIX, newPartnerToken, newWebhookSecret, partnerView } from "../partnerApi.js";
-import { isDirector } from "../team.js";
+import { isDirector, staffName } from "../team.js";
 import { createOrderWithCode, firstError, getSettings, phone, webUrl } from "../util.js";
 
 const point = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) });
@@ -296,6 +296,48 @@ export function adminApiPartnersRouter(prisma: PrismaClient) {
     if (!parsed.success) return send(res, 400, firstError(parsed.error));
     const { count } = await prisma.apiPartner.updateMany({ where: { id: String(req.params.id) }, data: parsed.data });
     if (!count) return send(res, 404, "Partenaire introuvable");
+    res.json({ ok: true });
+  });
+
+  // Reversements (Finances) : courses Zedeka livrées par un livreur du partenaire. L'argent encaissé auprès du client
+  // est reversé par le partenaire à Zedeka, puis la course est marquée « versé ». Droits : ceux de /finance (team.ts).
+  const remittanceWhere = { direction: "OFFER", takenAt: { not: null }, releasedAt: null, order: { status: "DELIVERED" as const, driverId: null } };
+  const remittanceInclude = {
+    partner: { select: { name: true } },
+    order: { select: { id: true, code: true, deliveredAt: true, deliveryFee: true, extraFee: true, paymentMethod: true, paymentStatus: true, total: true, companyId: true } },
+  } as const;
+  type RemittanceLink = Prisma.PartnerOrderGetPayload<{ include: typeof remittanceInclude }>;
+  const remittanceRow = (l: RemittanceLink) => ({
+    id: l.id,
+    partner: l.partner.name,
+    code: l.order.code,
+    orderId: l.order.id,
+    courierName: l.courierName,
+    deliveredAt: l.order.deliveredAt,
+    fee: l.order.deliveryFee + l.order.extraFee,
+    amount: cashDue(l.order),
+    remittedAt: l.remittedAt,
+    remittedBy: l.remittedBy,
+  });
+
+  router.get("/finance/partner-remittances", async (_req, res) => {
+    const [due, done] = await Promise.all([
+      prisma.partnerOrder.findMany({ where: { ...remittanceWhere, remittedAt: null }, include: remittanceInclude, orderBy: { createdAt: "asc" }, take: 500 }),
+      prisma.partnerOrder.findMany({ where: { ...remittanceWhere, remittedAt: { not: null } }, include: remittanceInclude, orderBy: { remittedAt: "desc" }, take: 30 }),
+    ]);
+    const dueRows = due.map(remittanceRow);
+    res.json({ due: dueRows, totalDue: dueRows.reduce((sum, r) => sum + r.amount, 0), done: done.map(remittanceRow) });
+  });
+
+  // Marquer « versé » (ou annuler une erreur de saisie).
+  router.post("/finance/partner-remittances/:id", async (req, res) => {
+    const parsed = z.object({ paid: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) return send(res, 400, firstError(parsed.error));
+    const { count } = await prisma.partnerOrder.updateMany({
+      where: { id: String(req.params.id), ...remittanceWhere },
+      data: parsed.data.paid ? { remittedAt: new Date(), remittedBy: staffName(res) ?? "Direction" } : { remittedAt: null, remittedBy: null },
+    });
+    if (!count) return send(res, 404, "Course introuvable");
     res.json({ ok: true });
   });
 

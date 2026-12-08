@@ -63,3 +63,42 @@ describe("API partenaires : sécurité des routes", () => {
     expect(writes[0]).toMatchObject({ where: { id: "o1", driverId: null, OR: [{ type: "PARCEL" }, { status: "READY" }] } });
   });
 });
+
+// Reversements des partenaires (Finances) : argent encaissé par leurs livreurs, puis marqué « versé ».
+describe("API partenaires : reversements dans Finances", () => {
+  const STRONG = { adminPassword: "un-mot-de-passe-solide", adminSecret: "a".repeat(64) };
+  const link = (id: string, total: number, remittedAt: Date | null) => ({
+    id,
+    courierName: "Kodjo A",
+    remittedAt,
+    remittedBy: remittedAt ? "Rachade" : null,
+    partner: { name: "Asigame Live" },
+    order: { id: `o-${id}`, code: `ZD-${id}`, deliveredAt: new Date(), deliveryFee: 1000, extraFee: 0, paymentMethod: "CASH", paymentStatus: "UNPAID", total, companyId: null },
+  });
+  const appWith = () => {
+    const writes: Record<string, unknown>[] = [];
+    const prisma = {
+      partnerOrder: {
+        findMany: async ({ where }: { where: { remittedAt: unknown } }) => (where.remittedAt === null ? [link("a", 6000, null), link("b", 2500, null)] : [link("c", 3000, new Date())]),
+        updateMany: async (args: Record<string, unknown>) => (writes.push(args), { count: 1 }),
+      },
+    } as unknown as PrismaClient;
+    return { app: createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", ...STRONG }), writes };
+  };
+
+  it("liste l'argent à reverser et marque une course « versé »", async () => {
+    const { app, writes } = appWith();
+    const login = await request(app).post("/api/admin/login").send({ password: STRONG.adminPassword }).expect(200);
+    const auth = { Authorization: `Bearer ${login.body.token}` };
+    const list = await request(app).get("/api/admin/finance/partner-remittances").set(auth).expect(200);
+    expect(list.body.totalDue).toBe(8500);
+    expect(list.body.done[0].remittedBy).toBe("Rachade");
+    await request(app).post("/api/admin/finance/partner-remittances/a").set(auth).send({ paid: true }).expect(200);
+    expect(writes[0]).toMatchObject({ where: { id: "a", direction: "OFFER", releasedAt: null, order: { status: "DELIVERED", driverId: null } } });
+    expect((writes[0].data as { remittedAt: unknown }).remittedAt).toBeInstanceOf(Date);
+  });
+
+  it("refuse sans connexion admin", async () => {
+    await request(appWith().app).get("/api/admin/finance/partner-remittances").expect(401);
+  });
+});

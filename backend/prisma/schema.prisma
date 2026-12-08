@@ -2441,6 +2441,9 @@ model PartnerOrder {
   latitude     Float?
   longitude    Float?
   locationAt   DateTime?
+  // API 2 : argent encaissé par le livreur du partenaire, reversé à Zedeka (Finances).
+  remittedAt   DateTime?
+  remittedBy   String?
   createdAt    DateTime   @default(now())
 
   @@unique([partnerId, ref])

@@ -38,7 +38,7 @@ test("le directeur active les modules un par un et le client voit la feuille Ser
     await boss.getByLabel("Mot de passe").fill(ADMIN_PASSWORD);
     await boss.getByRole("button", { name: "Se connecter", exact: true }).click();
     await expect(boss).toHaveURL(/\/admin$/);
-    await boss.getByRole("link", { name: "Services", exact: true }).click();
+    await boss.getByRole("link", { name: "Catalogue des services", exact: true }).click();
     await expect(boss).toHaveURL(/\/admin\/services$/);
     await settle(boss);
     await setState(boss, "Course libre", "Caché");

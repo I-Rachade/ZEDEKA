@@ -26,6 +26,8 @@ type Props = {
   headerActions?: React.ReactNode;
   accountHref?: string;
   overlay?: React.ReactNode;
+  // Groupes du menu repliables (titre cliquable, choix gardé dans le navigateur).
+  collapsible?: boolean;
   children: React.ReactNode;
 };
 
@@ -75,40 +77,117 @@ function Badges({ badges, active }: { badges: NavBadge[]; active?: boolean }) {
   );
 }
 
-// Libellés du menu, titres et rôle arrivent en français : traduits ici.
-function NavList({ nav, pathname, onNavigate }: { nav: NavGroup[]; pathname: string; onNavigate?: () => void }) {
+// Total des pastilles d'un groupe replié, par couleur : rien d'urgent ne disparaît quand on replie.
+// Les compteurs d'état (ouverts, fermés, libres : « showZero ») ne sont pas des actions et restent hors du total.
+function GroupSummary({ items }: { items: NavItem[] }) {
   const t = useT();
+  const sum = (tone: NavBadge["tone"]) => items.reduce((n, i) => n + (i.badges ?? []).filter((b) => b.tone === tone && !b.showZero).reduce((m, b) => m + (b.value ?? 0), 0), 0);
+  const red = sum("red");
+  const amber = sum("amber") + items.reduce((n, i) => n + (i.badges ? 0 : (i.count ?? 0)), 0);
+  if (!red && !amber) return null;
   return (
-    <div className="space-y-5">
-      {nav.map((group, i) => (
-        <div key={i}>
-          {group.title && <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-stone-500">{t(group.title)}</p>}
-          <ul className="space-y-1">
-            {group.items.map((item) => {
-              const active = isActive(pathname, item);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    onClick={onNavigate}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${active ? "bg-emerald-600 text-white" : "text-stone-700 hover:bg-stone-100"}`}
-                  >
-                    <Icon name={item.icon} />
-                    <span className="min-w-0 truncate">{t(item.label)}</span>
-                    {item.badges ? <Badges badges={item.badges} active={active} /> : <Count value={item.count} active={active} />}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+    <span className="ml-auto flex items-center gap-1 normal-case tracking-normal">
+      {red > 0 && <span title={t("{n} urgence(s) dans ce groupe", { n: red })} className={`min-w-5 rounded-full px-2 text-center text-xs font-semibold tabular-nums ${TONE.red}`}>{red}</span>}
+      {amber > 0 && <span title={t("{n} action(s) en attente dans ce groupe", { n: amber })} className={`min-w-5 rounded-full px-2 text-center text-xs font-semibold tabular-nums ${TONE.amber}`}>{amber}</span>}
+    </span>
+  );
+}
+
+const groupKey = (group: NavGroup, i: number) => group.title ?? `#${i}`;
+
+// Groupes repliés, gardés dans le navigateur (un choix par espace : admin, restaurant…).
+function useClosedGroups(area: string, nav: NavGroup[], pathname: string) {
+  const storage = `zedeka:menu-replie:${area}`;
+  const [closed, setClosed] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storage) ?? "[]");
+      if (Array.isArray(saved)) setClosed(saved.filter((x): x is string => typeof x === "string"));
+    } catch {}
+  }, [storage]);
+  const save = (next: string[]) => {
+    setClosed(next);
+    try {
+      localStorage.setItem(storage, JSON.stringify(next));
+    } catch {}
+  };
+  // La page ouverte reste visible : son groupe se déplie tout seul.
+  const activeKey = nav.map((g, i) => [g, i] as const).find(([g]) => g.items.some((item) => isActive(pathname, item)));
+  const activeGroup = activeKey ? groupKey(activeKey[0], activeKey[1]) : null;
+  useEffect(() => {
+    if (activeGroup) setClosed((c) => (c.includes(activeGroup) ? c.filter((k) => k !== activeGroup) : c));
+  }, [activeGroup, pathname]);
+  return { closed, save };
+}
+
+// Libellés du menu, titres et rôle arrivent en français : traduits ici.
+function NavList({ nav, pathname, area, collapsible, onNavigate }: { nav: NavGroup[]; pathname: string; area: string; collapsible?: boolean; onNavigate?: () => void }) {
+  const t = useT();
+  const { closed, save } = useClosedGroups(area, nav, pathname);
+  const titled = nav.map((g, i) => groupKey(g, i)).filter((_, i) => nav[i].title);
+  const allClosed = titled.length > 0 && titled.every((k) => closed.includes(k));
+  // Une seule entrée en surbrillance : la plus précise (Prospects plutôt que Suivi CRM sur /admin/crm/prospects).
+  const current = nav.flatMap((g) => g.items).filter((item) => isActive(pathname, item)).sort((a, b) => b.href.length - a.href.length)[0];
+  return (
+    <div className="space-y-4">
+      {collapsible && titled.length > 1 && (
+        <div className="flex justify-end px-3">
+          <button type="button" onClick={() => save(allClosed ? [] : titled)} className="text-xs font-medium text-emerald-700 hover:underline">
+            {allClosed ? t("Tout déplier") : t("Tout replier")}
+          </button>
         </div>
-      ))}
+      )}
+      {nav.map((group, i) => {
+        const key = groupKey(group, i);
+        const isClosed = Boolean(collapsible && group.title && closed.includes(key));
+        const listId = `menu-groupe-${i}`;
+        return (
+          <div key={key}>
+            {group.title &&
+              (collapsible ? (
+                <button
+                  type="button"
+                  aria-expanded={!isClosed}
+                  aria-controls={listId}
+                  onClick={() => save(isClosed ? closed.filter((k) => k !== key) : [...closed, key])}
+                  className="mb-1 flex w-full items-center gap-2 rounded-md px-3 py-1 text-left text-xs font-semibold uppercase tracking-wide text-stone-500 hover:bg-stone-100 hover:text-stone-700"
+                >
+                  <Icon name="chevron" className={`h-3.5 w-3.5 shrink-0 transition-transform ${isClosed ? "" : "rotate-90"}`} />
+                  <span className="min-w-0 truncate">{t(group.title)}</span>
+                  {isClosed ? <GroupSummary items={group.items} /> : <span className="ml-auto text-[11px] font-normal normal-case tracking-normal text-stone-400">{group.items.length}</span>}
+                </button>
+              ) : (
+                <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-stone-500">{t(group.title)}</p>
+              ))}
+            {!isClosed && (
+              <ul id={listId} className="space-y-1">
+                {group.items.map((item) => {
+                  const active = item === current;
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={onNavigate}
+                        className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${active ? "bg-emerald-600 text-white" : "text-stone-700 hover:bg-stone-100"}`}
+                      >
+                        <Icon name={item.icon} />
+                        <span className="min-w-0 truncate">{t(item.label)}</span>
+                        {item.badges ? <Badges badges={item.badges} active={active} /> : <Count value={item.count} active={active} />}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 // Cadre commun de l'admin et de l'espace restaurant : menu latéral, en-tête, barre mobile.
-export default function Shell({ area, nav, mobileNav, userName, userRole, onLogout, searchPlaceholder, onSearch, headerActions, accountHref, overlay, children }: Props) {
+export default function Shell({ area, nav, mobileNav, userName, userRole, onLogout, searchPlaceholder, onSearch, headerActions, accountHref, overlay, collapsible, children }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const t = useT();
@@ -135,7 +214,7 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
           <span className="rounded bg-stone-100 px-2 py-1 text-xs text-stone-600">{t(area)}</span>
         </Link>
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
-          <NavList nav={nav} pathname={pathname} />
+          <NavList nav={nav} pathname={pathname} area={area} collapsible={collapsible} />
         </nav>
       </aside>
 
@@ -150,7 +229,7 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
                 <Icon name="close" />
               </button>
             </div>
-            <NavList nav={nav} pathname={pathname} onNavigate={() => setDrawer(false)} />
+            <NavList nav={nav} pathname={pathname} area={area} collapsible={collapsible} onNavigate={() => setDrawer(false)} />
           </nav>
         </div>
       )}

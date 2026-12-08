@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/client";
 import { addBaseLayer } from "@/lib/mapTiles";
 import { button, buttonGhost, Card, ErrorNote } from "../../ui";
 import { useAdmin } from "../../useAdmin";
+import type { Mission } from "./FieldMissions";
 
 type Agent = { name: string; leads: number; accounts: number; checkins: number; areas: string[]; lastAt: string | null };
 type Point = { id: string; name: string; area: string | null; agent: string; status: string; interest: string | null; accountCreatedAt: string | null; latitude: number; longitude: number; createdAt: string };
@@ -26,6 +27,7 @@ export default function FieldMap() {
   const [days, setDays] = useState(30);
   const [only, setOnly] = useState<string | null>(null);
   const { data, error } = useAdmin<Activity>(`/crm/field-activity?days=${days}`);
+  const missions = useAdmin<Mission[]>(`/crm/field-missions?days=${days}`).data;
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LayerGroup | null>(null);
@@ -57,6 +59,15 @@ export default function FieldMap() {
       if (cancelled || !layer.current || !map.current) return;
       layer.current.clearLayers();
       const shown: [number, number][] = [];
+      // Prospections planifiées : carré pointillé, bleu (prévue), orange (manquée) ou vert (faite).
+      for (const m of missions ?? []) {
+        if (m.state === "CANCELLED" || (only && m.link !== only && m.doneBy !== only)) continue;
+        shown.push([m.latitude, m.longitude]);
+        const tone = m.state === "DONE" ? "#047857" : m.state === "MISSED" ? "#d97706" : "#2563eb";
+        L.circleMarker([m.latitude, m.longitude], { radius: 13, color: tone, weight: 2, dashArray: "4 4", fillColor: tone, fillOpacity: 0.08 })
+          .bindPopup(`<b>${esc(m.title)}</b><br>${esc(t("Prospection planifiée"))} · ${esc(m.link)}<br>${esc(new Date(m.plannedFor).toLocaleDateString("fr-FR", { timeZone: "UTC" }))}`)
+          .addTo(layer.current);
+      }
       for (const c of data.checkins) {
         if (c.latitude == null || c.longitude == null || (only && c.agent !== only)) continue;
         shown.push([c.latitude, c.longitude]);
@@ -79,12 +90,13 @@ export default function FieldMap() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- couleur dérivée de data
-  }, [ready, data, only]);
+  }, [ready, data, missions, only]);
 
   return (
     <Card title="Carte de la prospection">
       <p className="mb-2 text-sm text-stone-600">
-        {t("Position du prospecteur à chaque fiche envoyée (point plein) et à chaque check-in (cercle). Une couleur par prospecteur.")}
+        {t("Position du prospecteur à chaque fiche envoyée (point plein) et à chaque check-in (cercle). Une couleur par prospecteur.")}{" "}
+        {t("Grands cercles pointillés : prospections planifiées (bleu prévue, orange manquée, vert faite).")}
       </p>
       <div className="mb-2 flex flex-wrap gap-2">
         {[7, 30, 90].map((d) => (

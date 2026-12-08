@@ -7,6 +7,7 @@ import { openingHoursInput } from "../openingHours.js";
 import { planFee } from "../offers.js";
 import { hashPin, newPinInput } from "../pin.js";
 import { firstError, getSettings } from "../util.js";
+import { addDays, dayOf, distanceMeters, MISSION_AHEAD_DAYS, MISSION_PAST_DAYS, missionState } from "../fieldMissions.js";
 import { silentNotifier, type Notifier } from "../notify.js";
 import { slugify } from "./adminVendors.js";
 
@@ -66,6 +67,12 @@ const checkinInput = z.object({
 const agentInput = z.object({
   checkinId: z.string().min(1, "Faites d'abord votre check-in"),
   agent: z.object(gps, { message: "Votre position GPS est nécessaire pour envoyer la fiche" }),
+  missionId: z.string().nullish(),
+});
+const missionDoneInput = z.object({
+  checkinId: z.string().min(1, "Faites d'abord votre check-in"),
+  agent: z.object(gps, { message: "Votre position GPS est nécessaire pour terminer la mission" }),
+  note: text(500),
 });
 
 const accountInput = z.object({
@@ -94,6 +101,7 @@ const leadSelect = {
   merchantId: true,
   accountCreatedAt: true,
   commercial: true,
+  fieldMissionId: true,
   createdAt: true,
 } as const;
 const checkinSelect = { id: true, firstName: true, lastName: true, createdAt: true } as const;
@@ -142,13 +150,23 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
     const link = await linkOf(String(req.params.token), res);
     if (!link) return;
     const checkinId = typeof req.query.checkin === "string" ? req.query.checkin : null;
-    const [leads, checkin] = await Promise.all([
+    const today = dayOf(new Date());
+    const [leads, checkin, missions] = await Promise.all([
       prisma.salesLead.findMany({ where: { fieldLinkId: link.id }, orderBy: { createdAt: "desc" }, take: 200, select: leadSelect }),
       checkinId ? prisma.fieldCheckin.findFirst({ where: { id: checkinId, fieldLinkId: link.id, createdAt: { gte: startOfDay(new Date()) } }, select: checkinSelect }) : null,
+      prisma.fieldMission.findMany({
+        where: { fieldLinkId: link.id, status: { not: "CANCELLED" }, plannedFor: { gte: addDays(today, -MISSION_PAST_DAYS), lte: addDays(today, MISSION_AHEAD_DAYS) } },
+        orderBy: { plannedFor: "asc" },
+        select: { id: true, title: true, area: true, latitude: true, longitude: true, plannedFor: true, note: true, status: true, doneAt: true, doneDistance: true, _count: { select: { leads: true } } },
+      }),
     ]);
     res.json({
       name: link.name,
       checkin,
+      // Missions prévues (aujourd'hui, à venir, manquées récentes) et celles faites aujourd'hui.
+      missions: missions
+        .map(({ _count, ...m }) => ({ ...m, state: missionState(m, new Date()), leads: _count.leads }))
+        .filter((m) => m.state !== "DONE" || (m.doneAt && m.doneAt >= today)),
       domains: DOMAINS.map((d) => ({ ...d, account: accountTypeFor(d.kind) })),
       leads: leads.map((l) => ({ ...l, account: accountTypeFor(l.kind) })),
     });
@@ -178,7 +196,9 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
     if (!sent.success) return fail(res, 400, firstError(sent.error));
     const checkin = await prisma.fieldCheckin.findFirst({ where: { id: sent.data.checkinId, fieldLinkId: link.id }, select: checkinSelect });
     if (!checkin) return fail(res, 400, "Faites d'abord votre check-in");
-    const { agent } = sent.data;
+    const { agent, missionId } = sent.data;
+    const mission = missionId ? await prisma.fieldMission.findFirst({ where: { id: missionId, fieldLinkId: link.id, status: { not: "CANCELLED" } }, select: { id: true } }) : null;
+    if (missionId && !mission) return fail(res, 400, "Mission introuvable");
     const now = new Date();
     const lead = await prisma.salesLead.create({
       data: {
@@ -191,11 +211,35 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
         agentLatitude: agent.latitude,
         agentLongitude: agent.longitude,
         agentAccuracy: agent.accuracy == null ? null : Math.round(agent.accuracy),
+        fieldMissionId: mission?.id ?? null,
         lastActionAt: now,
       },
       select: leadSelect,
     });
     res.status(201).json({ ...lead, account: accountTypeFor(lead.kind) });
+  });
+
+  // Terminer une mission sur place : position du prospecteur et distance au lieu prévu.
+  router.post("/terrain/:token/missions/:id/done", async (req, res) => {
+    const link = await linkOf(String(req.params.token), res);
+    if (!link) return;
+    const parsed = missionDoneInput.safeParse(req.body ?? {});
+    if (!parsed.success) return fail(res, 400, firstError(parsed.error));
+    const [mission, checkin] = await Promise.all([
+      prisma.fieldMission.findFirst({ where: { id: String(req.params.id), fieldLinkId: link.id } }),
+      prisma.fieldCheckin.findFirst({ where: { id: parsed.data.checkinId, fieldLinkId: link.id }, select: checkinSelect }),
+    ]);
+    if (!mission) return fail(res, 404, "Mission introuvable");
+    if (!checkin) return fail(res, 400, "Faites d'abord votre check-in");
+    if (mission.status !== "PLANNED") return fail(res, 409, mission.status === "DONE" ? "Cette mission est déjà terminée" : "Cette mission a été annulée");
+    const { agent, note } = parsed.data;
+    const doneDistance = distanceMeters(agent, mission);
+    const updated = await prisma.fieldMission.update({
+      where: { id: mission.id },
+      data: { status: "DONE", doneAt: new Date(), doneBy: fullName(checkin), doneLatitude: agent.latitude, doneLongitude: agent.longitude, doneDistance, doneNote: note },
+      select: { id: true, status: true, doneAt: true, doneDistance: true },
+    });
+    res.json(updated);
   });
 
   // Corriger une fiche de ce lien (pas une fiche déjà passée en contrat ou partenaire par l'équipe).

@@ -2396,6 +2396,9 @@ model SalesLead {
   agentLatitude    Float?
   agentLongitude   Float?
   agentAccuracy    Int?
+  // Prospection planifiée dont la fiche fait partie (src/fieldMissions.ts).
+  fieldMission     FieldMission? @relation(fields: [fieldMissionId], references: [id], onDelete: SetNull)
+  fieldMissionId   String?
 
   @@index([status, lastActionAt])
   @@index([commercial, activeAt])
@@ -2415,6 +2418,36 @@ model FieldLink {
   endedBy   String?
   leads     SalesLead[]
   checkins  FieldCheckin[]
+  missions  FieldMission[]
+}
+
+// Prospection planifiée (src/fieldMissions.ts) : l'équipe envoie un prospecteur (son lien) à un endroit placé sur la
+// carte, un jour donné, avec une consigne. Il y va, rattache ses fiches à la mission et la termine sur place : sa
+// position et la distance au lieu prévu sont gardées. PLANNED, DONE ou CANCELLED ; une mission prévue dont le jour est
+// passé est « manquée ».
+model FieldMission {
+  id           String      @id @default(cuid())
+  fieldLink    FieldLink   @relation(fields: [fieldLinkId], references: [id], onDelete: Cascade)
+  fieldLinkId  String
+  title        String
+  area         String?
+  latitude     Float
+  longitude    Float
+  plannedFor   DateTime // jour prévu, minuit UTC (Lomé)
+  note         String?
+  status       String      @default("PLANNED")
+  doneAt       DateTime?
+  doneBy       String?
+  doneLatitude  Float?
+  doneLongitude Float?
+  doneDistance Int? // mètres entre le prospecteur et le lieu prévu au moment de terminer
+  doneNote     String?
+  createdBy    String
+  createdAt    DateTime    @default(now())
+  leads        SalesLead[]
+
+  @@index([fieldLinkId, plannedFor])
+  @@index([status, plannedFor])
 }
 
 // Check-in d'un prospecteur sur son lien (nom et prénom, position GPS à l'arrivée). Ses fiches y sont rattachées.

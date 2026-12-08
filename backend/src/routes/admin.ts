@@ -19,6 +19,7 @@ import { adminZedRouter, type RoutingConfig } from "./zedApp.js";
 import { adminManualRouter } from "./adminManual.js";
 import { adminFinanceRouter } from "./adminFinance.js";
 import { adminOrdersRouter } from "./adminOrders.js";
+import { adminApiPartnersRouter } from "./partnerApi.js";
 import { adminVendorsRouter } from "./adminVendors.js";
 import type { Notifier } from "../notify.js";
 import type { FileStore } from "../storage.js";
@@ -459,6 +460,7 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   // Saisie manuelle (téléphone, WhatsApp…) : avant /orders/:id, qui prendrait « manual » pour un numéro de commande.
   router.use(adminManualRouter(prisma, { notifier: config.notifier, frontendOrigin: config.frontendOrigin, routing: config.routing }));
   router.use(adminOrdersRouter(prisma, config.notifier));
+  router.use(adminApiPartnersRouter(prisma));
   router.use(adminTeamRouter(prisma, { onMemberLeft: (m) => notifyMemberLeft(config.mdm, m) }));
   router.use(adminHealthRouter(prisma));
   router.use(adminKpiRouter(prisma));

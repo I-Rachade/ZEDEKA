@@ -895,6 +895,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         pickupAt: true,
         assignments: { where: { status: "ACCEPTED" }, take: 1, select: { id: true } },
         driver: { select: { name: true, vehicle: true } },
+        // Livreur d'un partenaire (Asigame Live) qui a pris la course : prénom seulement, comme pour nos livreurs.
+        partnerLink: { select: { courierName: true } },
         restaurant: { select: { name: true, kind: true, deliveryTimeMin: true, deliveryTimeMax: true } },
         zone: { select: { name: true } },
         // Récapitulatif : code promo, distance du trajet, qui paie et type du colis (rien de personnel).
@@ -914,9 +916,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
     // Seul le prénom du livreur est montré : la page est accessible avec le seul code.
     // État de la demande de position au destinataire, sans les coordonnées.
-    const { locationRequest, parcelCategory, assignments, ...rest } = order;
+    const { locationRequest, parcelCategory, assignments, partnerLink, ...rest } = order;
+    const externalCourierName = partnerLink?.courierName;
     const position = locationStatus(locationRequest, order.status, new Date());
-    res.json({ ...rest, driverReserved: !!order.driver && assignments.length > 0, category: parcelCategory?.name ?? null, locationStatus: position, awaitingPosition: (position === "PENDING" || position === "DECLINED") && order.status === "PENDING", driver: order.driver && { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle } });
+    res.json({ ...rest, driverReserved: !!order.driver && assignments.length > 0, category: parcelCategory?.name ?? null, locationStatus: position, awaitingPosition: (position === "PENDING" || position === "DECLINED") && order.status === "PENDING", driver: order.driver ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle } : externalCourierName ? { firstName: externalCourierName.split(" ")[0], vehicle: null } : null });
   });
 
   // Clôture par le client : état, code à donner au livreur, confirmation de réception et notes.
@@ -969,6 +972,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         pickupLongitude: true,
         restaurant: { select: { name: true, address: true, latitude: true, longitude: true } },
         driver: { select: { id: true, name: true, plate: true, vehicle: true, lastLatitude: true, lastLongitude: true, lastLocationAt: true } },
+        partnerLink: { select: { courierName: true, latitude: true, longitude: true, locationAt: true } },
         storeSale: true,
       },
     });
@@ -1003,7 +1007,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         driver:
           order.status === "PICKED_UP" && order.driver?.lastLocationAt && Date.now() - order.driver.lastLocationAt.getTime() < LIVE_MS
             ? { ...point(order.driver.lastLatitude, order.driver.lastLongitude)!, at: order.driver.lastLocationAt }
-            : null,
+            : // Livreur du partenaire : dernière position envoyée par son application.
+              order.status === "PICKED_UP" && !order.driver && order.partnerLink?.courierName && order.partnerLink.locationAt && Date.now() - order.partnerLink.locationAt.getTime() < LIVE_MS
+              ? { ...point(order.partnerLink.latitude, order.partnerLink.longitude)!, at: order.partnerLink.locationAt }
+              : null,
       },
       // Carte du livreur : prénom, véhicule, plaque, note moyenne et nombre de livraisons faites.
       // Photo de profil : lien signé, seulement tant que la livraison n'est pas finie.
@@ -1015,7 +1022,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
             photoUrl: OPEN.includes(order.status) ? await driverPhotoFor(prisma, config.secret, order.driver.id) : null,
             ...(await driverStats(order.driver.id)),
           }
-        : null,
+        : order.partnerLink?.courierName
+          ? { firstName: order.partnerLink.courierName.split(" ")[0], vehicle: null, plate: null, photoUrl: null }
+          : null,
     });
   });
 
@@ -1043,6 +1052,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         pickupLongitude: true,
         restaurant: { select: { latitude: true, longitude: true } },
         driver: { select: { id: true, name: true, plate: true, vehicle: true, lastLatitude: true, lastLongitude: true, lastLocationAt: true } },
+        partnerLink: { select: { courierName: true, latitude: true, longitude: true, locationAt: true } },
       },
     });
     if (!order) {
@@ -1061,11 +1071,16 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         driver:
           order.status === "PICKED_UP" && order.driver?.lastLocationAt && Date.now() - order.driver.lastLocationAt.getTime() < LIVE_MS
             ? { ...point(order.driver.lastLatitude, order.driver.lastLongitude)!, at: order.driver.lastLocationAt }
-            : null,
+            : // Livreur du partenaire : dernière position envoyée par son application.
+              order.status === "PICKED_UP" && !order.driver && order.partnerLink?.courierName && order.partnerLink.locationAt && Date.now() - order.partnerLink.locationAt.getTime() < LIVE_MS
+              ? { ...point(order.partnerLink.latitude, order.partnerLink.longitude)!, at: order.partnerLink.locationAt }
+              : null,
       },
       driver: order.driver
         ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle, plate: order.driver.plate, photoUrl: null, ...(await driverStats(order.driver.id)) }
-        : null,
+        : order.partnerLink?.courierName
+          ? { firstName: order.partnerLink.courierName.split(" ")[0], vehicle: null, plate: null, photoUrl: null }
+          : null,
     });
   });
 

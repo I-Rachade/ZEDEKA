@@ -37,6 +37,7 @@ import { Live } from "./liveHub.js";
 import { channelOf, readLiveTicket, withLive, type LivePublisher } from "./live.js";
 import { DEFAULT_ROUTING_URL, withFallback } from "./routing.js";
 import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
+import { runPartnerApi } from "./partnerApi.js";
 
 // Classe du serveur d'itinéraires (Cloudflare Containers), déclarée dans wrangler.jsonc.
 export { Osrm };
@@ -297,6 +298,8 @@ export default {
       advanceAllRides(prisma, notifier).catch(cronFailed("zed")),
       retryTransient(() => sweepLocationRequests(prisma)).catch(cronFailed("positions")),
       autoCloseDeliveries(prisma, notifier).catch(cronFailed("clôtures")),
+      // Partenaires API (Asigame Live) : courses rendues, statuts envoyés, courses proposées (src/partnerApi.ts).
+      runPartnerApi(prisma, notifier).catch(cronFailed("partenaires API")),
       // Une fois par heure : rappels d'expiration des pièces d'identité des livreurs.
       new Date(controller.scheduledTime).getUTCMinutes() === 5 ? notifyExpiringIds(prisma, notifier).catch(cronFailed("pièces d'identité")) : null,
       // Une fois par heure : leasing de motos (rappels aux livreurs à partir de 7 h, retards signalés à l'équipe).

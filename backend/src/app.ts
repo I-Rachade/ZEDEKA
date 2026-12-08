@@ -22,6 +22,7 @@ import { driverAppRouter } from "./routes/driverApp.js";
 import { restaurantPanelRouter } from "./routes/restaurantPanel.js";
 import { merchantAppRouter } from "./routes/merchantApp.js";
 import { partnerLogoRouter } from "./routes/adminVendors.js";
+import { partnerApiRouter } from "./routes/partnerApi.js";
 import { mediaRouter } from "./routes/menuImages.js";
 import { publicAdsRouter } from "./routes/ads.js";
 import { publicReelsRouter } from "./routes/reels.js";
@@ -210,6 +211,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
     }));
   app.use("/api/livreur", driverAppRouter(prisma, { secret, notifier, verifier: config.phoneVerifier, devCodes, dispatchPhone: config.zedekaWhatsapp ?? "", email: config.emailSender, files, routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs }));
 
+  // API des partenaires (Asigame Live) : clé secrète dans l'en-tête Authorization (src/routes/partnerApi.ts).
+  app.use("/api/partenaires/v1", limitFor(["GET", "POST"], limits.lookup), partnerApiRouter(prisma, { notifier }));
   app.use("/api", partnerLogoRouter(prisma, { files }));
   app.use("/api", mediaRouter({ files }));
   app.use("/api", publicAdsRouter(prisma));

@@ -68,6 +68,8 @@ export async function autoDispatch(prisma: PrismaClient, notifier: Notifier, now
         // Course réservée aux livreurs favoris du commerce (src/favorites.ts) : elle n'arrive ici qu'une fois en
         // demande ouverte. OR explicite sur null, comme pour pickupAt.
         { OR: [{ dispatchRoute: null }, { dispatchRoute: { not: "FAVORITE" } }] },
+        // Course prise par un livreur d'un partenaire (API 2, src/partnerApi.ts) : plus à répartir chez Zedeka.
+        { OR: [{ partnerLink: { is: null } }, { partnerLink: { is: { takenAt: null } } }] },
       ],
       NOT: { locationRequest: { status: { in: AWAITING } } },
     },

@@ -391,6 +391,9 @@ model Order {
   storeSale           Boolean               @default(false)
   // Messagerie écrite entre le client et le livreur (src/chat.ts), gardée comme archive de la livraison.
   messages            ChatMessage[]
+  // Lien avec un partenaire par API (src/partnerApi.ts) : commande reçue d'Asigame Live ou course proposée à ses
+  // livreurs. Table à part : D1 limite une table à 100 colonnes.
+  partnerLink         PartnerOrder?
 
   @@index([restaurantId, createdAt])
   @@index([restaurantId, status])
@@ -2396,4 +2399,53 @@ model DriverSubscription {
   createdAt DateTime @default(now())
 
   @@index([driverId])
+}
+
+// Partenaire qui échange des livraisons avec Zedeka par API (src/partnerApi.ts), par exemple Asigame Live.
+// API 1 : le partenaire envoie ses commandes à livrer ; Zedeka a priorityWindowSec pour les prendre, sinon elles
+// lui reviennent. API 2 : Zedeka propose ses courses sans livreur depuis offerAfterSec aux livreurs du partenaire.
+model ApiPartner {
+  id                String   @id @default(cuid())
+  name              String
+  keyHash           String   @unique // empreinte SHA-256 de la clé API, la clé n'est montrée qu'une fois
+  keyPrefix         String // début de la clé, pour la reconnaître dans l'admin
+  webhookSecret     String // signe les appels de Zedeka vers le partenaire (en-tête X-Zedeka-Signature)
+  webhookUrl        String? // statuts des commandes du partenaire (API 1)
+  offerUrl          String? // courses Zedeka proposées à ses livreurs (API 2) ; vide : rien n'est proposé
+  priorityWindowSec Int      @default(60)
+  offerAfterSec     Int      @default(120)
+  sharePercent      Int      @default(50) // part de Zedeka sur le pourcentage prélevé sur la livraison
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  orders            PartnerOrder[]
+}
+
+// Une commande échangée avec un partenaire (src/partnerApi.ts).
+// INBOUND (API 1) : commande du partenaire, ref = sa référence ; rendue (releasedAt) si aucun livreur Zedeka ne l'a
+// prise dans le délai ; syncedStatus = dernier statut envoyé à son serveur.
+// OFFER (API 2) : course Zedeka proposée à ses livreurs ; takenAt et courier* quand un de ses livreurs l'accepte,
+// latitude/longitude = dernière position envoyée par son application.
+model PartnerOrder {
+  id           String     @id @default(cuid())
+  order        Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      String     @unique
+  partner      ApiPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  partnerId    String
+  direction    String // INBOUND | OFFER
+  ref          String?
+  releasedAt   DateTime?
+  syncedStatus String?
+  takenAt      DateTime?
+  courierName  String?
+  courierPhone String?
+  latitude     Float?
+  longitude    Float?
+  locationAt   DateTime?
+  // API 2 : argent encaissé par le livreur du partenaire, reversé à Zedeka (Finances).
+  remittedAt   DateTime?
+  remittedBy   String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([partnerId, ref])
+  @@index([partnerId, direction, createdAt])
 }

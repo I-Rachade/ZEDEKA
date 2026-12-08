@@ -176,6 +176,8 @@ function dispatchableWhere(now: Date, leadMs: number): Prisma.OrderWhereInput {
       // Favoris : demandés explicitement, ou pas encore décidé (réglage du commerce vérifié plus bas).
       { OR: [{ dispatchRoute: "FAVORITE" }, { dispatchRoute: null }] },
       { OR: [{ restaurantId: { not: null } }, { merchantId: { not: null } }] },
+      // Prise par un livreur d'un partenaire (src/partnerApi.ts).
+      { OR: [{ partnerLink: { is: null } }, { partnerLink: { is: { takenAt: null } } }] },
     ],
     NOT: { locationRequest: { status: { in: AWAITING } } },
   };

@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### API partenaires (Asigame Live) : livraisons dans les deux sens
+
+- API 1 : un partenaire envoie ses commandes à livrer (`POST /api/partenaires/v1/livraisons`, clé `zdk_…`). Zedeka a un délai de priorité (60 s par défaut) ; sans livreur Zedeka, la course est rendue au partenaire. Statuts renvoyés au partenaire, signés (HMAC-SHA256).
+- API 2 : une course Zedeka sans livreur après 120 s (par défaut) est proposée au partenaire ; un de ses livreurs l'accepte, envoie position et statuts, et le client Zedeka le voit sur son suivi. Zedeka garde le support.
+- Nouvelles tables `ApiPartner` et `PartnerOrder` (migration 0098, additive). La table des commandes n'a pas de nouvelle colonne : D1 limite une table à 100 colonnes.
+- Partenaires gérés par le directeur (`/api/admin/api-partners`). Documentation : backend/API-PARTENAIRES.md.
+- Sécurité : une course rendue par le partenaire ne peut plus être reprise ; plus d'accès du partenaire à une course réattribuée à un livreur Zedeka ; repas « récupéré » seulement une fois prêt ; redirections non suivies ; limite dédiée de 600 requêtes/min.
+- Finances : carte « Reversements des partenaires ». L'argent encaissé par les livreurs du partenaire est reversé à Zedeka, puis marqué « versé » (migration 0099, additive).
+
 ### Bilan de 6 h : rapport du dépôt du jour
 
 - GitHub lançait le workflow « Bilan quotidien » vers 16 h au lieu de 5 h 30 : le bilan de 6 h lisait le rapport de la veille. L'API le lance elle-même à 5 h 30 avec le secret facultatif `GITHUB_DISPATCH_TOKEN` (jeton à grain fin, « Actions : lecture et écriture », dépôt ZEDEKA seulement ; voir DEPLOIEMENT.md).

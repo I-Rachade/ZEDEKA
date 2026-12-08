@@ -37,6 +37,7 @@ import { Live } from "./liveHub.js";
 import { channelOf, readLiveTicket, withLive, type LivePublisher } from "./live.js";
 import { DEFAULT_ROUTING_URL, withFallback } from "./routing.js";
 import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
+import { runPartnerApi } from "./partnerApi.js";
 
 // Classe du serveur d'itinéraires (Cloudflare Containers), déclarée dans wrangler.jsonc.
 export { Osrm };
@@ -88,6 +89,7 @@ export type Env = {
   FORMS_LIMITER?: RateLimit;
   APPLY_LIMITER?: RateLimit;
   IP_BURST_LIMITER?: RateLimit;
+  PARTNER_LIMITER?: RateLimit;
   // Dépôt GitHub dont la branche « bilan » porte le rapport du workflow « Bilan quotidien » (défaut : I-Rachade/ZEDEKA).
   GITHUB_REPO?: string;
   // Jeton GitHub à grain fin (ce dépôt seulement, « Actions : lecture et écriture ») : lance le workflow « Bilan
@@ -165,6 +167,7 @@ const audit: AuditConfig = {
     formulaires: Boolean(config.FORMS_LIMITER),
     candidatures: Boolean(config.APPLY_LIMITER),
     rafales: Boolean(config.IP_BURST_LIMITER),
+    "API partenaires": Boolean(config.PARTNER_LIMITER),
   },
 };
 // Toutes les 5 minutes : tests de santé de l'API, relevés d'activité, puis anomalies (alerte si grave).
@@ -236,6 +239,7 @@ createApp(prisma, {
     forms: config.FORMS_LIMITER,
     applications: config.APPLY_LIMITER,
     ipBurst: config.IP_BURST_LIMITER,
+    partner: config.PARTNER_LIMITER,
   },
 }).listen(PORT);
 
@@ -297,6 +301,8 @@ export default {
       advanceAllRides(prisma, notifier).catch(cronFailed("zed")),
       retryTransient(() => sweepLocationRequests(prisma)).catch(cronFailed("positions")),
       autoCloseDeliveries(prisma, notifier).catch(cronFailed("clôtures")),
+      // Partenaires API (Asigame Live) : courses rendues, statuts envoyés, courses proposées (src/partnerApi.ts).
+      runPartnerApi(prisma, notifier).catch(cronFailed("partenaires API")),
       // Une fois par heure : rappels d'expiration des pièces d'identité des livreurs.
       new Date(controller.scheduledTime).getUTCMinutes() === 5 ? notifyExpiringIds(prisma, notifier).catch(cronFailed("pièces d'identité")) : null,
       // Une fois par heure : leasing de motos (rappels aux livreurs à partir de 7 h, retards signalés à l'équipe).

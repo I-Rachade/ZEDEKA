@@ -1148,6 +1148,11 @@ const en: Record<string, string> = {
   "mois à {price}": "month(s) at {price}",
   "{days} j, du {from} au {to}": "{days} d, from {from} to {to}",
   "{amount} d'abonnements de livreurs ({n} indépendant(s), part du jour)": "{amount} of rider subscriptions ({n} independent rider(s), today's share)",
+  "Reversements des partenaires": "Partner remittances",
+  "Argent encaissé par les livreurs des partenaires, à reverser à Zedeka : {amount}.": "Cash collected by partner riders, to be paid back to Zedeka: {amount}.",
+  "Tout est reversé.": "Everything has been paid back.",
+  "Versé": "Paid",
+  "Derniers reversements": "Latest remittances",
 };
 
 export default en;

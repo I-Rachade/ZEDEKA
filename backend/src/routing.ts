@@ -60,6 +60,12 @@ const CACHE_MS = 5 * 60_000;
 const CACHE_MAX = 500;
 const key = (p: LatLng) => `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
 
+function coord(v: number, max: number): string {
+  const n = Number(v);
+  if (!Number.isFinite(n) || Math.abs(n) > max) throw new Error("Coordonnée invalide");
+  return String(Number(n.toFixed(6)));
+}
+
 export function clearRouteCache() {
   cache.clear();
 }
@@ -70,7 +76,8 @@ export async function fetchRoute(from: LatLng, to: LatLng, opts: { baseUrl?: str
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.route;
 
   const base = (opts.baseUrl || DEFAULT_ROUTING_URL).replace(/\/+$/, "");
-  const coords = `${from.longitude},${from.latitude};${to.longitude},${to.latitude}`;
+  // Coordonnées réécrites en nombres bornés : l'adresse appelée ne peut contenir que des chiffres (pas de SSRF).
+  const coords = `${coord(from.longitude, 180)},${coord(from.latitude, 90)};${coord(to.longitude, 180)},${coord(to.latitude, 90)}`;
   const url = `${base}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&alternatives=false`;
   const res = await (opts.fetcher ?? fetch)(url, { headers: { "User-Agent": "Zedeka/1.0 (livraison a Lome)" }, signal: AbortSignal.timeout(opts.timeoutMs ?? 8000) });
   // 400 : OSRM n'a pas trouvé de route (point hors du réseau, île…), réponse lue comme « aucun itinéraire ».

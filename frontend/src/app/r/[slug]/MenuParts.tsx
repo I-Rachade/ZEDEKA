@@ -20,19 +20,33 @@ export function StatsRow({ restaurant, fee, feeFrom, table }: { restaurant: Rest
   const cells: { top: React.ReactNode; bottom: string }[] = [
     restaurant.rating && restaurant.rating.count > 0
       ? { top: <>★ {restaurant.rating.avg.toFixed(1).replace(".", ",")}</>, bottom: t("{n} avis", { n: restaurant.rating.count }) }
-      : { top: t("Nouveau"), bottom: t("pas encore d'avis") },
+      : { top: t("Nouveau"), bottom: t("aucun avis") },
     { top: restaurant.minOrderAmount > 0 ? shortF(restaurant.minOrderAmount) : t("Aucun"), bottom: t("Achat min.") },
     table
       ? { top: "0 F", bottom: t("Servi à table") }
-      : { top: fee === null ? "—" : feeFrom ? t("dès {price}", { price: shortF(fee) }) : shortF(fee), bottom: t("Livraison") },
+      : {
+          // « dès » en petit au-dessus du prix : la case est étroite sur téléphone, le prix doit rester lisible en entier.
+          top:
+            fee === null ? (
+              "—"
+            ) : feeFrom ? (
+              <span className="relative">
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-[10px] font-medium leading-none text-stone-500">{t("dès")}</span>
+                {shortF(fee)}
+              </span>
+            ) : (
+              shortF(fee)
+            ),
+          bottom: t("Livraison"),
+        },
     { top: `${restaurant.deliveryTimeMin} - ${restaurant.deliveryTimeMax}`, bottom: t("minutes") },
   ];
   return (
-    <dl className="mt-3 grid grid-cols-4 rounded-2xl bg-stone-100/80 py-3 text-center">
+    <dl className="mt-3 grid grid-cols-4 rounded-2xl bg-stone-100/80 pb-3 pt-4 text-center">
       {cells.map((c, i) => (
         <div key={i} className={`min-w-0 px-1 ${i > 0 ? "border-l border-stone-300/70" : ""}`}>
-          <dd className="truncate text-[16px] font-bold leading-tight text-ink">{c.top}</dd>
-          <dt className="mt-0.5 truncate text-[12px] text-stone-500">{c.bottom}</dt>
+          <dd className="overflow-visible whitespace-nowrap text-[clamp(12px,3.9vw,16px)] font-bold leading-tight text-ink">{c.top}</dd>
+          <dt className="mt-0.5 truncate text-[clamp(10px,3.1vw,12px)] text-stone-500">{c.bottom}</dt>
         </div>
       ))}
     </dl>

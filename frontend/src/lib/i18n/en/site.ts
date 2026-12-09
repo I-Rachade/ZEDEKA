@@ -410,7 +410,7 @@ const en: Record<string, string> = {
   "{km} de la boutique": "{km} from the shop",
   "Commande minimum : {min}. Ajoutez encore {amount} d'articles.": "Minimum order: {min}. Add {amount} more in items.",
   "Achat minimum (FCFA)": "Minimum order (FCFA)",
-  "pas encore d'avis": "no reviews yet",
+  "aucun avis": "no reviews",
   "Achat min.": "Min. order",
   "Servi à table": "Served at table",
   "minutes": "minutes",

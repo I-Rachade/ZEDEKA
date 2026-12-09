@@ -220,3 +220,32 @@ export function importSql(visits: ParsedVisit[], source: string, now = new Date(
     return `INSERT OR IGNORE INTO "ProspectVisit" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${vals.map(q).join(", ")});`;
   });
 }
+
+// Position approchée d'un commerce : le centre de la zone de livraison (table Zone) de son quartier, reconnu dans
+// l'adresse puis dans le quartier de la liste. Sert à trier les visites du plus proche au plus loin ; c'est une
+// approximation au quartier près, pas la position exacte du commerce.
+const ZONE_KEYWORDS: [string, string[]][] = [
+  ["akodessewa", ["akodessewa", "akodésséwa", "adakpamé", "adakpame"]],
+  ["djidjol", ["djidjol", "atikoum", "totsivi", "gakli", "batomé", "batome"]],
+  ["hédzranawoé", ["nukafu", "noukafou", "hédzranawoé", "hedzranawoe", "lomé ii", "lome ii", "aéroport", "aeroport", "cerfer"]],
+  ["kégué", ["adidoadin", "agbalépédogan", "agbalepedogan", "avédji", "avedji", "limousine", "kégué", "kegue", "attiégou", "attiegou", "vakpossito", "togo 2000"]],
+  ["adidogom", ["adidogom", "sagbado"]],
+  ["agoè", ["agoè", "agoe"]],
+  ["baguida", ["baguida", "avépozo", "avepozo"]],
+  ["centre-ville", ["nyékonakpoè", "nyekonakpoe", "kodjoviakop", "centre-ville", "grand marché"]],
+  ["tokoin", ["tokoin", "wuiti", "novissi", "casablanca", "doulassamé", "doulassame", "séminaire", "seminaire", "ramco", "collège protestant", "forever", "for ever", "lomégan", "lomègan", "lomegan", "doumassess"]],
+  ["bè", ["kpota", "klikam", "ablogam", "souza", "kpéhénou", "kpehenou", "bassadji", "ahligo", "hedje", "adidapé", "adidape", "savonnerie", "anfamé", "anfame", "amoutiv", " bè", " be ", " bè-", " be-"]],
+];
+export type ZonePoint = { name: string; latitude: number | null; longitude: number | null };
+export function placeOf(v: { address: string | null; area: string | null }, zones: ZonePoint[]): { zone: string; latitude: number; longitude: number } | null {
+  for (const text of [v.address, v.area]) {
+    if (!text) continue;
+    const t = ` ${text.toLowerCase()} `;
+    for (const [zoneKey, words] of ZONE_KEYWORDS) {
+      if (!words.some((w) => t.includes(w))) continue;
+      const z = zones.find((x) => x.name.toLowerCase().includes(zoneKey) && x.latitude != null && x.longitude != null);
+      if (z) return { zone: z.name, latitude: z.latitude!, longitude: z.longitude! };
+    }
+  }
+  return null;
+}

@@ -196,6 +196,12 @@ const en: Record<string, string> = {
   "Relances ({n})": "Follow-ups ({n})",
   "À envoyer après le OK écrit de Rachade, et seulement si la visite a bien eu lieu.": "Send only after Rachade's written OK, and only if the visit really took place.",
   "fixe, pas de WhatsApp": "landline, no WhatsApp",
+  "Position introuvable : autorisez la localisation du téléphone, puis réessayez.": "Location not found: allow location on the phone, then try again.",
+  "environ {d} de vous (quartier {zone})": "about {d} from you (area {zone})",
+  "Distance inconnue : quartier pas reconnu": "Distance unknown: area not recognised",
+  "Localisation...": "Locating...",
+  "Triées du plus proche au plus loin. Distance à vol d'oiseau, au quartier près : l'adresse exacte n'est pas encore placée sur la carte.": "Sorted nearest first. Straight-line distance, to the area: the exact address is not placed on the map yet.",
+  "Dans votre quartier ({zone})": "In your area ({zone})",
 };
 
 export default en;

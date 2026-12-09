@@ -58,6 +58,7 @@ const en: Record<string, string> = {
   "Sans logo": "No logo",
   "Envoi du logo…": "Uploading logo…",
   "Changer le logo": "Change logo",
+  "Format conseillé : carré, 512 × 512 px (PNG ou JPG). Gardez le dessin au centre avec une marge : le logo s'affiche aussi en rond.": "Recommended size: square, 512 × 512 px (PNG or JPG). Keep the design in the centre with a margin: the logo is also shown as a circle.",
   "Ajouter un logo": "Add a logo",
   "Ajouter le plat": "Add dish",
   "Carte": "Menu",

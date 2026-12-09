@@ -326,6 +326,7 @@ const en: Record<string, string> = {
   "abonnement {amount}/mois": "subscription {amount}/month",
   "commission {rate} %": "commission {rate}%",
   "Images ou vidéos publicitaires en haut de la page du commerce. Une bannière peut mener à un article de la carte.": "Promotional images or videos at the top of the business page. A banner can lead to an item on the menu.",
+  "Format conseillé : paysage 16:9, 1280 × 720 px (JPG ou PNG). Vidéo : 16:9 aussi, avec une image d'attente de même taille. Gardez le texte et le logo au centre : les bords peuvent être coupés sur certains écrans.": "Recommended size: landscape 16:9, 1280 × 720 px (JPG or PNG). Video: 16:9 too, with a cover image of the same size. Keep text and logo in the centre: edges may be cropped on some screens.",
   "Sans titre": "Untitled",
   "(vidéo)": "(video)",
   "Mène à : {name}": "Leads to: {name}",

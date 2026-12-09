@@ -165,6 +165,10 @@ export function PhotoField({
           </>
         )}
       </div>
+      {logo && !disabled && (
+        // Le logo s'affiche en carré ou en rond (coins coupés) et l'envoi le réduit à 512 px.
+        <p className="text-xs text-stone-500">{t("Format conseillé : carré, 512 × 512 px (PNG ou JPG). Gardez le dessin au centre avec une marge : le logo s'affiche aussi en rond.")}</p>
+      )}
       {showLink && !disabled && <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t(l.link)} className={`${input} w-full`} />}
       {error && <p className="text-sm text-red-700">{error}</p>}
     </div>

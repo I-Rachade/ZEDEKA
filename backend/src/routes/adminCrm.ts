@@ -8,7 +8,7 @@ import { getSettings } from "../util.js";
 import { normalizePhone } from "../customer.js";
 import { accountTypeFor, domainOf, newFieldToken } from "../fieldLinks.js";
 import { addDays, dayOf, MISSION_NEAR_M, missionState, parseDay } from "../fieldMissions.js";
-import { addDaysIso, isDay, LEAD_STATUS_FOR, parseDailyList, VISIT_RESULTS, visitState } from "../prospectVisits.js";
+import { addDaysIso, isDay, LEAD_STATUS_FOR, parseDailyList, placeOf, VISIT_RESULTS, visitState } from "../prospectVisits.js";
 import {
   CRM_TYPES,
   CUSTOMER_SEGMENT_RULES,
@@ -815,8 +815,12 @@ export function adminCrmRouter(prisma: PrismaClient) {
         summary[v.result] = (summary[v.result] ?? 0) + 1;
       }
     }
-    const days = await prisma.prospectVisit.findMany({ where: { day: { gte: since } }, select: { day: true }, distinct: ["day"], orderBy: { day: "desc" } });
-    const withState = <T extends { day: string; result: string | null }>(v: T) => ({ ...v, state: visitState(v, today) });
+    const [days, zones] = await Promise.all([
+      prisma.prospectVisit.findMany({ where: { day: { gte: since } }, select: { day: true }, distinct: ["day"], orderBy: { day: "desc" } }),
+      prisma.zone.findMany({ where: { active: true }, select: { name: true, latitude: true, longitude: true } }),
+    ]);
+    // Position approchée (centre de la zone du quartier) pour trier les visites du plus proche au plus loin.
+    const withState = <T extends { day: string; result: string | null; address: string | null; area: string | null }>(v: T) => ({ ...v, state: visitState(v, today), place: placeOf(v, zones) });
     res.json({ day, today, visits: rows.map(withState), late: late.map(withState), summary, days: days.map((d) => d.day) });
   });
   // Résultat d'une visite ou d'une relance (ou null pour l'effacer). Un rendez-vous ou un intérêt ouvre la fiche prospect

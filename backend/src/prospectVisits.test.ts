@@ -156,3 +156,20 @@ describe("routes de la prospection du jour", () => {
     expect((await request(app).patch("/crm/visits/zz").send({ result: "NO" })).status).toBe(404);
   });
 });
+
+describe("position approchée", () => {
+  const zones = [
+    { name: "Bè (Bè-Kpota, Bè-Klikamé)", latitude: 6.14, longitude: 1.242 },
+    { name: "Tokoin (Hôpital, Doumassessè, Forever)", latitude: 6.15, longitude: 1.217 },
+    { name: "Kégué, Avédji", latitude: 6.19, longitude: 1.245 },
+    { name: "Djidjolé, Atikoumé", latitude: 6.17, longitude: 1.196 },
+  ];
+  it("reconnaît le quartier dans l'adresse d'abord, puis dans le quartier de la liste", async () => {
+    const { placeOf } = await import("./prospectVisits.js");
+    expect(placeOf({ address: "Vakpossito, Maritime", area: "Tokoin" }, zones)?.zone).toBe("Kégué, Avédji");
+    expect(placeOf({ address: "Bd. Jean Paul II, Tokoin Wuiti", area: "Tokoin" }, zones)?.zone).toMatch(/^Tokoin/);
+    expect(placeOf({ address: "Be Kpota Agip", area: "Bè" }, zones)?.zone).toMatch(/^Bè/);
+    expect(placeOf({ address: "Rue inconnue", area: "Djidjolé" }, zones)).toMatchObject({ latitude: 6.17, longitude: 1.196 });
+    expect(placeOf({ address: "Rue inconnue", area: null }, zones)).toBeNull();
+  });
+});

@@ -7,7 +7,7 @@
 - Sous le nom du restaurant, une ligne de quatre chiffres : note et avis, achat minimum, prix de la livraison, délai en minutes.
 - Le prix de la livraison suit la distance entre le client et le restaurant (même calcul que la caisse : grille, au km ou par zone). Sans position connue : « dès » le prix minimum.
 - Billet « Ajouter un code promo » : le client saisit son code (vérifié tout de suite), ou prend l'offre du restaurant. Le code est repris tout seul à la caisse ; une condition qui manque (minimum, compte) s'affiche sous le code.
-- Rubriques de la carte en tuiles, deux par ligne, avec la photo d'un plat. Chaque rubrique montre ses plats en carrousel ; « → » les affiche tous en grille.
+- Rubriques de la carte en tuiles, deux par ligne, avec la photo d'un plat. Chaque rubrique montre ses plats en carrousel de photos ; « → » ouvre la liste complète avec les descriptions (une petite rubrique est tout de suite en liste).
 - Recherche dans la carte (« Rechercher dans … ») en bas de l'écran sur téléphone.
 - Backoffice, fiche d'un restaurant : « Achat minimum (FCFA) » réglable par l'équipe (le gérant le règle toujours dans ses réglages). Le prix minimum de la livraison reste dans Réglages, Prix des repas.
 

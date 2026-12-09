@@ -171,7 +171,7 @@ export default function RestaurantView({
     }
   }
 
-  // Plat en ligne (résultats de recherche) : nom, description et prix à gauche, photo et « + » à droite.
+  // Plat en ligne (rubrique dépliée, résultats de recherche) : nom, description et prix à gauche, photo et « + » à droite.
   const row = (item: MenuItem) => {
                   const n = cart.countFor(item.id);
                   return (
@@ -427,28 +427,28 @@ export default function RestaurantView({
                       </button>
                     )}
                   </div>
-                  <ul
-                    className={
-                      all
-                        ? "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 xl:grid-cols-4"
-                        : "-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
-                    }
-                    data-noswipe={all ? undefined : true}
-                  >
-                    {items.map((item) => (
-                      <DishCard
-                        key={item.id}
-                        item={item}
-                        price={priceOf(item)}
-                        struck={struckOf(item)}
-                        count={cart.countFor(item.id)}
-                        canAdd={open && !soldOut(item)}
-                        onOpen={() => setOpened(item)}
-                        onAdd={() => quickAdd(item)}
-                        className={all ? "min-w-0" : undefined}
-                      />
-                    ))}
-                  </ul>
+                  {/* Aperçu en carrousel de photos ; « → » (ou une petite rubrique) : la liste complète avec les descriptions. */}
+                  {all ? (
+                    <ul className="divide-y divide-stone-200/80 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0">{items.map(row)}</ul>
+                  ) : (
+                    <ul
+                      className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
+                      data-noswipe
+                    >
+                      {items.map((item) => (
+                        <DishCard
+                          key={item.id}
+                          item={item}
+                          price={priceOf(item)}
+                          struck={struckOf(item)}
+                          count={cart.countFor(item.id)}
+                          canAdd={open && !soldOut(item)}
+                          onOpen={() => setOpened(item)}
+                          onAdd={() => quickAdd(item)}
+                        />
+                      ))}
+                    </ul>
+                  )}
                 </section>
               );
             })

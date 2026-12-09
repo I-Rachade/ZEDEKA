@@ -52,6 +52,7 @@ export type Restaurant = {
   // Horaires de la semaine (0 = dimanche, heure de Lomé). Vide : ouvert en permanence.
   openingHours?: { day: number; open: string; close: string }[];
   menuItems: MenuItem[];
+  popularIds?: string[]; // plats les plus commandés (60 jours), du plus au moins commandé
 };
 
 export type ParcelCategory = { id: string; name: string; surcharge: number; perKgFee: number };

@@ -25,7 +25,7 @@ Playwright joue les parcours principaux dans un vrai navigateur (Chromium, forma
 | `tests/loyalty.spec.ts` | Zedeka+, fidélité et pub : un restaurant mis en avant (badge « Sponsorisé »), une cliente demande Zedeka+, l'équipe encaisse et l'active, sa livraison de repas est offerte ; un défi lancé par l'équipe apparaît dans l'appli du livreur |
 | `tests/manual-order.spec.ts` | Saisie au back-office : une livraison de repas demandée sur WhatsApp (plats de la carte, point sur la carte, prix calculé), reçue par le restaurant à accepter, puis un colis demandé par téléphone ; le canal et l'auteur s'affichent dans le détail et la liste |
 | `tests/install-gate.spec.ts` | Écran « Installer Zedeka » à chaque visite : bouton d'installation sur Android (marche à suivre si le navigateur n'ouvre pas sa fenêtre), trois étapes Safari sur iPhone, « Continuer sur le web » le ferme pour la visite, plus rien quand Zedeka est déjà installée |
-| `tests/menu-order.spec.ts` | Ordre de la carte : le gérant remonte la rubrique « Boissons » et un plat, enregistre, le client voit les rubriques et les plats dans ce nouvel ordre ; l'admin change l'ordre par l'API |
+| `tests/menu-order.spec.ts` | Ordre de la carte : le gérant remonte la rubrique « Boissons » et un plat, enregistre, le client voit les rubriques et les plats dans ce nouvel ordre ; l'admin change l'ordre par l'API ; un plat commandé 3 fois passe dans « Les plus commandés » en tête de la page |
 | `tests/i18n.spec.ts` | Bouton FR / EN : textes, cookie gardé au rechargement, pages rendues côté serveur et erreurs de l'API |
 
 ## Lancer

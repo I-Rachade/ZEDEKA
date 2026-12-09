@@ -1,3 +1,4 @@
+import { popularItemIds } from "../popularItems.js";
 import { issueLiveTicket } from "../live.js";
 import { OPEN, statusUpdate } from "../orderFlow.js";
 import { driverPhotoFor } from "../driverDocuments.js";
@@ -352,7 +353,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         .catch(() => null),
     ]);
     const menuItems = restaurant.menuItems.map((m) => ({ ...m, ...relations.publicOf(m.id) }));
-    return { restaurant: { ...restaurant, menuItems }, stats, shopPromo };
+    // Plats les plus commandés (60 jours) : rubrique en tête de la page. En cas d'erreur, la page reste servie sans.
+    const orderable = new Set(restaurant.menuItems.filter((m) => !m.onSiteOnly).map((m) => m.id));
+    const popularIds = await popularItemIds(prisma, restaurant.id, orderable).catch(() => [] as string[]);
+    return { restaurant: { ...restaurant, menuItems, popularIds }, stats, shopPromo };
   }
 
   // Envoi déjà reçu avec cette clé (réponse perdue, ou envoi au retour du réseau répété) : on renvoie la commande

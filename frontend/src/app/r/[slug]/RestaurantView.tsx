@@ -111,8 +111,12 @@ export default function RestaurantView({
   const categories = useMemo(() => {
     const groups = new Map<string, MenuItem[]>();
     for (const item of restaurant.menuItems) groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
-    return [...groups];
-  }, [restaurant.menuItems]);
+    // Plats les plus commandés ces 60 derniers jours (calculés par l'API) : rubrique en tête, ils restent aussi dans
+    // leur propre rubrique.
+    const byId = new Map(restaurant.menuItems.map((m) => [m.id, m]));
+    const popular = (restaurant.popularIds ?? []).map((id) => byId.get(id)).filter((m): m is MenuItem => !!m);
+    return popular.length ? [[t("Les plus commandés"), popular] as [string, MenuItem[]], ...groups] : [...groups];
+  }, [restaurant.menuItems, restaurant.popularIds, t]);
   const fold = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const searching = query.trim() !== "";
   const found = searching ? restaurant.menuItems.filter((m) => fold(`${m.name} ${m.description ?? ""} ${m.category}`).includes(fold(query.trim()))) : null;

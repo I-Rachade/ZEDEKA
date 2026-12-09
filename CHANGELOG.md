@@ -2,6 +2,10 @@
 
 ## 2.0.0 (en cours)
 
+### Page restaurant : position du client relevée à l'ouverture
+
+- Dès l'ouverture de la page d'un restaurant, l'appli relève la position du client (son accord est demandé la première fois) : la case « Livraison » montre tout de suite le prix pour sa distance au restaurant. Refus ou GPS éteint : dernière position connue, sinon « dès » le minimum. Pas de demande à table (QR code).
+
 ### Paiement mobile money (Mixx by Yas, Flooz) sur le compte marchand de Zedeka
 
 - Suivi de commande : « Payer maintenant ». Le client choisit Mixx ou Flooz, reçoit la demande sur son téléphone et la valide avec son code. La commande passe « payée » dès la confirmation.

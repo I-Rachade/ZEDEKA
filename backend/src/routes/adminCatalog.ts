@@ -17,6 +17,7 @@ import { getSettings, optionalEmail, phone, webUrl } from "../util.js";
 import { payoutPhoneInput } from "../customer.js";
 import { HttpError, write } from "./adminWrite.js";
 import { invalidateServices } from "../services.js";
+import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { CATEGORY_KEYS, STORE_CATEGORIES } from "../store.js";
 import { tablesRouter } from "../tables.js";
 import { monthStart, planFee, PLANS, proAdvised } from "../offers.js";
@@ -488,6 +489,8 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
     "/items/:id",
     write(menuItemInput, (data, id) => prisma.menuItem.update({ where: { id }, data }), { partial: true }),
   );
+  // Ordre de la carte : plats et rubriques remontés ou descendus (ce qui se commande le plus en haut).
+  router.put("/restaurants/:id/menu-order", write(menuOrderInput, ({ ids }, id) => saveMenuOrder(prisma, id, ids)));
 
   // Remplace toute la liste des variantes d'un plat.
   router.put(

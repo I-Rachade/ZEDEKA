@@ -9,6 +9,7 @@ import { normalizePhone, payoutPhoneInput, phoneTail } from "../customer.js";
 import { formatFcfa } from "../pricing.js";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { issueToken, requireRestaurant, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { restaurantPromoCost } from "./adminFinance.js";
@@ -869,6 +870,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       return { ...item, pendingReview: review };
     }),
   );
+  // Ordre de la carte : le gérant remonte ses plats et rubriques les plus demandés.
+  router.put("/menu-order", write(menuOrderInput, ({ ids }, _id, res) => saveMenuOrder(prisma, me(res), ids)));
   router.patch(
     "/items/:id",
     write(

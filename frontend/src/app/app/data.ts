@@ -35,12 +35,14 @@ function writeSnapshot<T>(name: string, k: string, d: T) {
   }
 }
 
-// snapshot : nom de la copie gardée et paramètres qu'elle doit partager avec l'écran (par défaut, toutes les dépendances).
+// snapshot : nom de la copie gardée et paramètres qu'elle doit partager avec l'écran (aucun par défaut).
 function useLoad<T>(load: (() => Promise<T>) | null, deps: unknown[], snapshot?: { name: string; match?: unknown[] }): Loadable<T> {
   const [state, setState] = useState<{ data: T | null; error: string | null; key: string | null }>({ data: null, error: null, key: null });
   const [tick, setTick] = useState(0);
   const [quiet, setQuiet] = useState(0);
-  const snapKey = JSON.stringify(snapshot?.match ?? deps);
+  // Clé de la copie gardée : seulement les paramètres « match » (jamais la position du client, qui n'a pas à être
+  // recopiée dans le stockage de l'appareil).
+  const snapKey = snapshot ? JSON.stringify(snapshot.match ?? []) : "";
   const key = JSON.stringify([...deps, tick]);
   useEffect(() => {
     if (!load) return;

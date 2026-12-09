@@ -72,6 +72,7 @@ const en: Record<string, string> = {
   "Changer l'ordre": "Change the order",
   "Les flèches à côté d'une rubrique la déplacent avec tous ses plats. Celles d'un plat le déplacent dans sa rubrique.": "The arrows next to a category move it with all its dishes. The arrows next to a dish move it within its category.",
   "Enregistrer l'ordre": "Save the order",
+  "Les plus commandés": "Most ordered",
   "Carte": "Menu",
   "Suppléments": "Add-ons",
   "Supplément (ex. Œuf)": "Add-on (e.g. Egg)",

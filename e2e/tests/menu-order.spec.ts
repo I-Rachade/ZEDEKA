@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, uniquePhone } from "./fixtures";
 
 const shots = (name: string) => `test-results/ordre-carte/${name}.png`;
 
@@ -34,4 +34,26 @@ test("le gérant remonte une rubrique et un plat, le client voit le nouvel ordre
   await admin.put(`/admin/restaurants/${restaurant.id}/menu-order`, { ids: [...ids].reverse().concat("inconnu") });
   const back = await admin.get<{ menuItems: { name: string }[] }>(`/admin/restaurants/${restaurant.id}`);
   expect(back.menuItems.map((m) => m.name)).toEqual(["Jus de bissap", "Fufu sauce graine", "Riz au poulet"]);
+});
+
+// Plats les plus commandés : dès 3 portions sur 60 jours, le plat apparaît dans la rubrique « Les plus commandés »,
+// en tête de la page du restaurant (il reste aussi dans sa rubrique).
+test("les plats les plus commandés passent en tête de la page", async ({ actor, api, newRestaurant }) => {
+  test.setTimeout(120_000);
+  const restaurant = await newRestaurant();
+  const bissap = restaurant.items.find((m) => m.name === "Jus de bissap")!;
+  await api.post("/orders", {
+    acceptTerms: true,
+    restaurantSlug: restaurant.slug,
+    fulfillment: "PICKUP",
+    customerName: "Client Populaire",
+    customerPhone: `+228${uniquePhone().replace(/\s/g, "")}`,
+    paymentMethod: "CASH",
+    items: [{ menuItemId: bissap.id, quantity: 3 }],
+  });
+  const page = await actor();
+  await page.goto(`/r/${restaurant.slug}`);
+  await expect(page.locator("section[data-category] h2")).toHaveText(["Les plus commandés", "Plats", "Boissons"]);
+  await expect(page.locator('section[data-category="Les plus commandés"]')).toContainText("Jus de bissap");
+  await page.screenshot({ path: shots("2-plus-commandes"), fullPage: true });
 });

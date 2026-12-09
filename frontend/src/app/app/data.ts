@@ -79,19 +79,18 @@ export function useZones() {
   return useLoad(() => (zonesCache ??= apiGet<Zone[]>("/api/zones").then((z) => z ?? [])), [], { name: "zones" });
 }
 
-// Frais de livraison au km depuis la dernière position connue du client, sinon prix de sa zone.
-export function useRestaurants(zoneId: string | undefined, q = "") {
+// Frais de livraison exacts depuis la position du client (téléphone ou adresse choisie) ; sans position, « dès ».
+export function useRestaurants(q = "") {
   const position = usePosition();
   const params = new URLSearchParams();
-  if (zoneId) params.set("zoneId", zoneId);
   if (q) params.set("q", q);
   if (position) {
     params.set("latitude", position.latitude.toFixed(5));
     params.set("longitude", position.longitude.toFixed(5));
   }
-  return useLoad(() => apiGet<AppRestaurant[]>(`/api/restaurants?${params}`).then((r) => r ?? []), [zoneId, q, params.get("latitude"), params.get("longitude")], 
-    // Accueil : la liste gardée sert tant que la zone est la même ; les frais exacts arrivent avec la réponse fraîche.
-    q ? undefined : { name: "restaurants", match: [zoneId ?? null] },
+  return useLoad(() => apiGet<AppRestaurant[]>(`/api/restaurants?${params}`).then((r) => r ?? []), [q, params.get("latitude"), params.get("longitude")],
+    // Accueil : la liste gardée s'affiche tout de suite ; les frais exacts arrivent avec la réponse fraîche.
+    q ? undefined : { name: "restaurants", match: [] },
   );
 }
 

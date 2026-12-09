@@ -660,8 +660,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     const zone = zoneIds.map((id) => zones.find((z) => z.id === id)).find((z) => z !== undefined);
     if (!zone) throw new HttpError(400, "Zone de livraison inconnue : placez le client sur la carte");
     const settings = await getSettings(prisma);
-    const km = await foodRoadKm({ point: drop, zone: drop ? null : zone }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
-    const fee = foodDeliveryFee(settings, km, zone);
+    const km = await foodRoadKm({ point: drop }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
+    const fee = foodDeliveryFee(settings, km);
     return { restaurant, drop, zone, km, fee, toCollect: input.amount + fee };
   }
 

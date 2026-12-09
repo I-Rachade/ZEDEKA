@@ -51,7 +51,6 @@ export function positionRouter(prisma: PrismaClient, config: Config) {
 
   // Le prix de livraison est fixé avec le point de livraison : distance depuis la position du retrait.
   // Sans position du retrait (adresse écrite seulement), le tarif minimum reste appliqué.
-  // Facturation par zone (réglages) : prix de la zone du point de livraison ; hors des zones connues, tarif au km.
   // La zone suit le point de livraison ; hors des zones connues, elle reste celle de la commande.
   async function dropPoint(
     o: PricedOrder,
@@ -60,10 +59,9 @@ export function positionRouter(prisma: PrismaClient, config: Config) {
     tariff: ParcelTariff & PriceGrid & { parcelPricingMode?: string | null },
   ) {
     const zoneId = await zoneForPoint(prisma, p);
-    const zone = zoneId ? await prisma.zone.findUnique({ where: { id: zoneId }, select: { id: true, deliveryFee: true } }) : null;
     const km = await parcelRoadKm({ latitude: o.pickupLatitude, longitude: o.pickupLongitude }, p);
     // Colis au tarif boutique : le prix fixe reste acquis, sauf si la distance donne moins cher.
-    const fee = o.flatRate ? Math.min(parcelDeliveryFee(tariff, km, zone), o.deliveryFee) : parcelDeliveryFee(tariff, km, zone);
+    const fee = o.flatRate ? Math.min(parcelDeliveryFee(tariff, km), o.deliveryFee) : parcelDeliveryFee(tariff, km);
     return {
       latitude: p.latitude,
       longitude: p.longitude,

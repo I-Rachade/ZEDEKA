@@ -39,7 +39,6 @@ import {
   apiGet,
   createParcel,
   fcfa,
-  byZone,
   deliveryPrice,
   locateZone,
   resolveMapsLink,
@@ -215,16 +214,12 @@ export default function ParcelForm({
 
   const extra = 0;
   const km = pickupPos && dropPos ? distanceKm(pickupPos, dropPos) : null;
-  // Facturation par zone (réglages) : prix fixe de la zone du point de livraison, connu dès que ce point l'est.
-  const dropZone =
-    dropPos && zoneId ? zones.find((z) => z.id === zoneId) : null;
-  const zonePriced = byZone(pricing, dropZone);
-  const fee = deliveryPrice(pricing, km, dropZone);
-  // Prix connu : distance connue, ou prix de la zone de livraison.
-  const priceKnown = km !== null || zonePriced;
+  // Prix selon la distance seulement (pas de prix par zone).
+  const fee = deliveryPrice(pricing, km);
+  const priceKnown = km !== null;
   // Lien envoyé, pas encore de réponse : la commande attendra la position, et son prix.
   const priceLater = !dropPos && !!request && mode === "ask";
-  // Sans les deux positions (adresse écrite) ni prix de zone : tarif minimum, confirmé par Zedeka.
+  // Sans les deux positions (adresse écrite) : tarif minimum, confirmé par Zedeka.
   const priceToConfirm = !priceKnown && !priceLater;
   const zoneName = zoneId ? zones.find((z) => z.id === zoneId)?.name : null;
 
@@ -966,7 +961,7 @@ export default function ParcelForm({
               <div className="flex justify-between gap-2">
                 <dt>
                   {t("Livraison")}
-                  {zonePriced ? ` (${dropZone?.name})` : km !== null ? ` (${kmLabel(km)})` : ""}
+                  {km !== null ? ` (${kmLabel(km)})` : ""}
                 </dt>
                 <dd className="shrink-0 tabular-nums">{priceLater ? t("à la réponse") : priceToConfirm ? `${fcfa(fee)} ${t("min.")}` : fcfa(fee)}</dd>
               </div>

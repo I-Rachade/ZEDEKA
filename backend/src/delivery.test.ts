@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancellationFee, deliveryFee, distanceKm, driverEarning, foodDeliveryFee, foodDistanceKm, foodFee, gridFee, timeSurcharge, parcelDeliveryFee, parcelExtraFee, PARCEL_ZONE_ID, pricingMode } from "./delivery.js";
+import { cancellationFee, deliveryFee, distanceKm, driverEarning, foodDeliveryFee, foodDistanceKm, foodFee, gridFee, timeSurcharge, parcelDeliveryFee, parcelExtraFee, pricingMode } from "./delivery.js";
 import { priceOrder } from "./pricing.js";
 import { settlementTotals } from "./routes/adminFinance.js";
 
@@ -137,29 +137,24 @@ describe("distance d'un repas", () => {
   });
 });
 
-describe("livraison au km ou par zone (réglages)", () => {
+describe("livraison selon la distance seulement (plus de prix par zone, 09/12/2026)", () => {
   const food = { foodMinFee: 500, foodPerKmFee: 200, foodMaxFee: 0 };
   const parcel = { parcelMinFee: 1000, parcelPerKmFee: 200, parcelMaxFee: 0 };
-  const zone = { id: "z-be", deliveryFee: 1200 };
-  it("au km par défaut, le prix de la zone est ignoré", () => {
-    expect(foodDeliveryFee(food, 4.1, zone)).toBe(850);
-    expect(parcelDeliveryFee(parcel, 4.1, zone)).toBe(1000);
+  it("au km par défaut", () => {
+    expect(foodDeliveryFee(food, 4.1)).toBe(850);
+    expect(parcelDeliveryFee(parcel, 4.1)).toBe(1000);
   });
-  it("par zone : prix fixe de la zone de livraison, quelle que soit la distance", () => {
-    expect(foodDeliveryFee({ ...food, foodPricingMode: "ZONE" }, 4.1, zone)).toBe(1200);
-    expect(foodDeliveryFee({ ...food, foodPricingMode: "ZONE" }, null, zone)).toBe(1200);
-    expect(parcelDeliveryFee({ ...parcel, parcelPricingMode: "ZONE" }, 12, zone)).toBe(1200);
-  });
-  it("par zone sans zone connue : repli au km", () => {
-    expect(foodDeliveryFee({ ...food, foodPricingMode: "ZONE" }, 4.1, null)).toBe(850);
-    expect(parcelDeliveryFee({ ...parcel, parcelPricingMode: "ZONE" }, null, { id: PARCEL_ZONE_ID, deliveryFee: 0 })).toBe(1000);
+  it("un ancien réglage « par zone » se lit comme la grille par tranches", () => {
+    expect(pricingMode("ZONE")).toBe("GRID");
+    expect(foodDeliveryFee({ ...food, foodPricingMode: "ZONE" }, 4.1)).toBe(500);
+    expect(foodDeliveryFee({ ...food, foodPricingMode: "ZONE" }, 7)).toBe(1000);
+    expect(parcelDeliveryFee({ ...parcel, parcelPricingMode: "ZONE" }, 12)).toBe(1500);
   });
 });
 
 describe("grille de prix par tranches (27/11/2026)", () => {
   const food = { foodMinFee: 500, foodPerKmFee: 100, foodMaxFee: 1500, foodPricingMode: "GRID" };
   const parcel = { parcelMinFee: 500, parcelPerKmFee: 100, parcelMaxFee: 3000, parcelPricingMode: "GRID" };
-  const zone = { id: "z-be", deliveryFee: 1200 };
   it("500 F jusqu'à 5 km, 1 000 F jusqu'à 10 km, 1 500 F au-delà", () => {
     expect(gridFee({}, 0.4)).toBe(500);
     expect(gridFee({}, 5)).toBe(500);
@@ -175,13 +170,13 @@ describe("grille de prix par tranches (27/11/2026)", () => {
     expect(gridFee({ gridTier1Km: 3, gridTier1Fee: 400, gridTier2Km: 8, gridTier2Fee: 900, gridTier3Fee: 1300 }, 4)).toBe(900);
   });
   it("s'applique aux repas et aux colis, sans prix de zone ni plafond colis de 3 000 F", () => {
-    expect(foodDeliveryFee(food, 7, zone)).toBe(1000);
-    expect(parcelDeliveryFee(parcel, 4.1, zone)).toBe(500);
-    expect(parcelDeliveryFee(parcel, 25, zone)).toBe(1500);
+    expect(foodDeliveryFee(food, 7)).toBe(1000);
+    expect(parcelDeliveryFee(parcel, 4.1)).toBe(500);
+    expect(parcelDeliveryFee(parcel, 25)).toBe(1500);
   });
   it("mode lu des réglages", () => {
     expect(pricingMode("GRID")).toBe("GRID");
-    expect(pricingMode("ZONE")).toBe("ZONE");
+    expect(pricingMode("ZONE")).toBe("GRID");
     expect(pricingMode(undefined)).toBe("KM");
   });
 });

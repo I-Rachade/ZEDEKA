@@ -133,7 +133,7 @@ export async function quotePlanned(
   const zone = zones.find((z) => z.id === zoneId);
   if (!zone || !zone.active) throw new PlanError("Ce point de livraison est hors de nos zones");
   const km = await foodRoadKm({ point: drop }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
-  const fee = foodDeliveryFee(settings, km, zone);
+  const fee = foodDeliveryFee(settings, km);
   let priced;
   try {
     priced = priceOrder(items, menuItems, fee);

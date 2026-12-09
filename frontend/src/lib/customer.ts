@@ -138,8 +138,9 @@ export async function setPin(pin: string, currentPin?: string) {
   if (s) saveSession({ ...s, ...(token ? { token } : {}), hasPin: true });
 }
 
-// Adresse choisie sur l'appareil (accueil, panier) : une adresse enregistrée, ou seulement une zone.
-export type Place = { addressId?: string; zoneId: string; label: string };
+// Adresse enregistrée choisie sur l'appareil (accueil, panier). Sans adresse choisie, la position du téléphone sert.
+// zoneId : gardé pour les anciennes valeurs, il ne sert plus au prix.
+export type Place = { addressId?: string; zoneId?: string; label: string };
 
 const PLACE_KEY = "zedeka.place";
 export const usePlace = () => useStored<Place>(PLACE_KEY);
@@ -151,6 +152,18 @@ export type Position = { latitude: number; longitude: number };
 const POSITION_KEY = "zedeka.position";
 export const usePosition = () => useStored<Position>(POSITION_KEY);
 export const rememberPosition = (p: Position | null) => p && writeStored(POSITION_KEY, { latitude: p.latitude, longitude: p.longitude });
+
+// Adresse enregistrée choisie : elle devient le point de livraison, et sa position sert au prix.
+export function chooseAddress(a: Address) {
+  savePlace({ addressId: a.id, zoneId: a.zone.id, label: a.label });
+  if (a.latitude !== null && a.longitude !== null) rememberPosition({ latitude: a.latitude, longitude: a.longitude });
+}
+
+// « Ma position actuelle » : plus d'adresse choisie, la position du téléphone est relevée.
+export function locateFromPhone() {
+  savePlace(null);
+  return locateMe();
+}
 
 export function locateMe(): Promise<Position | null> {
   return new Promise((resolve) => {

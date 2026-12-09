@@ -8,8 +8,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { daySummary, WEEK } from "@/components/panel/OpeningHoursEditor";
 import { DAYS } from "@/lib/restaurant";
-import { byZone, deliveryPrice, fcfa, soldOut, type MenuItem, type ParcelPricing, type Restaurant, type Zone } from "@/lib/api";
-import { distanceKm, km, locateMe, usePlace, usePosition } from "@/lib/customer";
+import { fcfa, soldOut, type MenuItem, type ParcelPricing, type Restaurant } from "@/lib/api";
+import { useDeliveryFee } from "@/lib/deliveryQuote";
+import { distanceKm, km, locateMe, usePosition } from "@/lib/customer";
 import { useT } from "@/lib/i18n/client";
 import { FAVORITES_KEY, useStored, writeStored } from "@/lib/device";
 import { initials, patternClass } from "@/lib/pattern";
@@ -57,16 +58,14 @@ function WeekHours({ hours }: { hours: { day: number; open: string; close: strin
 // table : carte ouverte depuis le QR code d'une table (commande sur place, servie à table).
 export type TableContext = { number: number; token: string; calls?: boolean };
 
-// zones et pricing : tarif des repas (réglages), pour afficher le prix de la livraison selon la distance du client.
+// pricing : tarif des repas (réglages), pour l'aperçu du prix de la livraison selon la distance du client.
 export default function RestaurantView({
   restaurant,
   table,
-  zones = [],
   pricing = null,
 }: {
   restaurant: Restaurant;
   table?: TableContext;
-  zones?: Zone[];
   pricing?: ParcelPricing | null;
 }) {
   const cart = useRestaurantCart(restaurant);
@@ -77,17 +76,10 @@ export default function RestaurantView({
   useEffect(() => {
     if (!table) void locateMe();
   }, [table]);
-  const place = usePlace();
   const distance = position ? distanceKm(position, restaurant) : null;
-  // Prix de la livraison, même calcul que la caisse : distance entre le client et le restaurant (centre de sa zone s'il
-  // n'a pas de position) ; facturation par zone : prix de la zone choisie par le client. Sans position : « dès » le minimum.
-  const restaurantZone = zones.find((z) => z.id === restaurant.zone?.id);
-  const priceFrom =
-    restaurant.latitude !== null && restaurant.longitude !== null ? restaurant : { latitude: restaurantZone?.latitude ?? null, longitude: restaurantZone?.longitude ?? null };
-  const feeKm = position ? distanceKm(position, priceFrom) : null;
-  const clientZone = zones.find((z) => z.id === place?.zoneId) ?? null;
-  const fee = pricing ? deliveryPrice(pricing, feeKm, clientZone) : null;
-  const feeFrom = feeKm === null && !byZone(pricing, clientZone);
+  // Prix de la livraison : les frais exacts pour la distance entre la position du client et le restaurant, comme à la
+  // caisse (pas de zone). Sans position : « dès » la 1re tranche.
+  const { fee, from: feeFrom } = useDeliveryFee(restaurant.slug, table ? null : position, restaurant, pricing);
   // Recherche dans la carte, et rubriques dépliées (« → » : tous les plats en grille au lieu du carrousel).
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);

@@ -272,7 +272,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       const zone = zoneIds.map((id) => zones.find((z) => z.id === id)).find((z) => z !== undefined);
       if (!zone) throw new HttpError(400, "Zone de livraison inconnue : placez le client sur la carte");
       const km = await foodRoadKm({ point: drop, zone: null }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
-      const fee = foodDeliveryFee(settings, km, zone);
+      const fee = foodDeliveryFee(settings, km);
       const menuItems = await prisma.menuItem.findMany({
         where: { restaurantId: restaurant.id, available: true, onSiteOnly: false, id: { in: input.items.map((i) => i.menuItemId) } },
         select: {

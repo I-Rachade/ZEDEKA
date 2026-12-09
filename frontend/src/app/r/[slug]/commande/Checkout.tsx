@@ -9,16 +9,15 @@ import MapPicker, { type Point } from "@/components/MapPicker";
 import PointPreview from "@/components/PointPreview";
 import RecipientRequest, { type SharedPosition } from "@/app/colis/RecipientRequest";
 import { CancellationNote, TermsNotice, type Cancellation } from "@/components/legal/TermsConsent";
-import { ACTIVE_PROMO_KEY, checkPromo, createOrder, deliveryPrice, type PromoCheck, fcfa, locateZone, type CreatedOrder, type LocationRequest, type ParcelPricing, type Restaurant, type Zone } from "@/lib/api";
+import { ACTIVE_PROMO_KEY, checkPromo, createOrder, type PromoCheck, fcfa, type CreatedOrder, type LocationRequest, type ParcelPricing, type Restaurant } from "@/lib/api";
 import { clearCart } from "@/lib/cart";
 import {
   addressLine,
   customerFetch,
-  distanceKm,
   km as kmLabel,
   rememberContact,
   rememberPosition,
-  savePlace,
+  chooseAddress,
   useContact,
   usePlace,
   useSession,
@@ -29,13 +28,12 @@ import {
 import { readStored, useHydrated, writeStored } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import { describe, unitPrice, useRestaurantCart } from "../useRestaurantCart";
+import { useDeliveryFee } from "@/lib/deliveryQuote";
 
 
-// pricing : tarif au km des repas (réglages), entre le restaurant et le point de livraison, ou par zone (mode ZONE).
-// zones : nom de la zone du point, et centre de la zone du restaurant quand il n'a pas encore de position.
+// pricing : tarif des repas (réglages), pour l'aperçu du prix selon la distance entre le restaurant et le point de livraison.
 type Props = {
   restaurant: Restaurant;
-  zones: Zone[];
   mobileMoney: boolean;
   pricing: ParcelPricing | null;
   cancellation: Cancellation | null;
@@ -84,7 +82,7 @@ const option = (on: boolean) =>
 
 // Caisse : sans compte, le client commande directement avec son nom et son numéro (la commande est rattachée à son
 // compte s'il se connecte plus tard avec ce numéro). À gauche la livraison, à droite le récapitulatif.
-export default function Checkout({ restaurant, zones, mobileMoney, pricing, cancellation }: Props) {
+export default function Checkout({ restaurant, mobileMoney, pricing, cancellation }: Props) {
   const hydrated = useHydrated();
   const t = useT();
   const shop = restaurant.kind === "SHOP"; // boutique : mots d'une boutique (article, « Boutique fermée »)
@@ -164,29 +162,14 @@ export default function Checkout({ restaurant, zones, mobileMoney, pricing, canc
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedOrder | null>(null);
 
-  // Zone déduite du point (affichée ; elle répartit les livreurs, et fixe le prix si les réglages facturent par zone).
-  const [zoneId, setZoneId] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!position) return setZoneId(undefined);
-    let current = true;
-    locateZone(position)
-      .then((r) => current && setZoneId(r?.zoneId ?? null))
-      .catch(() => current && setZoneId(null));
-    return () => {
-      current = false;
-    };
-  }, [position?.latitude, position?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const delivery = fulfillment === "DELIVERY";
-  // Même calcul que l'API : au km depuis le restaurant (restaurant sans position : centre de sa zone), sinon le minimum ;
-  // ou, facturation par zone, prix fixe de la zone du point de livraison.
-  const restaurantZone = zones.find((z) => z.id === restaurant.zone?.id);
+  // Frais exacts, calculés par l'API comme à la commande : distance par la route entre le point de livraison et le
+  // restaurant, sans zone (aperçu en ligne droite le temps de la réponse).
+  const quoted = useDeliveryFee(restaurant.slug, position, restaurant, pricing);
+  const deliveryFee = !delivery || !pricing ? 0 : (quoted.fee ?? 0);
+  const km = position ? quoted.km : null;
   const restaurantPoint =
     restaurant.latitude !== null && restaurant.longitude !== null ? { latitude: restaurant.latitude, longitude: restaurant.longitude } : null;
-  const priceFrom = restaurantPoint ?? { latitude: restaurantZone?.latitude ?? null, longitude: restaurantZone?.longitude ?? null };
-  const km = position ? distanceKm(position, priceFrom) : null;
-  const zone = zones.find((z) => z.id === (zoneId ?? restaurant.zone?.id));
-  const deliveryFee = !delivery || !pricing ? 0 : deliveryPrice(pricing, km, zone);
   const feeKnown = !delivery || !!position;
   const belowMinimum = cart.subtotal < restaurant.minOrderAmount;
   // Code promo : aperçu de la remise (le serveur la recalcule à la commande). Un code activé sur l'accueil, ou la
@@ -255,7 +238,7 @@ export default function Checkout({ restaurant, zones, mobileMoney, pricing, canc
     setMode(null);
     setOtherWay(null);
     setLandmark(null);
-    savePlace({ addressId: a.id, zoneId: a.zone.id, label: a.label });
+    chooseAddress(a);
   }
 
   // quiet : recherche automatique à l'ouverture ; un échec remet simplement les deux choix, sans message d'erreur.
@@ -439,7 +422,7 @@ export default function Checkout({ restaurant, zones, mobileMoney, pricing, canc
                       </p>
                       {km !== null && <p className="text-[13px] text-stone-500">{t(shop ? "{km} de la boutique" : "{km} du restaurant", { km: kmLabel(km) })}</p>}
                       <p key={deliveryFee} className="anim-fade-up text-[13px] font-semibold text-stone-800">
-                        {deliveryFee === 0 ? t("Livraison : {fee}", { fee: t("gratuite") }) : t("Livraison : environ {fee}", { fee: fcfa(deliveryFee) })}
+                        {deliveryFee === 0 ? t("Livraison : {fee}", { fee: t("gratuite") }) : t("Livraison : {fee}", { fee: fcfa(deliveryFee) })}
                       </p>
                     </div>
                     <button type="button" onClick={() => setChanging(true)} className="shrink-0 text-[15px] font-semibold text-emerald-700">
@@ -535,14 +518,13 @@ export default function Checkout({ restaurant, zones, mobileMoney, pricing, canc
                     </p>
                     <p className="text-stone-600">
                       {[
-                        zoneId === undefined ? t("Zone…") : zone && zoneId ? t("Zone : {name}", { name: zone.name }) : null,
                         km !== null ? t(shop ? "{km} de la boutique" : "{km} du restaurant", { km: kmLabel(km) }) : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
                     {/* Le prix de la livraison dès que le point est connu, sans attendre la dernière étape. */}
-                    <p className="font-semibold text-stone-900">{deliveryFee === 0 ? t("Livraison : {fee}", { fee: t("gratuite") }) : t("Livraison : environ {fee}", { fee: fcfa(deliveryFee) })}</p>
+                    <p className="font-semibold text-stone-900">{deliveryFee === 0 ? t("Livraison : {fee}", { fee: t("gratuite") }) : t("Livraison : {fee}", { fee: fcfa(deliveryFee) })}</p>
                     {from !== "recipient" && (
                       <button type="button" onClick={() => setPicker(true)} className="text-emerald-700 underline">
                         {t("Ajuster sur la carte")}

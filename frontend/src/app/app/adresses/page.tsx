@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
-import { customerFetch, guessZone, savePlace, usePlace, useSession, type Address, type Profile } from "@/lib/customer";
+import { chooseAddress, customerFetch, guessZone, savePlace, usePlace, useSession, type Address, type Profile } from "@/lib/customer";
 import { useHydrated } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import { useZones } from "../data";
@@ -143,7 +143,7 @@ function Addresses() {
   async function remove(a: Address) {
     if (!(await askConfirm(t("Supprimer l'adresse « {label} » ?", { label: t(a.label) }), t("Supprimer"), { destructive: true }))) return;
     await customerFetch(`/addresses/${a.id}`, { method: "DELETE" });
-    if (place?.addressId === a.id) savePlace({ zoneId: a.zone.id, label: a.zone.name });
+    if (place?.addressId === a.id) savePlace(null);
     await load();
   }
 
@@ -158,7 +158,7 @@ function Addresses() {
             onCancel={() => setEditing(null)}
             onDone={(a) => {
               setEditing(null);
-              if (!place?.addressId || place.addressId === a.id) savePlace({ addressId: a.id, zoneId: a.zone.id, label: a.label });
+              if (!place?.addressId || place.addressId === a.id) chooseAddress(a);
               load();
             }}
           />

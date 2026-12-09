@@ -61,7 +61,7 @@ export function adminFinanceRouter(prisma: PrismaClient) {
   // Espèces encaissées par chaque livreur et pas encore remises à Zedeka.
   router.get("/finance/cash", async (_req, res) => {
     const [drivers, orders, history] = await Promise.all([
-      prisma.driver.findMany({ where: { status: "APPROVED", deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
+      prisma.driver.findMany({ where: { status: "APPROVED", deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, employment: true } }),
       prisma.order.findMany({
         // Espèces reçues, et commandes où le livreur a payé les plats au restaurant (avance retenue).
         where: { ...TO_REMIT, driverId: { not: null } },

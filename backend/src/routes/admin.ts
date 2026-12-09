@@ -18,6 +18,8 @@ import { adminServiceRequestsRouter } from "./serviceApp.js";
 import { adminZedRouter, type RoutingConfig } from "./zedApp.js";
 import { adminManualRouter } from "./adminManual.js";
 import { adminFinanceRouter } from "./adminFinance.js";
+import { adminPaymentsRouter } from "./adminPayments.js";
+import type { PaymentProvider } from "../payments/provider.js";
 import { adminOrdersRouter } from "./adminOrders.js";
 import { adminApiPartnersRouter } from "./partnerApi.js";
 import { adminVendorsRouter } from "./adminVendors.js";
@@ -55,7 +57,7 @@ import { adminScreensRouter } from "./screen.js";
 import { adminHrRouter } from "./adminHr.js";
 import { adminAccountingRouter } from "./adminAccounting.js";
 
-type AdminConfig = { adminPassword: string; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig };
+type AdminConfig = { adminPassword: string; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig; payments?: PaymentProvider | null };
 
 
 export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
@@ -475,6 +477,7 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(adminAdsRouter(prisma, { files: config.files, frontendOrigin: config.frontendOrigin ?? "" }));
   router.use(adminReelsRouter(prisma, { files: config.files, frontendOrigin: config.frontendOrigin ?? "" }));
   router.use(adminFinanceRouter(prisma));
+  router.use(adminPaymentsRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }));
   router.use(adminVendorsRouter(prisma, { files: config.files }));
   router.use(adminMerchantsRouter(prisma));
   router.use(adminFavoritesRouter(prisma));

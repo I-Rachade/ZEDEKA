@@ -904,6 +904,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         extraFee: true,
         total: true,
         paymentMethod: true,
+        paymentStatus: true,
         createdAt: true,
         // Heures des étapes et livreur, pour la page de suivi (frise et heure d'arrivée estimée).
         confirmedAt: true,

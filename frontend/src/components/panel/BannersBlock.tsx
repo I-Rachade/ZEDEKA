@@ -35,6 +35,10 @@ export default function BannersBlock({ api, banners, items, run, reload }: { api
   return (
     <Card title="Bannières">
       <p className="mb-3 text-sm text-stone-600">{t("Images ou vidéos publicitaires en haut de la page du commerce. Une bannière peut mener à un article de la carte.")}</p>
+      {/* Les bannières s'affichent en 16:9 (page du commerce) et l'envoi réduit l'image à 1280 px de large. */}
+      <p className="mb-3 rounded-lg bg-stone-50 p-2 text-xs text-stone-600">
+        {t("Format conseillé : paysage 16:9, 1280 × 720 px (JPG ou PNG). Vidéo : 16:9 aussi, avec une image d'attente de même taille. Gardez le texte et le logo au centre : les bords peuvent être coupés sur certains écrans.")}
+      </p>
       {banners.length > 0 && (
         <ul className="mb-3 divide-y divide-stone-100">
           {banners.map((b, i) => (

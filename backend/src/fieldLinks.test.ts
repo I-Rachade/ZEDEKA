@@ -127,13 +127,13 @@ describe("prospection sur le terrain", () => {
     expect(checkins.at(-1)).toMatchObject({ firstName: "Afi", lastName: "Mensah", fieldLinkId: "fl1", latitude: 6.14, accuracy: 20 });
   });
 
-  it("fiche : sans check-in ou sans position du prospecteur, refusée", async () => {
+  it("fiche : sans check-in refusée ; sans position du prospecteur, acceptée sans position", async () => {
     const { app, leads } = fake();
     expect((await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, checkinId: "autre" })).status).toBe(400);
-    const noGps = await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, agent: null });
-    expect(noGps.status).toBe(400);
-    expect(noGps.body.error).toMatch(/position GPS/);
     expect(leads).toHaveLength(0);
+    const noGps = await request(app).post(`/api/terrain/${TOKEN}/leads`).send({ ...visit, agent: null });
+    expect(noGps.status).toBe(201);
+    expect(leads[0]).toMatchObject({ agentLatitude: null, agentLongitude: null, agentAccuracy: null });
   });
 
   it("fiche : numéro normalisé, type déduit du domaine, prospecteur et sa position notés", async () => {

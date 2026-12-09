@@ -32,6 +32,8 @@ describe("couverture de la page restaurant", () => {
       restaurant: { findFirst: async () => r },
       order: { aggregate: async () => ({ _avg: { restaurantRating: null }, _count: { restaurantRating: 0 } }) },
       promo: { findFirst: async () => null },
+      menuVariant: { findMany: async () => [] },
+      addon: { findMany: async () => [] },
     }) as unknown as PrismaClient;
 
   it("prend la première bannière image", async () => {

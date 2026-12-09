@@ -24,6 +24,7 @@ import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
 import { isTableToken, tableAddress } from "../tables.js";
+import { menuRelations } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
 
 type Config = { zedekaWhatsapp: string; secret: string; notifier: Notifier; frontendOrigin: string; catalog?: CatalogCache };
@@ -331,14 +332,14 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
             options: true,
             stock: true,
             onSiteOnly: true,
-            variants: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, price: true } },
-            addons: { where: { available: true }, select: { id: true, name: true, price: true } },
           },
         },
       },
     });
     if (!restaurant) return null;
-    const [stats, shopPromo] = await Promise.all([
+    const [relations, stats, shopPromo] = await Promise.all([
+      // Variantes et suppléments lus par restaurant : une carte de plus de 100 plats dépasserait la limite de D1.
+      menuRelations(prisma, restaurant.id),
       // Note moyenne des clients (1 à 5) et nombre d'avis, sous le nom du restaurant.
       Promise.resolve()
         .then(() =>
@@ -350,7 +351,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         .then(() => prisma.promo.findFirst({ where: { ...livePromoWhere(new Date()), restaurantId: restaurant.id }, orderBy: { createdAt: "desc" } }))
         .catch(() => null),
     ]);
-    return { restaurant, stats, shopPromo };
+    const menuItems = restaurant.menuItems.map((m) => ({ ...m, ...relations.publicOf(m.id) }));
+    return { restaurant: { ...restaurant, menuItems }, stats, shopPromo };
   }
 
   // Envoi déjà reçu avec cette clé (réponse perdue, ou envoi au retour du réseau répété) : on renvoie la commande

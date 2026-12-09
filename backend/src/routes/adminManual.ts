@@ -23,6 +23,7 @@ import { createOrderWithCode, firstError, getSettings, phone } from "../util.js"
 import { advanceRide, MAX_SCHEDULED, RIDE_OPEN, RIDE_SCHEDULED, rideCode, scheduleError } from "../zed.js";
 import { HttpError } from "./adminWrite.js";
 import { quoteTrip, type RoutingConfig } from "./zedApp.js";
+import { menuRelations } from "../menuRelations.js";
 
 // Canaux d'une demande saisie à la main : téléphone, WhatsApp, au bureau (client venu sur place), autre.
 export const MANUAL_CHANNELS = ["PHONE", "WHATSAPP", "WALK_IN", "OTHER"] as const;
@@ -172,14 +173,14 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         category: true,
         price: true,
         options: true,
-        variants: { select: { id: true, name: true, price: true } },
-        addons: { where: { available: true }, select: { id: true, name: true, price: true } },
       },
     });
+    // Variantes et suppléments lus par restaurant : une carte de plus de 100 plats dépasserait la limite de D1.
+    const relations = await menuRelations(prisma, restaurant.id);
     const open = availability(restaurant);
     res.json({
       restaurant: { id: restaurant.id, name: restaurant.name, minOrderAmount: restaurant.minOrderAmount, open: open.open, reason: open.open ? null : open.reason },
-      items: items.map((i) => ({ ...i, options: optionGroups(i.options) })),
+      items: items.map((i) => ({ ...i, ...relations.publicOf(i.id), options: optionGroups(i.options) })),
     });
   });
 

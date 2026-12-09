@@ -14,6 +14,7 @@ import LiveTrack from "./LiveTrack";
 import LocationRequestCard from "./LocationRequestCard";
 import CancelButton from "./CancelButton";
 import ReceiptCard from "./ReceiptCard";
+import PayCard from "./PayCard";
 import OrderChat from "./OrderChat";
 
 const ORDER: OrderStatus[] = ["PENDING", "CONFIRMED", "PREPARING", "READY", "PICKED_UP", "DELIVERED"];
@@ -98,7 +99,7 @@ function payLine(o: OrderSummary, t: T): string {
   const done = o.status === "DELIVERED";
   if (o.type === "PARCEL" && !o.storeSale && o.payer === "RECIPIENT") return done ? t("Payé par le destinataire") : t("À payer par le destinataire");
   if (o.type === "PARCEL" && !o.storeSale) return t("Payé par l'expéditeur");
-  if (o.paymentMethod === "MOBILE_MONEY") return t("Total · mobile money");
+  if (o.paymentMethod === "MOBILE_MONEY") return o.paymentStatus === "PAID" ? t("Payé par mobile money") : t("Total · mobile money");
   return done ? t("Payé en espèces") : t("À payer en espèces");
 }
 
@@ -214,6 +215,8 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           )}
         </ol>
       </details>
+
+      {ongoing && order.paymentMethod === "MOBILE_MONEY" && order.paymentStatus !== "PAID" && <PayCard code={order.code} />}
 
       {ongoing && <CustomerPushPrompt />}
 

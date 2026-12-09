@@ -38,6 +38,8 @@ import { channelOf, readLiveTicket, withLive, type LivePublisher } from "./live.
 import { DEFAULT_ROUTING_URL, withFallback } from "./routing.js";
 import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
 import { runPartnerApi } from "./partnerApi.js";
+import { fedapayProvider } from "./payments/fedapay.js";
+import { sweepPayments } from "./payments/service.js";
 
 // Classe du serveur d'itinéraires (Cloudflare Containers), déclarée dans wrangler.jsonc.
 export { Osrm };
@@ -95,6 +97,14 @@ export type Env = {
   // Jeton GitHub à grain fin (ce dépôt seulement, « Actions : lecture et écriture ») : lance le workflow « Bilan
   // quotidien » à 5 h 30, GitHub lançant le sien avec des heures de retard (src/repoReport.ts). Facultatif.
   GITHUB_DISPATCH_TOKEN?: string;
+  // Paiement mobile money (src/payments) par FedaPay : clé secrète (sk_sandbox_… ou sk_live_…) et clé du webhook
+  // (Workbench > Webhooks, adresse https://<site>/api/payments/webhook/fedapay). FEDAPAY_ENV=live pour l'argent réel.
+  // Noms des réseaux chez FedaPay, à changer seulement si FedaPay les nomme autrement.
+  FEDAPAY_SECRET_KEY?: string;
+  FEDAPAY_WEBHOOK_SECRET?: string;
+  FEDAPAY_ENV?: string;
+  FEDAPAY_MODE_MIXX?: string;
+  FEDAPAY_MODE_FLOOZ?: string;
 };
 
 const config = env as unknown as Env;
@@ -200,8 +210,20 @@ async function dailyAudit() {
   await alertAudit(prisma, notifier, result);
 }
 
+// Sans les deux secrets FedaPay, le paiement mobile money reste coupé (rien n'est proposé au client).
+const payments =
+  config.FEDAPAY_SECRET_KEY && config.FEDAPAY_WEBHOOK_SECRET
+    ? fedapayProvider({
+        secretKey: config.FEDAPAY_SECRET_KEY,
+        webhookSecret: config.FEDAPAY_WEBHOOK_SECRET,
+        live: config.FEDAPAY_ENV === "live",
+        modes: { ...(config.FEDAPAY_MODE_MIXX ? { MIXX: config.FEDAPAY_MODE_MIXX } : {}), ...(config.FEDAPAY_MODE_FLOOZ ? { FLOOZ: config.FEDAPAY_MODE_FLOOZ } : {}) },
+      })
+    : null;
+
 const PORT = 8080;
 createApp(prisma, {
+  payments,
   metrics,
   errorLog,
   online,
@@ -282,6 +304,8 @@ export default {
       new Date(controller.scheduledTime).getUTCHours() === 7 && minute === 0 ? retryAuditWithoutReport().catch(cronFailed("bilan quotidien")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 5 && minute === 30 ? dispatchReport().catch(cronFailed("rapport du dépôt")) : null,
       escalateUnanswered(prisma, notifier).catch(cronFailed("alertes")),
+      // Paiements mobile money en attente vérifiés ; commandes non payées après 15 min repassées en espèces.
+      payments ? sweepPayments(prisma, payments, notifier).catch(cronFailed("paiements mobile money")) : null,
       remindTableCalls(prisma, notifier).catch(cronFailed("sonnerie de table")),
       // Propositions expirées d'abord, puis attribution automatique (si activée) des courses revenues.
       // Retraits réservés (rappel 45 min avant, début ou retrait 30 min avant) avant l'attribution, pour qu'une course

@@ -15,6 +15,8 @@ import { groupOrderPublicRouter } from "./routes/companyRoutes.js";
 import type { EmailSender } from "./email.js";
 import type { PhoneVerifier } from "./otp.js";
 import { publicRouter } from "./routes/public.js";
+import { paymentsRouter } from "./routes/payments.js";
+import type { PaymentProvider } from "./payments/provider.js";
 import { fieldLinkRouter } from "./routes/fieldLinks.js";
 import { chargingPublicRouter } from "./routes/chargingPublic.js";
 import { tableCallPublicRouter } from "./tableCalls.js";
@@ -75,6 +77,8 @@ type Config = {
   online?: OnlineCounter;
   // Bilan quotidien de sécurité et d'état (src/securityAudit.ts), relançable depuis l'admin. Absent dans les tests.
   audit?: AuditConfig;
+  // Paiement mobile money (src/payments) : FedaPay tant que l'API directe de Yas n'est pas ouverte. Absent : désactivé.
+  payments?: PaymentProvider | null;
 };
 
 export function createApp(prisma: PrismaClient, config: Config) {
@@ -96,6 +100,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use(["/api/livreur/documents", "/api/admin/fleet", "/api/admin/drivers/:id/documents"], express.json({ limit: "2500kb" }));
   // Documents des employés (PDF ou photo de 3 Mo au plus, en data URL).
   app.use("/api/admin/hr/employees/:id/documents", express.json({ limit: "4500kb" }));
+  // Notifications du fournisseur de paiement : corps brut, pour vérifier la signature.
+  app.use("/api/payments/webhook", express.text({ type: "*/*", limit: "100kb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(i18nResponses);
 
@@ -198,6 +204,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/screen", screenRouter(prisma, { secret, online: config.online }));
   app.use("/api", chargingPublicRouter(prisma, { notifier }));
   app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog }));
+  app.use("/api", paymentsRouter(prisma, { secret, notifier, provider: config.payments ?? null }));
   app.use("/api", shopPublicRouter(prisma));
   app.use("/api", fieldLinkRouter(prisma, { notifier, frontendOrigin: config.frontendOrigin }));
   // Commandes groupées : lien partagé /groupe/<code> (src/routes/companyRoutes.ts).
@@ -225,7 +232,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", mdmHooksRouter(notifier, config.mdm));
   app.use(
     "/api/admin",
-    adminRouter(prisma, { adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
+    adminRouter(prisma, { adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
   );
 
   app.use("/api/marchand", merchantAppRouter(prisma, { secret, notifier, frontendOrigin: config.frontendOrigin, files }));

@@ -88,6 +88,7 @@ export type OrderSummary = {
   extraFee: number;
   total: number;
   paymentMethod: "CASH" | "MOBILE_MONEY";
+  paymentStatus?: "PAID" | "UNPAID";
   createdAt: string;
   confirmedAt?: string | null;
   preparingAt?: string | null;
@@ -313,6 +314,28 @@ export function placedHere(code: string): boolean {
 export async function cancelOrder(code: string): Promise<void> {
   const res = await fetch(`${API_URL}/api/orders/${encodeURIComponent(code)}/cancel`, { method: "POST", headers: { ...customerAuth(), ...receiptKeyHeader(code) } });
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? tr("L'annulation n'a pas abouti."));
+}
+
+// Paiement mobile money (Mixx by Yas, Flooz) sur le compte marchand de Zedeka : état et demande sur le téléphone.
+export type MobileNetwork = "MIXX" | "FLOOZ";
+export type OrderPayment = {
+  enabled: boolean;
+  test: boolean;
+  paymentMethod: "CASH" | "MOBILE_MONEY";
+  paid: boolean;
+  total: number;
+  suggestedPhone: string;
+  suggestedNetwork: MobileNetwork | null;
+  last: { status: "PENDING" | "APPROVED" | "DECLINED" | "EXPIRED"; network: MobileNetwork; phone: string; amount: number; at: string; failure: string | null } | null;
+};
+
+export async function readPayment(code: string): Promise<OrderPayment | null> {
+  const res = await fetch(`${API_URL}/api/orders/${encodeURIComponent(code)}/payment`, { cache: "no-store", headers: { ...customerAuth(), ...receiptKeyHeader(code) } });
+  return res.ok ? (res.json() as Promise<OrderPayment>) : null;
+}
+
+export async function payOrder(code: string, phone: string, network: MobileNetwork): Promise<void> {
+  await apiPost(`/api/orders/${encodeURIComponent(code)}/pay`, { phone, network }, receiptKeyHeader(code));
 }
 
 export async function readReceipt(code: string): Promise<Receipt | null> {

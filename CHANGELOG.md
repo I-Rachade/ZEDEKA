@@ -6,6 +6,13 @@
 
 - Dès l'ouverture de la page d'un restaurant, l'appli relève la position du client (son accord est demandé la première fois) : la case « Livraison » montre tout de suite le prix pour sa distance au restaurant. Refus ou GPS éteint : dernière position connue, sinon « dès » le minimum. Pas de demande à table (QR code).
 
+### Paiement mobile money (Mixx by Yas, Flooz) sur le compte marchand de Zedeka
+
+- Suivi de commande : « Payer maintenant ». Le client choisit Mixx ou Flooz, reçoit la demande sur son téléphone et la valide avec son code. La commande passe « payée » dès la confirmation.
+- Sans paiement confirmé en 15 minutes, la commande repasse en espèces à la livraison : le livreur encaisse.
+- Admin, Finances : « Verser maintenant » sur un relevé envoie le montant au numéro du restaurant ; le relevé est réglé quand l'opérateur confirme. Versement à un livreur indépendant (montant et motif). Liste des paiements reçus et des versements.
+- Fournisseur : FedaPay pour commencer (mode test tant que les clés réelles ne sont pas posées), remplaçable par l'API directe de Yas. Coupé tant que les secrets ne sont pas posés et que le réglage « mobile money » est éteint.
+
 ### Page restaurant : prix de la livraison toujours lisible
 
 - Case « Livraison » des quatre chiffres : « dès » passe en petit au-dessus du prix, qui n'est plus coupé (« dès 50… »), même sur un petit téléphone. Les chiffres s'adaptent à la largeur de l'écran.

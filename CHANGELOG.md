@@ -2,6 +2,11 @@
 
 ## 2.0.0 (en cours)
 
+### Page restaurant : prix de la livraison toujours lisible
+
+- Case « Livraison » des quatre chiffres : « dès » passe en petit au-dessus du prix, qui n'est plus coupé (« dès 50… »), même sur un petit téléphone. Les chiffres s'adaptent à la largeur de l'écran.
+- Sans avis : « Nouveau / aucun avis » au lieu de « pas encore… ».
+
 ### Page restaurant : rubriques sur deux lignes qui défilent
 
 - Les tuiles des rubriques tiennent sur deux lignes et défilent de gauche à droite (la colonne suivante dépasse au bord), au lieu d'une longue grille.

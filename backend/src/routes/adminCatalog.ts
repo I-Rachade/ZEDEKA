@@ -44,6 +44,8 @@ const restaurantInput = z.object({
   zoneId: optionalId.default(null),
   deliveryTimeMin: z.number().int().min(5).max(180).default(20),
   deliveryTimeMax: z.number().int().min(5).max(240).default(40),
+  // Achat minimum (FCFA, hors livraison) : réglable par l'équipe comme par le gérant.
+  minOrderAmount: z.number().int().min(0).max(1_000_000).default(0),
   logoUrl: url.default(null),
   latitude: z.number().min(-90).max(90).nullable().default(null),
   longitude: z.number().min(-180).max(180).nullable().default(null),

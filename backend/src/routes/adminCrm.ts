@@ -8,6 +8,7 @@ import { getSettings } from "../util.js";
 import { normalizePhone } from "../customer.js";
 import { accountTypeFor, domainOf, newFieldToken } from "../fieldLinks.js";
 import { addDays, dayOf, MISSION_NEAR_M, missionState, parseDay } from "../fieldMissions.js";
+import { addDaysIso, isDay, LEAD_STATUS_FOR, parseDailyList, VISIT_RESULTS, visitState } from "../prospectVisits.js";
 import {
   CRM_TYPES,
   CUSTOMER_SEGMENT_RULES,
@@ -792,6 +793,112 @@ export function adminCrmRouter(prisma: PrismaClient) {
       },
       { partial: true },
     ),
+  );
+
+  // --- Prospection du jour (src/prospectVisits.ts) : visites et relances de la liste du jour, résultat noté ici. ---
+  // ?day=AAAA-MM-JJ (aujourd'hui par défaut) : les visites du jour, plus celles des 30 derniers jours restées sans
+  // résultat (« en retard ») et le bilan des résultats sur 30 jours.
+  router.get("/crm/visits", async (req, res) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const day = typeof req.query.day === "string" && isDay(req.query.day) ? req.query.day : today;
+    const since = addDaysIso(today, -30);
+    const [rows, late, done] = await Promise.all([
+      prisma.prospectVisit.findMany({ where: { day }, orderBy: [{ kind: "desc" }, { position: "asc" }] }),
+      prisma.prospectVisit.findMany({ where: { result: null, day: { lt: today, gte: since } }, orderBy: [{ day: "asc" }, { position: "asc" }], take: 500 }),
+      prisma.prospectVisit.findMany({ where: { day: { gte: since, lte: today } }, select: { kind: true, result: true } }),
+    ]);
+    const summary = { visits: 0, followUps: 0, noted: 0, ...Object.fromEntries(VISIT_RESULTS.map((r) => [r, 0])) } as Record<string, number>;
+    for (const v of done) {
+      summary[v.kind === "VISIT" ? "visits" : "followUps"]++;
+      if (v.result) {
+        summary.noted++;
+        summary[v.result] = (summary[v.result] ?? 0) + 1;
+      }
+    }
+    const days = await prisma.prospectVisit.findMany({ where: { day: { gte: since } }, select: { day: true }, distinct: ["day"], orderBy: { day: "desc" } });
+    const withState = <T extends { day: string; result: string | null }>(v: T) => ({ ...v, state: visitState(v, today) });
+    res.json({ day, today, visits: rows.map(withState), late: late.map(withState), summary, days: days.map((d) => d.day) });
+  });
+  // Résultat d'une visite ou d'une relance (ou null pour l'effacer). Un rendez-vous ou un intérêt ouvre la fiche prospect
+  // (suivi en 7 étapes), ou fait avancer celle du même numéro.
+  router.patch(
+    "/crm/visits/:id",
+    write(
+      z.object({
+        result: z.enum(VISIT_RESULTS).nullable(),
+        resultNote: z
+          .string()
+          .trim()
+          .max(500)
+          .nullish()
+          .transform((v) => v || null),
+      }),
+      async (data, id, res) => {
+        if (data.result === undefined) throw new HttpError(400, "Choisissez un résultat");
+        const visit = await prisma.prospectVisit.findUnique({ where: { id } });
+        if (!visit) throw new HttpError(404, "Visite introuvable");
+        const now = new Date();
+        const by = who(res);
+        let salesLeadId = visit.salesLeadId;
+        const status = data.result ? LEAD_STATUS_FOR[data.result] : undefined;
+        if (status) {
+          const phone = visit.phone ? normalizePhone(visit.phone) : null;
+          const lead =
+            (salesLeadId ? await prisma.salesLead.findUnique({ where: { id: salesLeadId } }) : null) ??
+            (phone ? await prisma.salesLead.findFirst({ where: { phone } }) : null) ??
+            (await prisma.salesLead.findFirst({ where: { name: visit.name } }));
+          const note = data.resultNote ? `Visite du ${visit.day} : ${data.resultNote}` : null;
+          if (lead) {
+            // On n'avance que vers l'avant : une fiche déjà signée ou perdue ne recule pas.
+            const order = ["IDENTIFIED", "CONTACTED", "MEETING", "VISITED"];
+            const move = order.includes(lead.status) && order.indexOf(status) > order.indexOf(lead.status);
+            await prisma.salesLead.update({ where: { id: lead.id }, data: { ...(move ? { status } : {}), ...(note && !lead.note ? { note } : {}), lastActionAt: now } });
+            salesLeadId = lead.id;
+          } else {
+            const created = await prisma.salesLead.create({
+              data: {
+                name: visit.name,
+                phone: phone ?? visit.phone,
+                area: visit.area,
+                kind: "RESTAURANT",
+                source: "Liste du jour",
+                status,
+                commercial: visit.kind === "VISIT" ? visit.agent : null,
+                note,
+                lastActionAt: now,
+                createdBy: by,
+              },
+            });
+            salesLeadId = created.id;
+          }
+        }
+        return prisma.prospectVisit.update({
+          where: { id },
+          data: { result: data.result, resultNote: data.resultNote ?? null, resultAt: data.result ? now : null, resultBy: data.result ? by : null, salesLeadId },
+        });
+      },
+      { partial: true },
+    ),
+  );
+  // Import d'une liste du jour (texte Markdown collé ou fichier .md) : crée les visites et relances manquantes, sans
+  // toucher à celles déjà importées ni à leurs résultats.
+  router.post(
+    "/crm/visits/import",
+    write(z.object({ markdown: z.string().min(20, "Collez la liste du jour").max(400_000), day: z.string().nullish() }), async (data) => {
+      let parsed;
+      try {
+        parsed = parseDailyList(data.markdown, data.day && isDay(data.day) ? data.day : undefined);
+      } catch (e) {
+        throw new HttpError(400, (e as Error).message);
+      }
+      if (parsed.visits.length === 0) throw new HttpError(400, "Aucune visite ni relance trouvée dans ce texte");
+      const existing = await prisma.prospectVisit.findMany({ where: { day: parsed.day }, select: { kind: true, name: true } });
+      const known = new Set(existing.map((v) => `${v.kind}|${v.name}`));
+      const fresh = parsed.visits.filter((v) => !known.has(`${v.kind}|${v.name}`));
+      const source = `liste-du-jour/${parsed.day}.md`;
+      for (const v of fresh) await prisma.prospectVisit.create({ data: { ...v, source } });
+      return { day: parsed.day, added: fresh.length, skipped: parsed.visits.length - fresh.length };
+    }),
   );
 
   router.post("/crm/field-links/:id/end", async (req, res) => {

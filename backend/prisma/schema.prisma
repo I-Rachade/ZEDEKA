@@ -2399,6 +2399,7 @@ model SalesLead {
   // Prospection planifiée dont la fiche fait partie (src/fieldMissions.ts).
   fieldMission     FieldMission? @relation(fields: [fieldMissionId], references: [id], onDelete: SetNull)
   fieldMissionId   String?
+  visits           ProspectVisit[]
 
   @@index([status, lastActionAt])
   @@index([commercial, activeAt])
@@ -2533,4 +2534,35 @@ model PartnerOrder {
 
   @@unique([partnerId, ref])
   @@index([partnerId, direction, createdAt])
+}
+
+// Prospection du jour (src/prospectVisits.ts) : visite prévue d'un commerce par le commercial (VISIT) ou relance
+// WhatsApp / appel (FOLLOWUP), importée de la liste du jour, et son résultat noté dans l'admin.
+model ProspectVisit {
+  id          String     @id @default(cuid())
+  day         String // jour prévu, « AAAA-MM-JJ » (heure de Lomé)
+  kind        String     @default("VISIT") // VISIT, FOLLOWUP
+  agent       String? // Romeo (visites), Emefa (relances)
+  position    Int        @default(0)
+  name        String
+  category    String?
+  area        String?
+  address     String?
+  phone       String?
+  landline    Boolean    @default(false)
+  reason      String?
+  hook        String?
+  whatsappUrl String?
+  note        String?
+  result      String? // voir VISIT_RESULTS
+  resultNote  String?
+  resultAt    DateTime?
+  resultBy    String?
+  salesLead   SalesLead? @relation(fields: [salesLeadId], references: [id], onDelete: SetNull)
+  salesLeadId String?
+  source      String?
+  createdAt   DateTime   @default(now())
+
+  @@unique([day, kind, name])
+  @@index([result, day])
 }

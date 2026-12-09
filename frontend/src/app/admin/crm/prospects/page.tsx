@@ -6,6 +6,7 @@ import { adminFetch, whatsappLink } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "../../ui";
 import { useAction, useAdmin } from "../../useAdmin";
+import DailyVisits from "./DailyVisits";
 import FieldMap from "./FieldMap";
 import FieldMissions from "./FieldMissions";
 
@@ -167,6 +168,7 @@ export default function ProspectsPage() {
         <Loading />
       ) : (
         <>
+          <DailyVisits onLeadChange={() => void reload()} />
           <FieldLinks />
           <FieldMissions />
           <FieldMap />

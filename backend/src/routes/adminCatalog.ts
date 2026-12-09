@@ -94,6 +94,8 @@ export const menuItemInput = z.object({
   // Vide : illimité. À 0, le plat apparaît épuisé.
   stock: z.number().int().min(0).max(100_000).nullable().default(null),
   available: z.boolean().default(true),
+  // Sur place uniquement (vin, etc.) : seul un client assis à table (QR code) peut le commander.
+  onSiteOnly: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
 });
 

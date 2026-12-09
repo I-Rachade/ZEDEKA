@@ -302,6 +302,20 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
   );
 }
 
+// Case « sur place uniquement » : le plat (vin, etc.) ne se commande qu'à table, depuis le QR code.
+function OnSiteField({ defaultChecked = false }: { defaultChecked?: boolean }) {
+  const t = useT();
+  return (
+    <label className="flex items-start gap-2 text-sm sm:col-span-4">
+      <input name="onSiteOnly" type="checkbox" defaultChecked={defaultChecked} className="mt-0.5 h-4 w-4" />
+      <span>
+        <strong>{t("Sur place uniquement")}</strong>
+        <span className="block text-stone-500">{t("Seul un client assis à table (QR code) peut le commander. Caché en livraison et à emporter.")}</span>
+      </span>
+    </label>
+  );
+}
+
 function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMenuItem; addons: AdminOption[]; run: Run; reload: () => Promise<void>; fetcher: Fetcher; upload: Upload }) {
   const [mode, setMode] = useState<"view" | "edit" | "options">("view");
   const [uploading, setUploading] = useState(false);
@@ -339,6 +353,7 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
               imageUrl: text(f.get("imageUrl")) || null,
               imageUrls: f.getAll("imageUrls").map(text).filter(Boolean),
               stock: stock === "" ? null : Number(stock),
+              onSiteOnly: f.get("onSiteOnly") === "on",
             });
             if (ok) setMode("view");
           }}
@@ -359,6 +374,7 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
             {t("Stock (laisser vide si illimité)")}
             <input name="stock" type="number" min={0} step={1} defaultValue={item.stock ?? ""} placeholder={t("Illimité")} className={`${input} mt-1 w-full`} />
           </label>
+          <OnSiteField defaultChecked={!!item.onSiteOnly} />
           <div className="flex gap-2 sm:col-span-4">
             <button className={button} disabled={uploading}>
               {t("Enregistrer")}
@@ -394,6 +410,7 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
               {(item.imageUrls?.length ?? 0) > 0 && ` · ${t("{n} photo(s) en plus", { n: item.imageUrls!.length })}`}
               {item.stock != null && ` · ${item.stock === 0 ? t("stock épuisé") : t("stock : {n}", { n: item.stock })}`}
             </p>
+            {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
           </div>
         </div>
         <div className="flex flex-wrap gap-1 sm:shrink-0 sm:justify-end">
@@ -466,6 +483,7 @@ export default function MenuEditor({
                   description: text(f.get("description")) || null,
                   price: Number(f.get("price")),
                   imageUrl: text(f.get("imageUrl")) || null,
+                  onSiteOnly: f.get("onSiteOnly") === "on",
                   sortOrder: items.length,
                 },
               })) as { name?: string; pendingReview?: boolean } | null;
@@ -484,6 +502,7 @@ export default function MenuEditor({
           <input name="description" placeholder={t("Description (facultatif)")} className={input} />
           <input name="price" type="number" min={0} step={50} required placeholder={t("Prix FCFA")} className={input} />
           <PhotoField key={newForm} initial={null} upload={uploadImage} onBusy={setUploading} />
+          <OnSiteField />
           <button className={`${button} sm:col-span-4`} disabled={uploading}>
             {t("Ajouter le plat")}
           </button>

@@ -25,6 +25,8 @@ const en: Record<string, string> = {
   "{n} photo(s) en plus": "{n} more photo(s)",
   "stock épuisé": "out of stock",
   "stock : {n}": "stock: {n}",
+  "Sur place uniquement": "Dine-in only",
+  "Seul un client assis à table (QR code) peut le commander. Caché en livraison et à emporter.": "Only a customer seated at a table (QR code) can order it. Hidden for delivery and takeaway.",
   "Suppléments proposés": "Add-ons offered",
   "Créez d'abord des suppléments plus bas.": "First create add-ons below.",
   "Description": "Description",

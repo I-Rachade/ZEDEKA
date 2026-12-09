@@ -179,7 +179,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       getSettings(prisma),
       prisma.restaurant.findMany({
         // Les boutiques (commerces de type SHOP) ont leur rubrique : la liste des repas ne montre que les restaurants.
-        where: { active: true, kind: "RESTAURANT", menuItems: { some: { available: true } } },
+        where: { active: true, kind: "RESTAURANT", menuItems: { some: { available: true, onSiteOnly: false } } },
         orderBy: { name: "asc" },
         select: {
           id: true,
@@ -200,7 +200,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
           sponsoredUntil: true,
           // Première bannière image active : elle devient la photo de couverture du restaurant.
           banners: { where: { active: true, kind: "IMAGE" }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 1, select: { url: true } },
-          menuItems: { where: { available: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, category: true, price: true, imageUrl: true } },
+          menuItems: { where: { available: true, onSiteOnly: false }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, category: true, price: true, imageUrl: true } },
         },
       }),
       // Notes laissées par les clients à la réception (1 à 5) : moyenne et nombre d'avis par restaurant.
@@ -270,15 +270,19 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     const { restaurant, stats, shopPromo } = found;
-    const { id: _id, active: _a, temporarilyClosed: _t, closedUntil: _c, ...rest } = restaurant;
+    const { id: _id, active: _a, temporarilyClosed: _t, closedUntil: _c, menuItems: allItems, ...rest } = restaurant;
+    // Plats « sur place uniquement » (vin, etc.) : montrés seulement sur la carte ouverte depuis le QR code d'une table.
+    const onSite = req.query.surPlace === "1";
+    const menuItems = onSite ? allItems : allItems.filter((m) => !m.onSiteOnly);
     const rating = stats?._count.restaurantRating ? { avg: Math.round((stats._avg.restaurantRating ?? 0) * 10) / 10, count: stats._count.restaurantRating } : null;
     res.json({
       ...rest,
+      menuItems,
       promo: shopPromo
         ? { code: shopPromo.code, title: shopPromo.title, label: promoLabel(shopPromo), kind: shopPromo.kind, value: shopPromo.value, maxDiscount: shopPromo.maxDiscount, minSubtotal: shopPromo.minSubtotal, endsAt: shopPromo.endsAt }
         : null,
       // Couverture en haut de la page : la première bannière image du restaurant, sinon la photo du premier plat.
-      coverUrl: restaurant.banners.find((b) => b.kind === "IMAGE")?.url ?? restaurant.menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
+      coverUrl: restaurant.banners.find((b) => b.kind === "IMAGE")?.url ?? menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
       rating,
       openingHours: parseHours(restaurant.openingHours),
       // Ouvert ou fermé : recalculé à chaque visite (l'heure change, pas la carte).
@@ -326,6 +330,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
             imageUrls: true,
             options: true,
             stock: true,
+            onSiteOnly: true,
             variants: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, price: true } },
             addons: { where: { available: true }, select: { id: true, name: true, price: true } },
           },
@@ -477,8 +482,15 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         addons: { where: { available: true }, select: { id: true, name: true, price: true } },
         options: true,
         stock: true,
+        onSiteOnly: true,
       },
     });
+    // Plat « sur place uniquement » : seul un client assis à table (QR code) peut le commander.
+    const onSiteItem = table ? undefined : menuItems.find((m) => m.onSiteOnly);
+    if (onSiteItem) {
+      res.status(400).json({ error: `« ${onSiteItem.name} » se commande seulement sur place, à table : retirez-le du panier.` });
+      return;
+    }
 
     // Prix au km entre le restaurant et le point de livraison (tarif repas des réglages). Position inconnue d'un
     // côté : centre de la zone choisie par le client, ou de la zone du restaurant ; sinon le minimum.

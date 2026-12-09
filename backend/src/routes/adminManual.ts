@@ -164,7 +164,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       return;
     }
     const items = await prisma.menuItem.findMany({
-      where: { restaurantId: restaurant.id, available: true },
+      where: { restaurantId: restaurant.id, available: true, onSiteOnly: false },
       orderBy: [{ category: "asc" }, { name: "asc" }],
       select: {
         id: true,
@@ -273,7 +273,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       const km = await foodRoadKm({ point: drop, zone: null }, { point: restaurant, zone: zones.find((z) => z.id === restaurant.zoneId) });
       const fee = foodDeliveryFee(settings, km, zone);
       const menuItems = await prisma.menuItem.findMany({
-        where: { restaurantId: restaurant.id, available: true, id: { in: input.items.map((i) => i.menuItemId) } },
+        where: { restaurantId: restaurant.id, available: true, onSiteOnly: false, id: { in: input.items.map((i) => i.menuItemId) } },
         select: {
           id: true,
           name: true,

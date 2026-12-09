@@ -147,6 +147,7 @@ model MenuItem {
   options      Json          @default("[]") // choix sans prix : [{ name: "Sauce", values: ["Arachide", "Tomate"] }]
   stock        Int? // vide : illimité ; à 0, le plat est épuisé
   available    Boolean       @default(true)
+  onSiteOnly   Boolean       @default(false) // sur place uniquement (vin, etc.) : commandé seulement à table (QR code)
   sortOrder    Int           @default(0)
   variants     MenuVariant[]
   addons       Addon[]

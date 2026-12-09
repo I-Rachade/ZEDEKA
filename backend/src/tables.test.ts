@@ -27,7 +27,13 @@ function db() {
     settings: { findFirst: async () => ({ id: 1, foodMinFee: 500, foodPerKmFee: 150, foodMaxFee: 0, mobileMoneyEnabled: false }) },
     restaurant: { findFirst: async () => restaurant, findMany: async () => [] },
     zone: { findMany: async () => [{ id: "z-be", name: "Bè", latitude: 6.13, longitude: 1.24, active: true }] },
-    menuItem: { findMany: async () => [{ id: "m1", name: "Riz sauce", price: 2000, variants: [], addons: [] }] },
+    menuItem: {
+      findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+        [
+          { id: "m1", name: "Riz sauce", price: 2000, variants: [], addons: [] },
+          { id: "vin", name: "Vin rouge", price: 3000, variants: [], addons: [], onSiteOnly: true },
+        ].filter((m) => where.id.in.includes(m.id)),
+    },
     restaurantTable: {
       findUnique: async ({ where }: { where: { token: string } }) => {
         const t = state.tables.find((x) => x.token === where.token);
@@ -81,6 +87,17 @@ describe("commande à table", () => {
     const res = await request(app).post("/api/orders").send({ ...order, fulfillment: "PICKUP" }).expect(400);
     expect(res.body.error).toContain("téléphone");
     await request(app).post("/api/orders").send({ ...order, fulfillment: "PICKUP", customerPhone: "90112233" }).expect(201);
+  });
+
+  it("plat sur place uniquement : accepté à table, refusé en livraison et à emporter", async () => {
+    const { app, state } = db();
+    const wine = { ...order, items: [{ menuItemId: "m1", quantity: 1 }, { menuItemId: "vin", quantity: 1 }] };
+    const res = await request(app).post("/api/orders").send({ ...wine, fulfillment: "PICKUP", customerPhone: "90112233" }).expect(400);
+    expect(res.body.error).toContain("Vin rouge");
+    await request(app).post("/api/orders").send({ ...wine, fulfillment: "DELIVERY", customerPhone: "90112233", address: "Rue 12, Bè", zoneId: "z-be" }).expect(400);
+    expect(state.orders).toHaveLength(0);
+    await request(app).post("/api/orders").send({ ...wine, tableToken: TOKEN }).expect(201);
+    expect(state.orders).toHaveLength(1);
   });
 });
 

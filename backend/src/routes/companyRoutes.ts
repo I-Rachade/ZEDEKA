@@ -143,7 +143,7 @@ type GroupLine = { id: string; participant: string; items: string; subtotal: num
 
 async function menuFor(prisma: PrismaClient, restaurantId: string, ids: string[]) {
   return prisma.menuItem.findMany({
-    where: { restaurantId, available: true, id: { in: ids } },
+    where: { restaurantId, available: true, onSiteOnly: false, id: { in: ids } },
     select: { id: true, name: true, price: true, variants: { select: { id: true, name: true, price: true } }, addons: { where: { available: true }, select: { id: true, name: true, price: true } }, options: true, stock: true },
   });
 }

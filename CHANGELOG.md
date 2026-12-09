@@ -2,6 +2,10 @@
 
 ## 2.0.0 (en cours)
 
+### Page restaurant : position du client relevée à l'ouverture
+
+- Dès l'ouverture de la page d'un restaurant, l'appli relève la position du client (son accord est demandé la première fois) : la case « Livraison » montre tout de suite le prix pour sa distance au restaurant. Refus ou GPS éteint : dernière position connue, sinon « dès » le minimum. Pas de demande à table (QR code).
+
 ### Page restaurant : prix de la livraison toujours lisible
 
 - Case « Livraison » des quatre chiffres : « dès » passe en petit au-dessus du prix, qui n'est plus coupé (« dès 50… »), même sur un petit téléphone. Les chiffres s'adaptent à la largeur de l'écran.

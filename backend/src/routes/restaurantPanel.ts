@@ -31,6 +31,7 @@ import { newPassword, partnerPrivateRoutes, partnerPublicRouter, sessionGuard, t
 import { actorOf, mayManageMember, OWNER_SETTINGS_FIELDS, restaurantActorGuard } from "../restaurantTeam.js";
 import { firstError } from "../util.js";
 import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt, RESTAURANT_SECRETS } from "../pin.js";
+import { menuRelations } from "../menuRelations.js";
 
 // Espace restaurant : chaque route ne voit que les données du restaurant connecté.
 
@@ -827,14 +828,13 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   // --- Carte ---
 
   router.get("/menu", async (_req, res) => {
-    const [menuItems, addons] = await Promise.all([
-      prisma.menuItem.findMany({
-        where: { restaurantId: me(res) },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        include: { variants: { orderBy: { sortOrder: "asc" } }, addons: { select: { id: true } } },
-      }),
+    // Variantes et suppléments lus par restaurant : une carte de plus de 100 plats dépasserait la limite de D1.
+    const [items, addons, relations] = await Promise.all([
+      prisma.menuItem.findMany({ where: { restaurantId: me(res) }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
       prisma.addon.findMany({ where: { restaurantId: me(res) }, orderBy: { name: "asc" } }),
+      menuRelations(prisma, me(res)),
     ]);
+    const menuItems = items.map((m) => ({ ...m, variants: relations.variants(m.id), addons: relations.addons(m.id).map(({ id }) => ({ id })) }));
     res.json({ menuItems, addons });
   });
 

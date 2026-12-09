@@ -22,6 +22,7 @@ import { tablesRouter } from "../tables.js";
 import { monthStart, planFee, PLANS, proAdvised } from "../offers.js";
 import { deleteDriverAccount, eraseVendorApplication } from "../accountDeletion.js";
 import { radiusInput } from "../deliveryRadius.js";
+import { menuRelations } from "../menuRelations.js";
 
 const slug = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "minuscules, chiffres et tirets");
 const amount = z.number().int().min(0).max(1_000_000);
@@ -283,10 +284,7 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
       where: { id: req.params.id },
       omit: { ...RESTAURANT_SECRETS, pinHash: false },
       include: {
-        menuItems: {
-          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-          include: { variants: { orderBy: { sortOrder: "asc" } }, addons: { select: { id: true } } },
-        },
+        menuItems: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
         addons: { orderBy: { name: "asc" } },
         banners: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
         locationRequest,
@@ -296,6 +294,9 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
       res.status(404).json({ error: "Restaurant introuvable" });
       return;
     }
+    // Variantes et suppléments lus par restaurant : une carte de plus de 100 plats dépasserait la limite de D1.
+    const relations = await menuRelations(prisma, restaurant.id);
+    restaurant.menuItems = restaurant.menuItems.map((m) => ({ ...m, variants: relations.variants(m.id), addons: relations.addons(m.id).map(({ id }) => ({ id })) }));
     const { pinHash, ...rest } = restaurant;
     const [month, settings] = await Promise.all([deliveredThisMonth(restaurant.id), getSettings(prisma)]);
     const delivered = month.get(restaurant.id) ?? 0;

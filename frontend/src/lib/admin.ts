@@ -314,6 +314,7 @@ export type AdminMenuItem = {
   imageUrls?: string[];
   options?: { name: string; values: string[] }[];
   stock?: number | null;
+  onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : commandé seulement à table
   available: boolean;
   sortOrder: number;
   variants: AdminOption[];

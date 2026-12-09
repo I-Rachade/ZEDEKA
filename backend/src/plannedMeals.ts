@@ -126,7 +126,7 @@ export async function quotePlanned(
   const [settings, zoneId, menuItems] = await Promise.all([
     getSettings(prisma),
     zoneForPoint(prisma, drop),
-    prisma.menuItem.findMany({ where: { restaurantId: restaurant.id, available: true, id: { in: items.map((i) => i.menuItemId) } }, select: itemSelect }),
+    prisma.menuItem.findMany({ where: { restaurantId: restaurant.id, available: true, onSiteOnly: false, id: { in: items.map((i) => i.menuItemId) } }, select: itemSelect }),
   ]);
   if (!zoneId) throw new PlanError("Ce point de livraison est hors de nos zones");
   const zones = await prisma.zone.findMany({ where: { id: { in: [zoneId, restaurant.zoneId].filter((x): x is string => !!x) } } });

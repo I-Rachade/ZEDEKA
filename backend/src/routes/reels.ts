@@ -45,7 +45,7 @@ function checkPeriod(startsAt: Date | null, endsAt: Date | null) {
 
 type TargetRow = {
   linkUrl: string | null;
-  menuItem: { id: string; name: string; price: number; available: boolean; restaurant: { slug: string; name: string; active: boolean } } | null;
+  menuItem: { id: string; name: string; price: number; available: boolean; onSiteOnly?: boolean; restaurant: { slug: string; name: string; active: boolean } } | null;
 };
 
 export type ReelOrder = { kind: "DISH" | "LINK"; href: string; price: number | null; seller: string | null; available: boolean };
@@ -59,7 +59,7 @@ export function orderOf(r: TargetRow): ReelOrder | null {
       href: `/r/${m.restaurant.slug}?plat=${m.id}`,
       price: m.price,
       seller: m.restaurant.name,
-      available: m.available && m.restaurant.active,
+      available: m.available && !m.onSiteOnly && m.restaurant.active,
     };
   }
   if (r.linkUrl) return { kind: "LINK", href: r.linkUrl, price: null, seller: null, available: true };
@@ -68,7 +68,7 @@ export function orderOf(r: TargetRow): ReelOrder | null {
 
 const targetSelect = {
   linkUrl: true,
-  menuItem: { select: { id: true, name: true, price: true, available: true, restaurant: { select: { slug: true, name: true, active: true } } } },
+  menuItem: { select: { id: true, name: true, price: true, available: true, onSiteOnly: true, restaurant: { select: { slug: true, name: true, active: true } } } },
 } as const;
 
 // Prénom seul sous un commentaire (« Ama K. »), jamais le numéro.

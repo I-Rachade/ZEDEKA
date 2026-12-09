@@ -307,6 +307,7 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
                         <span className="block text-[17px] font-semibold leading-snug">{item.name}</span>
                         {item.description && <span className="line-clamp-2 block text-[14px] text-stone-500">{item.description}</span>}
                         {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[12px] font-semibold text-stone-600">{t("Épuisé")}</span>}
+                        {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[12px] font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
                         <span className="mt-2 block text-[16px] font-bold">
                           {item.variants.length ? t("dès {price}", { price: fcfa(reduced(fromPrice(item))) }) : fcfa(reduced(item.price))}
                           {struck && <s className="ml-2 text-[13px] font-normal text-stone-400">{fcfa(item.variants.length ? fromPrice(item) : item.price)}</s>}

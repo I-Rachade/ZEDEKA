@@ -5,6 +5,6 @@ import { serverGet } from "@/lib/serverApi";
 export async function loadTable(token: string) {
   const table = await serverGet<TableInfo>(`/api/tables/${encodeURIComponent(token)}`);
   if (!table) return null;
-  const restaurant = await serverGet<Restaurant>(`/api/restaurants/${encodeURIComponent(table.restaurant.slug)}`);
+  const restaurant = await serverGet<Restaurant>(`/api/restaurants/${encodeURIComponent(table.restaurant.slug)}?surPlace=1`);
   return restaurant ? { table, restaurant } : null;
 }

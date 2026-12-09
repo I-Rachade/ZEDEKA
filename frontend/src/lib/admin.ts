@@ -344,6 +344,7 @@ export type AdminRestaurant = {
   zone?: { name: string } | null;
   deliveryTimeMin: number;
   deliveryTimeMax: number;
+  minOrderAmount?: number; // achat minimum (FCFA, hors livraison)
   logoUrl: string | null;
   ownerEmail?: string | null;
   latitude: number | null;

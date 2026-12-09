@@ -247,6 +247,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
                   zoneId: text(f.get("zoneId")) || null,
                   deliveryTimeMin: Number(f.get("deliveryTimeMin")),
                   deliveryTimeMax: Number(f.get("deliveryTimeMax")),
+                  minOrderAmount: Number(f.get("minOrderAmount")) || 0,
                   logoUrl: text(f.get("logoUrl")) || null,
                   ...commerceBody(f),
                 },
@@ -275,6 +276,10 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
             {t("à")}
             <input name="deliveryTimeMax" type="number" min={5} max={240} defaultValue={data.deliveryTimeMax} className={`${input} w-20`} />
             min
+          </label>
+          <label className="flex items-center gap-2">
+            {t("Achat minimum (FCFA)")}
+            <input name="minOrderAmount" type="number" min={0} max={1000000} step={100} defaultValue={data.minOrderAmount ?? 0} className={`${input} w-28`} />
           </label>
           <label className="flex items-center gap-2">
             {t("Commission (%)")}

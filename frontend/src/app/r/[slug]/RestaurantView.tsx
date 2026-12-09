@@ -8,14 +8,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { daySummary, WEEK } from "@/components/panel/OpeningHoursEditor";
 import { DAYS } from "@/lib/restaurant";
-import { fcfa, soldOut, type MenuItem, type Restaurant } from "@/lib/api";
-import { distanceKm, km, usePosition } from "@/lib/customer";
+import { byZone, deliveryPrice, fcfa, soldOut, type MenuItem, type ParcelPricing, type Restaurant, type Zone } from "@/lib/api";
+import { distanceKm, km, usePlace, usePosition } from "@/lib/customer";
 import { useT } from "@/lib/i18n/client";
 import { FAVORITES_KEY, useStored, writeStored } from "@/lib/device";
 import { initials, patternClass } from "@/lib/pattern";
 import ItemDialog from "./ItemDialog";
 import { describe, fromPrice, unitPrice, useRestaurantCart } from "./useRestaurantCart";
 import { THUMB_SIDE, thumbOf } from "@/lib/media";
+import { CategoryThumb, CategoryTiles, DishCard, PromoTicket, StatsRow } from "./MenuParts";
 
 type Cart = ReturnType<typeof useRestaurantCart>;
 
@@ -56,10 +57,34 @@ function WeekHours({ hours }: { hours: { day: number; open: string; close: strin
 // table : carte ouverte depuis le QR code d'une table (commande sur place, servie à table).
 export type TableContext = { number: number; token: string; calls?: boolean };
 
-export default function RestaurantView({ restaurant, table }: { restaurant: Restaurant; table?: TableContext }) {
+// zones et pricing : tarif des repas (réglages), pour afficher le prix de la livraison selon la distance du client.
+export default function RestaurantView({
+  restaurant,
+  table,
+  zones = [],
+  pricing = null,
+}: {
+  restaurant: Restaurant;
+  table?: TableContext;
+  zones?: Zone[];
+  pricing?: ParcelPricing | null;
+}) {
   const cart = useRestaurantCart(restaurant);
   const position = usePosition();
+  const place = usePlace();
   const distance = position ? distanceKm(position, restaurant) : null;
+  // Prix de la livraison, même calcul que la caisse : distance entre le client et le restaurant (centre de sa zone s'il
+  // n'a pas de position) ; facturation par zone : prix de la zone choisie par le client. Sans position : « dès » le minimum.
+  const restaurantZone = zones.find((z) => z.id === restaurant.zone?.id);
+  const priceFrom =
+    restaurant.latitude !== null && restaurant.longitude !== null ? restaurant : { latitude: restaurantZone?.latitude ?? null, longitude: restaurantZone?.longitude ?? null };
+  const feeKm = position ? distanceKm(position, priceFrom) : null;
+  const clientZone = zones.find((z) => z.id === place?.zoneId) ?? null;
+  const fee = pricing ? deliveryPrice(pricing, feeKm, clientZone) : null;
+  const feeFrom = feeKm === null && !byZone(pricing, clientZone);
+  // Recherche dans la carte, et rubriques dépliées (« → » : tous les plats en grille au lieu du carrousel).
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<string[]>([]);
   const [opened, setOpened] = useState<MenuItem | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
@@ -81,17 +106,22 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
   const pct = restaurant.promo?.kind === "PERCENT" && !restaurant.promo.minSubtotal && !restaurant.promo.maxDiscount ? restaurant.promo.value : 0;
   const struck = pct > 0;
   const reduced = (price: number) => (pct ? Math.round((price * (100 - pct)) / 100) : price);
-  const facts = [
-    restaurant.rating ? `★ ${restaurant.rating.avg.toFixed(1).replace(".", ",")} (${restaurant.rating.count})` : null,
-    `${restaurant.deliveryTimeMin}–${restaurant.deliveryTimeMax} min`,
-    distance !== null ? km(distance) : null,
-  ].filter(Boolean);
+  const facts = [restaurant.zone ? restaurant.zone.name.split(" (")[0] : null, distance !== null ? t("à {km} de vous", { km: km(distance) }) : null].filter(Boolean);
 
   const categories = useMemo(() => {
     const groups = new Map<string, MenuItem[]>();
     for (const item of restaurant.menuItems) groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
     return [...groups];
   }, [restaurant.menuItems]);
+  const fold = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const searching = query.trim() !== "";
+  const found = searching ? restaurant.menuItems.filter((m) => fold(`${m.name} ${m.description ?? ""} ${m.category}`).includes(fold(query.trim()))) : null;
+  const goTo = (c: string) => {
+    setActive(c);
+    document.getElementById(slugOf(c))?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const priceOf = (item: MenuItem) => (item.variants.length ? t("dès {price}", { price: fcfa(reduced(fromPrice(item))) }) : fcfa(reduced(item.price)));
+  const struckOf = (item: MenuItem) => (struck ? fcfa(item.variants.length ? fromPrice(item) : item.price) : null);
 
   // Onglet actif = la catégorie en haut de l'écran.
   const [active, setActive] = useState(categories[0]?.[0] ?? "");
@@ -106,9 +136,12 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
     );
     document.querySelectorAll("[data-category]").forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [categories]);
+  }, [categories, searching]);
   useEffect(() => {
-    tabs.current?.querySelector(`[data-tab="${CSS.escape(active)}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+    // Défilement horizontal des onglets seulement : scrollIntoView ferait aussi descendre la page jusqu'aux onglets.
+    const bar = tabs.current;
+    const tab = bar?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(active)}"]`);
+    if (bar && tab) bar.scrollTo({ left: tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
   }, [active]);
 
   useEffect(() => {
@@ -138,8 +171,51 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
     }
   }
 
+  // Plat en ligne (rubrique dépliée, résultats de recherche) : nom, description et prix à gauche, photo et « + » à droite.
+  const row = (item: MenuItem) => {
+                  const n = cart.countFor(item.id);
+                  return (
+                    <li key={item.id} className="flex gap-3 py-4 lg:border-b lg:border-stone-200/80">
+                      <button type="button" onClick={() => setOpened(item)} className="min-w-0 flex-1 text-left" aria-label={t("Voir {name}", { name: item.name })}>
+                        <span className="block text-[17px] font-semibold leading-snug">{item.name}</span>
+                        {item.description && <span className="line-clamp-2 block text-[14px] text-stone-500">{item.description}</span>}
+                        {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[12px] font-semibold text-stone-600">{t("Épuisé")}</span>}
+                        {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[12px] font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
+                        <span className="mt-2 block text-[16px] font-bold">
+                          {item.variants.length ? t("dès {price}", { price: fcfa(reduced(fromPrice(item))) }) : fcfa(reduced(item.price))}
+                          {struck && <s className="ml-2 text-[13px] font-normal text-stone-400">{fcfa(item.variants.length ? fromPrice(item) : item.price)}</s>}
+                        </span>
+                      </button>
+                      <span className="relative shrink-0">
+                        {item.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- photos fournies par les restaurants ; décorative : le bouton porte déjà le nom du plat
+                          <img src={thumbOf(item.imageUrl)} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover" />
+                        ) : (
+                          <span className="block h-[104px] w-10" aria-hidden="true" />
+                        )}
+                        {open && !soldOut(item) && (
+                          <button
+                            type="button"
+                            onClick={() => quickAdd(item)}
+                            aria-label={n > 0 ? t("Ajouter encore {name} ({n} dans le panier)", { name: item.name, n }) : t("Ajouter {name}", { name: item.name })}
+                            className={`hit absolute -bottom-1.5 -right-1.5 grid h-9 min-w-9 place-items-center rounded-full px-2 font-semibold shadow-md ring-2 ring-white transition active:scale-90 ${n > 0 ? "bg-emerald-600 text-white" : "bg-surface text-emerald-700"}`}
+                          >
+                            {n > 0 ? (
+                              <span key={n} className="anim-bump text-sm">
+                                {n}
+                              </span>
+                            ) : (
+                              <Icon name="plus" className="h-5 w-5" />
+                            )}
+                          </button>
+                        )}
+                      </span>
+                    </li>
+                  );
+  };
+
   return (
-    <div className="pb-24 lg:pb-0">
+    <div className={table ? "pb-24 lg:pb-0" : "pb-44 lg:pb-0"}>
       <nav aria-label={t("Fil d'Ariane")} className="mb-3 hidden text-sm text-stone-500 sm:block">
         <Link href="/app" className="hover:underline">
           {t("Accueil")}
@@ -195,28 +271,11 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
                 )}
                 <div className="min-w-0 flex-1">
                   <h1 className="text-[22px] font-bold leading-tight">{restaurant.name}</h1>
-                  <p className="text-[14px] text-stone-500">{facts.join(" · ")}</p>
+                  <p className="text-[14px] text-stone-500">{[restaurant.address, ...facts].join(" · ")}</p>
                 </div>
                 <span className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold ${open ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"}`}>{open ? t("Ouvert") : t("Fermé")}</span>
               </div>
-              <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-stone-500">
-                <span>
-                  {restaurant.address}
-                  {restaurant.zone ? ` · ${restaurant.zone.name.split(" (")[0]}` : ""}
-                </span>
-                <span>· {restaurant.minOrderAmount > 0 ? t("Minimum {amount}", { amount: fcfa(restaurant.minOrderAmount) }) : t("Pas de minimum")}</span>
-              </p>
-              {restaurant.promo && (
-                <p className="mt-3 flex items-center gap-2 rounded-[10px] bg-emerald-50 px-3 py-3 text-[14px] font-semibold text-emerald-800 ring-1 ring-emerald-600/15">
-                  <span aria-hidden="true">🏷️</span>
-                  <span className="flex-1">{restaurant.promo.title || restaurant.promo.label}</span>
-                  {restaurant.promo.endsAt && (
-                    <span className="shrink-0 text-[13px]">
-                      {t("jusqu'au {date}", { date: new Date(restaurant.promo.endsAt).toLocaleDateString([], { day: "numeric", month: "short" }) })}
-                    </span>
-                  )}
-                </p>
-              )}
+              <StatsRow restaurant={restaurant} fee={fee} feeFrom={feeFrom} table={!!table} />
               <WeekHours hours={restaurant.openingHours ?? []} />
               {!open && (
                 <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -234,6 +293,11 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
                 </p>
               )}
             </div>
+            {!table && (
+              <div className="mx-4 sm:mx-0">
+                <PromoTicket restaurant={restaurant} subtotal={cart.subtotal} deliveryFee={fee ?? 0} />
+              </div>
+            )}
             {banners.length > 0 && (
               // Bannières du commerce : images ou vidéos à faire défiler ; une bannière liée ouvre son article.
               <div className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 [scrollbar-width:none] sm:px-0 [&::-webkit-scrollbar]:hidden" data-noswipe>
@@ -273,11 +337,43 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
             </p>
           )}
 
+          <CategoryTiles categories={categories} onPick={goTo} />
+
+          {/* Recherche dans la carte : en bas de l'écran sur téléphone (au-dessus de la barre du panier), à sa place
+              sur grand écran et à table (la sonnerie occupe le bas). */}
+          <div
+            className={
+              table
+                ? "mt-4"
+                : `fixed inset-x-0 z-30 px-3 lg:static lg:mt-4 lg:px-0 ${cart.count > 0 ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"}`
+            }
+          >
+            <label className="mx-auto flex max-w-2xl items-center gap-3 rounded-full bg-surface px-5 py-3 shadow-[0_8px_30px_rgb(0_0_0/0.15)] ring-1 ring-stone-200/80 lg:max-w-none lg:shadow-none">
+              <Icon name="search" className="h-5 w-5 shrink-0 text-stone-600" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  if (!query && e.target.value) window.scrollTo({ top: (tabs.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 60 });
+                  setQuery(e.target.value);
+                }}
+                placeholder={t("Rechercher dans {name}", { name: restaurant.name })}
+                aria-label={t("Rechercher dans {name}", { name: restaurant.name })}
+                className="min-w-0 flex-1 bg-transparent text-[16px] outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label={t("Effacer la recherche")} className="hit grid h-7 w-7 shrink-0 place-items-center rounded-full bg-stone-200 text-stone-600">
+                  <Icon name="close" className="h-4 w-4" />
+                </button>
+              )}
+            </label>
+          </div>
+
           <div
             ref={tabs}
             role="tablist"
             aria-label={t("Catégories de la carte")}
-            className="sticky top-0 z-20 -mx-4 mt-4 flex gap-6 overflow-x-auto border-b border-stone-200 glass px-4 [scrollbar-width:none] sm:top-[52px] [&::-webkit-scrollbar]:hidden"
+            className={`${found ? "hidden" : "flex"} sticky top-0 z-20 -mx-4 mt-4 gap-6 overflow-x-auto border-b border-stone-200 glass px-4 [scrollbar-width:none] sm:top-[52px] [&::-webkit-scrollbar]:hidden`}
           >
             {/* Onglets soulignés : la rubrique visible est en vert. */}
             {categories.map(([c]) => (
@@ -295,54 +391,68 @@ export default function RestaurantView({ restaurant, table }: { restaurant: Rest
             ))}
           </div>
 
-          {categories.map(([category, items]) => (
-            <section key={category} id={slugOf(category)} data-category={category} className="scroll-mt-16 pt-5 sm:scroll-mt-28">
-              <h2 className="text-[20px] font-bold">{category}</h2>
-              <ul className="divide-y divide-stone-200/80 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0">
-                {items.map((item) => {
-                  const n = cart.countFor(item.id);
-                  return (
-                    <li key={item.id} className="flex gap-3 py-4 lg:border-b lg:border-stone-200/80">
-                      <button type="button" onClick={() => setOpened(item)} className="min-w-0 flex-1 text-left" aria-label={t("Voir {name}", { name: item.name })}>
-                        <span className="block text-[17px] font-semibold leading-snug">{item.name}</span>
-                        {item.description && <span className="line-clamp-2 block text-[14px] text-stone-500">{item.description}</span>}
-                        {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[12px] font-semibold text-stone-600">{t("Épuisé")}</span>}
-                        {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[12px] font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
-                        <span className="mt-2 block text-[16px] font-bold">
-                          {item.variants.length ? t("dès {price}", { price: fcfa(reduced(fromPrice(item))) }) : fcfa(reduced(item.price))}
-                          {struck && <s className="ml-2 text-[13px] font-normal text-stone-400">{fcfa(item.variants.length ? fromPrice(item) : item.price)}</s>}
-                        </span>
-                      </button>
-                      <span className="relative shrink-0">
-                        {item.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- photos fournies par les restaurants ; décorative : le bouton porte déjà le nom du plat
-                          <img src={thumbOf(item.imageUrl)} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover" />
-                        ) : (
-                          <span className="block h-[104px] w-10" aria-hidden="true" />
-                        )}
-                        {open && !soldOut(item) && (
-                          <button
-                            type="button"
-                            onClick={() => quickAdd(item)}
-                            aria-label={n > 0 ? t("Ajouter encore {name} ({n} dans le panier)", { name: item.name, n }) : t("Ajouter {name}", { name: item.name })}
-                            className={`hit absolute -bottom-1.5 -right-1.5 grid h-9 min-w-9 place-items-center rounded-full px-2 font-semibold shadow-md ring-2 ring-white transition active:scale-90 ${n > 0 ? "bg-emerald-600 text-white" : "bg-surface text-emerald-700"}`}
-                          >
-                            {n > 0 ? (
-                              <span key={n} className="anim-bump text-sm">
-                                {n}
-                              </span>
-                            ) : (
-                              <Icon name="plus" className="h-5 w-5" />
-                            )}
-                          </button>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+          {found ? (
+            <section className="pt-5" aria-live="polite">
+              <h2 className="text-[20px] font-bold">{t("{n} résultat(s) pour « {q} »", { n: found.length, q: query.trim() })}</h2>
+              {found.length === 0 ? (
+                <p className="py-8 text-center text-stone-500">{shop ? t("Aucun article ne correspond.") : t("Aucun plat ne correspond.")}</p>
+              ) : (
+                <ul className="divide-y divide-stone-200/80 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0">{found.map(row)}</ul>
+              )}
             </section>
-          ))}
+          ) : (
+            categories.map(([category, items]) => {
+              const all = expanded.includes(category) || items.length <= 2;
+              const cheapest = Math.min(...items.map((m) => reduced(m.variants.length ? fromPrice(m) : m.price)));
+              return (
+                <section key={category} id={slugOf(category)} data-category={category} className="scroll-mt-16 pt-6 sm:scroll-mt-28">
+                  {/* En-tête de rubrique : photo, nom, nombre de plats ; « → » montre toute la rubrique en grille. */}
+                  <div className="mb-3 flex items-center gap-3">
+                    <CategoryThumb name={category} items={items} size="h-11 w-11" />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate text-[20px] font-bold leading-tight">{category}</h2>
+                      <p className="text-[13px] text-stone-500">
+                        {shop ? t("{n} article(s)", { n: items.length }) : t("{n} plat(s)", { n: items.length })} · {t("dès {price}", { price: fcfa(cheapest) })}
+                      </p>
+                    </div>
+                    {items.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setExpanded((e) => (e.includes(category) ? e.filter((c) => c !== category) : [...e, category]))}
+                        aria-expanded={all}
+                        aria-label={all ? t("Replier {name}", { name: category }) : t("Tout voir : {name}", { name: category })}
+                        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface text-emerald-700 shadow-[0_2px_10px_rgb(0_0_0/0.08)] ring-1 ring-stone-200/70"
+                      >
+                        <Icon name="arrow" className={`h-5 w-5 transition ${all ? "rotate-90" : ""}`} />
+                      </button>
+                    )}
+                  </div>
+                  {/* Aperçu en carrousel de photos ; « → » (ou une petite rubrique) : la liste complète avec les descriptions. */}
+                  {all ? (
+                    <ul className="divide-y divide-stone-200/80 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0">{items.map(row)}</ul>
+                  ) : (
+                    <ul
+                      className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
+                      data-noswipe
+                    >
+                      {items.map((item) => (
+                        <DishCard
+                          key={item.id}
+                          item={item}
+                          price={priceOf(item)}
+                          struck={struckOf(item)}
+                          count={cart.countFor(item.id)}
+                          canAdd={open && !soldOut(item)}
+                          onOpen={() => setOpened(item)}
+                          onAdd={() => quickAdd(item)}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })
+          )}
         </div>
 
         <aside className="hidden lg:block">

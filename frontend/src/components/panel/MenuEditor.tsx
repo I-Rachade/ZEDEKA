@@ -6,6 +6,7 @@ import type { AdminMenuItem, AdminOption } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { button, buttonGhost, Card, ErrorNote, input } from "./ui";
 import { photoName, THUMB_SIDE, thumbOf } from "@/lib/media";
+import MenuOrder from "./MenuOrder";
 
 // Gestion de la carte (plats, photos, variantes, choix, suppléments, stock), partagée par l'admin et l'espace restaurant.
 
@@ -469,6 +470,7 @@ export default function MenuEditor({
             {withoutPhoto === 1 ? t("1 plat n'a pas de photo") : t("{n} plats n'ont pas de photo", { n: withoutPhoto })}. {t("Les plats avec une vraie photo se commandent davantage : touchez « + photo » ou « Modifier » pour en prendre une ou la choisir dans vos images.")}
           </p>
         )}
+        <MenuOrder items={items} fetcher={fetcher} base={base} run={run} reload={reload} />
         <ul className="divide-y divide-stone-100">
           {items.map((item) => <ItemRow key={item.id} item={item} addons={addons} run={run} reload={reload} fetcher={fetcher} upload={uploadImage} />)}
         </ul>

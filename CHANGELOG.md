@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Prospection du jour et résultats des visites
+
+- Admin, Prospects : carte « Prospection du jour », en haut de la page. Elle montre les premières visites de Romeo et les relances d'Emefa de la liste préparée chaque matin (adresse, accroche, bouton Appeler, lien WhatsApp avec le message prêt), jour par jour.
+- Pour chaque visite ou relance, l'équipe note le résultat d'un geste (intéressé, RDV pris, pas intéressé, fermé ou absent, pas faite, relance envoyée) avec un mot facultatif. Un intérêt ou un RDV ouvre la fiche du prospect (étape « Visite effectuée » ou « Rendez-vous »), ou fait avancer celle du même numéro.
+- Bandeau des visites des 30 derniers jours restées sans résultat, à noter en retard, et bilan sur 30 jours.
+- Import : bouton « Importer une liste » (fichier `AAAA-MM-JJ.md` ou texte collé), et `backend/scripts/liste-du-jour-sql.ts` pour la routine du matin. Une visite déjà importée et son résultat ne changent jamais.
+- Migration 0102 (additive) : table `ProspectVisit`.
+
 ### Prospections planifiées
 
 - Admin, Prospects : carte « Prospections planifiées ». On choisit le prospecteur (son lien), le jour, le lieu ou le commerce, le quartier, une consigne, et on place le lieu sur la carte. Annulation possible tant qu'elle n'est pas faite.

@@ -10,12 +10,14 @@ import { currentLang, dateLocale } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 import { DepositsCard } from "./Deposits";
 import { PartnerRemittancesCard } from "./PartnerRemittances";
+import { MobileMoneyCard } from "./MobileMoney";
 
 type Cash = {
   drivers: {
     id: string;
     name: string;
     phone: string;
+    employment?: "STAFF" | "FREELANCE";
     cashHeld: number;
     earnings: number;
     advances: number;
@@ -78,6 +80,16 @@ export default function FinancePage() {
       await adminFetch(`/finance/settlements/${s.id}`, { method: "PATCH", body: s.paidAt ? { paid: false } : { paid: true, method, reference } });
       await settlements.reload();
     });
+
+  // Relevé versé depuis le compte marchand (Mixx by Yas ou Flooz, selon le numéro du commerce) : réglé quand
+  // l'opérateur confirme l'envoi.
+  const transfer = async (s: Settlement) => {
+    if (!(await askConfirm(t("Verser {amount} à {name} au {phone} ?", { amount: fcfa(s.amountDue), name: s.restaurant.name, phone: s.restaurant.payoutPhone ?? "" }), t("Verser")))) return;
+    action.run(async () => {
+      await adminFetch(`/finance/settlements/${s.id}/transfer`, { method: "POST", body: {} });
+      await settlements.reload();
+    });
+  };
 
   const held = cash.data?.drivers.filter((d) => d.orders.length > 0) ?? [];
 
@@ -177,6 +189,8 @@ export default function FinancePage() {
         )}
       </Card>
 
+      <MobileMoneyCard drivers={(cash.data?.drivers ?? []).filter((d) => d.employment === "FREELANCE")} />
+
       <Card title="Relevés">
         {!settlements.data ? (
           <Loading />
@@ -207,7 +221,7 @@ export default function FinancePage() {
                       </button>
                     </>
                   ) : (
-                    <PayButtons settlement={s} onPay={(method, reference) => markPaid(s, method, reference)} />
+                    <PayButtons settlement={s} onPay={(method, reference) => markPaid(s, method, reference)} onTransfer={() => transfer(s)} />
                   )}
                 </div>
               </li>
@@ -220,7 +234,7 @@ export default function FinancePage() {
 }
 
 // Régler un relevé : en espèces, ou par mobile money au numéro du commerce avec la référence de la transaction.
-function PayButtons({ settlement, onPay }: { settlement: Settlement; onPay: (method: "CASH" | "MOBILE_MONEY", reference?: string) => void }) {
+function PayButtons({ settlement, onPay, onTransfer }: { settlement: Settlement; onPay: (method: "CASH" | "MOBILE_MONEY", reference?: string) => void; onTransfer: () => void }) {
   const [mobile, setMobile] = useState(false);
   const t = useT();
   const phone = settlement.restaurant.payoutPhone;
@@ -249,6 +263,11 @@ function PayButtons({ settlement, onPay }: { settlement: Settlement; onPay: (met
       <button onClick={() => setMobile(true)} disabled={!phone} title={phone ? undefined : t("Ajoutez le numéro mobile money dans la fiche du commerce")} className={button}>
         {t("Payé par mobile money")}
       </button>
+      {settlement.amountDue > 0 && (
+        <button onClick={onTransfer} disabled={!phone} title={phone ? t("Envoi depuis le compte marchand Zedeka") : t("Ajoutez le numéro mobile money dans la fiche du commerce")} className={button}>
+          {t("Verser maintenant")}
+        </button>
+      )}
     </>
   );
 }

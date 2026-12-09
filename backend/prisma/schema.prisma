@@ -396,6 +396,7 @@ model Order {
   // livreurs. Table à part : D1 limite une table à 100 colonnes.
   partnerLink         PartnerOrder?
 
+  mobilePayments      MobilePayment[]
   @@index([restaurantId, createdAt])
   @@index([restaurantId, status])
   @@index([status, createdAt])
@@ -527,6 +528,7 @@ model Driver {
   financeRequests   RiderFinance[]
   favoriteOf        FavoriteDriver[]
   chatMessages      ChatMessage[]
+  mobileTransfers   MobileTransfer[]
 }
 
 enum AssignmentStatus {
@@ -789,6 +791,7 @@ model RestaurantSettlement {
   paidBy       String?
   orders       Order[]
   createdAt    DateTime   @default(now())
+  mobileTransfers MobileTransfer[]
 }
 
 // Argent laissé par Zedeka chez un restaurant. Le restaurant se paie dessus les plats des commandes livrées et
@@ -2566,4 +2569,56 @@ model ProspectVisit {
 
   @@unique([day, kind, name])
   @@index([result, day])
+}
+
+// Paiement mobile money d'une commande sur le compte marchand de Zedeka (src/payments) : une demande envoyée sur le
+// téléphone du client, confirmée par le fournisseur (FedaPay, puis Yas en direct). status : PENDING, APPROVED,
+// DECLINED, EXPIRED (sans réponse : la commande repasse en espèces à la livraison).
+model MobilePayment {
+  id          String    @id @default(cuid())
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  provider    String
+  providerRef String?
+  network     String // MIXX, FLOOZ
+  phone       String
+  amount      Int
+  status      String    @default("PENDING")
+  failure     String?
+  approvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([orderId, createdAt])
+  @@index([status, createdAt])
+  @@index([provider, providerRef])
+}
+
+// Versement envoyé par Zedeka depuis son compte marchand : relevé d'un restaurant, ou somme due à un livreur
+// indépendant. status : PENDING, SENT, FAILED. Le relevé n'est marqué réglé qu'une fois le versement envoyé.
+model MobileTransfer {
+  id           String                @id @default(cuid())
+  kind         String // RESTAURANT, DRIVER
+  settlement   RestaurantSettlement? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+  settlementId String?
+  driver       Driver?               @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  driverId     String?
+  provider     String
+  providerRef  String?
+  network      String
+  phone        String
+  name         String
+  amount       Int
+  note         String?
+  status       String                @default("PENDING")
+  failure      String?
+  createdBy    String
+  sentAt       DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  @@index([status, createdAt])
+  @@index([settlementId])
+  @@index([driverId, createdAt])
+  @@index([provider, providerRef])
 }

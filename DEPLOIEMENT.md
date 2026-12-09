@@ -52,6 +52,9 @@ Dans le tableau de bord (Workers & Pages > zedeka-api > Settings > Variables and
 | `FCM_SERVICE_ACCOUNT` | JSON du compte de service Firebase : alertes des applications Android et iOS (voir `mobile/README.md`) |
 | `ROUTING_URL` | Facultatif. Autre serveur d'itinéraires compatible OSRM, prioritaire sur le nôtre (voir « Serveur d'itinéraires » plus bas). Sans lui : notre serveur OSRM dans Cloudflare Containers |
 | `GITHUB_DISPATCH_TOKEN` | Facultatif. Jeton GitHub à grain fin (github.com > Settings > Developer settings > Fine-grained tokens), dépôt ZEDEKA seulement, droit « Actions : Read and write ». L'API lance à 5 h 30 le workflow « Bilan quotidien », dont le rapport est ainsi prêt pour le bilan de 6 h (GitHub lance le sien avec des heures de retard). Sans lui, le bilan de 6 h lit le rapport de la veille |
+| `FEDAPAY_SECRET_KEY` | Facultatif. Paiement mobile money (Mixx by Yas, Flooz) par FedaPay : clé secrète du compte (`sk_sandbox_…` pour les essais, `sk_live_…` pour l'argent réel). Voir « Paiement mobile money » plus bas |
+| `FEDAPAY_WEBHOOK_SECRET` | Clé du webhook FedaPay (Workbench > Webhooks), pour vérifier les notifications de paiement |
+| `FEDAPAY_ENV` | `live` pour l'argent réel. Absent : mode test (sandbox) |
 
 Ne pas définir `OTP_DEV_CODES` en production. Sans `DIDIT_API_KEY`, la connexion des clients et des livreurs
 est indisponible (la commande sans compte reste possible).
@@ -180,3 +183,20 @@ Console de gestion des téléphones et tablettes de l'équipe (dossier `mdm/`, v
   Le workflow « Déployer le parc mobile » lance le même script si les secrets du dépôt existent (voie de secours).
 - Ouverture : admin > Gestion > Parc mobile (directeur et administrateur adjoint), une fois l'API redéployée avec
   la route `/api/admin/mdm/session`.
+
+## Paiement mobile money (Mixx by Yas, Flooz)
+
+Les clients paient sur le compte marchand de Zedeka ; Zedeka reverse ensuite aux restaurants (relevés) et aux livreurs
+indépendants depuis l'admin (Finances). Code : `backend/src/payments`. Fournisseur pour commencer : FedaPay ; l'API
+directe de Yas pourra le remplacer sans changer le reste.
+
+1. Créer le compte FedaPay et récupérer la clé secrète de test (`sk_sandbox_…`).
+2. Dans FedaPay (Workbench > Webhooks), ajouter l'adresse `https://zedeka.poinderecharge.com/api/payments/webhook/fedapay`
+   et copier sa clé.
+3. Poser `FEDAPAY_SECRET_KEY` et `FEDAPAY_WEBHOOK_SECRET` sur `zedeka-api`.
+4. Dans l'admin, Réglages : activer « mobile money ». Le client voit alors « Payer maintenant » sur le suivi de sa commande.
+5. Essais en mode test, puis clés réelles et `FEDAPAY_ENV=live`.
+
+Sans paiement confirmé 15 minutes après la commande, elle repasse en espèces à la livraison (le livreur encaisse).
+Les noms des réseaux chez FedaPay (`togocel` pour Mixx, `moov_tg` pour Flooz) se changent avec `FEDAPAY_MODE_MIXX` et
+`FEDAPAY_MODE_FLOOZ` si FedaPay les nomme autrement. Un remboursement se fait dans le tableau de bord FedaPay.

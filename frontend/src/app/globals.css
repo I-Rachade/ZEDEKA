@@ -155,6 +155,8 @@ body {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
     border-radius: 8px;
   }
+  /* Une liste déroulante à option longue ne dépasse jamais de sa carte. */
+  select { max-width: 100%; }
   /* Champs date et heure sur iPhone : même largeur et même hauteur que les autres champs, même vides. */
   input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
     -webkit-appearance: none;

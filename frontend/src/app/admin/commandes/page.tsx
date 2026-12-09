@@ -153,8 +153,14 @@ function Orders() {
           className="grid gap-2 sm:grid-cols-5"
         >
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Code, nom ou téléphone")} className={`${input} sm:col-span-2`} />
-          <input type="date" value={filters.from} onChange={set("from")} aria-label={t("Du")} className={input} />
-          <input type="date" value={filters.to} onChange={set("to")} aria-label={t("Au")} className={input} />
+          <label className="flex min-w-0 items-center gap-2 text-sm text-stone-600">
+            <span className="w-6 shrink-0">{t("Du")}</span>
+            <input type="date" value={filters.from} onChange={set("from")} className={input} />
+          </label>
+          <label className="flex min-w-0 items-center gap-2 text-sm text-stone-600">
+            <span className="w-6 shrink-0">{t("Au")}</span>
+            <input type="date" value={filters.to} onChange={set("to")} className={input} />
+          </label>
           <button className="rounded-lg bg-night-soft px-3 py-2 text-sm text-white">{t("Rechercher")}</button>
           <select value={filters.type} onChange={set("type")} className={input}>
             <option value="">{t("Repas et colis")}</option>

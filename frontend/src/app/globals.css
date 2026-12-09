@@ -113,6 +113,10 @@ body {
     :where(button, [role="button"], [role="tab"]):not([class*=" w-"], [class^="w-"], [class*=" size-"], [class^="size-"]) {
       min-width: 44px;
     }
+    /* Une rangée qui défile (onglets, puces) : ses boutons gardent leur largeur, sinon leurs textes se chevauchent. */
+    :where(.overflow-x-auto, .overflow-x-scroll) > :where(button, a, [role="tab"]) {
+      flex-shrink: 0;
+    }
     :where(button, [role="button"], [role="tab"]):is([class*=" w-"], [class^="w-"], [class*=" size-"], [class^="size-"]):not(.absolute, .fixed, .sticky),
     :where(a[href]):not(.absolute, .fixed, .sticky) {
       position: relative;
@@ -150,6 +154,21 @@ body {
 @layer base {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
     border-radius: 8px;
+  }
+  /* Une liste déroulante à option longue ne dépasse jamais de sa carte. */
+  select { max-width: 100%; }
+  /* Champs date et heure sur iPhone : même largeur et même hauteur que les autres champs, même vides. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.5rem;
+  }
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.25rem;
   }
   /* Toucher : ce qui se presse s'enfonce un peu. */
   button, a, [role="button"] {

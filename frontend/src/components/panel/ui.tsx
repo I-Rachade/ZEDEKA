@@ -117,7 +117,7 @@ export function Tabs<T extends string>({
         <button
           key={t.value}
           onClick={() => onChange(t.value)}
-          className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${value === t.value ? "border-emerald-600 font-semibold text-emerald-700" : "border-transparent text-stone-600"}`}
+          className={`-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${value === t.value ? "border-emerald-600 font-semibold text-emerald-700" : "border-transparent text-stone-600"}`}
         >
           {tr(t.label)}
           {t.count !== undefined && (

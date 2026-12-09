@@ -139,8 +139,8 @@ export default function DriversPage() {
             <ul className="divide-y divide-stone-100">
               {team.map((d) => (
                 <li key={d.id} className="space-y-2 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className={d.active ? "" : "opacity-50"}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className={`min-w-48 flex-1 ${d.active ? "" : "opacity-50"}`}>
                       <p className="font-medium">
                         <span className={`mr-1 inline-block h-2 w-2 rounded-full ${d.online ? "bg-emerald-500" : "bg-stone-300"}`} />
                         {d.name}
@@ -157,7 +157,7 @@ export default function DriversPage() {
                         {director && d.employment === "STAFF" && ` · ${d.monthlySalary ? t("{amount} par mois", { amount: fcfa(d.monthlySalary) }) : t("salaire à saisir")}`}
                       </p>
                     </div>
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap gap-1">
                       <button onClick={() => patch(d.id, { online: !d.online })} className={buttonGhost} disabled={!d.active}>
                         {d.online ? t("Hors ligne") : t("En ligne")}
                       </button>

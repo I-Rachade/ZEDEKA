@@ -139,7 +139,7 @@ export default function ServicesPage() {
                         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-stone-100 text-[22px]" aria-hidden="true">
                           {m.emoji}
                         </span>
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-48 flex-1">
                           <p className="font-semibold">
                             {text(m).label}
                             {!m.built && <span className="ml-2 rounded-[6px] bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold uppercase text-amber-900">{t("En préparation")}</span>}

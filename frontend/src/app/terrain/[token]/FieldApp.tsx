@@ -132,18 +132,41 @@ const hoursText = (slots: Slot[] | null) => {
 const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
 const today = (iso: string) => new Date(iso).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
 
-const GPS_HELP = "Activez la localisation (GPS) du téléphone et autorisez le navigateur à l'utiliser, puis réessayez.";
-// Position actuelle du téléphone (une position de moins d'une minute suffit).
-function currentPosition(): Promise<Gps> {
-  return new Promise((resolve, reject) => {
-    if (!("geolocation" in navigator)) return reject(new Error("Ce téléphone ne donne pas sa position."));
+// Position du téléphone. Les erreurs du navigateur sont traduites en cas simples pour le prospecteur.
+type GeoFail = "denied" | "off" | "slow" | "unsupported";
+const GEO_TEXT: Record<GeoFail, { title: string; text: string }> = {
+  denied: { title: "Localisation refusée", text: "Le navigateur n'a pas le droit d'utiliser votre position. Autorisez-la, puis touchez « Réessayer »." },
+  off: { title: "Position introuvable", text: "La localisation (GPS) du téléphone semble éteinte. Activez « Position » dans les réglages rapides, puis touchez « Réessayer »." },
+  slow: { title: "Recherche trop longue", text: "Le GPS met du temps à vous trouver. Placez-vous dehors, loin des murs, puis touchez « Réessayer »." },
+  unsupported: { title: "Position impossible", text: "Ce navigateur ne donne pas la position. Ouvrez le lien dans Chrome (Android) ou Safari (iPhone)." },
+};
+class GeoError extends Error {
+  constructor(public kind: GeoFail) {
+    super(`${GEO_TEXT[kind].title}. ${GEO_TEXT[kind].text}`);
+  }
+}
+function readPosition(highAccuracy: boolean, timeout: number): Promise<Gps> {
+  return new Promise((resolve, reject) =>
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => reject(new Error(`Position indisponible. ${GPS_HELP}`)),
-      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 60_000 },
-    );
-  });
+      (e) => reject(new GeoError(e.code === e.PERMISSION_DENIED ? "denied" : e.code === e.TIMEOUT ? "slow" : "off")),
+      { enableHighAccuracy: highAccuracy, timeout, maximumAge: 60_000 },
+    ),
+  );
 }
+// GPS précis d'abord ; s'il ne répond pas, position réseau (moins précise mais rapide). Un refus n'est pas réessayé.
+async function currentPosition(): Promise<Gps> {
+  if (typeof navigator === "undefined" || !("geolocation" in navigator)) throw new GeoError("unsupported");
+  try {
+    return await readPosition(true, 15_000);
+  } catch (e) {
+    if ((e as GeoError).kind === "denied") throw e;
+    return readPosition(false, 20_000);
+  }
+}
+
+// Pour l'envoi : la position si le téléphone la donne, sinon rien (la fiche part quand même).
+const maybePosition = () => currentPosition().catch(() => null);
 
 async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(url, { method, cache: "no-store", headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -159,6 +182,9 @@ export default function FieldApp({ token }: { token: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [gone, setGone] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // null : question pas encore réglée ; true : position autorisée ; false : on continue sans.
+  const [located, setLocated] = useState<boolean | null>(null);
+  const onLocated = useCallback((ok: boolean) => setLocated(ok), []);
   const [view, setView] = useState<{ mode: "list" } | { mode: "form"; lead: Lead | null; mission?: Mission | null } | { mode: "account"; lead: Lead } | { mode: "done"; lead: Lead; message: string }>({ mode: "list" });
 
   const load = useCallback(async () => {
@@ -205,6 +231,14 @@ export default function FieldApp({ token }: { token: string }) {
       </Page>
     );
 
+  // Dès l'ouverture : le navigateur demande l'autorisation de localisation. On peut continuer sans.
+  if (located === null)
+    return (
+      <Page>
+        <LocationGate onReady={onLocated} />
+      </Page>
+    );
+
   const checkin = data.checkin;
   if (!checkin)
     return (
@@ -241,8 +275,8 @@ export default function FieldApp({ token }: { token: string }) {
           onCancel={() => setView({ mode: "list" })}
           onSave={async (body) => {
             if (view.lead) return saved(await call<Lead>(`${base}/leads/${view.lead.id}`, "PATCH", body));
-            // Nouvelle fiche : envoyée avec la position du prospecteur à cet instant.
-            const agent = await currentPosition();
+            // Nouvelle fiche : envoyée avec la position du prospecteur à cet instant, si le téléphone la donne.
+            const agent = await maybePosition();
             saved(await call<Lead>(`${base}/leads`, "POST", { ...(body as object), checkinId: checkin.id, agent, missionId: view.mission?.id ?? null }));
             if (view.mission) void load();
           }}
@@ -282,6 +316,14 @@ export default function FieldApp({ token }: { token: string }) {
           {todays.length} visite{todays.length > 1 ? "s" : ""} aujourd&apos;hui · {data.leads.filter((l) => l.accountCreatedAt).length} compte(s) créé(s) au total
         </p>
       </div>
+      {located === false && (
+        <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          Localisation désactivée : vos fiches partent sans position.{" "}
+          <button className="font-semibold underline" onClick={() => setLocated(null)}>
+            Activer
+          </button>
+        </p>
+      )}
       <button className={primary} onClick={() => setView({ mode: "form", lead: null })}>
         <Icon name="plus" className="h-5 w-5" /> Nouvelle visite
       </button>
@@ -295,7 +337,7 @@ export default function FieldApp({ token }: { token: string }) {
                 mission={m}
                 onNewLead={() => setView({ mode: "form", lead: null, mission: m })}
                 onDone={async (note) => {
-                  const agent = await currentPosition();
+                  const agent = await maybePosition();
                   await call(`${base}/missions/${m.id}/done`, "POST", { checkinId: checkin.id, agent, note });
                   await load();
                 }}
@@ -479,21 +521,17 @@ function LeadForm({
   }, [d, draftKey]);
   const locked = !!lead?.accountCreatedAt;
 
-  const locate = () => {
+  const locate = async () => {
     setLocError(null);
-    if (!("geolocation" in navigator)) return setLocError("Ce téléphone ne donne pas sa position.");
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setLocating(false);
-        set({ latitude: p.coords.latitude, longitude: p.coords.longitude, locationAccuracy: p.coords.accuracy });
-      },
-      () => {
-        setLocating(false);
-        setLocError("Position refusée ou indisponible. Activez la localisation (GPS) et autorisez le navigateur, ou placez le point sur la carte.");
-      },
-      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
-    );
+    try {
+      const p = await currentPosition();
+      set({ latitude: p.latitude, longitude: p.longitude, locationAccuracy: p.accuracy });
+    } catch (e) {
+      setLocError(`${(e as Error).message} Vous pouvez aussi placer le point sur la carte.`);
+    } finally {
+      setLocating(false);
+    }
   };
   const preset = (days: number[], open: string, close: string) =>
     set({ hours: Object.fromEntries(DAYS.map(([day]) => [day, { on: days.includes(day), open, close }])) as Draft["hours"] });
@@ -584,7 +622,7 @@ function LeadForm({
         ) : (
           <p className="text-sm text-stone-600">Prenez la position devant l&apos;entrée du commerce.</p>
         )}
-        <button type="button" className={secondary} onClick={locate} disabled={locating}>
+        <button type="button" className={secondary} onClick={() => void locate()} disabled={locating}>
           {locating ? "Recherche de la position…" : d.latitude != null ? "Reprendre la position" : "Je suis sur place : prendre la position"}
         </button>
         <button type="button" className="w-full py-2 text-sm text-emerald-700 underline" onClick={() => setMap(true)}>
@@ -677,6 +715,87 @@ function LeadForm({
   );
 }
 
+function LocationGate({ onReady }: { onReady: (ok: boolean) => void }) {
+  const [state, setState] = useState<"asking" | GeoFail>("asking");
+  const ask = useCallback(async () => {
+    setState("asking");
+    try {
+      await currentPosition();
+      onReady(true);
+    } catch (e) {
+      setState(e instanceof GeoError ? e.kind : "off");
+    }
+  }, [onReady]);
+  // Demande immédiate : le navigateur affiche sa fenêtre « Autoriser la position ».
+  useEffect(() => {
+    void ask();
+  }, [ask]);
+  // Si l'autorisation est donnée dans les réglages du site, on repart tout seul.
+  useEffect(() => {
+    let status: PermissionStatus | null = null;
+    navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then((s) => {
+        status = s;
+        s.onchange = () => {
+          if (s.state === "granted") void ask();
+        };
+      })
+      .catch(() => {});
+    return () => {
+      if (status) status.onchange = null;
+    };
+  }, [ask]);
+
+  const fail = state === "asking" ? null : GEO_TEXT[state];
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="text-sm text-stone-500">Prospection Zedeka</p>
+        <h1 className="text-2xl font-bold">{fail ? fail.title : "Autorisez la localisation"}</h1>
+        <p className="text-stone-600">
+          {fail ? fail.text : "Le navigateur va vous demander d'utiliser votre position. Touchez « Autoriser ». Elle est envoyée au check-in et avec chaque fiche."}
+        </p>
+      </div>
+      <button className={primary} disabled={state === "asking"} onClick={() => void ask()}>
+        <Icon name="pin" className="mr-1 inline h-5 w-5" />
+        {state === "asking" ? "Recherche de votre position…" : "Réessayer"}
+      </button>
+      {state !== "asking" && (
+        <button className={secondary} onClick={() => onReady(false)}>
+          Continuer sans localisation
+        </button>
+      )}
+      {state !== "asking" && <p className="text-sm text-stone-500">Sans localisation, vos fiches partent sans position : on ne saura pas quel quartier a été prospecté.</p>}
+      {(state === "denied" || state === "off") && (
+        <div className={`${card} space-y-3 p-4 text-sm text-stone-700`}>
+          <div>
+            <p className="font-semibold">Android (Chrome)</p>
+            <ol className="ml-5 list-decimal">
+              <li>Tirez le haut de l&apos;écran et activez « Position ».</li>
+              <li>Touchez le cadenas ou l&apos;icône à gauche de l&apos;adresse du site.</li>
+              <li>Autorisations, puis Position : « Autoriser ».</li>
+              <li>Revenez ici et touchez « Réessayer ».</li>
+            </ol>
+          </div>
+          <div>
+            <p className="font-semibold">iPhone (Safari)</p>
+            <ol className="ml-5 list-decimal">
+              <li>Réglages, Confidentialité et sécurité, Service de localisation : activé.</li>
+              <li>Plus bas dans la même page : Safari (Sites web Safari), « Lorsque l&apos;app est active ».</li>
+              <li>Dans Safari, touchez « aA » à côté de l&apos;adresse, Réglages du site web, Position : « Autoriser ».</li>
+              <li>Revenez ici et touchez « Réessayer ».</li>
+            </ol>
+          </div>
+          <p>
+            Lien ouvert depuis WhatsApp ? Ouvrez-le dans Chrome ou Safari (menu ⋮ ou bouton de partage, « Ouvrir dans le navigateur »).
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CheckinForm({ linkName, onDone }: { linkName: string; onDone: (body: unknown) => Promise<void> }) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -687,8 +806,8 @@ function CheckinForm({ linkName, onDone }: { linkName: string; onDone: (body: un
     setBusy(true);
     setError(null);
     try {
-      const at = await currentPosition();
-      await onDone({ firstName, lastName, ...at });
+      const at = await maybePosition();
+      await onDone({ firstName, lastName, ...(at ?? {}) });
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -706,12 +825,12 @@ function CheckinForm({ linkName, onDone }: { linkName: string; onDone: (body: un
         <input className={input} required minLength={2} maxLength={60} autoComplete="family-name" placeholder="Nom" value={lastName} onChange={(e) => setLastName(e.target.value)} />
         <p className="text-sm text-stone-600">
           <Icon name="pin" className="mr-1 inline h-4 w-4" />
-          Votre position GPS est envoyée au check-in et avec chaque fiche. Elle sert à savoir quels quartiers ont été prospectés, et par qui. Elle n&apos;est pas suivie entre deux fiches.
+          Si la localisation est autorisée, votre position est envoyée au check-in et avec chaque fiche. Elle sert à savoir quels quartiers ont été prospectés, et par qui. Elle n&apos;est pas suivie entre deux fiches.
         </p>
       </Section>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       <button className={primary} disabled={busy}>
-        {busy ? "Recherche de votre position…" : "Commencer"}
+        {busy ? "Envoi…" : "Commencer"}
       </button>
     </form>
   );

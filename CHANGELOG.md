@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Appli de prospection terrain : localisation demandée à l'ouverture
+
+- Le lien terrain demande l'autorisation de localisation dès l'ouverture (fenêtre du navigateur), avec un bouton « Réessayer ».
+- En cas d'échec, explication claire selon le cas (refusée, GPS éteint, trop long) et étapes pour Android (Chrome) et iPhone (Safari), plus le cas du lien ouvert dans WhatsApp.
+- On peut continuer sans localisation : check-in, fiches et missions partent sans position. Un bandeau le rappelle, avec un bouton « Activer ».
+- Le GPS précis est essayé d'abord, puis la position réseau s'il ne répond pas.
+
 ### Prospection du jour et résultats des visites
 
 - Admin, Prospects : carte « Prospection du jour », en haut de la page. Elle montre les premières visites de Romeo et les relances d'Emefa de la liste préparée chaque matin (adresse, accroche, bouton Appeler, lien WhatsApp avec le message prêt), jour par jour.

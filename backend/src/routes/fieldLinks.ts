@@ -63,15 +63,16 @@ const checkinInput = z.object({
   longitude: gps.longitude.nullish(),
   accuracy: gps.accuracy,
 });
-// Position du prospecteur à l'envoi de la fiche, obligatoire : elle trace les quartiers prospectés.
+// Position du prospecteur à l'envoi de la fiche : elle trace les quartiers prospectés.
+// Facultative : si le téléphone refuse la localisation, la fiche part quand même, sans position.
 const agentInput = z.object({
   checkinId: z.string().min(1, "Faites d'abord votre check-in"),
-  agent: z.object(gps, { message: "Votre position GPS est nécessaire pour envoyer la fiche" }),
+  agent: z.object(gps).nullish(),
   missionId: z.string().nullish(),
 });
 const missionDoneInput = z.object({
   checkinId: z.string().min(1, "Faites d'abord votre check-in"),
-  agent: z.object(gps, { message: "Votre position GPS est nécessaire pour terminer la mission" }),
+  agent: z.object(gps).nullish(),
   note: text(500),
 });
 
@@ -208,9 +209,9 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
         createdBy: `Terrain : ${fullName(checkin)} (lien ${link.name})`,
         fieldLinkId: link.id,
         fieldCheckinId: checkin.id,
-        agentLatitude: agent.latitude,
-        agentLongitude: agent.longitude,
-        agentAccuracy: agent.accuracy == null ? null : Math.round(agent.accuracy),
+        agentLatitude: agent?.latitude ?? null,
+        agentLongitude: agent?.longitude ?? null,
+        agentAccuracy: agent?.accuracy == null ? null : Math.round(agent.accuracy),
         fieldMissionId: mission?.id ?? null,
         lastActionAt: now,
       },
@@ -233,10 +234,10 @@ export function fieldLinkRouter(prisma: PrismaClient, config: { notifier?: Notif
     if (!checkin) return fail(res, 400, "Faites d'abord votre check-in");
     if (mission.status !== "PLANNED") return fail(res, 409, mission.status === "DONE" ? "Cette mission est déjà terminée" : "Cette mission a été annulée");
     const { agent, note } = parsed.data;
-    const doneDistance = distanceMeters(agent, mission);
+    const doneDistance = agent ? distanceMeters(agent, mission) : null;
     const updated = await prisma.fieldMission.update({
       where: { id: mission.id },
-      data: { status: "DONE", doneAt: new Date(), doneBy: fullName(checkin), doneLatitude: agent.latitude, doneLongitude: agent.longitude, doneDistance, doneNote: note },
+      data: { status: "DONE", doneAt: new Date(), doneBy: fullName(checkin), doneLatitude: agent?.latitude ?? null, doneLongitude: agent?.longitude ?? null, doneDistance, doneNote: note },
       select: { id: true, status: true, doneAt: true, doneDistance: true },
     });
     res.json(updated);

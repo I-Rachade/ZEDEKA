@@ -172,21 +172,27 @@ export function CategoryThumb({ name, items, size = "h-14 w-14" }: { name: strin
   );
 }
 
-// Tuiles des catégories, deux par ligne : nom à gauche, photo à droite ; toucher descend à la rubrique.
+// Coupure avec trait d'union seulement pour un mot trop long (« Combinaisons », « accompagnements »).
+// Tuiles des catégories sur deux lignes qui défilent de gauche à droite (la suivante dépasse au bord pour inviter à
+// faire glisser) : nom à gauche, photo à droite ; toucher descend à la rubrique.
 export function CategoryTiles({ categories, onPick }: { categories: [string, MenuItem[]][]; onPick: (category: string) => void }) {
   const t = useT();
   if (categories.length < 2) return null;
   return (
-    <nav aria-label={t("Catégories de la carte")} className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+    <nav
+      aria-label={t("Catégories de la carte")}
+      data-noswipe
+      className={`-mx-4 mt-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[46%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-[30%] sm:px-0 lg:auto-cols-[23%] [&::-webkit-scrollbar]:hidden ${categories.length > 3 ? "grid-rows-2" : "grid-rows-1"}`}
+    >
       {categories.map(([c, items]) => (
         <button
           key={c}
           type="button"
           onClick={() => onPick(c)}
-          className="flex min-h-[76px] items-center gap-2 rounded-2xl bg-surface p-3 pr-2.5 text-left shadow-[0_2px_10px_rgb(0_0_0/0.06)] ring-1 ring-stone-200/70 active:scale-[0.98]"
+          className="flex min-h-[68px] snap-start items-center gap-2 rounded-2xl bg-surface py-2.5 pl-3 pr-2 text-left shadow-[0_2px_10px_rgb(0_0_0/0.06)] ring-1 ring-stone-200/70 active:scale-[0.98]"
         >
-          <span className="line-clamp-2 min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink">{c}</span>
-          <CategoryThumb name={c} items={items} />
+          <span lang="fr" className={`line-clamp-2 min-w-0 flex-1 text-[14px] ${/\p{L}{11,}/u.test(c) ? "hyphens-auto" : ""} font-semibold leading-snug text-ink`}>{c}</span>
+          <CategoryThumb name={c} items={items} size="h-11 w-11" />
         </button>
       ))}
     </nav>

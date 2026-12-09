@@ -13,7 +13,7 @@ const CODE = /(?:^|[^0-9A-Z])([23456789CFGHJMPQRVWX]{2,8}0*\+[23456789CFGHJMPQRV
 
 // Premier plus code trouvé dans un texte (adresse, nom du lieu, lien décodé).
 export function findPlusCode(text: string): string | null {
-  const m = text.toUpperCase().match(CODE);
+  const m = text.slice(0, 500).toUpperCase().match(CODE);
   if (!m) return null;
   const code = m[1];
   const sep = code.indexOf("+");
@@ -23,7 +23,10 @@ export function findPlusCode(text: string): string | null {
 }
 
 function decodeFull(code: string): LatLng & { latRes: number; lngRes: number } {
-  const digits = code.replace("+", "").replace(/0+$/, "");
+  // Au plus 15 caractères utiles (8 + 7) ; le « 0 » de remplissage termine le code.
+  let digits = code.replace("+", "").slice(0, 15);
+  const pad = digits.indexOf("0");
+  if (pad >= 0) digits = digits.slice(0, pad);
   let lat = -90;
   let lng = -180;
   let latRes = 20;
@@ -34,7 +37,8 @@ function decodeFull(code: string): LatLng & { latRes: number; lngRes: number } {
     lat += ALPHABET.indexOf(digits[i]) * latRes;
     if (i + 1 < digits.length) lng += ALPHABET.indexOf(digits[i + 1]) * lngRes;
   }
-  for (let i = 10; i < digits.length; i++) {
+  const end = Math.min(digits.length, 15);
+  for (let i = 10; i < end; i++) {
     latRes /= 5;
     lngRes /= 4;
     const v = ALPHABET.indexOf(digits[i]);

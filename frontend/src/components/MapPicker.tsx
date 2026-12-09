@@ -128,7 +128,7 @@ export default function MapPicker({ title, initial, onPick, onClose }: { title: 
         {searchState === "empty" && (
           <p className="text-sm text-stone-600">
             {/https?:\/\//i.test(query)
-              ? t("Ce lien ne donne pas la position. Dans Google Maps, touchez le lieu, puis Partager, et collez le nouveau lien. Ou déplacez la carte.")
+              ? t("Ce lien ne donne pas la position. Dans Google Maps, appuyez longuement sur l'endroit exact pour poser une épingle, puis Partager, et collez ce lien. Ou déplacez la carte.")
               : t("Aucun lieu trouvé. Essayez un quartier ou un repère connu, ou déplacez la carte.")}
           </p>
         )}

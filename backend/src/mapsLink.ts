@@ -2,6 +2,8 @@
 // Les liens courts (maps.app.goo.gl, share.google…, partagés depuis le téléphone) sont suivis côté serveur pour
 // lire leur redirection ; seuls les domaines de Google sont appelés, jamais une adresse choisie par le visiteur.
 
+import { decodePlusCode } from "./plusCode.js";
+
 export type LatLng = { latitude: number; longitude: number };
 
 const valid = (lat: number, lng: number) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
@@ -100,10 +102,36 @@ export function placeNameFromUrl(url: string): string | null {
   };
   const place = u.pathname.match(/^\/maps\/(?:place|search)\/([^/@]+)/);
   let name = place ? decode(place[1]) : null;
-  if (!name && (u.pathname === "/search" || u.pathname.startsWith("/maps"))) name = u.searchParams.get("q") ?? u.searchParams.get("query");
+  if (!name && (u.pathname === "/search" || u.pathname.startsWith("/maps") || (u.pathname === "/" && u.hostname.startsWith("maps."))))
+    name = u.searchParams.get("q") ?? u.searchParams.get("query");
   name = name?.replace(/\s+/g, " ").trim() ?? null;
   if (!name || name.length < 3 || parseMapsLink(name)) return null;
   return name.slice(0, 200);
+}
+
+// Les liens partagés depuis l'appli Google Maps mènent souvent à …/maps?q=Nom,+adresse&ftid=… : pas de
+// coordonnées, mais l'adresse d'un lieu sans rue (très courant à Lomé) est un plus code, lisible sans rien appeler.
+export function plusCodeFromUrl(url: string): LatLng | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!GOOGLE_HOST.test(u.hostname)) return null;
+  const continued = u.searchParams.get("continue");
+  if (continued && u.hostname.startsWith("consent.")) return plusCodeFromUrl(continued);
+  const q = u.searchParams.get("q") ?? u.searchParams.get("query");
+  const place = u.pathname.match(/^\/maps\/(?:place|search)\/([^/@]+)/);
+  let text = q ?? "";
+  if (place) {
+    try {
+      text += " " + decodeURIComponent(place[1].replace(/\+/g, " "));
+    } catch {
+      // Nom mal encodé : ignoré.
+    }
+  }
+  return text ? decodePlusCode(text) : null;
 }
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
@@ -157,6 +185,8 @@ export async function followMapsLink(text: string, fetcher: Fetcher = fetch): Pr
     return { point: null, name: null };
   }
   if (start.protocol !== "https:" || !GOOGLE_HOST.test(start.hostname)) return { point: null, name: null };
+  const startCode = plusCodeFromUrl(link);
+  if (startCode) return { point: startCode, name: null };
   const startId = kgmidFromUrl(link);
   if (startId) return { point: await pointFromKgmid(startId, fetcher), name: placeNameFromUrl(link) };
   if (!isShortMapsLink(link)) return { point: null, name: placeNameFromUrl(link) };
@@ -180,6 +210,8 @@ export async function followMapsLink(text: string, fetcher: Fetcher = fetch): Pr
     const found = parseMapsLink(target.toString());
     if (found) return { point: found, name: null };
     if (!GOOGLE_HOST.test(target.hostname) || target.protocol !== "https:") return { point: null, name };
+    const code = plusCodeFromUrl(target.toString());
+    if (code) return { point: code, name: null };
     name = placeNameFromUrl(target.toString()) ?? name;
     // share.google mène souvent à une recherche Google (…/search?q=Nom&kgmid=/g/…) : on ouvre la carte du lieu.
     const id = kgmidFromUrl(target.toString());

@@ -5,7 +5,7 @@ import { type ParcelTariff, type PriceGrid, parcelDeliveryFee, zoneForPoint } fr
 import { parcelRoadKm } from "../roadDistance.js";
 import { addressWithLandmark, firstName, hashLocationToken, isTokenShape, issueLocationLink, issueStandaloneLink, linkUsable, locationLink } from "../locationRequest.js";
 import { followMapsLink } from "../mapsLink.js";
-import { searchPlaces } from "../places.js";
+import { searchByPlaceName, searchPlaces } from "../places.js";
 import type { Notifier } from "../notify.js";
 import { formatFcfa, normalizeCode } from "../pricing.js";
 import { firstError, getSettings } from "../util.js";
@@ -256,7 +256,7 @@ export function positionRouter(prisma: PrismaClient, config: Config) {
     // Lien vers la fiche d'un lieu, sans coordonnées : on prend le premier résultat de la recherche par son nom.
     const point = parsed.success
       ? await followMapsLink(parsed.data.url)
-          .then(async ({ point, name }) => point ?? (name ? ((await searchPlaces(name))[0] ?? null) : null))
+          .then(async ({ point, name }) => point ?? (name ? ((await searchByPlaceName(name))[0] ?? null) : null))
           .catch(() => null)
       : null;
     if (!point) {

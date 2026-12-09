@@ -2,6 +2,7 @@
 // sinon un nom de lieu (quartier, rue, marché, pharmacie…) est cherché dans OpenStreetMap (Nominatim), au Togo,
 // en privilégiant Lomé. Seul ce service est appelé, jamais une adresse choisie par le visiteur.
 import { extractLink, followMapsLink, type LatLng, parseMapsLink } from "./mapsLink.js";
+import { decodePlusCode } from "./plusCode.js";
 
 export type Place = LatLng & { name: string; detail: string };
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
@@ -11,15 +12,32 @@ const LOME_BOX = "0.95,6.35,1.45,6.05";
 
 export const looksLikeLink = (q: string) => extractLink(q) !== null || parseMapsLink(q) !== null;
 
+const asPlace = (point: LatLng, name: string): Place => ({ ...point, name, detail: `${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}` });
+
 export async function searchPlaces(q: string, fetcher: Fetcher = fetch): Promise<Place[]> {
   const text = q.trim();
   if (looksLikeLink(text)) {
     const { point, name } = await followMapsLink(text, fetcher);
-    if (point) return [{ ...point, name: "Lien Google Maps", detail: `${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}` }];
+    if (point) return [asPlace(point, "Lien Google Maps")];
     // Lien sans coordonnées (fiche d'un lieu) : on cherche son nom sur la carte.
-    return name ? searchByName(name, fetcher) : [];
+    return name ? searchByPlaceName(name, fetcher) : [];
   }
+  // Plus code tapé ou collé (« 4635+X2 Lomé »).
+  const code = decodePlusCode(text);
+  if (code) return [asPlace(code, "Plus code")];
   return searchByName(text, fetcher);
+}
+
+// Nom venu d'un lien Google : souvent « Nom du lieu, rue, quartier, Lomé, Togo », inconnu tel quel d'OpenStreetMap.
+// On essaie le texte entier, puis le nom seul, puis l'adresse sans le nom.
+export async function searchByPlaceName(name: string, fetcher: Fetcher = fetch): Promise<Place[]> {
+  const parts = name.split(",").map((s) => s.trim()).filter((s) => s && !/^togo$/i.test(s));
+  const tries = [name, parts[0], parts.slice(1).join(", ")].filter((t, i, all): t is string => !!t && t.length >= 3 && all.indexOf(t) === i);
+  for (const t of tries) {
+    const found = await searchByName(t, fetcher);
+    if (found.length) return found;
+  }
+  return [];
 }
 
 async function searchByName(text: string, fetcher: Fetcher): Promise<Place[]> {

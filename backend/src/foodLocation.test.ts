@@ -178,6 +178,43 @@ describe("recherche de lieu sur la carte", () => {
     expect(calls.at(-1)).toContain("Lyc%C3%A9e+de+Tokoin");
     expect(r).toMatchObject([{ latitude: 6.15, longitude: 1.22, name: "Lycée de Tokoin" }]);
   });
+  it("lien court de l'appli Maps (…/maps?q=Nom,+adresse&ftid=…) : lit le plus code de l'adresse", async () => {
+    const { searchPlaces } = await import("./places.js");
+    const calls: string[] = [];
+    const fetcher = async (url: string) => {
+      calls.push(url);
+      return new Response(null, {
+        status: 302,
+        headers: { location: "https://maps.google.com?q=Akif+Fast+Food,+4635%2BX2,+Lom%C3%A9&ftid=0x1023e1:0x5f2a&entry=gps&g_st=ac" },
+      });
+    };
+    const r = await searchPlaces("https://maps.app.goo.gl/F8kRhAbC?g_st=ac", fetcher);
+    expect(calls).toEqual(["https://maps.app.goo.gl/F8kRhAbC?g_st=ac"]);
+    expect(r[0].latitude).toBeCloseTo(6.105, 2);
+    expect(r[0].longitude).toBeCloseTo(1.211, 2);
+  });
+  it("lien court sans plus code ni position : cherche le nom seul quand « nom, adresse » n'est pas trouvé", async () => {
+    const { searchPlaces } = await import("./places.js");
+    const searched: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.startsWith("https://maps.app.goo.gl/"))
+        return new Response(null, { status: 302, headers: { location: "https://maps.google.com?q=Pharmacie+du+Golfe,+Boulevard+du+13+Janvier,+Lom%C3%A9&ftid=0x1:0x2&g_st=ac" } });
+      if (url.startsWith("https://maps.google.com/") || url.startsWith("https://www.google.com/")) return new Response("<html></html>", { status: 200 });
+      const q = new URL(url).searchParams.get("q") ?? "";
+      searched.push(q);
+      return new Response(JSON.stringify(q === "Pharmacie du Golfe" ? [{ lat: "6.13", lon: "1.22", name: "Pharmacie du Golfe", display_name: "Pharmacie du Golfe, Lomé, Togo" }] : []));
+    };
+    const r = await searchPlaces("https://maps.app.goo.gl/XyZ?g_st=ac", fetcher);
+    expect(searched).toEqual(["Pharmacie du Golfe, Boulevard du 13 Janvier, Lomé", "Pharmacie du Golfe"]);
+    expect(r).toMatchObject([{ latitude: 6.13, longitude: 1.22 }]);
+  });
+  it("lit un plus code tapé dans la recherche", async () => {
+    const { searchPlaces } = await import("./places.js");
+    const fetcher = async () => {
+      throw new Error("pas d'appel");
+    };
+    expect(await searchPlaces("4635+X2 Lomé", fetcher)).toMatchObject([{ name: "Plus code" }]);
+  });
   it("cherche un nom au Togo et garde nom et quartier", async () => {
     const { searchPlaces } = await import("./places.js");
     let called = "";

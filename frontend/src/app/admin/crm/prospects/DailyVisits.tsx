@@ -102,6 +102,14 @@ export default function DailyVisits({ onLeadChange }: { onLeadChange?: () => voi
               · {[withDay ? shortDay(v.day) : null, v.category, v.area, v.agent].filter(Boolean).join(" · ")}
             </span>
           </p>
+          {v.phone && (
+            <p>
+              <a href={telOf(v.phone)} className="font-medium text-emerald-800 tabular-nums hover:underline">
+                {v.phone}
+              </a>
+              {v.landline && <span className="text-stone-500"> · {t("fixe, pas de WhatsApp")}</span>}
+            </p>
+          )}
           {v.address && <p className="text-stone-600">{v.address}</p>}
           {v.note && <p className="text-stone-600">{v.note}</p>}
           {v.hook && <p className="text-stone-500 italic">{v.hook}</p>}

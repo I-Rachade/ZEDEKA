@@ -195,6 +195,7 @@ const en: Record<string, string> = {
   "Visites ({n})": "Visits ({n})",
   "Relances ({n})": "Follow-ups ({n})",
   "À envoyer après le OK écrit de Rachade, et seulement si la visite a bien eu lieu.": "Send only after Rachade's written OK, and only if the visit really took place.",
+  "fixe, pas de WhatsApp": "landline, no WhatsApp",
 };
 
 export default en;

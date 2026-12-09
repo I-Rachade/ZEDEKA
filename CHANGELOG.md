@@ -2,6 +2,11 @@
 
 ## 2.0.0 (en cours)
 
+### Page restaurant : rubriques sur deux lignes qui défilent
+
+- Les tuiles des rubriques tiennent sur deux lignes et défilent de gauche à droite (la colonne suivante dépasse au bord), au lieu d'une longue grille.
+- Les mots trop longs (« Combinaisons », « accompagnements ») sont coupés avec un trait d'union au lieu d'être tronqués.
+
 ### Page restaurant : rubriques en tuiles, code promo et prix de la livraison
 
 - Sous le nom du restaurant, une ligne de quatre chiffres : note et avis, achat minimum, prix de la livraison, délai en minutes.

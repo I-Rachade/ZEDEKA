@@ -214,7 +214,7 @@ const q = (v: string | number | boolean | null) => (v === null ? "NULL" : typeof
 export function importSql(visits: ParsedVisit[], source: string, now = new Date()) {
   const created = now.toISOString().replace("Z", "+00:00");
   return visits.map((v, i) => {
-    const id = `pv${now.getTime().toString(36)}${i.toString(36).padStart(3, "0")}${Math.random().toString(36).slice(2, 8)}`;
+    const id = `pv${now.getTime().toString(36)}${i.toString(36).padStart(3, "0")}${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
     const cols = ["id", "day", "kind", "agent", "position", "name", "category", "area", "address", "phone", "landline", "reason", "hook", "whatsappUrl", "note", "source", "createdAt"];
     const vals = [id, v.day, v.kind, v.agent, v.position, v.name, v.category, v.area, v.address, v.phone, v.landline, v.reason, v.hook, v.whatsappUrl, v.note, source, created];
     return `INSERT OR IGNORE INTO "ProspectVisit" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${vals.map(q).join(", ")});`;

@@ -96,6 +96,26 @@ async function recount(prisma: PrismaClient, reelId: string) {
   return prisma.reel.update({ where: { id: reelId }, data: { likeCount: likes, commentCount: comments }, select: { likeCount: true, commentCount: true } });
 }
 
+// Ordre mélangé, toujours le même pour un même nombre tiré (mulberry32 sur une empreinte de ce nombre).
+export function shuffledIds(ids: string[], seed: string, first: string | null = null): string[] {
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const rand = () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...ids];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  const at = first ? out.indexOf(first) : -1;
+  if (at > 0) out.unshift(...out.splice(at, 1));
+  return out;
+}
+
 export function publicReelsRouter(prisma: PrismaClient, config: { secret: string }) {
   const router = Router();
   const auth = requireCustomer(config.secret);
@@ -110,17 +130,32 @@ export function publicReelsRouter(prisma: PrismaClient, config: { secret: string
     return res.locals.customerId as string;
   }
 
-  // Le fil : vidéos en ligne dans l'ordre choisi, par pages (?apres=<id> de la dernière vue).
+  // Le fil : vidéos en ligne, mélangées à chaque ouverture de l'onglet. L'appli tire un nombre au hasard
+  // (?melange=) et le garde pendant qu'elle fait défiler : les pages suivantes (?apres=<id> de la dernière vue)
+  // suivent le même ordre, sans doublon. ?premier=<id> (lien partagé) met cette vidéo en tête.
   router.get("/reels", async (req, res) => {
     const me = await linkedCustomerId(prisma, req, config.secret);
     const after = typeof req.query.apres === "string" ? req.query.apres : null;
-    const rows = await prisma.reel.findMany({
-      where: { ...liveAdsWhere(new Date()), OR: [{ restaurantId: null }, { restaurant: liveRestaurant }] },
-      orderBy: [{ position: "asc" }, { createdAt: "desc" }, { id: "asc" }],
-      take: PAGE_SIZE + 1,
-      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      select: { id: true, title: true, caption: true, videoUrl: true, posterUrl: true, likeCount: true, commentCount: true, ...targetSelect },
-    });
+    const seed = typeof req.query.melange === "string" ? req.query.melange.slice(0, 40) : "";
+    const first = typeof req.query.premier === "string" ? req.query.premier.slice(0, 64) : null;
+    const where = { ...liveAdsWhere(new Date()), OR: [{ restaurantId: null }, { restaurant: liveRestaurant }] };
+    const select = { id: true, title: true, caption: true, videoUrl: true, posterUrl: true, likeCount: true, commentCount: true, ...targetSelect } as const;
+    let rows;
+    if (seed) {
+      const ids = shuffledIds((await prisma.reel.findMany({ where, select: { id: true }, orderBy: { id: "asc" }, take: 2000 })).map((r) => r.id), seed, first);
+      const start = after ? ids.indexOf(after) + 1 : 0;
+      const wanted = ids.slice(start, start + PAGE_SIZE + 1);
+      const found = new Map((await prisma.reel.findMany({ where: { id: { in: wanted } }, select })).map((r) => [r.id, r]));
+      rows = wanted.map((id) => found.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
+    } else {
+      rows = await prisma.reel.findMany({
+        where,
+        orderBy: [{ position: "asc" }, { createdAt: "desc" }, { id: "asc" }],
+        take: PAGE_SIZE + 1,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+        select,
+      });
+    }
     const page = rows.slice(0, PAGE_SIZE);
     const liked = me && page.length ? new Set((await prisma.reelLike.findMany({ where: { customerId: me, reelId: { in: page.map((r) => r.id) } }, select: { reelId: true } })).map((l) => l.reelId)) : new Set<string>();
     res.set("Cache-Control", "private, no-store");

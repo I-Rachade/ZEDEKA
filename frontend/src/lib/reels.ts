@@ -37,7 +37,14 @@ async function call<T>(path: string, init: { method?: string; body?: unknown } =
   return body as T;
 }
 
-export const fetchReels = (after?: string | null) => call<{ reels: Reel[]; next: string | null }>(`/reels${after ? `?apres=${encodeURIComponent(after)}` : ""}`);
+// Le fil est mélangé à chaque ouverture de l'onglet : `shuffle` est tiré une fois par ouverture et resservi pour
+// les pages suivantes. `first` : vidéo d'un lien partagé, montrée en premier.
+export const fetchReels = (opts: { after?: string | null; shuffle: string; first?: string | null }) => {
+  const q = new URLSearchParams({ melange: opts.shuffle });
+  if (opts.after) q.set("apres", opts.after);
+  if (opts.first) q.set("premier", opts.first);
+  return call<{ reels: Reel[]; next: string | null }>(`/reels?${q}`);
+};
 export const setLike = (id: string, liked: boolean) => call<{ liked: boolean; likeCount: number }>(`/reels/${id}/like`, { method: liked ? "PUT" : "DELETE" });
 export const fetchComments = (id: string) => call<ReelComment[]>(`/reels/${id}/comments`);
 export const postComment = (id: string, text: string) => call<{ comment: ReelComment; commentCount: number }>(`/reels/${id}/comments`, { method: "POST", body: { text } });

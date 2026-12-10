@@ -11,7 +11,7 @@ import { useT } from "@/lib/i18n/client";
 import { deleteComment, fetchComments, fetchReels, postComment, setLike, type Reel, type ReelComment } from "@/lib/reels";
 
 // Nouveautés : courtes vidéos de produits en plein écran, qui défilent d'un geste vers le haut, comme sur un
-// réseau social. La vidéo à l'écran joue en boucle (sans le son au départ, comme le veulent les navigateurs),
+// réseau social, dans un ordre mélangé à chaque ouverture. La vidéo à l'écran joue en boucle (sans le son au départ, comme le veulent les navigateurs),
 // les autres s'arrêtent. À droite : « j'aime » (ou double toucher sur la vidéo), commentaires et partage ;
 // en bas : le produit, son prix et « Commander », qui ouvre directement la fiche du plat ou du produit.
 
@@ -30,16 +30,16 @@ export default function NouveautesPage() {
   const [toast, setToast] = useState<string | null>(null);
   const feed = useRef<HTMLDivElement>(null);
   const loadingMore = useRef(false);
+  // Ordre mélangé, tiré à chaque ouverture de l'onglet et gardé pendant le défilement.
+  const shuffle = useRef(Math.random().toString(36).slice(2, 12));
 
   useEffect(() => {
-    fetchReels()
+    // Lien partagé (?v=<id>) : cette vidéo passe en premier.
+    const first = new URLSearchParams(window.location.search).get("v");
+    fetchReels({ shuffle: shuffle.current, first })
       .then((r) => {
         setReels(r.reels);
         setNext(r.next);
-        // Lien partagé (?v=<id>) : on ouvre directement sur cette vidéo.
-        const wanted = new URLSearchParams(window.location.search).get("v");
-        const at = wanted ? r.reels.findIndex((x) => x.id === wanted) : -1;
-        if (at > 0) requestAnimationFrame(() => feed.current?.children[at]?.scrollIntoView({ block: "start" }));
       })
       .catch((e: Error) => setError(e.message));
   }, []);
@@ -62,7 +62,7 @@ export default function NouveautesPage() {
   useEffect(() => {
     if (!reels || !next || loadingMore.current || active < reels.length - 3) return;
     loadingMore.current = true;
-    fetchReels(next)
+    fetchReels({ after: next, shuffle: shuffle.current })
       .then((r) => {
         setReels((cur) => [...(cur ?? []), ...r.reels.filter((x) => !(cur ?? []).some((c) => c.id === x.id))]);
         setNext(r.next);

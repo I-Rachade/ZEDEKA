@@ -10,7 +10,7 @@ import { daySummary, WEEK } from "@/components/panel/OpeningHoursEditor";
 import { DAYS } from "@/lib/restaurant";
 import { fcfa, soldOut, type MenuItem, type ParcelPricing, type Restaurant } from "@/lib/api";
 import { useDeliveryFee } from "@/lib/deliveryQuote";
-import { distanceKm, km, locateMe, usePosition } from "@/lib/customer";
+import { distanceKm, km, restorePosition, usePosition } from "@/lib/customer";
 import { useT } from "@/lib/i18n/client";
 import { FAVORITES_KEY, useStored, writeStored } from "@/lib/device";
 import { initials, patternClass } from "@/lib/pattern";
@@ -74,7 +74,7 @@ export default function RestaurantView({
   // la livraison s'affiche tout de suite pour sa distance au restaurant. Refus ou GPS éteint : dernière position connue,
   // sinon « dès » le minimum. À table, rien à livrer.
   useEffect(() => {
-    if (!table) void locateMe();
+    if (!table) void restorePosition();
   }, [table]);
   const distance = position ? distanceKm(position, restaurant) : null;
   // Prix de la livraison : les frais exacts pour la distance entre la position du client et le restaurant, comme à la

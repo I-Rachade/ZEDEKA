@@ -9,7 +9,7 @@ import { ZED_COLORS } from "@/lib/zed";
 import { moduleOn, useModuleText, useServices, type ServiceModule } from "@/lib/services";
 import { RECENT_KEY, useStored, type RecentOrder } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
-import { customerFetch, getPlace, locateMe, useSession } from "@/lib/customer";
+import { customerFetch, restorePosition, useSession } from "@/lib/customer";
 import { ticketFrom, useRealtime } from "@/lib/realtime";
 import OngoingPill from "./OngoingPill";
 import { ServiceTrio, TRIO_MODULES } from "./ServiceCards";
@@ -46,7 +46,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Position du client relevée dès l'ouverture de l'appli (le téléphone demande son accord la première fois) : elle
   // donne les frais exacts de chaque restaurant. Adresse enregistrée choisie : c'est elle qui sert, pas le GPS.
   useEffect(() => {
-    if (!getPlace()?.addressId) void locateMe();
+    void restorePosition();
   }, []);
   // Temps réel : commandes en cours et messages relus dès qu'ils changent (client connecté).
   const session = useSession();

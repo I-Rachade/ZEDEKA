@@ -14,6 +14,7 @@ import { ticketFrom, useRealtime } from "@/lib/realtime";
 import OngoingPill from "./OngoingPill";
 import { ServiceTrio, TRIO_MODULES } from "./ServiceCards";
 import { LogoMark } from "@/components/Logo";
+import { NEWS_HREF, NewsBubble, useNewsNudge } from "./NewsNudge";
 
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/app", label: "Accueil", icon: "home" },
@@ -26,6 +27,7 @@ const TABS: { href: string; label: string; icon: IconName }[] = [
 // Cadre de l'application client : contenu sur la largeur d'un téléphone, barre d'onglets en bas.
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const news = useNewsNudge(pathname ?? "");
   const tr = useT();
   const cart = useCart();
   const count = cartCount(cart);
@@ -139,17 +141,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               </li>
             ) : (
-              <li key={t.href}>
+              <li key={t.href} className="relative">
+                {t.href === NEWS_HREF && news.bubble && <NewsBubble onClose={news.close} />}
                 <Link
                   href={t.href}
                   aria-current={active(t.href) ? "page" : undefined}
-                  className={`flex flex-col items-center gap-1 pb-2 pt-2 text-[11px] font-medium transition-colors ${active(t.href) ? "text-emerald-600" : "text-stone-500"}`}
+                  className={`relative flex flex-col items-center gap-1 pb-2 pt-2 text-[11px] font-medium transition-colors ${active(t.href) ? "text-emerald-600" : "text-stone-500"}`}
                 >
+                  {t.href === NEWS_HREF && news.fresh && (
+                    // Point rouge : des vidéos que le client n'a pas encore regardées depuis un jour.
+                    <span className="anim-ring absolute left-1/2 top-1.5 ml-2 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-hidden="true" />
+                  )}
                   {t.href === "/app" ? (
                     // Onglet Accueil : le logo Zedeka à la place de la maison (en couleur quand l'onglet est ouvert).
                     <LogoMark className={`h-[26px] w-[26px] transition ${active(t.href) ? "" : "opacity-60 grayscale"}`} />
                   ) : (
-                    <Icon name={t.icon} className={`h-[26px] w-[26px] ${active(t.href) ? "glow-icon" : ""}`} />
+                    <Icon name={t.icon} className={`h-[26px] w-[26px] ${active(t.href) ? "glow-icon" : ""} ${t.href === NEWS_HREF && news.fresh ? "anim-nudge text-emerald-700" : ""}`} />
                   )}
                   {tr(t.label)}
                 </Link>

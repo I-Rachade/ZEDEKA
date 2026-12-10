@@ -72,11 +72,19 @@ describe("adresse de livraison des repas", () => {
     expect(state.orders[0].termsAcceptedAt).toBeInstanceOf(Date);
   });
 
-  it("facturation par zone : prix fixe de la zone du point de livraison", async () => {
+  it("plus de prix par zone : un ancien réglage « par zone » suit la grille, selon la distance", async () => {
     const { app, state } = db({ foodPricingMode: "ZONE" });
     const res = await request(app).post("/api/orders").send({ ...order, latitude: 6.1475, longitude: 1.2125 }).expect(201);
-    expect(res.body.total).toBe(3500);
-    expect(state.orders[0]).toMatchObject({ zoneId: "z-adidogome", distanceKm: 3.4, deliveryFee: 1500 });
+    // 3,4 km : 1re tranche de la grille (500 F), le prix de la zone (1 500 F) est ignoré.
+    expect(res.body.total).toBe(2500);
+    expect(state.orders[0]).toMatchObject({ zoneId: "z-adidogome", distanceKm: 3.4, deliveryFee: 500 });
+  });
+
+  it("donne à l'avance les frais exacts jusqu'à la position du client (page du restaurant, caisse)", async () => {
+    const { app } = db();
+    const res = await request(app).get("/api/restaurants/chez-ama/delivery-fee?latitude=6.1475&longitude=1.2125").expect(200);
+    expect(res.body).toEqual({ distanceKm: 3.4, deliveryFee: 550 });
+    await request(app).get("/api/restaurants/chez-ama/delivery-fee").expect(400);
   });
 
   it("refuse une commande sans les conditions acceptées", async () => {
@@ -99,11 +107,10 @@ describe("adresse de livraison des repas", () => {
     expect(res.body.error).toContain("point de livraison");
   });
 
-  it("accepte encore zone et adresse écrite des anciens écrans, au km depuis le centre de la zone", async () => {
+  it("accepte encore zone et adresse écrite des anciens écrans, sans position : le minimum (pas de centre de zone)", async () => {
     const { app, state } = db();
     await request(app).post("/api/orders").send({ ...order, zoneId: "z-adidogome", address: "Adidogomé, près du rond-point" }).expect(201);
-    // 4,7 km entre le restaurant et le centre d'Adidogomé : 4,7 × 150 = 705, arrondi à 750 (le tarif de la zone est ignoré).
-    expect(state.orders[0]).toMatchObject({ zoneId: "z-adidogome", deliveryFee: 750, latitude: null });
+    expect(state.orders[0]).toMatchObject({ zoneId: "z-adidogome", deliveryFee: 500, latitude: null });
   });
 
   it("à emporter : ni point ni frais, zone du restaurant", async () => {

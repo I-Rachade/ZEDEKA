@@ -109,8 +109,9 @@ export const variantsInput = z.object({
 export const itemAddonsInput = z.object({ addonIds: z.array(z.string()).max(30) });
 export const addonInput = z.object({ name: z.string().trim().min(1).max(60), price: amount, available: z.boolean().default(true) });
 
-// Une zone sert à placer les livreurs et à répartir les courses. Son prix fixe (deliveryFee) s'applique quand
-// les réglages facturent la livraison par zone (repas ou colis) ; au km, il est ignoré.
+
+// Une zone sert seulement à placer les livreurs et à répartir les courses. Le prix de la livraison ne dépend plus
+// de la zone (09/12/2026) : son prix fixe (deliveryFee) est ignoré.
 const zoneInput = z.object({
   name: z.string().trim().min(2),
   deliveryFee: amount.default(0),
@@ -166,8 +167,8 @@ const settingsInput = z.object({
   foodMinFee: z.number().int().min(0).max(1_000_000),
   foodPerKmFee: z.number().int().min(0).max(100_000),
   foodMaxFee: z.number().int().min(0).max(1_000_000),
-  foodPricingMode: z.enum(["GRID", "KM", "ZONE"]),
-  parcelPricingMode: z.enum(["GRID", "KM", "ZONE"]),
+  foodPricingMode: z.enum(["GRID", "KM"]),
+  parcelPricingMode: z.enum(["GRID", "KM"]),
   zedPricingMode: z.enum(["GRID", "KM"]),
   gridTier1Km: z.number().int().min(1).max(100),
   gridTier1Fee: z.number().int().min(0).max(1_000_000),

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/panel/icons";
-import { distanceKm, locateMe, usePlace, usePosition } from "@/lib/customer";
+import { distanceKm, locateMe, usePosition } from "@/lib/customer";
 import { useT } from "@/lib/i18n/client";
 import { useRestaurants } from "../data";
 import { CUISINES } from "../cuisines";
@@ -28,7 +28,6 @@ type Sort = "default" | "near" | "fast" | "top";
 
 // Recherche : champ, tuiles de catégories (comme l'accueil), pastilles de filtres et de tri, liste avec photos.
 export default function FoodHome() {
-  const place = usePlace();
   const position = usePosition();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
@@ -42,7 +41,7 @@ export default function FoodHome() {
     const timer = setTimeout(() => setQ(text.trim()), 250);
     return () => clearTimeout(timer);
   }, [text]);
-  const results = useRestaurants(place?.zoneId, q.length >= 2 ? q : "");
+  const results = useRestaurants(q.length >= 2 ? q : "");
   // Services du bouton du milieu qui répondent à la recherche (ouverts ou annoncés).
   const services = useServices();
   const moduleText = useModuleText();

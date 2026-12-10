@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Frais de livraison exacts partout, plus de prix par zone
+
+- La position du client est relevée dès l'ouverture de l'appli (accord demandé la première fois). Accueil et recherche affichent les frais exacts de chaque restaurant (« Livraison 1 000 FCFA »), calculés comme à la commande : distance par la route entre le client et le restaurant (un seul appel pour toute la liste).
+- Page du restaurant et caisse : le même prix exact, donné par l'API (`/api/restaurants/:slug/delivery-fee`).
+- Plus de facteur de zone dans le prix : le mode « Par zone » disparaît des Réglages (un ancien réglage « Par zone » se lit comme la grille), le prix de zone disparaît de l'écran Zones, et une position inconnue n'est plus remplacée par le centre d'une zone. Les zones restent pour placer les livreurs et répartir les courses ; aucune donnée supprimée.
+- La position du client reste seulement en mémoire, jamais gardée sur le téléphone (décision du 10/12/2026) : relevée à chaque ouverture (adresse enregistrée choisie : sa position, relue sur le compte). L'ancienne copie `zedeka.position` est effacée.
+- « Livrer à » : « Ma position actuelle » ou une adresse enregistrée (avec sa position) ; plus de liste de zones. Position refusée : « dès » reste affiché, avec « Voir les frais exacts ».
+
 ### Page restaurant : position du client relevée à l'ouverture
 
 - Dès l'ouverture de la page d'un restaurant, l'appli relève la position du client (son accord est demandé la première fois) : la case « Livraison » montre tout de suite le prix pour sa distance au restaurant. Refus ou GPS éteint : dernière position connue, sinon « dès » le minimum. Pas de demande à table (QR code).

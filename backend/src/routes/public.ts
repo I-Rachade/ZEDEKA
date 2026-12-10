@@ -5,8 +5,8 @@ import { driverPhotoFor } from "../driverDocuments.js";
 import { type NextFunction, type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { foodDeliveryFee, foodDistanceKm, nearestZone, PARCEL_ZONE_ID, priceGrid, timeSurcharge, pricingMode, zoneForPoint } from "../delivery.js";
-import { foodRoadKm } from "../roadDistance.js";
+import { foodDeliveryFee, PARCEL_ZONE_ID, priceGrid, timeSurcharge, pricingMode, zoneForPoint } from "../delivery.js";
+import { foodRoadKm, roadKmFrom } from "../roadDistance.js";
 import { availability, parseHours } from "../openingHours.js";
 import { foodDetails, formatFcfa, normalizeCode, priceOrder, whatsappMessage, whatsappUrl } from "../pricing.js";
 import { fold } from "../customer.js";
@@ -216,17 +216,19 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     ]));
     const badgeOf = new Map(shopPromos.map((p) => [p.restaurantId, p.kind === "PERCENT" ? `-${p.value} %` : p.kind === "FREE_DELIVERY" ? "Offerte" : `-${p.value} F`]));
     const ratingOf = new Map(ratings.map((g) => [g.restaurantId, { avg: Math.round((g._avg.restaurantRating ?? 0) * 10) / 10, count: g._count.restaurantRating }]));
-    // Frais affichés : au km entre le restaurant et le client (ou le centre de sa zone) ; sinon « dès » le minimum.
-    // Facturation par zone : prix de la zone du client (choisie, ou déduite de sa position) ; sinon « dès » le moins cher.
+    // Frais affichés : les frais exacts de la commande, selon la distance par la route entre la position du client
+    // et le restaurant (même calcul qu'à la commande). Sans position du client : « dès » la 1re tranche. Pas de zone.
     const zone = zones.find((z) => z.id === zoneId);
-    const byZone = pricingMode(settings.foodPricingMode) === "ZONE";
-    // Même ordre qu'à la commande : la zone du point de livraison (position du client) d'abord, puis la zone choisie.
-    const clientZone = (byZone && client ? zones.find((z) => z.id === nearestZone(client, zones, restaurants)) : undefined) ?? zone;
-    const cheapestZone = zones.length ? Math.min(...zones.map((z) => z.deliveryFee)) : settings.foodMinFee;
-    const feeFor = (r: { latitude: number | null; longitude: number | null; zoneId: string | null }) => {
-      if (byZone) return clientZone ? { deliveryFee: clientZone.deliveryFee, feeFrom: false } : { deliveryFee: cheapestZone, feeFrom: true };
-      const km = foodDistanceKm({ point: client, zone }, { point: r, zone: zones.find((z) => z.id === r.zoneId) });
-      return { deliveryFee: foodDeliveryFee(settings, km), feeFrom: km === null };
+    const restaurantPoint = (r: { latitude: number | null; longitude: number | null; zoneId: string | null }) => {
+      const z = zones.find((x) => x.id === r.zoneId);
+      const p = r.latitude !== null && r.longitude !== null ? r : z && z.latitude !== null && z.longitude !== null ? z : null;
+      return p ? { latitude: p.latitude as number, longitude: p.longitude as number } : null;
+    };
+    const kms = client ? await roadKmFrom(client, restaurants.map(restaurantPoint)) : restaurants.map(() => null);
+    const kmOf = new Map(restaurants.map((r, i) => [r.id, kms[i]]));
+    const feeFor = (r: { id: string }) => {
+      const km = kmOf.get(r.id) ?? null;
+      return { deliveryFee: foodDeliveryFee(settings, km), feeFrom: km === null, distanceKm: km };
     };
 
     const list = restaurants
@@ -263,6 +265,26 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       // Ouverts d'abord, les mis en avant en tête, puis ceux de la zone du client.
       .sort((a, b) => Number(b.availability.open) - Number(a.availability.open) || Number(b.sponsored) - Number(a.sponsored) || Number(b.sameZone) - Number(a.sameZone));
     res.json(list);
+  });
+
+  // Frais exacts de livraison d'un restaurant jusqu'à la position du client (page du restaurant, caisse) : même
+  // calcul que la commande, distance par la route, sans facteur de zone.
+  router.get("/restaurants/:slug/delivery-fee", async (req, res) => {
+    const at = z.object({ latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180) }).safeParse(req.query);
+    if (!at.success) {
+      res.status(400).json({ error: "Position du client attendue" });
+      return;
+    }
+    const [restaurant, settings] = await Promise.all([
+      prisma.restaurant.findFirst({ where: { slug: req.params.slug, active: true }, select: { latitude: true, longitude: true, zone: { select: { latitude: true, longitude: true } } } }),
+      getSettings(prisma),
+    ]);
+    if (!restaurant) {
+      res.status(404).json({ error: "Restaurant introuvable" });
+      return;
+    }
+    const km = await foodRoadKm({ point: at.data }, { point: restaurant, zone: restaurant.zone });
+    res.json({ distanceKm: km, deliveryFee: foodDeliveryFee(settings, km) });
   });
 
   router.get("/restaurants/:slug", async (req, res) => {
@@ -498,12 +520,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
 
-    // Prix au km entre le restaurant et le point de livraison (tarif repas des réglages). Position inconnue d'un
-    // côté : centre de la zone choisie par le client, ou de la zone du restaurant ; sinon le minimum.
+    // Prix selon la distance par la route entre le restaurant et le point de livraison, sans facteur de zone.
+    // Restaurant sans position : centre de sa zone. Point de livraison inconnu : la 1re tranche.
     const restaurantZone = zones.find((z) => z.id === restaurant.zoneId);
-    const km = await foodRoadKm({ point: drop, zone: zone.id === input.zoneId ? zone : null }, { point: restaurant, zone: restaurantZone });
-    // Facturation par zone (réglages) : prix de la zone de livraison retenue ci-dessus.
-    const fee = delivery ? foodDeliveryFee(settings, km, zone) : 0;
+    const km = await foodRoadKm({ point: drop }, { point: restaurant, zone: restaurantZone });
+    const fee = delivery ? foodDeliveryFee(settings, km) : 0;
 
     let priced;
     try {

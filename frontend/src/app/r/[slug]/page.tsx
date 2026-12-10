@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { type ParcelPricing, type Restaurant, type Zone } from "@/lib/api";
+import { type ParcelPricing, type Restaurant } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { serverGet } from "@/lib/serverApi";
 import { SITE_URL } from "@/lib/site";
@@ -67,10 +67,9 @@ function restaurantJsonLd(r: Restaurant) {
 
 export default async function RestaurantPage({ params }: Props) {
   const { slug } = await params;
-  // Tarif des repas et zones : prix de la livraison affiché selon la distance entre le client et le restaurant.
-  const [restaurant, zones, policies] = await Promise.all([
+  // Tarif des repas : aperçu du prix de la livraison selon la distance entre le client et le restaurant.
+  const [restaurant, policies] = await Promise.all([
     getRestaurant(slug),
-    serverGet<Zone[]>("/api/zones").catch(() => null),
     serverGet<{ foodPricing?: ParcelPricing }>("/api/policies").catch(() => null),
   ]);
   if (!restaurant) notFound();
@@ -80,7 +79,7 @@ export default async function RestaurantPage({ params }: Props) {
     <>
       {/* nosemgrep: react-dangerouslysetinnerhtml -- JSON-LD produit par JSON.stringify, « < » échappé. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ld }} />
-      <RestaurantView restaurant={restaurant} zones={zones ?? []} pricing={policies?.foodPricing ?? null} />
+      <RestaurantView restaurant={restaurant} pricing={policies?.foodPricing ?? null} />
     </>
   );
 }

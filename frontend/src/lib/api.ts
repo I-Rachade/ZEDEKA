@@ -204,7 +204,7 @@ export type LocationAnswer = { status: "PENDING" | "OPENED" | "SHARED" | "DECLIN
 // Grille par tranches (mode GRID) : 1re tranche jusqu'à tier1Km inclus, 2e jusqu'à tier2Km inclus, 3e au-delà.
 // surcharge : supplément de nuit ou de week-end en cours, calculé par l'API au moment de la lecture (0 : aucun).
 export type PriceGrid = { gridTier1Km: number; gridTier1Fee: number; gridTier2Km: number; gridTier2Fee: number; gridTier3Fee: number; surcharge?: number };
-export type ParcelPricing = { mode?: "GRID" | "KM" | "ZONE"; minFee: number; perKmFee: number; maxFee: number | null; grid?: PriceGrid };
+export type ParcelPricing = { mode?: "GRID" | "KM"; minFee: number; perKmFee: number; maxFee: number | null; grid?: PriceGrid };
 export const GRID_DEFAULT: PriceGrid = { gridTier1Km: 5, gridTier1Fee: 500, gridTier2Km: 10, gridTier2Fee: 1000, gridTier3Fee: 1500 };
 
 export type CreatedOrder = { code: string; total: number; receiptKey?: string | null; whatsappUrl: string; locationLink?: LocationLink | null; awaitingPosition?: boolean; priceToConfirm?: boolean };
@@ -412,12 +412,15 @@ export function parcelFee(t: ParcelPricing, km: number | null): number {
   return Math.min(Math.max(Math.ceil((km * t.perKmFee) / 50) * 50, t.minFee), t.maxFee ?? Infinity);
 }
 
-// Même règle que l'API : par zone, prix fixe de la zone de livraison ; sinon (ou zone inconnue) tarif au km.
-export const byZone = (t: ParcelPricing | null | undefined, zone: Zone | null | undefined): zone is Zone & { deliveryFee: number } =>
-  t?.mode === "ZONE" && !!zone && zone.deliveryFee !== undefined;
-export function deliveryPrice(t: ParcelPricing, km: number | null, zone?: Zone | null): number {
-  return byZone(t, zone) ? zone.deliveryFee : parcelFee(t, km);
+// Même règle que l'API : selon la distance seulement (grille par tranches ou au km), sans facteur de zone.
+export function deliveryPrice(t: ParcelPricing, km: number | null): number {
+  return parcelFee(t, km);
 }
+
+// Frais exacts d'un restaurant jusqu'à la position du client, calculés par l'API comme à la commande (par la route).
+export type DeliveryQuote = { distanceKm: number | null; deliveryFee: number };
+export const deliveryQuote = (slug: string, p: { latitude: number; longitude: number }) =>
+  apiGet<DeliveryQuote>(`/api/restaurants/${encodeURIComponent(slug)}/delivery-fee?latitude=${p.latitude.toFixed(5)}&longitude=${p.longitude.toFixed(5)}`);
 
 // Recherche de lieu pour la carte : nom (quartier, rue, marché…) ou lien Google Maps collé.
 export type PlaceResult = { latitude: number; longitude: number; name: string; detail: string };

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { InstallPrompt } from "@/components/AppRuntime";
 import { Icon } from "@/components/panel/icons";
-import { distanceKm, usePlace, usePosition, useSession, type AppRestaurant } from "@/lib/customer";
+import { distanceKm, usePosition, useSession, type AppRestaurant } from "@/lib/customer";
 import { FAVORITES_KEY, useHydrated, useStored, writeStored } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import { useRestaurants } from "./data";
@@ -42,9 +42,8 @@ export default function AppHome() {
   const hydrated = useHydrated();
   const session = useSession();
   const unread = useUnreadMessages(Boolean(session));
-  const place = usePlace();
   const position = usePosition();
-  const restaurants = useRestaurants(place?.zoneId);
+  const restaurants = useRestaurants();
   const [cuisine, setCuisine] = useState<string | null>(null);
   const [chips, setChips] = useState<Chip[]>([]);
   const favorites = useStored<string[]>(FAVORITES_KEY);
@@ -97,12 +96,12 @@ export default function AppHome() {
           .map((r) => ({ r, d: distanceKm(position, r) ?? 1e9 }))
           .sort((a, b) => a.d - b.d)
           .map((x) => x.r)
-      : open.filter((r) => r.sameZone);
+      : [];
     const top = [...open].filter((r) => (r.rating?.count ?? 0) >= 3).sort((a, b) => (b.rating?.avg ?? 0) - (a.rating?.avg ?? 0));
     return [
       { key: "fast", title: t("Livraison rapide · {n} min ou moins", { n: FAST_MIN }), items: fast },
       { key: "free", title: t("Livraison offerte"), items: free },
-      { key: "near", title: position ? t("Près de vous") : t("Dans votre zone"), items: near },
+      { key: "near", title: t("Près de vous"), items: near },
       { key: "top", title: t("Les mieux notés"), items: top },
     ].filter((row) => row.items.length >= 2);
   }, [open, position, t]);
@@ -254,13 +253,14 @@ export default function AppHome() {
               <section id="tous" className="scroll-mt-4 px-4">
                 <div className="flex items-end justify-between">
                   <h2 className="text-[20px] font-bold">{cuisine ? cuisineLabel : t("Tous les restaurants")}</h2>
-                  {!place && hydrated && (
+                  {/* Position refusée ou pas encore connue : les frais restent « dès » ; un geste pour avoir les frais exacts. */}
+                  {!position && hydrated && (
                     <button
                       type="button"
                       onClick={() => document.querySelector<HTMLButtonElement>("[data-place-picker]")?.click()}
                       className="hit inline-flex items-center gap-1 text-[14px] font-medium text-emerald-700"
                     >
-                      <Icon name="pin" className="h-3.5 w-3.5" /> {t("Voir les frais de ma zone")}
+                      <Icon name="pin" className="h-3.5 w-3.5" /> {t("Voir les frais exacts")}
                     </button>
                   )}
                 </div>

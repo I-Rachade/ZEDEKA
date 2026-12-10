@@ -5,6 +5,7 @@ import {
   foodRoadKm,
   parcelRoadKm,
   roadKm,
+  roadKmFrom,
 } from "./roadDistance.js";
 
 // Deux points de Lomé à environ 2,6 km à vol d'oiseau.
@@ -88,5 +89,29 @@ describe("distance par la route pour le prix", () => {
       await parcelRoadKm(a, { latitude: null, longitude: null }),
     ).toBeNull();
     expect(await parcelRoadKm(a, b)).toBe(6);
+  });
+});
+
+describe("frais exacts de la liste des restaurants : un seul appel pour tous", () => {
+  it("distance par la route vers chaque restaurant, ligne droite si la route manque", async () => {
+    const urls: string[] = [];
+    configureRoadDistance({
+      routeFetcher: async (url) => {
+        urls.push(url);
+        return new Response(JSON.stringify({ code: "Ok", distances: [[0, 5400, null]] }), { status: 200 });
+      },
+    });
+    const c = { latitude: 6.14, longitude: 1.22 };
+    const kms = await roadKmFrom(a, [b, c, null]);
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("/table/v1/driving/");
+    expect(kms[0]).toBe(5.4);
+    expect(kms[1]).toBeCloseTo(1.2, 0);
+    expect(kms[2]).toBeNull();
+  });
+
+  it("sans serveur : ligne droite", async () => {
+    const kms = await roadKmFrom(a, [b]);
+    expect(kms[0]).toBeCloseTo(2.6, 1);
   });
 });

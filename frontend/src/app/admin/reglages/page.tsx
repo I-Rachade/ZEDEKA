@@ -24,8 +24,8 @@ type Settings = {
   foodMinFee: number;
   foodPerKmFee: number;
   foodMaxFee: number;
-  // Facturation de la livraison : GRID (grille par tranches), KM (tarif au km ci-dessous) ou ZONE (prix fixe de chaque zone, écran Zones).
-  foodPricingMode: "GRID" | "KM" | "ZONE";
+  // Facturation de la livraison : GRID (grille par tranches) ou KM (tarif au km ci-dessous). Plus de prix par zone (09/12/2026).
+  foodPricingMode: "GRID" | "KM" | "ZONE"; // « ZONE » : ancien réglage, lu comme la grille
   parcelPricingMode: "GRID" | "KM" | "ZONE";
   zedPricingMode: "GRID" | "KM";
   gridTier1Km: number;
@@ -297,7 +297,7 @@ export default function SettingsPage() {
   if (error) return <ErrorNote message={error} />;
   if (!data) return <Loading />;
 
-  const section = (title: string, fields: typeof FIELDS, modeKey?: ModeKey, zoneMode = true) => (
+  const section = (title: string, fields: typeof FIELDS, modeKey?: ModeKey) => (
     <Card title={title}>
       <form
         onSubmit={async (e) => {
@@ -321,7 +321,7 @@ export default function SettingsPage() {
           <fieldset className="space-y-2 text-sm">
             <legend className="font-medium">{t("Facturer la livraison")}</legend>
             <label className="flex items-start gap-2">
-              <input type="radio" name={modeKey} value="GRID" defaultChecked={data[modeKey] === "GRID"} className="mt-1 accent-emerald-600" />
+              <input type="radio" name={modeKey} value="GRID" defaultChecked={data[modeKey] === "GRID" || data[modeKey] === "ZONE"} className="mt-1 accent-emerald-600" />
               <span>
                 <span className="font-medium">{t("Grille par tranches")}</span>
                 <span className="block text-stone-500">{t("Prix fixe par tranche de distance, réglé dans « Grille de prix ».")}</span>
@@ -334,15 +334,6 @@ export default function SettingsPage() {
                 <span className="block text-stone-500">{t("Prix selon la distance, avec le tarif ci-dessous.")}</span>
               </span>
             </label>
-            {zoneMode && <label className="flex items-start gap-2">
-              <input type="radio" name={modeKey} value="ZONE" defaultChecked={data[modeKey] === "ZONE"} className="mt-1 accent-emerald-600" />
-              <span>
-                <span className="font-medium">{t("Par zone")}</span>
-                <span className="block text-stone-500">
-                  {t("Prix fixe de la zone de livraison, défini dans l'écran Zones. Hors zone ou sans position, le tarif au km s'applique.")}
-                </span>
-              </span>
-            </label>}
           </fieldset>
         )}
         {fields.map((field) => (
@@ -483,7 +474,7 @@ export default function SettingsPage() {
           {saved === "ZedekaWhatsapp" && <span className="text-emerald-700">{t("Enregistré")}</span>}
         </form>
       </Card>
-      {section("Plan et appels Zed", ZED_FIELDS, "zedPricingMode", false)}
+      {section("Plan et appels Zed", ZED_FIELDS, "zedPricingMode")}
       {section("Livreurs et annulations", FIELDS)}
       {section("Commerces partenaires", VENDOR_FIELDS)}
       <div id="leasing">{section("Leasing de motos", LEASE_FIELDS)}</div>

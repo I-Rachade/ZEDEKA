@@ -6,6 +6,7 @@
 import { distanceKm, type Point } from "./delivery.js";
 import {
   fetchRoute,
+  fetchTableMeters,
   MAX_ROUTE_KM,
   validPoint,
   type RouteFetcher,
@@ -95,4 +96,36 @@ export async function parcelRoadKm(
   const b = pointOf(drop);
   if (!a || !b) return null;
   return roadKm(a, b);
+}
+
+// Liste des restaurants : distance par la route du client vers chacun, en un seul appel, comme à la commande
+// (jamais plus courte que la ligne droite). Attente courte pour ne pas ralentir l'accueil : au-delà, la ligne
+// droite. Point inconnu d'un côté : null.
+const LIST_TIMEOUT_MS = 3_000;
+export async function roadKmFrom(client: Point, points: (Point | null)[]): Promise<(number | null)[]> {
+  const lines = points.map((p) => (p ? straight(client, p) : null));
+  const asked = points.map((p, i) => ({ p, i })).filter((x): x is { p: Point; i: number } => !!x.p && validPoint(x.p) && lines[x.i]! > 0 && lines[x.i]! <= MAX_ROUTE_KM);
+  if (!routing || !validPoint(client) || !asked.length) return lines;
+  const timeoutMs = Math.min(routing.timeoutMs ?? LIST_TIMEOUT_MS, LIST_TIMEOUT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const meters = await Promise.race([
+      fetchTableMeters(client, asked.map((x) => x.p), { baseUrl: routing.routingUrl, fetcher: routing.routeFetcher, timeoutMs }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+    if (!meters) return lines;
+    const out = [...lines];
+    asked.forEach((x, j) => {
+      const m = meters[j];
+      if (m !== null && m !== undefined) out[x.i] = Math.max(lines[x.i]!, Math.round(m / 100) / 10);
+    });
+    return out;
+  } catch (e) {
+    console.error("liste : distances par la route indisponibles, ligne droite", e);
+    return lines;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

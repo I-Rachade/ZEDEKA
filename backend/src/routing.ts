@@ -108,6 +108,29 @@ export async function fetchRoute(from: LatLng, to: LatLng, opts: { baseUrl?: str
   return route;
 }
 
+// Distances par la route d'un point vers plusieurs (un seul appel au service « table ») : en mètres, null si
+// aucune route. Sert aux frais exacts de la liste des restaurants (un appel pour tous les restaurants).
+type OsrmTable = { code: string; distances?: (number | null)[][] };
+const tableCache = new Map<string, { at: number; meters: (number | null)[] }>();
+export async function fetchTableMeters(from: LatLng, to: LatLng[], opts: { baseUrl?: string; fetcher?: RouteFetcher; timeoutMs?: number } = {}): Promise<(number | null)[] | null> {
+  if (!to.length) return [];
+  const k = `${key(from)}>${to.map(key).join(";")}`;
+  const hit = tableCache.get(k);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.meters;
+  const base = (opts.baseUrl || DEFAULT_ROUTING_URL).replace(/\/+$/, "");
+  const coords = [from, ...to].map((p) => `${coord(p.longitude, 180)},${coord(p.latitude, 90)}`).join(";");
+  const url = `${base}/table/v1/driving/${coords}?sources=0&annotations=distance`;
+  const res = await (opts.fetcher ?? fetch)(url, { headers: { "User-Agent": "Zedeka/1.0 (livraison a Lome)" }, signal: AbortSignal.timeout(opts.timeoutMs ?? 8000) });
+  if (!res.ok) throw new Error(`Distances indisponibles (${res.status})`);
+  const body = (await res.json()) as OsrmTable;
+  const row = body.code === "Ok" ? body.distances?.[0] : undefined;
+  if (!row || row.length !== to.length + 1) return null;
+  const meters = row.slice(1).map((m) => (typeof m === "number" ? Math.round(m) : null));
+  if (tableCache.size >= CACHE_MAX) tableCache.delete(tableCache.keys().next().value as string);
+  tableCache.set(k, { at: Date.now(), meters });
+  return meters;
+}
+
 // Itinéraire demandé d'abord à notre serveur (primary, qui reçoit le chemin « /route/v1/… ») ; s'il ne répond pas ou
 // échoue, au serveur de secours, pour ne pas laisser le livreur sans tracé.
 export function withFallback(primary: (path: string) => Promise<Response>, fallbackBase: string, fallback: RouteFetcher = fetch): RouteFetcher {

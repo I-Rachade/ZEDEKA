@@ -35,12 +35,14 @@ function writeSnapshot<T>(name: string, k: string, d: T) {
   }
 }
 
-// snapshot : nom de la copie gardée et paramètres qu'elle doit partager avec l'écran (par défaut, toutes les dépendances).
+// snapshot : nom de la copie gardée et paramètres qu'elle doit partager avec l'écran (aucun par défaut).
 function useLoad<T>(load: (() => Promise<T>) | null, deps: unknown[], snapshot?: { name: string; match?: unknown[] }): Loadable<T> {
   const [state, setState] = useState<{ data: T | null; error: string | null; key: string | null }>({ data: null, error: null, key: null });
   const [tick, setTick] = useState(0);
   const [quiet, setQuiet] = useState(0);
-  const snapKey = JSON.stringify(snapshot?.match ?? deps);
+  // Clé de la copie gardée : seulement les paramètres « match » (jamais la position du client, qui n'a pas à être
+  // recopiée dans le stockage de l'appareil).
+  const snapKey = snapshot ? JSON.stringify(snapshot.match ?? []) : "";
   const key = JSON.stringify([...deps, tick]);
   useEffect(() => {
     if (!load) return;
@@ -79,19 +81,18 @@ export function useZones() {
   return useLoad(() => (zonesCache ??= apiGet<Zone[]>("/api/zones").then((z) => z ?? [])), [], { name: "zones" });
 }
 
-// Frais de livraison au km depuis la dernière position connue du client, sinon prix de sa zone.
-export function useRestaurants(zoneId: string | undefined, q = "") {
+// Frais de livraison exacts depuis la position du client (téléphone ou adresse choisie) ; sans position, « dès ».
+export function useRestaurants(q = "") {
   const position = usePosition();
   const params = new URLSearchParams();
-  if (zoneId) params.set("zoneId", zoneId);
   if (q) params.set("q", q);
   if (position) {
     params.set("latitude", position.latitude.toFixed(5));
     params.set("longitude", position.longitude.toFixed(5));
   }
-  return useLoad(() => apiGet<AppRestaurant[]>(`/api/restaurants?${params}`).then((r) => r ?? []), [zoneId, q, params.get("latitude"), params.get("longitude")], 
-    // Accueil : la liste gardée sert tant que la zone est la même ; les frais exacts arrivent avec la réponse fraîche.
-    q ? undefined : { name: "restaurants", match: [zoneId ?? null] },
+  return useLoad(() => apiGet<AppRestaurant[]>(`/api/restaurants?${params}`).then((r) => r ?? []), [q, params.get("latitude"), params.get("longitude")],
+    // Accueil : la liste gardée s'affiche tout de suite ; les frais exacts arrivent avec la réponse fraîche.
+    q ? undefined : { name: "restaurants", match: [] },
   );
 }
 

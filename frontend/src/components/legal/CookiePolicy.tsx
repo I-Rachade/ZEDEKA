@@ -7,7 +7,7 @@ const ITEMS: [string, string, string][] = [
   ["lang (cookie)", "Langue choisie (français ou anglais)", "1 an"],
   ["zedeka.customer, zedeka.driver, jetons de l'espace restaurant et de l'admin", "Session de connexion", "Jusqu'à la déconnexion"],
   ["zedeka.cart", "Panier en cours (un restaurant à la fois)", "Jusqu'à la commande ou au vidage"],
-  ["zedeka.place, zedeka.position, zedeka.contact, zedeka.recipients", "Point de livraison, coordonnées et destinataires pré-remplis", "Jusqu'à la déconnexion ou l'effacement"],
+  ["zedeka.place, zedeka.contact, zedeka.recipients", "Point de livraison, coordonnées et destinataires pré-remplis", "Jusqu'à la déconnexion ou l'effacement"],
   ["zedeka.recent, zedeka.ordered, zedeka.guest", "Commandes passées depuis cet appareil, pour les suivre sans compte", "Sur l'appareil, jusqu'à l'effacement"],
   ["zedeka.driver.queue, zedeka.driver.application", "Application livreur : actions en attente de réseau, candidature envoyée", "Jusqu'à l'envoi"],
   ["zedeka.installDismissed, zedeka.nativePushOff, " + COOKIE_NOTICE_KEY, "Choix d'affichage (installation, notifications, ce bandeau)", "Sur l'appareil"],

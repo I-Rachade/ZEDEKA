@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { tr } from "@/lib/i18n";
 import { API_URL, type Zone } from "./api";
 import { readStored, useStored, writeStored } from "./device";
@@ -138,19 +139,60 @@ export async function setPin(pin: string, currentPin?: string) {
   if (s) saveSession({ ...s, ...(token ? { token } : {}), hasPin: true });
 }
 
-// Adresse choisie sur l'appareil (accueil, panier) : une adresse enregistrée, ou seulement une zone.
-export type Place = { addressId?: string; zoneId: string; label: string };
+// Adresse enregistrée choisie sur l'appareil (accueil, panier). Sans adresse choisie, la position du téléphone sert.
+// zoneId : gardé pour les anciennes valeurs, il ne sert plus au prix.
+export type Place = { addressId?: string; zoneId?: string; label: string };
 
 const PLACE_KEY = "zedeka.place";
 export const usePlace = () => useStored<Place>(PLACE_KEY);
 export const getPlace = () => readStored<Place>(PLACE_KEY);
 export const savePlace = (p: Place | null) => writeStored(PLACE_KEY, p);
 
-// Dernière position connue du client (GPS ou adresse enregistrée), pour afficher les distances.
+// Dernière position connue du client (GPS ou adresse enregistrée), pour les distances et les frais exacts. Gardée
+// seulement en mémoire, jamais dans le stockage du téléphone (décision du 10/12/2026) : elle est relevée de nouveau
+// à chaque ouverture de l'appli.
 export type Position = { latitude: number; longitude: number };
-const POSITION_KEY = "zedeka.position";
-export const usePosition = () => useStored<Position>(POSITION_KEY);
-export const rememberPosition = (p: Position | null) => p && writeStored(POSITION_KEY, { latitude: p.latitude, longitude: p.longitude });
+let currentPosition: Position | null = null;
+const positionListeners = new Set<() => void>();
+const subscribePosition = (fn: () => void) => {
+  positionListeners.add(fn);
+  return () => positionListeners.delete(fn);
+};
+export const usePosition = () => useSyncExternalStore(subscribePosition, () => currentPosition, () => null);
+export const rememberPosition = (p: Position | null) => {
+  if (!p) return;
+  currentPosition = { latitude: p.latitude, longitude: p.longitude };
+  positionListeners.forEach((fn) => fn());
+};
+// Ancienne copie gardée sur le téléphone par les versions précédentes : effacée.
+if (typeof window !== "undefined") writeStored("zedeka.position", null);
+
+// Adresse enregistrée choisie : elle devient le point de livraison, et sa position sert au prix.
+export function chooseAddress(a: Address) {
+  savePlace({ addressId: a.id, zoneId: a.zone.id, label: a.label });
+  if (a.latitude !== null && a.longitude !== null) rememberPosition({ latitude: a.latitude, longitude: a.longitude });
+}
+
+// « Ma position actuelle » : plus d'adresse choisie, la position du téléphone est relevée.
+export function locateFromPhone() {
+  savePlace(null);
+  return locateMe();
+}
+
+// Ouverture de l'appli ou d'une page de restaurant : la position du client est relevée de nouveau (rien n'est gardé
+// sur le téléphone). Adresse enregistrée choisie : sa position, relue sur le compte ; sinon le GPS du téléphone.
+export async function restorePosition(): Promise<Position | null> {
+  if (currentPosition) return currentPosition;
+  const addressId = getPlace()?.addressId;
+  if (addressId && getSession()) {
+    const a = await customerFetch<Profile>("/me").then((p) => p.addresses.find((x) => x.id === addressId), () => undefined);
+    if (a && a.latitude !== null && a.longitude !== null) {
+      rememberPosition({ latitude: a.latitude, longitude: a.longitude });
+      return currentPosition;
+    }
+  }
+  return locateMe();
+}
 
 export function locateMe(): Promise<Position | null> {
   return new Promise((resolve) => {

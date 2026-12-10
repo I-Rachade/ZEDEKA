@@ -51,10 +51,11 @@ export function foodFee(t: FoodTariff, km: number | null): number {
 
 // Mode de facturation de la livraison, choisi dans les réglages pour les repas, les colis et la Course Zed :
 // GRID, grille par tranches de distance (27/11/2026 : 500 F jusqu'à 5 km, 1 000 F jusqu'à 10 km, 1 500 F au-delà) ;
-// KM, tarif au km des réglages ; ZONE, prix fixe de la zone de livraison (écran Zones, repas et colis seulement).
-export type PricingMode = "GRID" | "KM" | "ZONE";
+// KM, tarif au km des réglages. Plus de prix par zone (09/12/2026) : le prix suit seulement la distance entre le
+// client et le restaurant (ou le retrait). Un ancien réglage « ZONE » se lit comme la grille.
+export type PricingMode = "GRID" | "KM";
 // Sans valeur (anciens réglages, tests), le tarif au km. La base en ligne est réglée sur GRID (migration 0088).
-export const pricingMode = (v: string | null | undefined): PricingMode => (v === "ZONE" ? "ZONE" : v === "GRID" ? "GRID" : "KM");
+export const pricingMode = (v: string | null | undefined): PricingMode => (v === "GRID" || v === "ZONE" ? "GRID" : "KM");
 
 // Grille de prix par tranches de distance, commune aux repas, aux colis et à la Course Zed (réglages).
 export type PriceGrid = {
@@ -101,25 +102,14 @@ export function timeSurcharge(g: PriceGrid, now: Date): number {
   return 0;
 }
 
-// Zone de livraison retenue pour le prix : une vraie zone (pas la zone technique des colis en attente).
-type PricedZone = { id: string; deliveryFee: number } | null | undefined;
-const realZone = (z: PricedZone) => (z && z.id !== PARCEL_ZONE_ID ? z : null);
-
-// Repas : au km, ou prix de la zone de livraison. Au prix de zone sans zone connue, le tarif au km sert de repli.
-export function foodDeliveryFee(t: FoodTariff & PriceGrid & { foodPricingMode?: string | null }, km: number | null, zone?: PricedZone): number {
-  const z = realZone(zone);
-  const mode = pricingMode(t.foodPricingMode);
-  if (mode === "GRID") return gridFee(t, km);
-  return mode === "ZONE" && z ? z.deliveryFee : foodFee(t, km);
+// Repas : grille par tranches ou tarif au km, selon la distance seulement.
+export function foodDeliveryFee(t: FoodTariff & PriceGrid & { foodPricingMode?: string | null }, km: number | null): number {
+  return pricingMode(t.foodPricingMode) === "GRID" ? gridFee(t, km) : foodFee(t, km);
 }
 
-// Colis : au km, ou prix de la zone de livraison. Au prix de zone sans zone connue (position attendue,
-// adresse écrite), le tarif au km sert de repli : le minimum, à confirmer.
-export function parcelDeliveryFee(t: ParcelTariff & PriceGrid & { parcelPricingMode?: string | null }, km: number | null, zone?: PricedZone): number {
-  const z = realZone(zone);
-  const mode = pricingMode(t.parcelPricingMode);
-  if (mode === "GRID") return gridFee(t, km);
-  return mode === "ZONE" && z ? z.deliveryFee : parcelFee(t, km);
+// Colis : grille par tranches ou tarif au km, selon la distance seulement. Distance inconnue : la 1re tranche, à confirmer.
+export function parcelDeliveryFee(t: ParcelTariff & PriceGrid & { parcelPricingMode?: string | null }, km: number | null): number {
+  return pricingMode(t.parcelPricingMode) === "GRID" ? gridFee(t, km) : parcelFee(t, km);
 }
 
 type MaybePoint = { latitude: number | null; longitude: number | null } | null | undefined;

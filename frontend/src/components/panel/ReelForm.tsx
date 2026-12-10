@@ -54,11 +54,14 @@ export function reelStatus(r: ReelRow, t: ReturnType<typeof useT>) {
 async function inspect(file: File): Promise<{ duration: number; width: number; height: number; poster: Blob | null }> {
   const url = URL.createObjectURL(file);
   try {
+    // Lien local « blob: » vers le fichier choisi, jamais du HTML : on refuse tout autre lien.
+    const local = new URL(url);
+    if (local.protocol !== "blob:") throw new Error("video");
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
     video.preload = "auto";
-    video.src = url;
+    video.src = local.href;
     await new Promise<void>((resolve, reject) => {
       video.onloadeddata = () => resolve();
       video.onerror = () => reject(new Error("video"));

@@ -29,7 +29,7 @@ export function ServiceTrio({ onPick, compact = false }: { onPick?: () => void; 
   const tight = cards.length >= 4;
 
   return (
-    <ul className={`grid ${cols} ${tight ? "gap-2.5" : "gap-3.5"}`}>
+    <ul className={`grid ${cols} ${tight ? "gap-2" : "gap-5"}`}>
       {cards.map((c) => {
         const on = c.state === "ON";
         const body = (
@@ -43,7 +43,7 @@ export function ServiceTrio({ onPick, compact = false }: { onPick?: () => void; 
             </span>
             <span className={`flex flex-1 flex-col ${tight ? "px-1.5" : "px-2"} pb-2 pt-1.5`}>
               <span className={`${tight ? "text-[12.5px]" : compact ? "text-[14px]" : "text-[15px]"} flex-1 truncate font-bold leading-tight`}>{t(tight && c.short ? c.short : c.title)}</span>
-              <span className={`mt-1.5 self-start rounded-full ${tight ? "px-1.5 text-[10.5px]" : "px-2.5 text-[12px]"} py-1 font-bold ${on ? c.tone : "bg-stone-100 text-stone-500"}`}>{on ? t(c.action) : t("Bientôt")}</span>
+              <span className={`mt-1.5 max-w-full self-start truncate rounded-full ${tight ? "px-1.5 text-[10px] tracking-tight" : "px-2.5 text-[12px]"} py-1 font-bold ${on ? c.tone : "bg-stone-100 text-stone-500"}`}>{on ? t(c.action) : t("Bientôt")}</span>
             </span>
           </>
         );

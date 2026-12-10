@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dailyRetention, driverRates, feeSummary, lomeDay, subscriptionPeriod } from "./driverFee.js";
+import { dailyRetention, driverRates, feeSummary, lomeDay, spreadRetention, subscriptionPeriod } from "./driverFee.js";
 
 const settings = { foodDriverCommission: 100, parcelDriverCommission: 80 };
 
@@ -26,16 +26,24 @@ describe("part du livreur indépendant", () => {
     expect(feeSummary({ feeMode: "SUBSCRIPTION", zedekaShare: null }, settings, [{ endsAt: new Date("2026-12-07T00:00:00Z") }], now).subscriptionLate).toBe(false);
     expect(feeSummary({ feeMode: "COMMISSION", zedekaShare: null }, settings, [], now)).toMatchObject({ mode: "COMMISSION", keepFood: 100, keepParcel: 80, subscriptionLate: false });
   });
-  it("retenue du jour : 600 F sur la première course, le reste sur les suivantes", () => {
+  it("retenue de fin de journée : 600 F sur les gains du jour", () => {
     // Abonnement payé au bureau : rien n'est retenu.
-    expect(dailyRetention({ dayPrice: 600, paidCovers: true, alreadyRetained: 0, earning: 1000 })).toBe(0);
-    // Première course du jour : 600 F retenus.
-    expect(dailyRetention({ dayPrice: 600, paidCovers: false, alreadyRetained: 0, earning: 1000 })).toBe(600);
-    // Course à 500 F : 500 F retenus, puis les 100 F qui manquent sur la suivante.
+    expect(dailyRetention({ dayPrice: 600, paidCovers: true, alreadyRetained: 0, earning: 3000 })).toBe(0);
+    // Journée normale : 600 F retenus.
+    expect(dailyRetention({ dayPrice: 600, paidCovers: false, alreadyRetained: 0, earning: 3000 })).toBe(600);
+    // Journée sans course : rien. Gains plus petits que 600 F : on retient ce qu'il a gagné.
+    expect(dailyRetention({ dayPrice: 600, paidCovers: false, alreadyRetained: 0, earning: 0 })).toBe(0);
     expect(dailyRetention({ dayPrice: 600, paidCovers: false, alreadyRetained: 0, earning: 500 })).toBe(500);
+    // Deuxième passage : seul ce qui manque.
     expect(dailyRetention({ dayPrice: 600, paidCovers: false, alreadyRetained: 500, earning: 1000 })).toBe(100);
-    // Journée déjà payée : plus rien.
     expect(dailyRetention({ dayPrice: 600, paidCovers: false, alreadyRetained: 600, earning: 1500 })).toBe(0);
+  });
+  it("retenue répartie sur les dernières courses, sans part négative", () => {
+    expect(spreadRetention([{ id: "c", earning: 1000 }, { id: "b", earning: 500 }], 600)).toEqual([{ id: "c", minus: 600 }]);
+    expect(spreadRetention([{ id: "c", earning: 500 }, { id: "b", earning: 0 }, { id: "a", earning: 1000 }], 600)).toEqual([
+      { id: "c", minus: 500 },
+      { id: "a", minus: 100 },
+    ]);
   });
   it("journée de Lomé : de minuit à minuit (UTC+0)", () => {
     expect(lomeDay(new Date("2026-12-10T23:30:00Z"))).toEqual({ start: new Date("2026-12-10T00:00:00Z"), end: new Date("2026-12-11T00:00:00Z") });

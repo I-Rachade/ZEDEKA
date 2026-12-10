@@ -347,7 +347,7 @@ const en: Record<string, string> = {
   "Indépendant · ce que vous gardez": "Independent · what you keep",
   "Abonnement : vous gardez 100 % des frais de livraison.": "Subscription: you keep 100% of delivery fees.",
   "Payé jusqu'au {date}.": "Paid until {date}.",
-  "Pas d'abonnement payé : le prix du jour est retenu sur votre première course du jour.": "No subscription paid: the day's price is taken from your first delivery of the day.",
+  "Pas d'abonnement payé : le prix du jour est retenu sur vos gains à la fin de la journée.": "No subscription paid: the day's price is taken from your earnings at the end of the day.",
   "Vous gardez {n} % des frais de livraison.": "You keep {n}% of delivery fees.",
   "Vous gardez {food} % sur les repas et {parcel} % sur les colis.": "You keep {food}% on meals and {parcel}% on parcels.",
 };

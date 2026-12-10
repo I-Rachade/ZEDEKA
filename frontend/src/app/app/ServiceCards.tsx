@@ -29,7 +29,7 @@ export function ServiceTrio({ onPick, compact = false }: { onPick?: () => void; 
   const tight = cards.length >= 4;
 
   return (
-    <ul className={`grid ${cols} ${tight ? "gap-1.5" : "gap-2"}`}>
+    <ul className={`grid ${cols} ${tight ? "gap-2.5" : "gap-3.5"}`}>
       {cards.map((c) => {
         const on = c.state === "ON";
         const body = (

@@ -33,6 +33,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   // Type de commerce : la caisse et les tables servent au restaurant, les bannières à la boutique.
   const [kind, setKind] = useState<"RESTAURANT" | "SHOP">("RESTAURANT");
   const shop = kind === "SHOP";
+  // Vidéos Nouveautés : la page n'apparaît que si l'équipe l'a activée pour ce commerce.
+  const [reels, setReels] = useState(false);
   const t = useT();
   const loadStatus = () =>
     restaurantFetch<Me>("/me").then((me) => {
@@ -40,6 +42,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       setRole(me.account.role);
       setMemberName(me.account.role === "OWNER" ? null : me.account.name);
       setKind(me.kind === "SHOP" ? "SHOP" : "RESTAURANT");
+      setReels(!!me.reelsEnabled);
     }, () => {});
   useWakeLock(ready);
   // Temps réel : le pouls est relu dès qu'une commande du restaurant change (nouvelle, annulée, livreur…).
@@ -137,6 +140,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
             ...(shop
               ? [{ href: "/restaurant/bannieres", label: "Bannières", icon: "grid" as const }]
               : [{ href: "/restaurant/tables", label: "Tables et QR codes", icon: "qr" as const }]),
+            ...(reels ? [{ href: "/restaurant/videos", label: "Vidéos Nouveautés", icon: "reel" as const }] : []),
             { href: "/restaurant/reglages", label: "Horaires et réglages", icon: "settings" },
             { href: "/restaurant/releves", label: "Relevés", icon: "wallet" },
             { href: "/restaurant/livreurs", label: "Mes livreurs", icon: "heart" },

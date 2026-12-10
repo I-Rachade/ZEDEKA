@@ -21,6 +21,8 @@ model Restaurant {
   shopCategory      String? // boutique : clé de STORE_CATEGORIES (store.ts)
   // Nouveaux articles ajoutés par le commerce : masqués jusqu'à ce que l'équipe les vérifie et les affiche.
   reviewNewItems    Boolean                @default(false)
+  reelsEnabled      Boolean                @default(false) // Nouveautés : le commerce publie ses vidéos (10 au plus)
+  reels             Reel[]
   banners           RestaurantBanner[]
   phone             String
   address           String
@@ -1376,6 +1378,8 @@ model Reel {
   posterUrl    String? // image montrée pendant le chargement de la vidéo
   menuItem     MenuItem?     @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
   menuItemId   String?
+  restaurant   Restaurant?   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String? // restaurant auteur de la vidéo (vide : vidéo de l'équipe)
   linkUrl      String?
   position     Int           @default(0) // ordre d'affichage, du plus petit au plus grand
   active       Boolean       @default(true)
@@ -1389,6 +1393,7 @@ model Reel {
   comments     ReelComment[]
 
   @@index([active, position])
+  @@index([restaurantId])
 }
 
 // « J'aime » d'un client sur une vidéo : un seul par client.

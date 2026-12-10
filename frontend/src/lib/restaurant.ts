@@ -127,6 +127,7 @@ export type Me = {
   openingHours: OpeningSlot[];
   minOrderAmount: number;
   tableCallsEnabled: boolean;
+  reelsEnabled?: boolean; // vidéos Nouveautés activées par l'équipe
   deliveryTimeMin: number;
   deliveryTimeMax: number;
   zone: { name: string } | null;

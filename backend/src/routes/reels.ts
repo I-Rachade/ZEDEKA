@@ -11,12 +11,17 @@ import { liveAdsWhere } from "./ads.js";
 
 // Onglet « Nouveautés » de l'appli client : courtes vidéos de produits (5 à 7 s) que le client fait défiler,
 // comme sur un réseau social. Il aime, commente et commande directement : la vidéo mène à un plat d'un
-// restaurant, à un produit d'une boutique en ligne ou à un lien. L'équipe les ajoute dans l'admin.
+// restaurant, à un produit d'une boutique en ligne ou à un lien. L'équipe les ajoute dans l'admin ; un restaurant
+// que l'équipe a autorisé (Restaurant.reelsEnabled) publie aussi les siennes depuis son espace, 10 au plus.
 
 // Vidéos et affiches rangées à part : /api/media/store-videos/nouveautes/… et /api/media/menu-images/nouveautes/…
 const FOLDER = "nouveautes";
 export const PAGE_SIZE = 20;
 export const COMMENT_MAX = 300;
+// Vidéos d'un même restaurant, en ligne ou masquées.
+export const MAX_RESTAURANT_REELS = 10;
+// Vidéos des restaurants : après celles de l'équipe dans le fil, sauf si l'équipe change leur ordre.
+export const RESTAURANT_REEL_POSITION = 100;
 const COMMENTS_SHOWN = 100;
 
 const link = z.union([z.string().trim().regex(/^\/(?!\/)[^\s]{0,300}$/, "lien invalide"), webUrl]).nullable();
@@ -67,6 +72,9 @@ export function orderOf(r: TargetRow): ReelOrder | null {
   return null;
 }
 
+// Vidéo d'un restaurant : dans le fil tant que l'équipe laisse la fonction activée et que le restaurant est en ligne.
+const liveRestaurant = { reelsEnabled: true, active: true, deletedAt: null };
+
 const targetSelect = {
   linkUrl: true,
   menuItem: { select: { id: true, name: true, price: true, available: true, onSiteOnly: true, restaurant: { select: { slug: true, name: true, active: true } } } },
@@ -107,7 +115,7 @@ export function publicReelsRouter(prisma: PrismaClient, config: { secret: string
     const me = await linkedCustomerId(prisma, req, config.secret);
     const after = typeof req.query.apres === "string" ? req.query.apres : null;
     const rows = await prisma.reel.findMany({
-      where: liveAdsWhere(new Date()),
+      where: { ...liveAdsWhere(new Date()), OR: [{ restaurantId: null }, { restaurant: liveRestaurant }] },
       orderBy: [{ position: "asc" }, { createdAt: "desc" }, { id: "asc" }],
       take: PAGE_SIZE + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
@@ -191,6 +199,13 @@ export function publicReelsRouter(prisma: PrismaClient, config: { secret: string
   return router;
 }
 
+// Vidéo et affiche envoyées depuis l'appareil : retirées du stockage (un lien externe reste tel quel).
+async function removeFiles(files: FileStore | undefined, reel: { videoUrl: string; posterUrl: string | null }) {
+  if (!files) return;
+  const keys = [reel.videoUrl, reel.posterUrl].map((u) => u?.match(/\/api\/media\/((?:store-videos|menu-images)\/nouveautes\/[0-9a-f-]{36}\.(?:mp4|webm|jpg|png|webp))$/)?.[1]).filter((k): k is string => !!k);
+  await Promise.all(keys.map((k) => files.delete(k).catch(() => {})));
+}
+
 export function adminReelsRouter(prisma: PrismaClient, config: { files?: FileStore; frontendOrigin: string }) {
   const router = Router();
 
@@ -211,12 +226,14 @@ export function adminReelsRouter(prisma: PrismaClient, config: { files?: FileSto
         likeCount: true,
         commentCount: true,
         createdAt: true,
+        restaurant: { select: { name: true } },
         ...targetSelect,
       },
     });
     res.json(
-      rows.map(({ menuItem, ...r }) => ({
+      rows.map(({ menuItem, restaurant, ...r }) => ({
         ...r,
+        author: restaurant?.name ?? null,
         targetName: menuItem?.name ?? null,
         order: orderOf({ linkUrl: r.linkUrl, menuItem }),
       })),
@@ -278,11 +295,7 @@ export function adminReelsRouter(prisma: PrismaClient, config: { files?: FileSto
     const reel = await prisma.reel.findUnique({ where: { id: String(req.params.id) } });
     if (!reel) return void res.status(404).json({ error: "Vidéo introuvable" });
     await prisma.reel.delete({ where: { id: reel.id } });
-    // Vidéo et affiche envoyées depuis l'appareil : retirées du stockage (un lien externe reste tel quel).
-    if (config.files) {
-      const keys = [reel.videoUrl, reel.posterUrl].map((u) => u?.match(/\/api\/media\/((?:store-videos|menu-images)\/nouveautes\/[0-9a-f-]{36}\.(?:mp4|webm|jpg|png|webp))$/)?.[1]).filter((k): k is string => !!k);
-      await Promise.all(keys.map((k) => config.files!.delete(k).catch(() => {})));
-    }
+    await removeFiles(config.files, reel);
     res.status(204).end();
   });
 
@@ -311,6 +324,98 @@ export function adminReelsRouter(prisma: PrismaClient, config: { files?: FileSto
     if (!count) return void res.status(404).json({ error: "Commentaire introuvable" });
     const counts = await recount(prisma, String(req.params.id));
     res.json({ commentCount: counts.commentCount });
+  });
+
+  return router;
+}
+
+// Espace restaurant (monté derrière sa connexion) : le restaurant publie ses propres vidéos, 10 au plus, reliées à
+// un plat de sa carte. Seulement si l'équipe a activé la fonction pour lui dans l'admin.
+export const restaurantReelInput = reelInput.pick({ title: true, caption: true, videoUrl: true, posterUrl: true, menuItemId: true, active: true, startsAt: true, endsAt: true });
+
+export function restaurantReelsRouter(prisma: PrismaClient, config: { files?: FileStore; frontendOrigin: string }) {
+  const router = Router();
+  const me = (res: Response) => String(res.locals.restaurantId);
+
+  // Toutes les routes : fonction activée par l'équipe, sinon 403.
+  router.use("/reels", async (_req, res, next) => {
+    const r = await prisma.restaurant.findUnique({ where: { id: me(res) }, select: { reelsEnabled: true } });
+    if (!r?.reelsEnabled) return void res.status(403).json({ error: "Les vidéos Nouveautés ne sont pas activées pour votre restaurant. Demandez-les à l'équipe Zedeka." });
+    next();
+  });
+
+  router.get("/reels", async (_req, res) => {
+    const rows = await prisma.reel.findMany({
+      where: { restaurantId: me(res) },
+      orderBy: [{ createdAt: "desc" }],
+      select: { id: true, title: true, caption: true, videoUrl: true, posterUrl: true, menuItemId: true, active: true, startsAt: true, endsAt: true, likeCount: true, commentCount: true, createdAt: true, ...targetSelect },
+    });
+    res.json({
+      max: MAX_RESTAURANT_REELS,
+      reels: rows.map(({ menuItem, ...r }) => ({ ...r, position: RESTAURANT_REEL_POSITION, targetName: menuItem?.name ?? null, order: orderOf({ linkUrl: r.linkUrl, menuItem }) })),
+    });
+  });
+
+  router.post("/reels/videos", rawVideo, async (req, res) => {
+    if (!config.files) return void res.status(503).json({ error: "Envoi de vidéos indisponible" });
+    await storeVideo(req, res, config.files, FOLDER, config.frontendOrigin);
+  });
+
+  router.post("/reels/images", rawImage, async (req, res) => {
+    if (!config.files) return void res.status(503).json({ error: "Envoi de photos indisponible" });
+    await storeMenuImage(req, res, config.files, FOLDER, config.frontendOrigin);
+  });
+
+  // Plats de sa carte à relier à une vidéo.
+  router.get("/reels/targets", async (req, res) => {
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 60) : "";
+    const dishes = await prisma.menuItem.findMany({
+      where: { restaurantId: me(res), ...(q ? { name: { contains: q } } : {}) },
+      take: 15,
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, price: true, available: true, restaurant: { select: { name: true } } },
+    });
+    res.json({ dishes: dishes.map((d) => ({ id: d.id, name: d.name, price: d.price, seller: d.restaurant.name, available: d.available })) });
+  });
+
+  async function ownDish(menuItemId: string | null | undefined, res: Response) {
+    if (menuItemId && !(await prisma.menuItem.findFirst({ where: { id: menuItemId, restaurantId: me(res) }, select: { id: true } }))) {
+      throw new HttpError(400, "Ce plat n'est pas sur votre carte");
+    }
+  }
+
+  router.post(
+    "/reels",
+    write(restaurantReelInput, async (data, _id, res) => {
+      checkPeriod(data.startsAt, data.endsAt);
+      await ownDish(data.menuItemId, res);
+      const count = await prisma.reel.count({ where: { restaurantId: me(res) } });
+      if (count >= MAX_RESTAURANT_REELS) throw new HttpError(400, `${MAX_RESTAURANT_REELS} vidéos au maximum : supprimez-en une pour en publier une autre`);
+      return prisma.reel.create({ data: { ...data, restaurantId: me(res), position: RESTAURANT_REEL_POSITION } });
+    }),
+  );
+
+  router.patch(
+    "/reels/:id",
+    write(
+      restaurantReelInput,
+      async (data, reelId, res) => {
+        const current = await prisma.reel.findFirst({ where: { id: reelId, restaurantId: me(res) } });
+        if (!current) throw new HttpError(404, "Vidéo introuvable");
+        checkPeriod(data.startsAt === undefined ? current.startsAt : data.startsAt, data.endsAt === undefined ? current.endsAt : data.endsAt);
+        await ownDish(data.menuItemId, res);
+        return prisma.reel.update({ where: { id: reelId }, data });
+      },
+      { partial: true },
+    ),
+  );
+
+  router.delete("/reels/:id", async (req, res) => {
+    const reel = await prisma.reel.findFirst({ where: { id: String(req.params.id), restaurantId: me(res) } });
+    if (!reel) return void res.status(404).json({ error: "Vidéo introuvable" });
+    await prisma.reel.delete({ where: { id: reel.id } });
+    await removeFiles(config.files, reel);
+    res.status(204).end();
   });
 
   return router;

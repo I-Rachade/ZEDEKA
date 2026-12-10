@@ -295,7 +295,21 @@ function Slide({ reel: r, index, active, near, muted, onLike, onComments, onShar
 
       {/* Produit, prix et « Commander ». */}
       <div className="absolute inset-x-0 bottom-0 z-10 space-y-2 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-4 pb-4 pt-16">
-        {order?.seller && <p className="text-[13px] font-semibold uppercase tracking-wide text-amber-300">{order.seller}</p>}
+        {order?.seller &&
+          (order.sellerHref ? (
+            // Le nom du restaurant mène à sa page, comme le nom d'un compte sur un réseau social.
+            <Link
+              href={order.sellerHref}
+              className="-my-1 inline-flex items-center gap-1 py-1 text-[13px] font-semibold uppercase tracking-wide text-amber-300 underline-offset-4 active:opacity-70 hover:underline"
+            >
+              {order.seller}
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-none stroke-current" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </Link>
+          ) : (
+            <p className="text-[13px] font-semibold uppercase tracking-wide text-amber-300">{order.seller}</p>
+          ))}
         <p className="pr-16 text-[20px] font-bold leading-tight drop-shadow">{r.title}</p>
         {r.caption && <p className="line-clamp-2 pr-16 text-[14px] text-white/85">{r.caption}</p>}
         {order && (

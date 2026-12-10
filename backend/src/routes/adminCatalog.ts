@@ -56,6 +56,8 @@ const restaurantInput = z.object({
   shopCategory: z.enum(CATEGORY_KEYS).nullable().default(null),
   // Articles ajoutés par le commerce masqués jusqu'à la vérification de l'équipe.
   reviewNewItems: z.boolean().default(false),
+  // Nouveautés : le commerce publie lui-même ses vidéos (10 au plus) depuis son espace.
+  reelsEnabled: z.boolean().default(false),
 });
 
 // Bannière en haut de la page d'un commerce (image, ou vidéo avec son image d'attente).

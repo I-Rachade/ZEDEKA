@@ -6,9 +6,9 @@ import { useT } from "@/lib/i18n/client";
 import { input } from "../ui";
 
 // Type de commerce dans les formulaires de l'admin : restaurant ou boutique (avec sa catégorie), et la
-// vérification des nouveaux articles par l'équipe. Les valeurs partent avec le formulaire (kind, shopCategory,
-// reviewNewItems) ; commerceBody les lit.
-export function CommerceKindFields({ initial }: { initial?: Pick<AdminRestaurant, "kind" | "shopCategory" | "reviewNewItems"> }) {
+// vérification des nouveaux articles par l'équipe, et les vidéos Nouveautés. Les valeurs partent avec le
+// formulaire (kind, shopCategory, reviewNewItems, reelsEnabled) ; commerceBody les lit.
+export function CommerceKindFields({ initial }: { initial?: Pick<AdminRestaurant, "kind" | "shopCategory" | "reviewNewItems" | "reelsEnabled"> }) {
   const [kind, setKind] = useState<CommerceKind>(initial?.kind ?? "RESTAURANT");
   const t = useT();
   return (
@@ -37,6 +37,13 @@ export function CommerceKindFields({ initial }: { initial?: Pick<AdminRestaurant
           <span className="block text-xs text-stone-500">{t("Un article ajouté par le commerce reste masqué jusqu'à ce que l'équipe le rende disponible.")}</span>
         </span>
       </label>
+      <label className="flex items-start gap-2 sm:col-span-2">
+        <input name="reelsEnabled" type="checkbox" defaultChecked={initial?.reelsEnabled ?? false} className="mt-1" />
+        <span>
+          {t("Vidéos Nouveautés")}
+          <span className="block text-xs text-stone-500">{t("Le commerce publie lui-même ses vidéos dans l'onglet Nouveautés, 10 au plus. Désactivé : ses vidéos disparaissent du fil.")}</span>
+        </span>
+      </label>
     </fieldset>
   );
 }
@@ -47,6 +54,7 @@ export function commerceBody(f: FormData) {
     kind,
     shopCategory: kind === "SHOP" ? String(f.get("shopCategory") || "") || null : null,
     reviewNewItems: f.get("reviewNewItems") === "on",
+    reelsEnabled: f.get("reelsEnabled") === "on",
   };
 }
 

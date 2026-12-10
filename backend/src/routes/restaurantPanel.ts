@@ -33,6 +33,7 @@ import { actorOf, mayManageMember, OWNER_SETTINGS_FIELDS, restaurantActorGuard }
 import { firstError } from "../util.js";
 import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt, RESTAURANT_SECRETS } from "../pin.js";
 import { menuRelations } from "../menuRelations.js";
+import { restaurantReelsRouter } from "./reels.js";
 
 // Espace restaurant : chaque route ne voit que les données du restaurant connecté.
 
@@ -337,6 +338,9 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     const { count } = await prisma.restaurantBanner.deleteMany({ where: { id: req.params.id, restaurantId: me(res) } });
     res.status(count ? 204 : 404).end();
   });
+
+  // --- Vidéos Nouveautés : 10 au plus, si l'équipe l'a activé pour ce restaurant ---
+  router.use(restaurantReelsRouter(prisma, { files: config.files, frontendOrigin: config.frontendOrigin ?? "" }));
 
   router.get("/dashboard", async (_req, res) => {
     const today = startOfDayUtc(new Date());

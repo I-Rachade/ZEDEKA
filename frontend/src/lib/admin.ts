@@ -364,6 +364,7 @@ export type AdminRestaurant = {
   kind?: CommerceKind;
   shopCategory?: string | null;
   reviewNewItems?: boolean;
+  reelsEnabled?: boolean; // le commerce publie ses vidéos Nouveautés (10 au plus)
   banners?: AdminBanner[];
   categories?: { key: string; label: string; emoji: string }[];
 };

@@ -13,13 +13,13 @@ const MP4 = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34
 const dish = { id: "d1", name: "Poulet braisé", price: 3500, available: true, restaurant: { slug: "chez-ama", name: "Chez Ama", active: true } };
 describe("nouveautés : où mène « Commander »", () => {
   it("un plat ouvre sa fiche sur la carte du restaurant", () => {
-    expect(orderOf({ linkUrl: null, menuItem: dish })).toEqual({ kind: "DISH", href: "/r/chez-ama?plat=d1", price: 3500, seller: "Chez Ama", available: true });
+    expect(orderOf({ linkUrl: null, menuItem: dish })).toEqual({ kind: "DISH", href: "/r/chez-ama?plat=d1", price: 3500, seller: "Chez Ama", sellerHref: "/r/chez-ama", available: true });
     expect(orderOf({ linkUrl: null, menuItem: { ...dish, available: false } })?.available).toBe(false);
     expect(orderOf({ linkUrl: null, menuItem: { ...dish, restaurant: { ...dish.restaurant, active: false } } })?.available).toBe(false);
   });
 
   it("sinon le lien, et rien sans destination", () => {
-    expect(orderOf({ linkUrl: "/colis", menuItem: null })).toEqual({ kind: "LINK", href: "/colis", price: null, seller: null, available: true });
+    expect(orderOf({ linkUrl: "/colis", menuItem: null })).toEqual({ kind: "LINK", href: "/colis", price: null, seller: null, sellerHref: null, available: true });
     expect(orderOf({ linkUrl: null, menuItem: null })).toBeNull();
   });
 

@@ -48,7 +48,7 @@ type TargetRow = {
   menuItem: { id: string; name: string; price: number; available: boolean; onSiteOnly?: boolean; restaurant: { slug: string; name: string; active: boolean } } | null;
 };
 
-export type ReelOrder = { kind: "DISH" | "LINK"; href: string; price: number | null; seller: string | null; available: boolean };
+export type ReelOrder = { kind: "DISH" | "LINK"; href: string; price: number | null; seller: string | null; sellerHref: string | null; available: boolean };
 
 // Où mène « Commander », et si c'est possible maintenant (plat disponible, produit en ligne et en stock).
 export function orderOf(r: TargetRow): ReelOrder | null {
@@ -59,10 +59,11 @@ export function orderOf(r: TargetRow): ReelOrder | null {
       href: `/r/${m.restaurant.slug}?plat=${m.id}`,
       price: m.price,
       seller: m.restaurant.name,
+      sellerHref: `/r/${m.restaurant.slug}`,
       available: m.available && !m.onSiteOnly && m.restaurant.active,
     };
   }
-  if (r.linkUrl) return { kind: "LINK", href: r.linkUrl, price: null, seller: null, available: true };
+  if (r.linkUrl) return { kind: "LINK", href: r.linkUrl, price: null, seller: null, sellerHref: null, available: true };
   return null;
 }
 

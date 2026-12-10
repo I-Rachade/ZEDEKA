@@ -1,5 +1,5 @@
 # Bilan quotidien du dépôt, chaque jour à 05:30 UTC (avant le bilan de 6 h de l'API) :
-#  - dépendances vulnérables (npm audit) de l'API, du site et des applis mobiles ;
+#  - dépendances vulnérables (npm audit) de l'API, du site, des applis mobiles, du MDM et des tests e2e ;
 #  - secrets dans le code (Gitleaks) ; failles connues dans le code (Semgrep) ;
 #  - tests et vérification des types de l'API et du site ;
 #  - certificat HTTPS du site (jours restants, protocole).
@@ -35,7 +35,7 @@ jobs:
       - name: Dépendances vulnérables
         run: |
           mkdir -p out
-          for d in backend frontend mobile/admin mobile/client mobile/livreur mobile/marchand mobile/restaurant; do
+          for d in backend frontend mobile/admin mobile/client mobile/livreur mobile/marchand mobile/restaurant mdm e2e; do
             [ -f "$d/package-lock.json" ] || continue
             (cd "$d" && npm audit --json --package-lock-only > "$GITHUB_WORKSPACE/out/audit-$(echo $d | tr / -).json" 2>/dev/null) || true
           done

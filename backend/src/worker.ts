@@ -3,6 +3,7 @@ import { env, waitUntil } from "cloudflare:workers";
 import { httpServerHandler } from "cloudflare:node";
 import { adminAccess } from "./access.js";
 import { escalateUnanswered } from "./alerts.js";
+import { retainDayFees } from "./driverDayFee.js";
 import { remindTableCalls } from "./tableCalls.js";
 import { createApp } from "./app.js";
 import { createPrisma } from "./db.js";
@@ -303,6 +304,11 @@ export default {
       new Date(controller.scheduledTime).getUTCHours() === 6 && minute === 0 ? dailyAudit().catch(cronFailed("bilan quotidien")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 7 && minute === 0 ? retryAuditWithoutReport().catch(cronFailed("bilan quotidien")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 5 && minute === 30 ? dispatchReport().catch(cronFailed("rapport du dépôt")) : null,
+      // Fin de journée (23 h 40, rattrapage à 23 h 55, heure de Lomé) : 600 F retenus sur les gains du jour des
+      // livreurs indépendants en abonnement sans abonnement payé (src/driverDayFee.ts).
+      new Date(controller.scheduledTime).getUTCHours() === 23 && (minute === 40 || minute === 55)
+        ? retainDayFees(prisma, new Date(controller.scheduledTime)).catch(cronFailed("abonnement du jour"))
+        : null,
       escalateUnanswered(prisma, notifier).catch(cronFailed("alertes")),
       // Paiements mobile money en attente vérifiés ; commandes non payées après 15 min repassées en espèces.
       payments ? sweepPayments(prisma, payments, notifier).catch(cronFailed("paiements mobile money")) : null,

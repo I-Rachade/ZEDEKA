@@ -13,10 +13,11 @@ import { customerFetch, useSession } from "@/lib/customer";
 import { ticketFrom, useRealtime } from "@/lib/realtime";
 import OngoingPill from "./OngoingPill";
 import { ServiceTrio, TRIO_MODULES } from "./ServiceCards";
+import { LogoMark } from "@/components/Logo";
 
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/app", label: "Accueil", icon: "home" },
-  // La recherche reste dans la barre de l'accueil ; l'onglet ouvre les courtes vidéos des nouveaux produits.
+  // La recherche est la loupe en haut de l'accueil ; l'onglet ouvre les courtes vidéos des nouveaux produits.
   { href: "/app/nouveautes", label: "Nouveautés", icon: "reel" },
   { href: "/app/commandes", label: "Commandes", icon: "orders" },
   { href: "/app/profil", label: "Profil", icon: "user" },
@@ -144,7 +145,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   aria-current={active(t.href) ? "page" : undefined}
                   className={`flex flex-col items-center gap-1 pb-2 pt-2 text-[11px] font-medium transition-colors ${active(t.href) ? "text-emerald-600" : "text-stone-500"}`}
                 >
-                  <Icon name={t.icon} className={`h-[26px] w-[26px] ${active(t.href) ? "glow-icon" : ""}`} />
+                  {t.href === "/app" ? (
+                    // Onglet Accueil : le logo Zedeka à la place de la maison (en couleur quand l'onglet est ouvert).
+                    <LogoMark className={`h-[26px] w-[26px] transition ${active(t.href) ? "" : "opacity-60 grayscale"}`} />
+                  ) : (
+                    <Icon name={t.icon} className={`h-[26px] w-[26px] ${active(t.href) ? "glow-icon" : ""}`} />
+                  )}
                   {tr(t.label)}
                 </Link>
               </li>

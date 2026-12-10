@@ -11,7 +11,6 @@ import { useRestaurants } from "./data";
 import AdCarousel from "./AdCarousel";
 import Offers from "./Offers";
 import { CUISINES } from "./cuisines";
-import PlacePicker from "./PlacePicker";
 import ServiceCards from "./ServiceCards";
 import ShopsNearby from "./boutiques/ShopsNearby";
 import { useUnreadMessages } from "./messages/unread";
@@ -33,7 +32,7 @@ const CHIPS: { key: Chip; label: string; icon?: "heart" }[] = [
 
 const hasOffer = (r: AppRestaurant) => Boolean(r.promoBadge) || r.deliveryFee === 0;
 
-// Accueil : en-tête vert (« Livrer à », recherche), puis une feuille blanche arrondie. En tête, la bannière
+// Accueil : en-tête vert (loupe de recherche, notifications, messages), puis une feuille blanche arrondie. En tête, la bannière
 // (publicités de l'admin et publicités pour marchands, restaurants et livreurs), puis les trois services à égalité
 // (repas, colis, course Zed) et des raccourcis, et enfin « Commander un repas » : catégories en ronds, filtres
 // en pastilles, « À la une sur Zedeka », offres, rangées thématiques et la liste complète.
@@ -113,9 +112,12 @@ export default function AppHome() {
     <div className="page-enter">
       <header className="hero-shine px-4 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))] text-white">
         <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <PlacePicker onGreen />
-          </div>
+          {/* Recherche : la loupe en haut à gauche ouvre la page Recherche (restaurants, plats et services).
+              Elle remplace la barre de recherche et « Livrer à » : l'adresse se choisit à la commande. */}
+          <Link href="/app/recherche" aria-label={t("Rechercher")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] backdrop-blur">
+            <Icon name="search" className="h-5 w-5" />
+          </Link>
+          <div className="flex-1" />
           <Link href="/app/commandes" aria-label={t("Mes commandes")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-sun shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] backdrop-blur">
             <Icon name="bell" className="h-5 w-5" />
           </Link>
@@ -133,15 +135,6 @@ export default function AppHome() {
             )}
           </Link>
         </div>
-        {/* Recherche : le champ ouvre la page Recherche (restaurants, plats et services). */}
-        <Link
-          href="/app/recherche"
-          data-home-search
-          className="mt-4 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3.5 text-[15px] text-stone-500 shadow-[0_6px_20px_rgb(0_0_0/0.15)]"
-        >
-          <Icon name="search" className="h-5 w-5 shrink-0 text-ink" />
-          <span className="truncate">{t("Restaurant, plat, service…")}</span>
-        </Link>
       </header>
 
       <div className="relative -mt-6 min-h-[60vh] rounded-t-[28px] bg-surface pb-28 pt-5">

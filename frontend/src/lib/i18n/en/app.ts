@@ -659,6 +659,7 @@ const en: Record<string, string> = {
   "Annulation…": "Cancelling…",
   "Encore {time} pour annuler gratuitement.": "{time} left to cancel free of charge.",
   "L'annulation n'a pas abouti.": "The cancellation did not go through.",
+  "Découvrez les nouveautés en vidéo": "Discover what's new on video",
 };
 
 export default en;

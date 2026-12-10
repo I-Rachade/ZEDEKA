@@ -256,6 +256,11 @@ body {
 .anim-speed { animation: zd-speed 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .anim-zin { animation: zd-zin 0.5s 0.05s cubic-bezier(0.3, 1.5, 0.5, 1) both; transform-origin: 177px 175px; }
 .anim-ride { animation: zd-ride 2s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
+/* Onglet Nouveautés : l'icône sautille et se balance une fois toutes les 7 s tant que les vidéos n'ont pas été vues. */
+@keyframes zd-nudge { 0%, 84%, 100% { transform: translateY(0) rotate(0); } 87% { transform: translateY(-5px) rotate(-10deg); } 90% { transform: translateY(-5px) rotate(10deg); } 93% { transform: translateY(-2px) rotate(-6deg); } 96% { transform: translateY(0) rotate(0); } }
+.anim-nudge { animation: zd-nudge 7s ease-in-out infinite; transform-origin: 50% 80%; }
+@keyframes zd-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.anim-float { animation: zd-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both, zd-float 2.2s 0.5s ease-in-out infinite; }
 .step-now { background: linear-gradient(90deg, var(--color-emerald-600) 0 50%, var(--color-stone-200) 50%) 0 0 / 200% 100%; animation: zd-fill 1.6s linear infinite; }
 
 /* Changement de page dans l'application client et l'application livreur. */

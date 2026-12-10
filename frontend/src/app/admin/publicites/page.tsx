@@ -8,8 +8,8 @@ import { useT } from "@/lib/i18n/client";
 import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
 
-// Publicités de l'accueil de l'appli client : le carrousel sous « Livrer à ». Image au format 16:7
-// (1600 × 700 px conseillé), lien facultatif, ordre d'affichage, masquage et période d'affichage.
+// Publicités de l'accueil de l'appli client : le carrousel sous « Livrer à ». Image au format 8:3
+// (1600 × 600 px conseillé), lien facultatif, ordre d'affichage, masquage et période d'affichage.
 
 type Ad = { id: string; title: string; imageUrl: string; linkUrl: string | null; position: number; active: boolean; startsAt: string | null; endsAt: string | null };
 
@@ -27,8 +27,8 @@ function status(ad: Ad, t: ReturnType<typeof useT>) {
   return { label: t("En ligne"), tone: "bg-emerald-100 text-emerald-800" };
 }
 
-// Format attendu par le carrousel de l'accueil : bannière paysage 16:7, affichée en entier sur toute la largeur.
-const RATIO = 16 / 7;
+// Format attendu par le carrousel de l'accueil : bannière paysage 8:3, affichée en entier sur toute la largeur.
+const RATIO = 8 / 3;
 const MIN_WIDTH = 1200;
 
 function FormatHint({ size }: { size: { w: number; h: number } | null }) {
@@ -40,7 +40,7 @@ function FormatHint({ size }: { size: { w: number; h: number } | null }) {
     <div className="max-w-md space-y-1 rounded-xl bg-emerald-50 p-3 text-emerald-950">
       <p className="font-semibold">{t("Format idéal de l'image")}</p>
       <ul className="list-disc space-y-1 pl-5">
-        <li>{t("1600 × 700 pixels (paysage, rapport 16:7). Au moins 1200 × 525 px.")}</li>
+        <li>{t("1600 × 600 pixels (paysage, rapport 8:3). Au moins 1200 × 450 px.")}</li>
         <li>{t("JPG ou PNG, 5 Mo au plus. L'image est réduite automatiquement à l'envoi.")}</li>
         <li>{t("Textes et logos au centre, avec une marge de 60 px sur les bords ; texte assez gros pour un téléphone.")}</li>
       </ul>
@@ -48,7 +48,7 @@ function FormatHint({ size }: { size: { w: number; h: number } | null }) {
         <p className={offRatio || small ? "font-medium text-amber-800" : "text-emerald-800"}>
           {t("Image actuelle : {w} × {h} px.", { w: size.w, h: size.h })}{" "}
           {offRatio
-            ? t("Le rapport n'est pas 16:7 : les bords seront coupés sur l'accueil (voir l'aperçu).")
+            ? t("Le rapport n'est pas 8:3 : les bords seront coupés sur l'accueil (voir l'aperçu).")
             : small
               ? t("Image un peu petite : elle risque d'être floue sur les grands écrans.")
               : t("Format parfait.")}
@@ -109,11 +109,11 @@ function AdForm({ ad, nextPosition, onSubmit, onCancel }: { ad?: Ad; nextPositio
             src={imageUrl}
             alt=""
             onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-            className="aspect-[16/7] w-full max-w-md rounded-xl object-cover"
+            className="aspect-[8/3] w-full max-w-md rounded-xl object-cover"
           />
         ) : (
-          <div className="grid aspect-[16/7] w-full max-w-md place-items-center rounded-xl border border-dashed border-stone-300 bg-stone-50 px-4 text-center text-stone-500">
-            {t("Image 16:7 (1600 × 700 px conseillé)")}
+          <div className="grid aspect-[8/3] w-full max-w-md place-items-center rounded-xl border border-dashed border-stone-300 bg-stone-50 px-4 text-center text-stone-500">
+            {t("Image 8:3 (1600 × 600 px conseillé)")}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
@@ -203,7 +203,7 @@ export default function AdsPage() {
                   ) : (
                     <li key={ad.id} className="flex flex-wrap items-center gap-3 py-3">
                       {/* eslint-disable-next-line @next/next/no-img-element -- bannière envoyée dans l'admin */}
-                      <img src={ad.imageUrl} alt="" loading="lazy" decoding="async" className={`aspect-[16/7] w-40 shrink-0 rounded-lg object-cover ${s.label === t("En ligne") ? "" : "opacity-50"}`} />
+                      <img src={ad.imageUrl} alt="" loading="lazy" decoding="async" className={`aspect-[8/3] w-40 shrink-0 rounded-lg object-cover ${s.label === t("En ligne") ? "" : "opacity-50"}`} />
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-2 font-medium">
                           <span className="text-stone-400">#{ad.position}</span> <span>{ad.title}</span>

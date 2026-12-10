@@ -4,28 +4,28 @@ import { expect, test } from "./fixtures";
 
 const shots = (name: string) => `test-results/publicites/${name}.png`;
 
-// Bannière 1600 × 700 dessinée dans le navigateur, comme une affiche préparée par un annonceur.
+// Bannière 1600 × 600 (format 8:3) dessinée dans le navigateur, comme une affiche préparée par un annonceur.
 async function banner(page: Page, from: string, to: string, title: string, sub: string) {
   const dataUrl = await page.evaluate(
     ([from, to, title, sub]) => {
       const c = document.createElement("canvas");
       c.width = 1600;
-      c.height = 700;
+      c.height = 600;
       const g = c.getContext("2d")!;
-      const grad = g.createLinearGradient(0, 0, 1600, 700);
+      const grad = g.createLinearGradient(0, 0, 1600, 600);
       grad.addColorStop(0, from);
       grad.addColorStop(1, to);
       g.fillStyle = grad;
-      g.fillRect(0, 0, 1600, 700);
+      g.fillRect(0, 0, 1600, 600);
       g.fillStyle = "rgba(255,255,255,0.18)";
       g.beginPath();
-      g.arc(1350, 520, 360, 0, Math.PI * 2);
+      g.arc(1350, 450, 320, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = "#fff";
       g.font = "bold 120px sans-serif";
-      g.fillText(title, 90, 330);
+      g.fillText(title, 90, 290);
       g.font = "64px sans-serif";
-      g.fillText(sub, 90, 450);
+      g.fillText(sub, 90, 410);
       return c.toDataURL("image/png");
     },
     [from, to, title, sub],
@@ -72,7 +72,7 @@ test("l'admin publie des bannières qui défilent sur l'accueil du client", asyn
       await form.locator('input[type="file"]').setInputFiles(ad.image);
       await expect(form.getByText("Changer l'image")).toBeVisible();
       // Conseils de format, et contrôle de la taille de l'image choisie.
-      await expect(form.getByText("Image actuelle : 1600 × 700 px. Format parfait.")).toBeVisible();
+      await expect(form.getByText("Image actuelle : 1600 × 600 px. Format parfait.")).toBeVisible();
       await form.screenshot({ path: shots("4-admin-format-image") });
       await form.getByLabel(/Nom/).fill(ad.title);
       await form.getByLabel(/Lien au toucher/).fill(ad.link);

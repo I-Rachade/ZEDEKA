@@ -156,7 +156,7 @@ describe("nouveautés : fil, « j'aime » et commentaires", () => {
     const shared = await request(app).get(`/api/reels?melange=xyz&premier=${reels[0].id}`).expect(200);
     expect(shared.body.reels[0].id).toBe(reels[0].id);
     // Remis comme avant pour la suite des tests.
-    reels.splice(1);
+    reels.splice(2);
   });
 
   it("aimer et commenter demandent un compte", async () => {

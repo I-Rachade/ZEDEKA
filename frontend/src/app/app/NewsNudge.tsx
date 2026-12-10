@@ -76,7 +76,7 @@ export function NewsBubble({ onClose }: { onClose: () => void }) {
     >
       <span aria-hidden="true" className="text-[20px]">🎬</span>
       <span>
-        {t("Nouveautés : découvrez les nouveaux plats en vidéo")}
+        {t("Découvrez les nouveautés en vidéo")}
         <span className="text-sun"> →</span>
       </span>
       <span aria-hidden="true" className="absolute -bottom-1.5 left-8 h-3 w-3 rotate-45 bg-ink-deep" />

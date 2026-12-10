@@ -3,7 +3,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { CUSTOMER_TOKEN_TTL_MS, issueToken } from "./auth.js";
-import { authorName, commentInput, COMMENT_MAX, orderOf } from "./routes/reels.js";
+import { authorName, commentInput, COMMENT_MAX, orderOf, PAGE_SIZE, shuffledIds } from "./routes/reels.js";
 import { memoryStore } from "./storage.js";
 
 const SECRET = "a".repeat(64);
@@ -52,8 +52,11 @@ function fakePrisma() {
   const match = (c: Comment, w: Partial<Comment>) => Object.entries(w).every(([k, v]) => (c as Record<string, unknown>)[k] === v);
   const prisma = {
     reel: {
-      findMany: async ({ where }: { where?: { active?: boolean } } = {}) =>
-        reels.filter((r) => (where?.active ? live(r) : true)).sort((a, b) => a.position - b.position).map(withTarget),
+      findMany: async ({ where }: { where?: { active?: boolean; id?: { in: string[] } } } = {}) =>
+        reels
+          .filter((r) => (where?.active ? live(r) : true) && (where?.id ? where.id.in.includes(r.id) : true))
+          .sort((a, b) => a.position - b.position)
+          .map(withTarget),
       findFirst: async ({ where }: { where: { id: string } }) => reels.find((r) => r.id === where.id && live(r)) ?? null,
       findUnique: async ({ where }: { where: { id: string } }) => reels.find((r) => r.id === where.id) ?? null,
       create: async ({ data }: { data: Partial<Reel> }) => {
@@ -106,6 +109,20 @@ function fakePrisma() {
   return { prisma, reels, comments };
 }
 
+describe("nouveautés : ordre mélangé à chaque ouverture", () => {
+  const ids = Array.from({ length: 30 }, (_, i) => `r${i}`);
+  it("même tirage, même ordre ; autre tirage, autre ordre ; aucune vidéo perdue", () => {
+    const a = shuffledIds(ids, "abc");
+    expect(shuffledIds(ids, "abc")).toEqual(a);
+    expect(shuffledIds(ids, "xyz")).not.toEqual(a);
+    expect([...a].sort()).toEqual([...ids].sort());
+  });
+  it("la vidéo d'un lien partagé passe en premier", () => {
+    expect(shuffledIds(ids, "abc", "r17")[0]).toBe("r17");
+    expect(shuffledIds(ids, "abc", "inconnue")).toEqual(shuffledIds(ids, "abc"));
+  });
+});
+
 describe("nouveautés : fil, « j'aime » et commentaires", () => {
   const { prisma, reels } = fakePrisma();
   const files = memoryStore();
@@ -124,6 +141,22 @@ describe("nouveautés : fil, « j'aime » et commentaires", () => {
     const feed = await request(app).get("/api/reels").expect(200);
     expect(feed.body.reels).toHaveLength(1);
     expect(feed.body.reels[0]).toMatchObject({ title: "Poulet braisé", liked: false, likeCount: 0, order: { kind: "DISH", href: "/r/chez-ama?plat=d1", price: 3500 } });
+  });
+
+  it("fil mélangé : pages suivantes sans doublon, vidéo partagée en tête", async () => {
+    const auth = await director();
+    for (let i = 0; i < PAGE_SIZE + 5; i++) await request(app).post("/api/admin/reels").set("authorization", auth).send({ title: `Vidéo ${i}`, videoUrl: "https://zedeka.example/v.mp4" }).expect(201);
+    const one = await request(app).get("/api/reels?melange=abc").expect(200);
+    expect(one.body.reels).toHaveLength(PAGE_SIZE);
+    const two = await request(app).get(`/api/reels?melange=abc&apres=${one.body.next}`).expect(200);
+    const seen = [...one.body.reels, ...two.body.reels].map((r: { id: string }) => r.id);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen).toHaveLength(PAGE_SIZE + 6);
+    expect(two.body.next).toBeNull();
+    const shared = await request(app).get(`/api/reels?melange=xyz&premier=${reels[0].id}`).expect(200);
+    expect(shared.body.reels[0].id).toBe(reels[0].id);
+    // Remis comme avant pour la suite des tests.
+    reels.splice(2);
   });
 
   it("aimer et commenter demandent un compte", async () => {

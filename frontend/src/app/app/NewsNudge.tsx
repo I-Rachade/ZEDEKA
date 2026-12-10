@@ -5,28 +5,28 @@ import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 
 // Attirer l'œil vers l'onglet Nouveautés (vidéos des nouveaux produits) :
-// - tant que le client n'a pas ouvert Nouveautés depuis 24 h, un point rouge et une icône qui sautille (anim-nudge) ;
-// - de temps en temps (au plus une fois toutes les 6 h), une bulle au-dessus de l'onglet, 5 s après l'arrivée
-//   dans l'appli, qui s'efface seule après 8 s ou au toucher.
+// - à chaque ouverture de l'appli, tant que le client n'a pas ouvert Nouveautés, un point rouge et une icône qui
+//   sautille (anim-nudge) ;
+// - à chaque ouverture de l'appli (une fois par session, sessionStorage), une bulle au-dessus de l'onglet, 5 s
+//   après l'arrivée, qui s'efface seule après 8 s ou au toucher.
 // Rien sur la page Nouveautés elle-même. Les animations s'arrêtent si l'appareil demande moins d'animations.
 
 const SEEN_KEY = "zedeka.news.seen";
 const NUDGE_KEY = "zedeka.news.nudge";
-const SEEN_FOR_MS = 24 * 3600_000;
-const NUDGE_EVERY_MS = 6 * 3600_000;
 const NUDGE_AFTER_MS = 5000;
 const NUDGE_FOR_MS = 8000;
 
-const read = (key: string) => {
+const store = (session: boolean) => (session ? sessionStorage : localStorage);
+const read = (key: string, session = false) => {
   try {
-    return Number(localStorage.getItem(key)) || 0;
+    return Number(store(session).getItem(key)) || 0;
   } catch {
     return 0;
   }
 };
-const write = (key: string) => {
+const write = (key: string, session = false) => {
   try {
-    localStorage.setItem(key, String(Date.now()));
+    store(session).setItem(key, String(Date.now()));
   } catch {
     // Stockage interdit : la bulle reviendra à la prochaine visite, sans gêne.
   }
@@ -41,16 +41,17 @@ export function useNewsNudge(pathname: string) {
 
   useEffect(() => {
     if (onNews) {
-      write(SEEN_KEY);
+      write(SEEN_KEY, true);
       setFresh(false);
       setBubble(false);
       return;
     }
-    setFresh(Date.now() - read(SEEN_KEY) > SEEN_FOR_MS);
+    setFresh(!read(SEEN_KEY, true));
     // Pas de bulle pour les navigateurs pilotés (tests automatiques) : elle cacherait des boutons.
-    if (navigator.webdriver || Date.now() - read(NUDGE_KEY) < NUDGE_EVERY_MS) return;
+    // Déjà montrée depuis l'ouverture de l'appli : pas une deuxième fois en changeant de page.
+    if (navigator.webdriver || read(NUDGE_KEY, true)) return;
     const show = setTimeout(() => {
-      write(NUDGE_KEY);
+      write(NUDGE_KEY, true);
       setBubble(true);
     }, NUDGE_AFTER_MS);
     return () => clearTimeout(show);

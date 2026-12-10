@@ -32,16 +32,16 @@ export function ServiceTrio({ onPick, compact = false }: { onPick?: () => void; 
         const on = c.state === "ON";
         const body = (
           <>
-            <span className="relative block h-[104px] overflow-hidden">
+            <span className="relative block h-[76px] overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element -- petite photo locale, déjà au bon format */}
               <img src={c.image} alt="" width={360} height={366} decoding="async" className={`h-full w-full object-cover ${on ? "" : "grayscale"}`} />
-              <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-[10px] bg-surface text-[17px] shadow-sm" aria-hidden="true">
+              <span className="absolute left-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-[9px] bg-surface text-[15px] shadow-sm" aria-hidden="true">
                 {c.emoji}
               </span>
             </span>
-            <span className="flex flex-1 flex-col px-2.5 pb-3 pt-2">
-              <span className={`${compact ? "text-[15px]" : "text-[16px]"} flex-1 whitespace-nowrap font-bold leading-tight`}>{t(c.title)}</span>
-              <span className={`mt-2 self-start rounded-full px-2.5 py-1.5 text-[12.5px] font-bold ${on ? c.tone : "bg-stone-100 text-stone-500"}`}>{on ? t(c.action) : t("Bientôt")}</span>
+            <span className="flex flex-1 flex-col px-2.5 pb-2.5 pt-1.5">
+              <span className={`${compact ? "text-[14px]" : "text-[15px]"} flex-1 whitespace-nowrap font-bold leading-tight`}>{t(c.title)}</span>
+              <span className={`mt-1.5 self-start rounded-full px-2.5 py-1 text-[12px] font-bold ${on ? c.tone : "bg-stone-100 text-stone-500"}`}>{on ? t(c.action) : t("Bientôt")}</span>
             </span>
           </>
         );
@@ -70,16 +70,16 @@ export function ShopBanner({ onPick }: { onPick?: () => void }) {
   const t = useT();
   return (
     <Link href="/app/boutiques" onClick={onPick} className="card-gloss flex flex-col overflow-hidden rounded-[18px] transition active:scale-[0.98]">
-      <span className="relative block h-[112px] overflow-hidden">
+      <span className="relative block h-[76px] overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element -- petite photo locale, déjà au bon format */}
         <img src="/services/boutiques.webp" alt="" width={840} height={280} decoding="async" className="h-full w-full object-cover" />
-        <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-[10px] bg-surface text-[17px] shadow-sm" aria-hidden="true">
+        <span className="absolute left-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-[9px] bg-surface text-[15px] shadow-sm" aria-hidden="true">
           🛍️
         </span>
       </span>
-      <span className="flex items-center gap-3 px-3 pb-3 pt-2.5">
-        <span className="flex-1 text-[16px] font-bold leading-tight">{t("Shopping")}</span>
-        <span className="shrink-0 rounded-full bg-sky-50 px-3 py-1.5 text-[12.5px] font-bold text-sky-800">{t("Acheter")}</span>
+      <span className="flex items-center gap-3 px-3 pb-2.5 pt-2">
+        <span className="flex-1 text-[15px] font-bold leading-tight">{t("Shopping")}</span>
+        <span className="shrink-0 rounded-full bg-sky-50 px-3 py-1 text-[12px] font-bold text-sky-800">{t("Acheter")}</span>
       </span>
     </Link>
   );

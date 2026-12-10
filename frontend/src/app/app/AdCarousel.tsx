@@ -7,12 +7,12 @@ import { useT } from "@/lib/i18n/client";
 import { useAds, type HomeAd } from "./data";
 
 // Bannière publicitaire de l'accueil : les publicités de l'admin défilent toutes les 5 s (glisser du doigt
-// pour passer à la suivante). L'emplacement garde toujours la même taille (16:7), même pendant le chargement,
+// pour passer à la suivante). L'emplacement garde toujours la même taille (8:3, plus basse depuis décembre 2026), même pendant le chargement,
 // pour que l'écran ne saute pas. Sans publicité, une bannière Zedeka occupe la place. Suivent toujours trois
 // publicités maison pour les professionnels (marchands, restaurants, livreurs et Zed).
 
 const EVERY_MS = 5000;
-const frame = "relative aspect-[16/7] w-full overflow-hidden rounded-[12px]";
+const frame = "relative aspect-[8/3] w-full overflow-hidden rounded-[12px]";
 
 function Slide({ ad, index, total }: { ad: HomeAd; index: number; total: number }) {
   const t = useT();
@@ -69,11 +69,11 @@ function ProSlide({ pro, label }: { pro: Pro; label: string }) {
     <span className={`flex h-full w-full items-center gap-3 px-4 ${pro.tone}`}>
       <span className="min-w-0 flex-1">
         <span className="block text-[11px] font-bold uppercase tracking-wide opacity-80">{t(pro.kicker)}</span>
-        <span className="mt-0.5 block text-[18px] font-extrabold leading-tight">{t(pro.title)}</span>
-        <span className="mt-1 line-clamp-2 block text-[12.5px] leading-snug opacity-90">{t(pro.text)}</span>
-        <span className={`mt-2 inline-block text-[13px] font-bold ${pro.accent}`}>{t(pro.action)} →</span>
+        <span className="mt-0.5 block text-[16px] font-extrabold leading-tight">{t(pro.title)}</span>
+        <span className="mt-0.5 line-clamp-2 block text-[12px] leading-snug opacity-90">{t(pro.text)}</span>
+        <span className={`mt-1 inline-block text-[12.5px] font-bold ${pro.accent}`}>{t(pro.action)} →</span>
       </span>
-      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-white/25 text-[34px]" aria-hidden="true">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/25 text-[26px]" aria-hidden="true">
         {pro.emoji}
       </span>
     </span>

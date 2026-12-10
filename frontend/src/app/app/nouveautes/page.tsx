@@ -31,7 +31,7 @@ export default function NouveautesPage() {
   const feed = useRef<HTMLDivElement>(null);
   const loadingMore = useRef(false);
   // Ordre mélangé, tiré à chaque ouverture de l'onglet et gardé pendant le défilement.
-  const shuffle = useRef(Math.random().toString(36).slice(2, 12));
+  const shuffle = useRef(Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(36)).join(""));
 
   useEffect(() => {
     // Lien partagé (?v=<id>) : cette vidéo passe en premier.

@@ -154,8 +154,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   className={`relative flex flex-col items-center gap-1 pb-2 pt-2 text-[11px] font-medium transition-colors ${active(t.href) ? "text-emerald-600" : "text-stone-500"}`}
                 >
                   {t.href === NEWS_HREF && news.fresh && (
-                    // Point rouge : des vidéos que le client n'a pas encore regardées depuis un jour.
-                    <span className="anim-ring absolute left-1/2 top-1.5 ml-2 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-hidden="true" />
+                    // Point rouge animé : le client n'a pas encore ouvert Nouveautés depuis l'ouverture de l'appli.
+                    <span className="news-dot left-1/2 top-1 ml-2 h-3 w-3" aria-hidden="true" />
                   )}
                   {t.href === "/app" ? (
                     // Onglet Accueil : le logo Zedeka à la place de la maison (en couleur quand l'onglet est ouvert).

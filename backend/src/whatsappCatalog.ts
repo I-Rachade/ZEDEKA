@@ -8,10 +8,17 @@ import { foodRoadKm } from "./roadDistance.js";
 import { getSettings } from "./util.js";
 import type { LatLng } from "./whatsappBot.js";
 import type { CatItem, CatRestaurant, FoodCatalog, PlaceInput, Placed } from "./whatsappFood.js";
+import type { DeliveryCatalog, ParcelInput, RideInput } from "./whatsappBot.js";
+import { normalizePhone } from "./customer.js";
+import { parcelDeliveryFee } from "./delivery.js";
+import type { Notifier } from "./notify.js";
+import { parcelRoadKm } from "./roadDistance.js";
+import { quoteTrip, type RoutingConfig } from "./routes/zedApp.js";
+import { advanceRide, RIDE_OPEN, rideCode } from "./zed.js";
 
-// Création de la commande : la route publique POST /api/orders (mêmes contrôles que l'appli : prix, stock, heures
-// d'ouverture, minimum, zone). Renvoie le corps JSON de la réponse et son statut.
-export type OrderPoster = (body: unknown, phone: string) => Promise<{ status: number; json: Record<string, unknown> }>;
+// Création de la commande : une route publique du même Worker (POST /api/orders pour un repas, /api/parcels pour un
+// colis), avec les mêmes contrôles que l'appli. Renvoie le corps JSON de la réponse et son statut.
+export type OrderPoster = (body: unknown, phone: string, path?: "/api/orders" | "/api/parcels") => Promise<{ status: number; json: Record<string, unknown> }>;
 
 export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPoster; frontendOrigin: string }): FoodCatalog {
   return {
@@ -46,20 +53,22 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
         }),
         prisma.addon.findMany({ where: { restaurantId, available: true, allItems: true }, orderBy: [{ group: "asc" }, { name: "asc" }], select: { id: true, name: true, price: true, group: true } }),
       ]);
-      return items.map(
-        (i): CatItem => ({
+      // Plat à composer (ex. khom en boules) : le robot commande le minimum de pièces, au prix de ce minimum.
+      return items.map((i): CatItem => {
+        const units = i.unitName?.trim() ? Math.max(i.minUnits ?? 1, 1) : 1;
+        return {
           id: i.id,
-          name: i.name,
+          name: units > 1 ? `${i.name} (${units} ${i.unitName!.trim()})` : i.name,
           description: i.description,
-          price: i.price,
+          price: i.price * units,
           category: i.category || "La carte",
           imageUrl: i.imageUrl && /^https:\/\//.test(i.imageUrl) ? i.imageUrl : null,
-          variants: i.variants,
+          variants: i.variants.map((v) => ({ ...v, price: v.price * units })),
           addons: [...i.addons, ...everywhere.filter((a) => !i.addons.some((o) => o.id === a.id))],
           requiredGroups: requiredGroupsOf(i.requiredGroups),
           options: optionGroups(i.options).map((o) => ({ name: o.name, values: o.values.slice(0, 10) })),
-        }),
-      );
+        };
+      });
     },
 
     // Même calcul que la commande : distance par la route du restaurant au client, tarif repas des réglages.
@@ -91,6 +100,7 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
           items: input.items,
         },
         input.customerPhone,
+        "/api/orders",
       );
       const code = typeof json.code === "string" ? json.code : null;
       if (status >= 300 || !code) return { error: typeof json.error === "string" ? json.error : `erreur ${status}` };
@@ -98,6 +108,104 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
       await prisma.order.update({ where: { code }, data: { source: "WHATSAPP" } }).catch(() => undefined);
       const total = typeof json.total === "number" ? json.total : 0;
       return { code, total, trackUrl: `${opts.frontendOrigin.replace(/\/$/, "")}/commande/${code}` };
+    },
+  };
+}
+
+// Colis et courses Zed créés par le robot, sans validation de l'équipe (demande de Rachade, 11 déc. 2026, 20 h 39).
+export function whatsappDelivery(
+  prisma: PrismaClient,
+  opts: { postOrder: OrderPoster; frontendOrigin: string; notifier: Notifier; routing?: RoutingConfig },
+): DeliveryCatalog {
+  const track = (code: string) => `${opts.frontendOrigin.replace(/\/$/, "")}/commande/${code}`;
+  return {
+    async quoteParcel(pickup, drop) {
+      const [km, settings] = await Promise.all([parcelRoadKm(pickup, drop), getSettings(prisma)]);
+      return { km, fee: parcelDeliveryFee(settings, km) };
+    },
+
+    async placeParcel(input: ParcelInput): Promise<Placed> {
+      // Petit colis livré en moto, comme le choix par défaut du formulaire de l'appli (3 kg, catégorie « petit »).
+      const categories = await prisma.parcelCategory.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+      const category = categories.find((c) => /petit/i.test(c.name)) ?? categories[0];
+      if (!category) return { error: "Aucune catégorie de colis active" };
+      const { status, json } = await opts.postOrder(
+        {
+          acceptTerms: true,
+          customerName: input.senderName,
+          customerPhone: input.senderPhone,
+          paymentMethod: "CASH",
+          payer: input.payer,
+          pickupLatitude: input.pickup.latitude,
+          pickupLongitude: input.pickup.longitude,
+          pickupAddress: "Position envoyée sur WhatsApp",
+          latitude: input.drop.latitude,
+          longitude: input.drop.longitude,
+          address: "Position envoyée sur WhatsApp",
+          recipientName: input.recipientName,
+          recipientPhone: input.recipientPhone,
+          parcelCategoryId: category.id,
+          weightKg: 3,
+          parcelSize: "SMALL",
+          ...(input.note ? { note: input.note } : {}),
+          clientKey: `wp${input.senderPhone.replace(/\D/g, "")}${Date.now().toString(36)}`.slice(0, 64),
+        },
+        input.senderPhone,
+        "/api/parcels",
+      );
+      const code = typeof json.code === "string" ? json.code : null;
+      if (status >= 300 || !code) return { error: typeof json.error === "string" ? json.error : `erreur ${status}` };
+      await prisma.order.update({ where: { code }, data: { source: "WHATSAPP" } }).catch(() => undefined);
+      return { code, total: typeof json.total === "number" ? json.total : 0, trackUrl: track(code) };
+    },
+
+    async quoteRide(from, to) {
+      const trip = await quoteTrip(prisma, opts.routing ?? {}, from, to).catch(() => null);
+      return trip ? { km: Math.round(trip.distanceM / 100) / 10, fee: trip.price } : null;
+    },
+
+    // Même création que la course saisie au bureau (src/routes/adminManual.ts), source WHATSAPP.
+    async placeRide(input: RideInput): Promise<Placed> {
+      const s = await getSettings(prisma);
+      if (!s.zedEnabled) return { error: "Le service Zed n'est pas encore ouvert" };
+      const phone = normalizePhone(input.phone);
+      if (!phone) return { error: "Numéro du Togo nécessaire pour une course" };
+      const existing = await prisma.customer.findUnique({ where: { phone }, select: { id: true, name: true, deletedAt: true } });
+      const customer =
+        existing && !existing.deletedAt
+          ? existing
+          : await prisma.customer.create({ data: { phone, name: input.name }, select: { id: true, name: true, deletedAt: true } });
+      if (!customer.name) await prisma.customer.update({ where: { id: customer.id }, data: { name: input.name } });
+      const open = await prisma.zedRide.findFirst({ where: { customerId: customer.id, status: { in: [...RIDE_OPEN] } }, select: { code: true } });
+      if (open) return { error: `Tu as déjà une course en cours (${open.code})` };
+      const trip = await quoteTrip(prisma, opts.routing ?? {}, input.from, input.to).catch(() => null);
+      let ride = null;
+      for (let attempt = 0; !ride; attempt++) {
+        try {
+          ride = await prisma.zedRide.create({
+            data: {
+              code: rideCode(),
+              customerId: customer.id,
+              latitude: input.from.latitude,
+              longitude: input.from.longitude,
+              landmark: "Position envoyée sur WhatsApp",
+              destination: "Position envoyée sur WhatsApp",
+              mode: "REQUEST",
+              destinationLatitude: input.to.latitude,
+              destinationLongitude: input.to.longitude,
+              distanceM: trip?.distanceM ?? null,
+              quotedPrice: trip?.price ?? null,
+              source: "WHATSAPP",
+            },
+          });
+        } catch (e) {
+          if (attempt >= 4 || (e as { code?: string }).code !== "P2002") throw e;
+        }
+      }
+      const now = new Date();
+      await advanceRide(prisma, opts.notifier, ride.id, now, s);
+      void opts.notifier.staff("ORDERS", { title: `Course Zed ${ride.code} (robot WhatsApp)`, body: `${input.name} · ${phone}`, url: "/admin/zed", tag: `zed-${ride.id}` });
+      return { code: ride.code, total: trip?.price ?? 0, trackUrl: "" };
     },
   };
 }

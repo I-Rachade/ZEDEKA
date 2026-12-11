@@ -291,12 +291,12 @@ createApp(prisma, {
 
 const http = httpServerHandler({ port: PORT });
 
-// Commande de repas du robot WhatsApp : passée par la route publique POST /api/orders de ce même Worker (mêmes
+// Repas et colis du robot WhatsApp : passés par les routes publiques POST /api/orders et /api/parcels de ce même Worker (mêmes
 // contrôles que l'appli), sans sortir sur le réseau. Plafond des formulaires compté par numéro de client.
 let lastCtx: ExecutionContext | null = null;
-async function postOrderInside(body: unknown, phone: string): Promise<{ status: number; json: Record<string, unknown> }> {
+async function postOrderInside(body: unknown, phone: string, path: "/api/orders" | "/api/parcels" = "/api/orders"): Promise<{ status: number; json: Record<string, unknown> }> {
   const origin = config.FRONTEND_ORIGIN ?? "https://zedeka.poinderecharge.com";
-  const request = new Request(`${origin.replace(/\/$/, "")}/api/orders`, {
+  const request = new Request(`${origin.replace(/\/$/, "")}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "cf-connecting-ip": `whatsapp:${phone.replace(/\D/g, "")}` },
     body: JSON.stringify(body),

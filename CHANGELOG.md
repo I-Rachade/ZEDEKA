@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### Robot WhatsApp : colis et courses créés directement
+
+- COLIS et COURSE : le robot crée lui-même la livraison ou la course après le « Confirmer » du client. Jacqueline n'a plus rien à accepter (demande de Rachade, 11 déc. 2026).
+- Colis : départ, arrivée, nom et numéro du destinataire (par exemple « Kossi 90 12 34 56, fragile »), prénom de l'expéditeur, qui paie (moi ou le destinataire), puis récapitulatif avec le prix. Le colis est créé par `POST /api/parcels` (petit colis, 3 kg, en moto, payé en espèces). Le client reçoit le code et le lien de suivi.
+- Course Zed : départ, arrivée, prénom, puis récapitulatif avec le prix. La course est créée comme une course saisie au bureau, avec la source `WHATSAPP`, et le conducteur le plus proche est appelé.
+- Si le serveur refuse (service fermé, numéro hors Togo, course déjà en cours…), le client est prévenu et l'équipe reçoit une alerte.
+- Plat à composer : le robot commande le nombre minimum de pièces.
+- Migration 0116 (additive) : `WhatsappBotSession.delivery`.
+
 ### Nombre de choix par rubrique d'un plat
 
 - Carte (restaurant et backoffice), dans les options d'un plat : **Nombre de choix** par rubrique de suppléments, « au moins » et « au plus » (ex. Accompagnements : au moins 2, au plus 6). Vide : sans limite.

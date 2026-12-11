@@ -1,6 +1,7 @@
 // choices : une valeur par groupe de choix du plat, dans l'ordre des groupes (ex. ["Arachide", "Piquant"]).
 // note : instruction du client pour ce plat (« sans oignon », « bien cuit »), montrée à la cuisine avec le plat.
-export type CartLine = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[]; note?: string };
+// units : plat à composer (MenuItem.unitName), nombre de pièces du plat (ex. 3 boules de khom).
+export type CartLine = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[]; note?: string; units?: number };
 
 export type OptionGroup = { name: string; values: string[] };
 
@@ -44,6 +45,8 @@ export type PricedItem = {
   options?: unknown; // groupes de choix (JSON de la base)
   requiredGroups?: unknown; // rubriques de suppléments où il faut en choisir un (JSON de la base)
   choiceLimits?: unknown; // nombre de choix permis par rubrique (JSON de la base)
+  unitName?: string | null; // plat à composer : pièce choisie en nombre (ex. « boule »), prix par pièce
+  minUnits?: number; // nombre minimum de pièces
   stock?: number | null; // vide : illimité
 };
 
@@ -108,22 +111,29 @@ export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: n
       return `${g.name} : ${value}`;
     });
 
+    // Plat à composer (ex. khom) : nombre de pièces choisi par le client, au moins le minimum du restaurant (absent :
+    // le minimum). Le prix d'une pièce est multiplié ; les suppléments restent comptés une fois par plat.
+    const unitName = item.unitName?.trim() || null;
+    const minUnits = Math.max(item.minUnits ?? 1, 1);
+    const units = unitName ? (line.units ?? minUnits) : 1;
+    if (unitName && units < minUnits) throw new Error(`Au moins ${minUnits} ${unitName} pour « ${item.name} »`);
+
     // Instruction du client : sur une seule ligne, sans le séparateur « · » du libellé.
     const note = (line.note ?? "").replace(/\s+/g, " ").replace(/·/g, "-").trim().slice(0, 140);
-    const key = [item.id, variant?.id ?? "", ...addonIds, ...choices, note ? `note=${note}` : ""].join("|");
+    const key = [item.id, variant?.id ?? "", ...addonIds, ...choices, note ? `note=${note}` : "", unitName ? `units=${units}` : ""].join("|");
     const existing = merged.get(key);
     if (existing) {
       existing.quantity += line.quantity;
       continue;
     }
     // Les choix suivent la variante dans le libellé : cuisine, livreur et reçu les voient sans autre changement.
-    const label = [variant?.name, ...choices, note ? `Note : ${note}` : ""].filter(Boolean).join(" · ");
+    const label = [unitName ? `${units} × ${unitName}` : "", variant?.name, ...choices, note ? `Note : ${note}` : ""].filter(Boolean).join(" · ");
     merged.set(key, {
       menuItemId: item.id,
       name: item.name,
       variantName: label || null,
       addons,
-      unitPrice: (variant?.price ?? item.price) + addons.reduce((s, a) => s + a.price, 0),
+      unitPrice: (variant?.price ?? item.price) * units + addons.reduce((s, a) => s + a.price, 0),
       quantity: line.quantity,
     });
   }

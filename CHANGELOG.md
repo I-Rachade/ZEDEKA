@@ -6,7 +6,8 @@
 
 - Carte (restaurant et backoffice), dans les options d'un plat : **Nombre de choix** par rubrique de suppléments, « au moins » et « au plus » (ex. Accompagnements : au moins 2, au plus 6). Vide : sans limite.
 - Fiche du plat côté client : la rubrique affiche « 2 à 6 choix », « Au moins 2 choix » ou « Jusqu'à 6 choix ». Le bouton reste bloqué tant que le minimum n'est pas atteint (« Accompagnements : encore 1 ») et les autres cases se grisent au maximum. Le serveur refuse aussi toute commande hors limites (application, borne, caisse comptoir, WhatsApp).
-- Migration 0115 (additive) : `MenuItem.choiceLimits`.
+- Plat à composer (ex. khom) : dans la fiche du plat (Carte), « Pièce choisie en nombre » (ex. boule) et « Minimum de pièces par plat ». Le client choisit le nombre de boules (prix par boule), au moins le minimum ; les accompagnements et la boisson sont comptés une fois par plat. Le ticket affiche « 3 × boule ».
+- Migration 0115 (additive) : `MenuItem.choiceLimits`, `MenuItem.unitName`, `MenuItem.minUnits`.
 
 ### Commande de repas dans le robot WhatsApp
 

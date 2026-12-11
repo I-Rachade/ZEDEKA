@@ -115,6 +115,9 @@ export const menuItemInput = z.object({
     )
     .max(10)
     .default([]),
+  // Plat à composer : pièce choisie en nombre (ex. « boule »), avec un minimum par plat. Vide : plat ordinaire.
+  unitName: z.string().trim().min(1).max(30).nullable().default(null),
+  minUnits: z.number().int().min(1).max(50).default(1),
   // Vide : illimité. À 0, le plat apparaît épuisé.
   stock: z.number().int().min(0).max(100_000).nullable().default(null),
   available: z.boolean().default(true),

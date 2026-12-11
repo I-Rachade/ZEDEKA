@@ -73,6 +73,17 @@ describe("priceOrder", () => {
     expect(order(["a", "b", "c"]).subtotal).toBe(600);
   });
 
+  it("plat à composer : prix par boule, minimum de boules, suppléments comptés une fois", () => {
+    const khom = { id: "k", name: "Plat de Khom", price: 300, variants: [], unitName: "boule", minUnits: 2, addons: [{ id: "s", name: "Sardine", price: 100, group: "Accompagnements" }] };
+    const r = priceOrder([{ menuItemId: "k", quantity: 1, units: 3, addonIds: ["s"] }], [khom], 0);
+    expect(r.subtotal).toBe(1000);
+    expect(r.lines[0].variantName).toBe("3 × boule");
+    expect(priceOrder([{ menuItemId: "k", quantity: 2 }], [khom], 0).subtotal).toBe(1200); // absent : le minimum
+    expect(() => priceOrder([{ menuItemId: "k", quantity: 1, units: 1 }], [khom], 0)).toThrow("Au moins 2 boule");
+    // Plat ordinaire : units ignoré.
+    expect(priceOrder([{ menuItemId: "a", quantity: 1, units: 5 }], items, 0).subtotal).toBe(2500);
+  });
+
   it("refuse un article inconnu", () => {
     expect(() => priceOrder([{ menuItemId: "x", quantity: 1 }], items, 1000)).toThrow();
   });

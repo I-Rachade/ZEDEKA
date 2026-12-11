@@ -77,6 +77,7 @@ const foodInput = z
           quantity: z.number().int().min(1).max(50),
           variantId: z.string().optional(),
           addonIds: z.array(z.string()).max(20).optional(),
+          units: z.number().int().min(1).max(50).optional(), // plat à composer : nombre de pièces (ex. 3 boules)
           choices: z.array(z.string().max(60)).max(10).optional(),
           note: z.string().trim().max(140).optional(), // instruction du client pour ce plat (ex. « sans oignon »)
         }),
@@ -174,7 +175,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         category: true,
         price: true,
         options: true,
-        requiredGroups: true, choiceLimits: true,
+        requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
       },
     });
     // Variantes et suppléments lus par restaurant : une carte de plus de 100 plats dépasserait la limite de D1.
@@ -284,7 +285,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
           variants: { select: { id: true, name: true, price: true } },
           addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } },
           options: true,
-          requiredGroups: true, choiceLimits: true,
+          requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
           stock: true,
         },
       });

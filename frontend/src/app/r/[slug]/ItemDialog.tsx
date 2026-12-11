@@ -19,7 +19,7 @@ export default function ItemDialog({
   item: MenuItem;
   open: boolean;
   shop?: boolean; // commerce de type Boutique : « article », « Boutique fermée »
-  onAdd: (variantId: string | undefined, addonIds: string[], quantity: number, choices: string[], note?: string) => void;
+  onAdd: (variantId: string | undefined, addonIds: string[], quantity: number, choices: string[], note?: string, units?: number) => void;
   onClose: () => void;
 }) {
   const [variantId, setVariantId] = useState<string | undefined>(
@@ -31,6 +31,9 @@ export default function ItemDialog({
   const [choices, setChoices] = useState<(string | undefined)[]>(groups.map((g) => (g.values.length === 1 ? g.values[0] : undefined)));
   // La quantité se change ensuite dans le panier : la fiche ajoute un plat à la fois.
   const quantity = 1;
+  // Plat à composer (ex. khom) : le client choisit le nombre de pièces, au moins le minimum du restaurant.
+  const minUnits = Math.max(item.minUnits ?? 1, 1);
+  const [units, setUnits] = useState(minUnits);
   const [note, setNote] = useState("");
   const t = useT();
   // Suppléments rangés par rubrique : « Suppléments » (sans rubrique) en haut, les boissons en bas, le reste entre.
@@ -64,7 +67,7 @@ export default function ItemDialog({
   const gone = soldOut(item);
   const photos = [item.imageUrl, ...(item.imageUrls ?? [])].filter((u): u is string => !!u);
   const base = fromPrice(item);
-  const total = unitPrice(item, variantId ?? (item.variants.length ? item.variants[0].id : undefined), addonIds) * quantity;
+  const total = unitPrice(item, variantId ?? (item.variants.length ? item.variants[0].id : undefined), addonIds, units) * quantity;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -157,6 +160,37 @@ export default function ItemDialog({
                 </div>
               </fieldset>
             ))}
+            {item.unitName && !gone && (
+              <div className="flex items-center justify-between gap-3 rounded-[10px] bg-surface px-4 py-3">
+                <div>
+                  <p className="text-[17px] font-medium">{t("Nombre de {unit}", { unit: /[sx]$/i.test(item.unitName) ? item.unitName : `${item.unitName}s` })}</p>
+                  <p className="text-[13px] text-stone-500">
+                    {t("{price} l'unité", { price: fcfa(item.price) })}
+                    {minUnits > 1 && <> · {t("{n} au minimum", { n: minUnits })}</>}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setUnits((u) => Math.max(minUnits, u - 1))}
+                    disabled={units <= minUnits}
+                    className="grid h-10 w-10 place-items-center rounded-full border border-stone-300 text-xl disabled:opacity-40"
+                    aria-label={t("Retirer un")}
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center text-lg font-semibold tabular-nums">{units}</span>
+                  <button
+                    type="button"
+                    onClick={() => setUnits((u) => Math.min(50, u + 1))}
+                    className="grid h-10 w-10 place-items-center rounded-full border border-emerald-600 text-xl text-emerald-700"
+                    aria-label={t("Ajouter un")}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            )}
             {addonGroups.map((g) => (
               <fieldset key={g.name}>
                 <legend className="mb-2 flex w-full items-center justify-between px-4 text-[13px] uppercase tracking-wide text-stone-500">
@@ -219,7 +253,7 @@ export default function ItemDialog({
         <div className="glass hairline-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
             disabled={!open || gone || needsVariant || !!missingChoice || !!missingGroup || !!shortGroup}
-            onClick={() => onAdd(variantId, addonIds, quantity, choices as string[], note.trim() || undefined)}
+            onClick={() => onAdd(variantId, addonIds, quantity, choices as string[], note.trim() || undefined, item.unitName ? units : undefined)}
             className="flex h-12 w-full items-center justify-between gap-3 whitespace-nowrap rounded-full bg-emerald-600 px-5 text-[16px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
           >
             <span className="truncate">

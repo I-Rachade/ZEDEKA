@@ -315,6 +315,8 @@ export type AdminMenuItem = {
   options?: { name: string; values: string[] }[];
   requiredGroups?: string[]; // rubriques de suppléments où le client doit en choisir un
   choiceLimits?: { group: string; min: number; max: number | null }[]; // nombre de choix par rubrique
+  unitName?: string | null; // plat à composer : pièce choisie en nombre (ex. « boule »)
+  minUnits?: number;
   stock?: number | null;
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : commandé seulement à table
   available: boolean;

@@ -8,7 +8,7 @@ import { readStored, useStored, writeStored } from "./device";
 
 // choices : une réponse par groupe de choix du plat (sauce, cuisson…), dans l'ordre des groupes.
 // note : instruction du client pour ce plat (« sans oignon »), envoyée à la cuisine.
-export type StoredLine = { key: string; menuItemId: string; variantId?: string; addonIds: string[]; choices?: string[]; note?: string; quantity: number };
+export type StoredLine = { key: string; menuItemId: string; variantId?: string; addonIds: string[]; choices?: string[]; note?: string; quantity: number; units?: number };
 export type StoredCart = { slug: string; name: string; lines: StoredLine[]; at: string };
 
 const CART_KEY = "zedeka.cart";
@@ -21,8 +21,8 @@ export function saveCart(slug: string, name: string, lines: StoredLine[]) {
   writeStored(CART_KEY, lines.length ? { slug, name, lines, at: new Date().toISOString() } : null);
 }
 
-export const lineKey = (menuItemId: string, variantId: string | undefined, addonIds: string[], choices: string[] = [], note?: string) =>
-  [menuItemId, variantId ?? "", ...[...addonIds].sort(), ...choices.map((c) => `=${c}`), ...(note ? [`note=${note}`] : [])].join("|");
+export const lineKey = (menuItemId: string, variantId: string | undefined, addonIds: string[], choices: string[] = [], note?: string, units?: number) =>
+  [menuItemId, variantId ?? "", ...[...addonIds].sort(), ...choices.map((c) => `=${c}`), ...(note ? [`note=${note}`] : []), ...(units ? [`units=${units}`] : [])].join("|");
 
 export const cartCount = (cart: StoredCart | null) => cart?.lines.reduce((s, l) => s + l.quantity, 0) ?? 0;
 

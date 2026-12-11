@@ -449,6 +449,8 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
               imageUrls: f.getAll("imageUrls").map(text).filter(Boolean),
               stock: stock === "" ? null : Number(stock),
               onSiteOnly: f.get("onSiteOnly") === "on",
+              unitName: text(f.get("unitName")) || null,
+              minUnits: Math.max(1, Number(f.get("minUnits")) || 1),
             });
             if (ok) setMode("view");
           }}
@@ -470,6 +472,15 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
             <input name="stock" type="number" min={0} step={1} defaultValue={item.stock ?? ""} placeholder={t("Illimité")} className={`${input} mt-1 w-full`} />
           </label>
           <OnSiteField defaultChecked={!!item.onSiteOnly} />
+          {/* Plat à composer (ex. khom) : le client choisit le nombre de pièces ; le prix ci-dessus est celui d'une pièce. */}
+          <label className="text-sm sm:col-span-2">
+            {t("Pièce choisie en nombre (ex. boule ; vide : plat normal)")}
+            <input name="unitName" maxLength={30} defaultValue={item.unitName ?? ""} placeholder={t("boule")} className={`${input} mt-1 w-full`} />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            {t("Minimum de pièces par plat")}
+            <input name="minUnits" type="number" min={1} max={50} step={1} defaultValue={item.minUnits ?? 1} className={`${input} mt-1 w-full`} />
+          </label>
           <div className="flex gap-2 sm:col-span-4">
             <button className={button} disabled={uploading}>
               {t("Enregistrer")}

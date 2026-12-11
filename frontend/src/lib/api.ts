@@ -25,6 +25,8 @@ export type MenuItem = {
   options?: OptionGroup[]; // choix sans prix : une réponse par groupe
   requiredGroups?: string[]; // rubriques de suppléments où le client doit en choisir un (ex. Accompagnement)
   choiceLimits?: ChoiceLimit[]; // nombre de choix par rubrique (ex. Accompagnements : au moins 2, au plus 6)
+  unitName?: string | null; // plat à composer : pièce choisie en nombre (ex. « boule »), prix par pièce
+  minUnits?: number; // nombre minimum de pièces par plat
   stock?: number | null; // vide : illimité ; 0 : épuisé
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : visible et commandable seulement à table
   variants: Option[];

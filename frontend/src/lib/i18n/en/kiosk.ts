@@ -107,6 +107,12 @@ const en: Record<string, string> = {
   "au moins": "at least",
   "au plus": "at most",
   "Enregistrer le nombre de choix": "Save number of choices",
+  "Nombre de {unit}": "Number of {unit}",
+  "{price} l'unité": "{price} each",
+  "{n} au minimum": "at least {n}",
+  "Pièce choisie en nombre (ex. boule ; vide : plat normal)": "Piece chosen by number (e.g. ball; empty: regular dish)",
+  "boule": "ball",
+  "Minimum de pièces par plat": "Minimum pieces per dish",
 };
 
 export default en;

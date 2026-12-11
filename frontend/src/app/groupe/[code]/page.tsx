@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ItemDialog from "@/app/r/[slug]/ItemDialog";
+import { unitPrice } from "@/app/r/[slug]/useRestaurantCart";
 import { apiGet, fcfa, soldOut, type MenuItem, type Restaurant } from "@/lib/api";
 import { customerFetch, useContact, useSession } from "@/lib/customer";
 import { useHydrated } from "@/lib/device";
@@ -76,7 +77,7 @@ export default function GroupOrderPage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await addGroupPart(code, name.trim(), mine.map((p) => ({ menuItemId: p.menuItemId, quantity: p.quantity, variantId: p.variantId, addonIds: p.addonIds, choices: p.choices, note: p.note })));
+      const r = await addGroupPart(code, name.trim(), mine.map((p) => ({ menuItemId: p.menuItemId, quantity: p.quantity, variantId: p.variantId, addonIds: p.addonIds, choices: p.choices, note: p.note, units: p.units })));
       rememberPartKey(r.id, r.editKey);
       setMine([]);
       await load();
@@ -223,9 +224,9 @@ export default function GroupOrderPage() {
           item={opened}
           open
           onClose={() => setOpened(null)}
-          onAdd={(variantId, addonIds, quantity, choices, note) => {
-            const unit = (opened.variants.find((v) => v.id === variantId)?.price ?? opened.price) + opened.addons.filter((a) => addonIds.includes(a.id)).reduce((s, a) => s + a.price, 0);
-            setMine((list) => [...list, { key: `${opened.id}-${list.length}-${Date.now()}`, name: opened.name, unit, menuItemId: opened.id, quantity, variantId, addonIds, ...(choices.length ? { choices } : {}), ...(note ? { note } : {}) }]);
+          onAdd={(variantId, addonIds, quantity, choices, note, units) => {
+            const unit = unitPrice(opened, variantId, addonIds, units);
+            setMine((list) => [...list, { key: `${opened.id}-${list.length}-${Date.now()}`, name: opened.name, unit, menuItemId: opened.id, quantity, variantId, addonIds, ...(choices.length ? { choices } : {}), ...(note ? { note } : {}), ...(units ? { units } : {}) }]);
             setOpened(null);
           }}
         />

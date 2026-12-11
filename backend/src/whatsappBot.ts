@@ -358,13 +358,24 @@ export async function step(
 
 const NEW_DELIVERY: DeliveryDraft = { name: null, recipientName: null, recipientPhone: null, note: null, payer: null, quote: null };
 
+// Enlève espaces et ponctuation au début et à la fin, sans expression régulière (pas de lenteur sur un long texte).
+const PUNCT = new Set([",", ";", ":", ".", "-", "–", "—"]);
+function trimPunct(v: string): string {
+  const skip = (c: string) => PUNCT.has(c) || c.trim() === "";
+  let a = 0;
+  let b = v.length;
+  while (a < b && skip(v[a])) a++;
+  while (b > a && skip(v[b - 1])) b--;
+  return v.slice(a, b);
+}
+
 // « Kossi 90 12 34 56, fragile » : nom, numéro (8 chiffres du Togo, avec ou sans +228) et note.
 export function recipientOf(text: string): { name: string; phone: string; note: string | null } | null {
   const m = text.match(/(?:\+?228[\s.-]*)?((?:\d[\s.-]?){7}\d)/);
   if (!m || m.index === undefined) return null;
   const phone = m[1].replace(/\D/g, "");
   if (!/^[2-9]\d{7}$/.test(phone)) return null;
-  const clean = (v: string) => v.replace(/^[\s,;:.\-–—]+|[\s,;:.\-–—]+$/g, "").replace(/\s+/g, " ").trim();
+  const clean = (v: string) => trimPunct(v).split(/\s+/).filter(Boolean).join(" ");
   const before = clean(text.slice(0, m.index).replace(/\b(nom|numero|numéro|tel|tél|téléphone|telephone)\s*:?/gi, " "));
   const after = clean(text.slice(m.index + m[0].length));
   const lines = before.split(/\n/).map(clean).filter(Boolean);

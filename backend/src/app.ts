@@ -15,6 +15,7 @@ import { groupOrderPublicRouter } from "./routes/companyRoutes.js";
 import type { EmailSender } from "./email.js";
 import type { PhoneVerifier } from "./otp.js";
 import { publicRouter } from "./routes/public.js";
+import { feedbackPublicRouter } from "./feedback.js";
 import { paymentsRouter } from "./routes/payments.js";
 import { birdWebhookRouter, type BirdBotConfig } from "./routes/birdWebhook.js";
 import type { PaymentProvider } from "./payments/provider.js";
@@ -148,6 +149,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/reels/:id/like", limitFor(["PUT", "DELETE"], limits.lookup));
   // Sonnerie de table (en plus du délai de 30 s entre deux sonneries d'une même table).
   app.use("/api/tables", limitFor(["POST"], limits.forms));
+  app.use("/api/avis", limitFor(["POST"], limits.forms));
   // Alertes poussées par le parc mobile (jeton signé, mais limité comme tout point d'entrée public).
   app.use("/api/mdm/alerts", limitFor(["POST"], limits.forms));
   // Codes de remise du transport scolaire : pas d'essais en rafale (5 codes faux au plus par trajet en plus).
@@ -213,6 +215,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // Écran du bureau (Raspberry Pi) : lecture seule avec la clé de l'écran, hors de Cloudflare Access.
   app.use("/api/screen", screenRouter(prisma, { secret, online: config.online }));
   app.use("/api", chargingPublicRouter(prisma, { notifier }));
+  app.use("/api", feedbackPublicRouter(prisma));
   app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog }));
   app.use("/api", paymentsRouter(prisma, { secret, notifier, provider: config.payments ?? null }));
   if (config.whatsappBot) {

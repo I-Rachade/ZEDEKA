@@ -154,6 +154,8 @@ le numéro de Zedeka.
 - **Carte** : plats, photos, variantes, suppléments, épuisé ou disponible.
 - **Réservations** (`/restaurant/reservations`, caissière comprise) : réservations de table notées par l'équipe, liste par
   jour, client arrivé, pas venu ou annulée ; une table n'est pas réservée deux fois à moins de 2 heures d'écart.
+- **Avis clients** (`/restaurant/avis`, sans la caissière) : lien de la tablette d'avis `/avis/<lien>` (créer, copier,
+  changer, arrêter), moyennes des 7 et 30 derniers jours et derniers commentaires. Les avis restent privés.
 - **Commande comptoir** (`/restaurant/caisse/nouvelle`, caissière comprise) : saisir la commande d'un client présent,
   sur place (table facultative) ou à emporter ; elle part en cuisine déjà acceptée, encaissée tout de suite ou plus tard.
 - **Horaires et réglages** : fermeture temporaire, horaires par jour (créneaux de nuit possibles), montant minimum,

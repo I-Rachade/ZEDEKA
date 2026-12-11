@@ -66,8 +66,10 @@ model Restaurant {
   tables            RestaurantTable[]
   tableCallsEnabled Boolean                @default(true) // sonnerie de table (appel serveur, addition)
   kioskToken        String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
+  feedbackToken     String?                @unique // lien secret de la tablette d'avis (feedback.ts), null : pas de tablette
   tableCalls        TableCall[]
   reservations      TableReservation[]
+  feedbacks         RestaurantFeedback[]
   staff             RestaurantStaff[]
   createdAt         DateTime               @default(now())
   vendorApplication VendorApplication?
@@ -114,6 +116,22 @@ model RestaurantTable {
   calls        TableCall[]
 
   @@unique([restaurantId, number])
+}
+
+// Avis laissé sur la tablette d'avis du restaurant (src/feedback.ts) : quatre notes de 1 à 5, commentaire facultatif.
+model RestaurantFeedback {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  taste        Int
+  speed        Int
+  welcome      Int
+  cleanliness  Int
+  comment      String?
+  name         String?
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId, createdAt])
 }
 
 // Réservation de table notée par l'équipe du restaurant (src/reservations.ts). at : jour et heure (UTC = heure de Lomé).

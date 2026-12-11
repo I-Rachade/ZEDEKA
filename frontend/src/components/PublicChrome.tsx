@@ -17,8 +17,8 @@ export default function PublicChrome({ children }: { children: React.ReactNode }
   if (panel || /^\/(app|livreur|marchand|ecran|decouvrir)(\/|$)/.test(pathname)) return <>{children}</>;
   // Colis et suivi vivent dans le cadre de l'application client (barre du haut et onglets), comme l'accueil.
   if (/^\/(colis|suivi|commande)(\/|$)/.test(pathname)) return <AppShell>{children}</AppShell>;
-  // Borne de commande posée dans un restaurant : aucun lien vers le reste du site (le client ne doit pas en sortir).
-  if (/^\/borne(\/|$)/.test(pathname))
+  // Borne de commande et tablette d'avis posées dans un restaurant : aucun lien vers le reste du site (le client ne doit pas en sortir).
+  if (/^\/(borne|avis)(\/|$)/.test(pathname))
     return (
       <>
         <header className="relative flex justify-center px-4 pt-5">

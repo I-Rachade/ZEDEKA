@@ -5,8 +5,9 @@ import MapPicker, { type Point } from "@/components/MapPicker";
 import PointPreview from "@/components/PointPreview";
 import { Icon } from "@/components/panel/icons";
 import { adminFetch, type AdminRestaurant, type RestaurantLocationLink } from "@/lib/admin";
+import { resolveMapsLink } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { button, buttonGhost } from "../ui";
+import { button, buttonGhost, input } from "../ui";
 
 // Position choisie à la création : placée sur la carte, ou demandée au gérant par un lien.
 export type LocationChoice = { mode: "map"; point: Point } | { mode: "request" } | null;
@@ -15,6 +16,59 @@ const when = (iso: string, locale: string) =>
   new Date(iso).toLocaleString(locale, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lome" });
 
 const coords = (p: Point) => `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`;
+
+// Lien Google Maps (même court) ou coordonnées collés directement : la position est lue sans ouvrir la carte.
+export function MapsLinkField({ onPoint }: { onPoint: (p: Point) => unknown }) {
+  const t = useT();
+  const [link, setLink] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+
+  async function use() {
+    if (!link.trim()) return;
+    setState("loading");
+    try {
+      const p = await resolveMapsLink(link.trim());
+      setState("idle");
+      setLink("");
+      await onPoint({ latitude: p.latitude, longitude: p.longitude });
+    } catch {
+      setState("error");
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="flex gap-2">
+        <input
+          value={link}
+          onChange={(e) => {
+            setLink(e.target.value);
+            setState("idle");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void use();
+            }
+          }}
+          type="url"
+          inputMode="url"
+          placeholder={t("Coller un lien Google Maps")}
+          aria-label={t("Lien Google Maps du restaurant")}
+          className={`${input} min-w-0 flex-1`}
+        />
+        <button type="button" onClick={use} disabled={!link.trim() || state === "loading"} className={`${buttonGhost} shrink-0 disabled:opacity-40`}>
+          {state === "loading" ? "…" : t("Utiliser ce lien")}
+        </button>
+      </div>
+      {state === "error" && (
+        <p role="alert" className="text-sm text-red-700">
+          {t("Ce lien ne donne pas la position. Dans Google Maps, appuyez longuement sur l'endroit exact pour poser une épingle, puis Partager, et collez ce lien.")}
+        </p>
+      )}
+    </div>
+  );
+}
 
 // Deux façons de donner la position, l'une ou l'autre obligatoire avant de créer le restaurant.
 export function LocationChoiceField({ value, onChange }: { value: LocationChoice; onChange: (v: LocationChoice) => void }) {
@@ -45,6 +99,7 @@ export function LocationChoiceField({ value, onChange }: { value: LocationChoice
           </span>
         </button>
       </div>
+      <MapsLinkField onPoint={(point) => onChange({ mode: "map", point })} />
       {value?.mode === "map" && (
         <PointPreview point={value.point}>
           <span className="text-stone-600">{coords(value.point)}</span>{" "}
@@ -154,6 +209,7 @@ export function PositionBlock({ restaurant, run, reload }: { restaurant: AdminRe
           <Icon name="mail" className="h-4 w-4" /> {state === "REQUESTED" || state === "EXPIRED" ? t("Envoyer un nouveau lien au gérant") : t("Demander la position au gérant")}
         </button>
       </div>
+      <MapsLinkField onPoint={place} />
       {link && <RestaurantLinkCard link={link} />}
       {picking && <MapPicker title="Position du restaurant" initial={point} onClose={() => setPicking(false)} onPick={place} />}
     </section>

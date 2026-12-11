@@ -377,6 +377,7 @@ describe("lien Google Maps collé", () => {
   it("lit les formes courantes", () => {
     expect(parseMapsLink("https://www.google.com/maps/place/Lom%C3%A9/@6.1319,1.2228,15z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d6.1375!4d1.2123")).toEqual({ latitude: 6.1375, longitude: 1.2123 });
     expect(parseMapsLink("https://maps.google.com/?q=6.1475,1.2125")).toEqual({ latitude: 6.1475, longitude: 1.2125 });
+    expect(parseMapsLink("https://maps.google.com/maps?q=6.1683448%2C1.2049272&z=17&hl=de")).toEqual({ latitude: 6.1683448, longitude: 1.2049272 });
     expect(parseMapsLink("https://www.google.com/maps/search/6.1475,+1.2125?entry=tts")).toEqual({ latitude: 6.1475, longitude: 1.2125 });
     expect(parseMapsLink("6.1475, 1.2125")).toEqual({ latitude: 6.1475, longitude: 1.2125 });
     expect(parseMapsLink("Adidogomé, rond-point")).toBeNull();

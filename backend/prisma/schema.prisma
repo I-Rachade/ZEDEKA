@@ -2675,3 +2675,30 @@ model MenuEditProposal {
   @@unique([linkId, menuItemId])
   @@index([restaurantId, status])
 }
+
+// Bibliothèque photos des plats (migration 0108) : photos de référence et leurs descriptions, synchronisées depuis le
+// dossier base-photos-plats. Les fichiers sont dans R2 sous photo-library/<id>.jpg (et photo-library/thumbs/<id>.jpg).
+model PhotoLibraryItem {
+  id          String    @id @default(uuid())
+  slug        String    @unique // <origine>/<nom du fichier sans extension>, ex. commons/100124744
+  name        String // nom du plat
+  description String?
+  category    String?
+  restaurant  String? // restaurant d'origine (photos des cartes Zedeka)
+  origin      String // commons, wikidata, zedeka, tiktok, import
+  licence     String?
+  credit      String?
+  sourceUrl   String?
+  hash        String? // empreinte de la photo HD, pour n'envoyer que ce qui change
+  hasImage    Boolean   @default(false)
+  hasThumb    Boolean   @default(false)
+  onMenu      Boolean   @default(false) // peut aller sur la carte des clients
+  search      String    @default("") // texte de recherche sans accents
+  editedAt    DateTime? // description corrigée dans l'admin : la synchronisation ne l'écrase plus
+  editedBy    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([origin])
+  @@index([onMenu])
+}

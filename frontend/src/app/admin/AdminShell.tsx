@@ -191,6 +191,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         { href: "/admin/zedeka-plus", label: "Zedeka+", icon: "tag", show: director },
         { href: "/admin/publicites", label: "Publicités", icon: "globe", show: director },
         { href: "/admin/mises-en-avant", label: "Mises en avant", icon: "globe", show: director },
+        { href: "/admin/bibliotheque", label: "Bibliothèque photos", icon: "menu", show: director },
         { href: "/admin/nouveautes", label: "Nouveautés", icon: "reel", show: director },
       ]),
       group("Argent et chiffres", [

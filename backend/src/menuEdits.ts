@@ -16,6 +16,7 @@ import type { FileStore } from "./storage.js";
 import { rawImage, storeMenuImage } from "./routes/menuImages.js";
 import { firstError, webUrl } from "./util.js";
 import { staffName } from "./team.js";
+import { libraryForLinkRouter } from "./photoLibrary.js";
 
 export const PROPOSAL_STATUSES = ["DRAFT", "SUBMITTED", "APPLIED", "REJECTED"] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
@@ -153,6 +154,9 @@ export function menuEditPublicRouter(prisma: PrismaClient, config: { files?: Fil
     if (!count) return fail(res, 400, "Aucun changement à envoyer : modifiez d'abord un plat");
     res.json({ sent: count });
   });
+
+  // Bibliothèque photos : chercher un modèle, choisir une photo autorisée sur la carte (photoLibrary.ts).
+  router.use(libraryForLinkRouter(prisma, { files: config.files, frontendOrigin: config.frontendOrigin, linkOf }));
 
   // Photo envoyée depuis le lien (réduite par le navigateur), rangée avec celles du restaurant.
   router.post("/plats-edition/:token/images", rawImage, async (req, res) => {

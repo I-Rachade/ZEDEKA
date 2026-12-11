@@ -28,6 +28,7 @@ import { merchantAppRouter } from "./routes/merchantApp.js";
 import { partnerLogoRouter } from "./routes/adminVendors.js";
 import { partnerApiRouter } from "./routes/partnerApi.js";
 import { mediaRouter } from "./routes/menuImages.js";
+import { photoLibraryMediaRouter, photoLibrarySyncRouter } from "./photoLibrary.js";
 import { publicAdsRouter } from "./routes/ads.js";
 import { publicReelsRouter } from "./routes/reels.js";
 import { silentNotifier, type Notifier } from "./notify.js";
@@ -231,6 +232,9 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/partenaires/v1", limitFor(["GET", "POST"], limits.partner ?? limits.lookup), partnerApiRouter(prisma, { notifier }));
   app.use("/api", partnerLogoRouter(prisma, { files }));
   app.use("/api", mediaRouter({ files }));
+  // Bibliothèque photos des plats : fichiers, et synchronisation avec le dossier du PC (clé tirée d'ADMIN_SECRET).
+  app.use("/api", photoLibraryMediaRouter({ files }));
+  app.use("/api", photoLibrarySyncRouter(prisma, { files, adminSecret: config.adminSecret ?? "" }));
   app.use("/api", publicAdsRouter(prisma));
   app.use("/api", publicReelsRouter(prisma, { secret }));
   // Alertes graves du parc mobile (jeton signé par la console MDM), notifiées au directeur et à l'adjoint.

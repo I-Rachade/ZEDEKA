@@ -159,6 +159,7 @@ export default function MenuEditApp({ token }: { token: string }) {
                 <ItemForm
                   key={item.id}
                   item={item}
+                  base={base}
                   upload={upload}
                   onClose={() => setOpen(null)}
                   onSave={async (body) => {
@@ -226,12 +227,14 @@ type Body = { name: string; description: string | null; imageUrl: string | null;
 
 function ItemForm({
   item,
+  base,
   upload,
   onSave,
   onCancel,
   onClose,
 }: {
   item: Item;
+  base: string;
   upload: (photo: Blob, query?: string) => Promise<string>;
   onSave: (body: Body) => Promise<void>;
   onCancel: () => Promise<void>;
@@ -239,6 +242,9 @@ function ItemForm({
 }) {
   const start = shown(item);
   const [description, setDescription] = useState(start.description ?? "");
+  // Photo principale choisie dans la bibliothèque : le champ photo repart avec ce lien.
+  const [mainPhoto, setMainPhoto] = useState<{ url: string | null; n: number }>({ url: start.imageUrl, n: 0 });
+  const [libraryText, setLibraryText] = useState<string | null>(null);
   const [busy, setBusy] = useState(0); // photos en cours d'envoi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -286,7 +292,32 @@ function ItemForm({
 
       <div className="space-y-1 text-sm">
         <p className="font-medium">Photo principale</p>
-        <PhotoField initial={start.imageUrl} upload={upload} onBusy={onBusy} className="" />
+        <PhotoField key={mainPhoto.n} initial={mainPhoto.url} upload={upload} onBusy={onBusy} className="" />
+        <LibraryPicker
+          base={base}
+          initialQuery={start.name}
+          onPick={(url, text) => {
+            setMainPhoto((p) => ({ url, n: p.n + 1 }));
+            if (!text) return;
+            if (!description.trim()) setDescription(text.slice(0, 300));
+            else if (text.trim() !== description.trim()) setLibraryText(text.slice(0, 300));
+          }}
+        />
+        {libraryText && (
+          <div className="rounded-lg bg-stone-100 p-2 text-xs text-stone-700">
+            <p>Description de la bibliothèque : « {libraryText} »</p>
+            <button
+              type="button"
+              className="mt-1 font-medium text-emerald-700"
+              onClick={() => {
+                setDescription(libraryText);
+                setLibraryText(null);
+              }}
+            >
+              Utiliser cette description
+            </button>
+          </div>
+        )}
       </div>
       <div className="space-y-2 text-sm">
         <p className="font-medium">Photos en plus (fiche du plat, {EXTRA_PHOTOS} au plus)</p>
@@ -315,6 +346,108 @@ function ItemForm({
         )}
       </div>
     </form>
+  );
+}
+
+type LibraryItem = { id: string; name: string; description: string | null; category: string | null; restaurant: string | null; origin: string; licence: string | null; credit: string | null; thumbUrl: string | null; usable: boolean };
+
+// Bibliothèque photos de Zedeka : l'opérateur cherche un modèle. Une photo autorisée sur la carte peut être choisie
+// (copiée dans les photos du restaurant) ; les autres (TikTok, autres restaurants, licences à crédit) servent de modèle.
+function LibraryPicker({ base, initialQuery, onPick }: { base: string; initialQuery: string; onPick: (url: string, description: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState(initialQuery);
+  const [items, setItems] = useState<LibraryItem[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const find = async (text: string) => {
+    setError(null);
+    setItems(null);
+    try {
+      setItems((await call<{ items: LibraryItem[] }>(`${base}/bibliotheque?q=${encodeURIComponent(text)}`)).items);
+    } catch (e) {
+      setError((e as Error).message);
+      setItems([]);
+    }
+  };
+  const choose = async (item: LibraryItem) => {
+    setBusy(item.id);
+    setError(null);
+    try {
+      const { url, description } = await call<{ url: string; description: string | null }>(`${base}/bibliotheque/${item.id}`, "POST");
+      onPick(url, description);
+      setOpen(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="text-sm font-medium text-emerald-700"
+        onClick={() => {
+          setOpen(true);
+          void find(q);
+        }}
+      >
+        Choisir dans la bibliothèque Zedeka
+      </button>
+    );
+  return (
+    <div className="space-y-2 rounded-lg border border-stone-200 p-2">
+      <div className="flex gap-2">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void find(q);
+            }
+          }}
+          placeholder="Ex. poulet braisé, attiéké"
+          aria-label="Chercher dans la bibliothèque"
+          className={`${input} min-w-0 flex-1`}
+        />
+        <button type="button" className="shrink-0 rounded-lg bg-stone-100 px-3 text-sm" onClick={() => void find(q)}>
+          Chercher
+        </button>
+      </div>
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      {items === null ? (
+        <p className="py-2 text-center text-sm text-stone-500">Recherche…</p>
+      ) : !items.length ? (
+        <p className="py-2 text-center text-sm text-stone-500">Aucune photo trouvée. Essayez un autre mot.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {items.map((i) => (
+            <div key={i.id} className="overflow-hidden rounded-lg border border-stone-200 bg-white text-xs">
+              {i.thumbUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- photo de la bibliothèque
+                <img src={i.thumbUrl} alt={i.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+              )}
+              <div className="space-y-1 p-2">
+                <p className="font-medium">{i.name}</p>
+                {i.usable ? (
+                  <button type="button" disabled={!!busy} className="w-full rounded-md bg-emerald-600 py-1 font-medium text-white disabled:opacity-50" onClick={() => void choose(i)}>
+                    {busy === i.id ? "Copie…" : "Utiliser cette photo"}
+                  </button>
+                ) : (
+                  <p className="text-stone-500">Modèle seulement : prenez une photo dans le même style.</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <button type="button" className="w-full py-1 text-sm text-stone-600" onClick={() => setOpen(false)}>
+        Fermer la bibliothèque
+      </button>
+    </div>
   );
 }
 

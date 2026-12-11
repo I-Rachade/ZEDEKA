@@ -25,6 +25,21 @@ const en: Record<string, string> = {
   "Créer le lien de la borne": "Create the kiosk link",
   "Changer le lien": "Change the link",
   "Arrêter la borne": "Stop the kiosk",
+  // Caisse comptoir (/restaurant/caisse/nouvelle).
+  "Commande comptoir": "Counter order",
+  "Pour un client présent au restaurant : touchez les plats, choisissez sur place ou à emporter, et la commande part en cuisine.":
+    "For a customer at the restaurant: tap the dishes, choose eat in or take away, and the order goes to the kitchen.",
+  "Carte introuvable": "Menu not found",
+  "Encaissée": "Paid",
+  "Retour à la caisse": "Back to the till",
+  "Chercher un plat": "Search a dish",
+  "Aucun plat": "No dish",
+  "Ticket · {n} article(s)": "Ticket · {n} item(s)",
+  "Touchez un plat pour l'ajouter.": "Tap a dish to add it.",
+  "Table": "Table",
+  "Prénom du client": "Customer first name",
+  "Encaissé maintenant (espèces ou mobile money au restaurant)": "Paid now (cash or mobile money at the restaurant)",
+  "Envoyer en cuisine · {total}": "Send to the kitchen · {total}",
 };
 
 export default en;

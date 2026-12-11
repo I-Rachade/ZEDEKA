@@ -152,6 +152,10 @@ export default function PosPage() {
               </p>
             </div>
           )}
+          <Link href="/restaurant/caisse/nouvelle" className="flex h-10 items-center gap-2 rounded-full bg-emerald-600 px-3 text-sm font-semibold text-white">
+            <Icon name="plus" />
+            <span className="hidden sm:inline">{t("Commande comptoir")}</span>
+          </Link>
           <OpenSwitch api={restaurantClient} state={me} onChange={loadSide} />
           <button onClick={() => setMenu(true)} className="flex h-10 items-center gap-2 rounded-full bg-stone-100 px-3 text-sm font-semibold text-stone-800" aria-label={t("Plus")}>
             <Icon name="more" />

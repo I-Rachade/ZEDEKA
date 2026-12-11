@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Borne de commande (kiosque)
+
+- Nouvelle borne : une tablette posée dans le restaurant, ouverte sur `/borne/<lien>`. Le client choisit ses plats, indique sur place ou à emporter (prénom facultatif) et paie au comptoir. Il reçoit un numéro d'appel du jour (1, 2, 3…) affiché en grand, puis la borne revient seule à la carte après 30 s.
+- La commande arrive dans l'espace restaurant comme une commande à emporter, avec le badge « Borne n° 7 ». Ni minimum, ni commission, ni compte client ; paiement noté en espèces au comptoir.
+- Espace restaurant, **Tables et QR codes** : créer, copier, changer ou arrêter le lien de la borne (gérant et manageuse). Changer le lien coupe aussitôt l'ancien.
+- Migration 0109 (additive) : `Restaurant.kioskToken`, `Order.kioskNumber`.
+
 ### Frais de livraison exacts partout, plus de prix par zone
 
 - La position du client est relevée dès l'ouverture de l'appli (accord demandé la première fois). Accueil et recherche affichent les frais exacts de chaque restaurant (« Livraison 1 000 FCFA »), calculés comme à la commande : distance par la route entre le client et le restaurant (un seul appel pour toute la liste).

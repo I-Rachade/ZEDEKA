@@ -77,6 +77,7 @@ function Mode({ o }: { o: RestaurantOrder }) {
   const t = useT();
   if (o.tableNumber != null)
     return <>{t("Table {number} · sur place", { number: o.tableNumber })}</>;
+  if (o.kioskNumber != null) return <>{t("Borne n° {number}", { number: o.kioskNumber })}</>;
   if (o.fulfillment === "PICKUP") return <>{t("À emporter")}</>;
   return <>{[t("Livraison"), o.zone?.name].filter(Boolean).join(" · ")}</>;
 }

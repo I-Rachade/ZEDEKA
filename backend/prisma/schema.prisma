@@ -65,6 +65,7 @@ model Restaurant {
   deposits          RestaurantDeposit[]
   tables            RestaurantTable[]
   tableCallsEnabled Boolean                @default(true) // sonnerie de table (appel serveur, addition)
+  kioskToken        String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
   tableCalls        TableCall[]
   staff             RestaurantStaff[]
   createdAt         DateTime               @default(now())
@@ -349,6 +350,8 @@ model Order {
   paidByDriver        Boolean               @default(false) // livreur indépendant qui a payé les plats au restaurant sur place
   // Commande sur place, passée depuis le QR code d'une table (fulfillment PICKUP, sans livreur) : numéro copié.
   tableNumber         Int?
+  // Commande passée à la borne du restaurant (fulfillment PICKUP, payée au comptoir) : numéro d'appel du jour.
+  kioskNumber         Int?
   items               OrderItem[]
   customer            Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
   customerId          String?

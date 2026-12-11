@@ -83,6 +83,8 @@ export type OrderSummary = {
   fulfillment: "DELIVERY" | "PICKUP";
   // Commande sur place (QR code d'une table) : numéro de la table.
   tableNumber?: number | null;
+  // Commande passée à la borne du restaurant : numéro d'appel du jour.
+  kioskNumber?: number | null;
   status: OrderStatus;
   subtotal: number;
   discount: number;
@@ -173,6 +175,11 @@ export type TableInfo = { number: number; restaurant: { slug: string; name: stri
 export type TableCallKind = "WAITER" | "BILL" | "OTHER";
 export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; canRingAgainAt: string };
 export const createTableOrder = (order: NewTableOrder) => apiPost<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
+// Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.
+export type KioskMode = "SUR_PLACE" | "A_EMPORTER";
+export type NewKioskOrder = Omit<NewOrder, "customerPhone" | "fulfillment" | "address" | "paymentMethod"> & { kioskToken: string; kioskMode: KioskMode; paymentMethod: "CASH" };
+export type KioskInfo = { restaurant: { slug: string; name: string } };
+export const createKioskOrder = (order: NewKioskOrder) => apiPost<CreatedOrder & { kioskNumber?: number }>("/api/orders", order);
 
 export type NewParcel = Omit<Contact, "zoneId"> & {
   pickupAddress: string;

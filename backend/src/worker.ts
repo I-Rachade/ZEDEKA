@@ -40,6 +40,9 @@ import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
 import { runPartnerApi } from "./partnerApi.js";
 import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
+import { birdSender } from "./bird.js";
+import { parseBotMode } from "./routes/birdWebhook.js";
+import { resolveMapsLink } from "./mapsLink.js";
 
 // Classe du serveur d'itinéraires (Cloudflare Containers), déclarée dans wrangler.jsonc.
 export { Osrm };
@@ -105,6 +108,15 @@ export type Env = {
   FEDAPAY_ENV?: string;
   FEDAPAY_MODE_MIXX?: string;
   FEDAPAY_MODE_FLOOZ?: string;
+  // Robot WhatsApp par Bird (src/whatsappBot.ts) : clé d'API (secret), secret du webhook (whsec_…, secret),
+  // numéro d'envoi (+22878278744), région (us1 ou eu1, déduite de la clé sinon). BIRD_BOT : « off » (défaut, rien
+  // n'est envoyé), « test » (seulement aux numéros de BIRD_BOT_TEST_NUMBERS, séparés par des virgules) ou « on ».
+  BIRD_API_KEY?: string;
+  BIRD_WEBHOOK_SECRET?: string;
+  BIRD_WHATSAPP_FROM?: string;
+  BIRD_REGION?: string;
+  BIRD_BOT?: string;
+  BIRD_BOT_TEST_NUMBERS?: string;
 };
 
 const config = env as unknown as Env;
@@ -224,6 +236,17 @@ const payments =
 const PORT = 8080;
 createApp(prisma, {
   payments,
+  ...(config.BIRD_WEBHOOK_SECRET
+    ? {
+        whatsappBot: {
+          webhookSecret: config.BIRD_WEBHOOK_SECRET,
+          send: config.BIRD_API_KEY && config.BIRD_WHATSAPP_FROM ? birdSender({ apiKey: config.BIRD_API_KEY, from: config.BIRD_WHATSAPP_FROM, region: config.BIRD_REGION }) : null,
+          mode: parseBotMode(config.BIRD_BOT),
+          testNumbers: (config.BIRD_BOT_TEST_NUMBERS ?? "").split(",").map((n) => n.trim()).filter(Boolean),
+          resolvePoint: (text: string) => resolveMapsLink(text),
+        },
+      }
+    : {}),
   metrics,
   errorLog,
   online,

@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Caisse comptoir : commande saisie pour un client présent
+
+- Espace restaurant, **Commande comptoir** (menu Commandes et bouton vert du mode caisse) : la caissière touche les plats (la fiche s'ouvre pour une taille ou un accompagnement à choisir), règle les quantités, choisit sur place (numéro de table facultatif) ou à emporter, prénom et remarque facultatifs.
+- La commande part directement **en cuisine** (déjà acceptée, 15 min), avec qui l'a saisie. « Encaissé maintenant » (coché d'office) la note payée au comptoir avec le nom de la caissière ; sinon le bouton « Encaisser » de la caisse reste disponible.
+- Comme la borne et les tables : ni livreur, ni frais, ni commission, l'argent reste au restaurant. Ouvert à toute l'équipe, caissière comprise (`POST /api/restaurant/counter-orders`). Aucune migration.
+
 ### Borne de commande (kiosque)
 
 - Nouvelle borne : une tablette posée dans le restaurant, ouverte sur `/borne/<lien>`. Le client choisit ses plats, indique sur place ou à emporter (prénom facultatif) et paie au comptoir. Il reçoit un numéro d'appel du jour (1, 2, 3…) affiché en grand, puis la borne revient seule à la carte après 30 s.

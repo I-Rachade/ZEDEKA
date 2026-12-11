@@ -18,6 +18,8 @@ const CASHIER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["GET", /^\/(me|pulse|orders|orders\/counts|realtime)$/],
   ["GET", /^\/orders\/[^/]+$/],
   ["POST", /^\/orders\/[^/]+\/(status|paid|driver-message)$/],
+  // Caisse comptoir : saisir la commande d'un client présent.
+  ["POST", /^\/counter-orders$/],
   // Livraison enregistrée pour un client qui a appelé, et choix favori / demande ouverte (pas la gestion des favoris).
   ["POST", /^\/(deliveries|deliveries\/quote|dispatch)$/],
   ["GET", /^\/favorites$/],

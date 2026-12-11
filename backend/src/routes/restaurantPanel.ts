@@ -17,6 +17,7 @@ import { canRestaurantMove, owedSubtotal, SETTLED_BY_STATEMENT, STATUSES, status
 import { startOfDayUtc } from "../stats.js";
 import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
+import { counterRouter } from "../counter.js";
 import { activeTableCalls, tableCallPanelRouter } from "../tableCalls.js";
 import { alertLowDeposit, depositBalance, depositMovements } from "../deposit.js";
 import { createOrderWithCode, getSettings, phone, webUrl } from "../util.js";
@@ -933,6 +934,13 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   // --- Tables (commande sur place par QR code) ---
 
   router.use("/tables", tablesRouter(prisma, (_req, res) => me(res)));
+
+  // --- Caisse comptoir : commande saisie pour un client présent (src/counter.ts), caissière comprise ---
+
+  router.use(
+    "/counter-orders",
+    counterRouter(prisma, me, actorOf, async (id) => forRestaurant(await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude }))),
+  );
 
   // --- Borne de commande (kiosque) : lien de la tablette posée dans le restaurant ---
 

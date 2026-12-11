@@ -10,6 +10,10 @@ export type Zone = { id: string; name: string; latitude?: number | null; longitu
 // group : rubrique du supplément dans la fiche du plat (« Boissons », « Accompagnement »…) ; vide : « Suppléments ».
 export type Option = { id: string; name: string; price: number; group?: string | null };
 
+// Nombre de choix permis dans une rubrique de suppléments d'un plat ; max vide : sans limite.
+export type ChoiceLimit = { group: string; min: number; max: number | null };
+export const limitFor = (item: { choiceLimits?: ChoiceLimit[] }, group: string): ChoiceLimit | undefined => (item.choiceLimits ?? []).find((l) => l.group === group);
+
 export type MenuItem = {
   id: string;
   category: string;
@@ -20,6 +24,9 @@ export type MenuItem = {
   imageUrls?: string[]; // photos en plus, dans la fiche du plat
   options?: OptionGroup[]; // choix sans prix : une réponse par groupe
   requiredGroups?: string[]; // rubriques de suppléments où le client doit en choisir un (ex. Accompagnement)
+  choiceLimits?: ChoiceLimit[]; // nombre de choix par rubrique (ex. Accompagnements : au moins 2, au plus 6)
+  unitName?: string | null; // plat à composer : pièce choisie en nombre (ex. « boule »), prix par pièce
+  minUnits?: number; // nombre minimum de pièces par plat
   stock?: number | null; // vide : illimité ; 0 : épuisé
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : visible et commandable seulement à table
   variants: Option[];

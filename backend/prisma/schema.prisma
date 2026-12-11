@@ -197,6 +197,9 @@ model MenuItem {
   imageUrl       String? // photo principale (liste de la carte)
   imageUrls      Json               @default("[]") // photos en plus, montrées dans la fiche du plat
   requiredGroups Json               @default("[]") // rubriques de suppléments où le client doit en choisir un (ex. ["Accompagnement"])
+  choiceLimits   Json               @default("[]") // nombre de choix par rubrique : [{ group: "Accompagnements", min: 2, max: 6 }]
+  unitName       String? // plat à composer : pièce choisie en nombre par le client (ex. « boule »), prix par pièce
+  minUnits       Int                @default(1) // nombre minimum de pièces par plat
   options        Json               @default("[]") // choix sans prix : [{ name: "Sauce", values: ["Arachide", "Tomate"] }]
   stock          Int? // vide : illimité ; à 0, le plat est épuisé
   available      Boolean            @default(true)

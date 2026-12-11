@@ -98,6 +98,21 @@ const en: Record<string, string> = {
   "Touchez un article pour l'ajouter.": "Tap an item to add it.",
   "Encaissé maintenant (espèces ou mobile money en boutique)": "Paid now (cash or mobile money in the shop)",
   "Valider la vente · {total}": "Confirm sale · {total}",
+  "{min} à {max} choix": "{min} to {max} choices",
+  "Au moins {n} choix": "At least {n} choices",
+  "Jusqu'à {n} choix": "Up to {n} choices",
+  "{name} : encore {n}": "{name}: {n} more",
+  "Nombre de choix": "Number of choices",
+  "(ex. au moins 2 et au plus 6 accompagnements ; vide : sans limite)": "(e.g. at least 2 and at most 6 sides; empty: no limit)",
+  "au moins": "at least",
+  "au plus": "at most",
+  "Enregistrer le nombre de choix": "Save number of choices",
+  "Nombre de {unit}": "Number of {unit}",
+  "{price} l'unité": "{price} each",
+  "{n} au minimum": "at least {n}",
+  "Pièce choisie en nombre (ex. boule ; vide : plat normal)": "Piece chosen by number (e.g. ball; empty: regular dish)",
+  "boule": "ball",
+  "Minimum de pièces par plat": "Minimum pieces per dish",
 };
 
 export default en;

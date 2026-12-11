@@ -57,6 +57,33 @@ describe("priceOrder", () => {
     expect(priceOrder([{ menuItemId: "s", quantity: 1, addonIds: ["riz", "cola"] }], [steak], 0).subtotal).toBe(6200);
   });
 
+  it("nombre de choix par rubrique : un minimum avant de commander, un maximum", () => {
+    const khom = {
+      id: "k",
+      name: "Plat de Khom",
+      price: 300,
+      variants: [],
+      choiceLimits: [{ group: "Accompagnements", min: 2, max: 3 }, { group: "Vide", min: 1, max: null }],
+      addons: ["a", "b", "c", "d"].map((id) => ({ id, name: `Poisson ${id}`, price: 100, group: "Accompagnements" })).concat([{ id: "j", name: "Jus", price: 200, group: "Boissons" }]),
+    };
+    const order = (addonIds: string[]) => priceOrder([{ menuItemId: "k", quantity: 1, addonIds }], [khom], 0);
+    expect(() => order(["a", "j"])).toThrow("Choisissez au moins 2 « Accompagnements »");
+    expect(() => order(["a", "b", "c", "d"])).toThrow("Au plus 3 « Accompagnements »");
+    expect(order(["a", "b", "j"]).subtotal).toBe(700);
+    expect(order(["a", "b", "c"]).subtotal).toBe(600);
+  });
+
+  it("plat à composer : prix par boule, minimum de boules, suppléments comptés une fois", () => {
+    const khom = { id: "k", name: "Plat de Khom", price: 300, variants: [], unitName: "boule", minUnits: 2, addons: [{ id: "s", name: "Sardine", price: 100, group: "Accompagnements" }] };
+    const r = priceOrder([{ menuItemId: "k", quantity: 1, units: 3, addonIds: ["s"] }], [khom], 0);
+    expect(r.subtotal).toBe(1000);
+    expect(r.lines[0].variantName).toBe("3 × boule");
+    expect(priceOrder([{ menuItemId: "k", quantity: 2 }], [khom], 0).subtotal).toBe(1200); // absent : le minimum
+    expect(() => priceOrder([{ menuItemId: "k", quantity: 1, units: 1 }], [khom], 0)).toThrow("Au moins 2 boule");
+    // Plat ordinaire : units ignoré.
+    expect(priceOrder([{ menuItemId: "a", quantity: 1, units: 5 }], items, 0).subtotal).toBe(2500);
+  });
+
   it("refuse un article inconnu", () => {
     expect(() => priceOrder([{ menuItemId: "x", quantity: 1 }], items, 1000)).toThrow();
   });

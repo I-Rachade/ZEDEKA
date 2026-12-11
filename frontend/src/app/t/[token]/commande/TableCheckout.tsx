@@ -93,7 +93,7 @@ export default function TableCheckout({ restaurant, table, mobileMoney }: Props)
         customerPhone: phone.trim(),
         note: note.trim() || undefined,
         paymentMethod,
-        items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note })),
+        items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note, units: l.units })),
       });
       rememberContact({ name: name.trim(), phone: phone.trim() || contact?.phone || "" });
       rememberOrder("FOOD", order.code);
@@ -129,7 +129,7 @@ export default function TableCheckout({ restaurant, table, mobileMoney }: Props)
               <span>
                 {l.quantity} × {describe(l)}
               </span>
-              <span className="shrink-0 font-medium">{fcfa(unitPrice(l.item, l.variantId, l.addonIds) * l.quantity)}</span>
+              <span className="shrink-0 font-medium">{fcfa(unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity)}</span>
             </li>
           ))}
         </ul>

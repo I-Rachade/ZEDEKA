@@ -30,6 +30,7 @@ const counterInput = z.object({
         quantity: z.number().int().min(1).max(50),
         variantId: z.string().optional(),
         addonIds: z.array(z.string()).max(20).optional(),
+        units: z.number().int().min(1).max(50).optional(), // plat à composer : nombre de pièces (ex. 3 boules)
         choices: z.array(z.string().max(60)).max(10).optional(),
         note: z.string().trim().max(140).optional(),
       }),
@@ -46,7 +47,7 @@ const itemSelect = {
   variants: { select: { id: true, name: true, price: true } },
   addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } },
   options: true,
-  requiredGroups: true,
+  requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
   stock: true,
 } as const;
 

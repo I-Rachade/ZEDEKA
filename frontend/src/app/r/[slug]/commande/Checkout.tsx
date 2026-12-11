@@ -320,6 +320,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
           addonIds: l.addonIds,
           choices: l.choices,
           note: l.note,
+          units: l.units,
         })),
       });
       if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(30);
@@ -706,7 +707,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
                   </button>
                   <span className="min-w-0">{describe(l)}</span>
                 </span>
-                <span className="shrink-0">{fcfa(unitPrice(l.item, l.variantId, l.addonIds) * l.quantity)}</span>
+                <span className="shrink-0">{fcfa(unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity)}</span>
               </li>
             ))}
           </ul>

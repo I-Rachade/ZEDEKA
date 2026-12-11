@@ -166,7 +166,10 @@ export default function RestaurantView({
   function quickAdd(item: MenuItem) {
     const groups = item.options ?? [];
     // Choix à faire (sauce, accompagnement obligatoire…) : on ouvre la fiche du plat.
-    const mustPick = (item.requiredGroups ?? []).some((r) => item.addons.some((a) => a.group?.trim() === r));
+    const mustPick =
+      (item.requiredGroups ?? []).some((r) => item.addons.some((a) => a.group?.trim() === r)) ||
+      (item.choiceLimits ?? []).some((l) => l.min > 0 && item.addons.some((a) => a.group?.trim() === l.group)) ||
+      !!item.unitName;
     if (soldOut(item) || mustPick || groups.some((g) => g.values.length > 1)) return setOpened(item);
     const variant = item.variants.length ? item.variants.reduce((a, v) => (v.price < a.price ? v : a)) : undefined;
     const label = variant && item.variants.length > 1 ? `${item.name} (${variant.name})` : item.name;
@@ -529,8 +532,8 @@ export default function RestaurantView({
           open={open}
           shop={shop}
           onClose={() => setOpened(null)}
-          onAdd={(variantId, addonIds, quantity, choices, note) => {
-            if (cart.add(opened, variantId, addonIds, quantity, choices, note)) setAdded(opened.name);
+          onAdd={(variantId, addonIds, quantity, choices, note, units) => {
+            if (cart.add(opened, variantId, addonIds, quantity, choices, note, units)) setAdded(opened.name);
             setOpened(null);
           }}
         />
@@ -570,7 +573,7 @@ function CartPanel({ restaurant, table, cart, onClose }: { restaurant: Restauran
               <li key={l.key} className="py-2">
                 <div className="flex justify-between gap-2">
                   <span>{describe(l)}</span>
-                  <span className="shrink-0 font-medium">{fcfa(unitPrice(l.item, l.variantId, l.addonIds) * l.quantity)}</span>
+                  <span className="shrink-0 font-medium">{fcfa(unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity)}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-2">
                   <button onClick={() => cart.change(l.key, -1)} aria-label={t("Retirer {name}", { name: describe(l) })} className="hit grid h-7 w-7 place-items-center rounded-full bg-stone-100 text-stone-700">

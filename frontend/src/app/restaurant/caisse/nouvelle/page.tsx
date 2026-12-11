@@ -39,7 +39,9 @@ type Mode = "SUR_PLACE" | "A_EMPORTER";
 const needsChoice = (m: MenuItem) =>
   m.variants.length > 0 ||
   (m.options ?? []).length > 0 ||
-  (m.requiredGroups ?? []).length > 0;
+  (m.requiredGroups ?? []).length > 0 ||
+  (m.choiceLimits ?? []).some((l) => l.min > 0) ||
+  !!m.unitName;
 
 // Caisse comptoir : la caissière saisit la commande d'un client présent (sur place, à une table, ou à emporter), et
 // l'encaisse tout de suite ou plus tard. La commande part directement en cuisine, déjà acceptée.
@@ -99,8 +101,9 @@ export default function CounterOrderPage() {
     quantity = 1,
     choices: string[] = [],
     lineNote?: string,
+    units?: number,
   ) => {
-    const key = lineKey(item.id, variantId, addonIds, choices, lineNote);
+    const key = lineKey(item.id, variantId, addonIds, choices, lineNote, units);
     setLines((ls) =>
       ls.some((l) => l.key === key)
         ? ls.map((l) =>
@@ -115,6 +118,7 @@ export default function CounterOrderPage() {
               addonIds,
               ...(choices.length ? { choices } : {}),
               ...(lineNote ? { note: lineNote } : {}),
+              ...(units ? { units } : {}),
               quantity,
             },
           ],
@@ -129,7 +133,7 @@ export default function CounterOrderPage() {
         .filter((l) => l.quantity > 0),
     );
   const total = lines.reduce(
-    (s, l) => s + unitPrice(l.item, l.variantId, l.addonIds) * l.quantity,
+    (s, l) => s + unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity,
     0,
   );
   const count = lines.reduce((s, l) => s + l.quantity, 0);
@@ -160,6 +164,7 @@ export default function CounterOrderPage() {
                 addonIds: l.addonIds,
                 choices: l.choices,
                 note: l.note,
+                units: l.units,
               })),
             },
           },
@@ -315,7 +320,7 @@ export default function CounterOrderPage() {
                   </button>
                   <span className="w-20 text-right">
                     {fcfa(
-                      unitPrice(l.item, l.variantId, l.addonIds) * l.quantity,
+                      unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity,
                     )}
                   </span>
                 </li>
@@ -407,8 +412,8 @@ export default function CounterOrderPage() {
         <ItemDialog
           item={open}
           open
-          onAdd={(v, a, qty, c, n) => (
-            add(open, v, a, qty, c, n),
+          onAdd={(v, a, qty, c, n, u) => (
+            add(open, v, a, qty, c, n, u),
             setOpen(null)
           )}
           onClose={() => setOpen(null)}

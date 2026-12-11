@@ -39,7 +39,7 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
             category: true,
             imageUrl: true,
             options: true,
-            requiredGroups: true,
+            requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
             variants: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, price: true } },
             addons: { where: { available: true }, orderBy: [{ group: "asc" }, { name: "asc" }], select: { id: true, name: true, price: true, group: true } },
           },

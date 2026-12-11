@@ -1,5 +1,6 @@
 // choices : une valeur par groupe de choix du plat, dans l'ordre des groupes (ex. ["Arachide", "Piquant"]).
-export type CartLine = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[] };
+// note : instruction du client pour ce plat (« sans oignon », « bien cuit »), montrée à la cuisine avec le plat.
+export type CartLine = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[]; note?: string };
 
 export type OptionGroup = { name: string; values: string[] };
 
@@ -72,14 +73,16 @@ export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: n
       return `${g.name} : ${value}`;
     });
 
-    const key = [item.id, variant?.id ?? "", ...addonIds, ...choices].join("|");
+    // Instruction du client : sur une seule ligne, sans le séparateur « · » du libellé.
+    const note = (line.note ?? "").replace(/\s+/g, " ").replace(/·/g, "-").trim().slice(0, 140);
+    const key = [item.id, variant?.id ?? "", ...addonIds, ...choices, note ? `note=${note}` : ""].join("|");
     const existing = merged.get(key);
     if (existing) {
       existing.quantity += line.quantity;
       continue;
     }
     // Les choix suivent la variante dans le libellé : cuisine, livreur et reçu les voient sans autre changement.
-    const label = [variant?.name, ...choices].filter(Boolean).join(" · ");
+    const label = [variant?.name, ...choices, note ? `Note : ${note}` : ""].filter(Boolean).join(" · ");
     merged.set(key, {
       menuItemId: item.id,
       name: item.name,

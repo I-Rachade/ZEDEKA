@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 
 type Variant = { id: string; menuItemId: string; name: string; price: number; sortOrder: number };
-type Addon = { id: string; name: string; price: number; available: boolean };
+type Addon = { id: string; name: string; price: number; group: string | null; available: boolean };
 
 // D1 refuse plus de 100 valeurs dans une requête. Or Prisma lit les variantes et les suppléments d'une carte avec
 // « menuItemId IN (…) », une valeur par plat : au-delà d'environ 100 plats, la page du restaurant plantait
@@ -11,8 +11,8 @@ export async function menuRelations(prisma: PrismaClient, restaurantId: string) 
     prisma.menuVariant.findMany({ where: { menuItem: { restaurantId } }, orderBy: { sortOrder: "asc" } }),
     prisma.addon.findMany({
       where: { restaurantId },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, price: true, available: true, menuItems: { select: { id: true } } },
+      orderBy: [{ group: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, price: true, group: true, available: true, menuItems: { select: { id: true } } },
     }),
   ]);
   const variantsOf = new Map<string, Variant[]>();
@@ -28,7 +28,7 @@ export async function menuRelations(prisma: PrismaClient, restaurantId: string) 
         variants: this.variants(menuItemId).map(({ id, name, price }) => ({ id, name, price })),
         addons: this.addons(menuItemId)
           .filter((a) => a.available)
-          .map(({ id, name, price }) => ({ id, name, price })),
+          .map(({ id, name, price, group }) => ({ id, name, price, group })),
       };
     },
   };

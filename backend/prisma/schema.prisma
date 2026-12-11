@@ -198,6 +198,7 @@ model Addon {
   restaurantId String
   name         String
   price        Int
+  group        String? // rubrique dans la fiche du plat (ex. « Boissons », « Accompagnement ») ; vide : « Suppléments »
   available    Boolean    @default(true)
   menuItems    MenuItem[]
 

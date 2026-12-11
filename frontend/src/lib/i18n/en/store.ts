@@ -190,6 +190,16 @@ const en: Record<string, string> = {
   "{n} commande(s) à accepter": "{n} order(s) to accept",
   "Commandes de la boutique": "Shop orders",
   "{n} à préparer · {m} en cours": "{n} to prepare · {m} in progress",
+  // Rubriques de suppléments et instruction par plat
+  "Précision pour le vendeur": "Note for the seller",
+  "Instruction pour la cuisine": "Note for the kitchen",
+  "Ex. taille, couleur (facultatif)": "E.g. size, colour (optional)",
+  "Ex. sans oignon, bien cuit, peu pimenté (facultatif)": "E.g. no onion, well done, mild (optional)",
+  "Rangez les suppléments par rubrique (ex. Boissons, Accompagnement, Fromage) : le client les voit groupés dans la fiche du plat. Cochez ensuite, plat par plat, ceux qui sont proposés.": "Sort add-ons into sections (e.g. Drinks, Sides, Cheese): customers see them grouped on the dish page. Then tick, dish by dish, the ones on offer.",
+  "Rubrique de « {name} »": "Section for “{name}”",
+  "Rubrique": "Section",
+  "Rubrique (ex. Boissons)": "Section (e.g. Drinks)",
+  "Supplément (ex. Coca Cola, Fromage peulh)": "Add-on (e.g. Coca Cola, Fulani cheese)",
 };
 
 export default en;

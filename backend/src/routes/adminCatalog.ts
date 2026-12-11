@@ -109,7 +109,18 @@ export const variantsInput = z.object({
   variants: z.array(z.object({ name: z.string().trim().min(1).max(60), price: amount })).max(20),
 });
 export const itemAddonsInput = z.object({ addonIds: z.array(z.string()).max(30) });
-export const addonInput = z.object({ name: z.string().trim().min(1).max(60), price: amount, available: z.boolean().default(true) });
+// group : rubrique où le supplément apparaît dans la fiche du plat (ex. « Boissons », « Fromage »). Vide : « Suppléments ».
+export const addonInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  price: amount,
+  group: z
+    .string()
+    .trim()
+    .max(40)
+    .nullish()
+    .transform((g) => g || null),
+  available: z.boolean().default(true),
+});
 
 
 // Une zone sert seulement à placer les livreurs et à répartir les courses. Le prix de la livraison ne dépend plus

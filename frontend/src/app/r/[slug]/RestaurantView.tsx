@@ -514,8 +514,8 @@ export default function RestaurantView({
           open={open}
           shop={shop}
           onClose={() => setOpened(null)}
-          onAdd={(variantId, addonIds, quantity, choices) => {
-            if (cart.add(opened, variantId, addonIds, quantity, choices)) setAdded(opened.name);
+          onAdd={(variantId, addonIds, quantity, choices, note) => {
+            if (cart.add(opened, variantId, addonIds, quantity, choices, note)) setAdded(opened.name);
             setOpened(null);
           }}
         />

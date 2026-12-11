@@ -298,6 +298,7 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
                   });
                 }}
               />
+              {a.group ? `${a.group} · ` : ""}
               {a.name} (+ {fcfa(a.price)})
             </label>
           ))
@@ -521,12 +522,32 @@ export default function MenuEditor({
       </Card>
 
       <Card title="Suppléments">
+        <p className="text-sm text-stone-500">
+          {t("Rangez les suppléments par rubrique (ex. Boissons, Accompagnement, Fromage) : le client les voit groupés dans la fiche du plat. Cochez ensuite, plat par plat, ceux qui sont proposés.")}
+        </p>
         <ul className="divide-y divide-stone-100">
-          {addons.map((a) => (
-            <li key={a.id} className="flex items-center justify-between py-2 text-sm">
-              <span className={a.available ? "" : "opacity-50"}>
+          {[...addons].sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "") || a.name.localeCompare(b.name)).map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span className={`flex-1 ${a.available ? "" : "opacity-50"}`}>
                 {a.name} · {fcfa(a.price)}
               </span>
+              <input
+                key={`${a.id}-${a.group ?? ""}`}
+                defaultValue={a.group ?? ""}
+                aria-label={t("Rubrique de « {name} »", { name: a.name })}
+                placeholder={t("Rubrique")}
+                maxLength={40}
+                list="addon-groups"
+                onBlur={(e) => {
+                  const group = e.target.value.trim();
+                  if (group === (a.group ?? "")) return;
+                  run(async () => {
+                    await fetcher(`/addons/${a.id}`, { method: "PATCH", body: { group: group || null } });
+                    await reload();
+                  });
+                }}
+                className={`${input} w-40`}
+              />
               <button
                 onClick={() =>
                   run(async () => {
@@ -547,14 +568,20 @@ export default function MenuEditor({
             const form = e.currentTarget;
             const f = new FormData(form);
             const ok = await run(async () => {
-              await fetcher(`${base}/addons`, { method: "POST", body: { name: text(f.get("name")), price: Number(f.get("price")) } });
+              await fetcher(`${base}/addons`, { method: "POST", body: { name: text(f.get("name")), price: Number(f.get("price")), group: text(f.get("group")) || null } });
               await reload();
             });
             if (ok) form.reset();
           }}
           className="mt-3 flex flex-wrap gap-2 border-t border-stone-100 pt-3"
         >
-          <input name="name" required placeholder={t("Supplément (ex. Œuf)")} className={`${input} flex-1`} />
+          <input name="group" maxLength={40} list="addon-groups" placeholder={t("Rubrique (ex. Boissons)")} className={`${input} w-44`} />
+          <datalist id="addon-groups">
+            {[...new Set(addons.map((a) => a.group).filter((g): g is string => !!g))].map((g) => (
+              <option key={g} value={g} />
+            ))}
+          </datalist>
+          <input name="name" required placeholder={t("Supplément (ex. Coca Cola, Fromage peulh)")} className={`${input} flex-1`} />
           <input name="price" type="number" min={0} step={50} required placeholder={t("Prix FCFA")} className={`${input} w-32`} />
           <button className={button}>{t("Ajouter")}</button>
         </form>

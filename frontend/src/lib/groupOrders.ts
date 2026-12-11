@@ -16,7 +16,7 @@ export type GroupView = {
   subtotal: number;
 };
 
-export type GroupItem = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[] };
+export type GroupItem = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[]; note?: string };
 
 export const fetchGroup = (code: string) => apiGet<GroupView>(`/api/group-orders/${encodeURIComponent(code)}`);
 export const addGroupPart = (code: string, participant: string, items: GroupItem[]) =>

@@ -79,6 +79,7 @@ const orderInput = z.object({
         variantId: z.string().optional(),
         addonIds: z.array(z.string()).max(20).optional(),
         choices: z.array(z.string().max(60)).max(10).optional(),
+        note: z.string().trim().max(140).optional(), // instruction du client pour ce plat (ex. « sans oignon »)
       }),
     )
     .min(1, "Le panier est vide")

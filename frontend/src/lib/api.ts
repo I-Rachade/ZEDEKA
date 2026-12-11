@@ -7,7 +7,8 @@ export const API_URL = "";
 // réglages facturent la livraison par zone (mode ZONE) ; au km, il est ignoré.
 export type Zone = { id: string; name: string; latitude?: number | null; longitude?: number | null; deliveryFee?: number };
 
-export type Option = { id: string; name: string; price: number };
+// group : rubrique du supplément dans la fiche du plat (« Boissons », « Accompagnement »…) ; vide : « Suppléments ».
+export type Option = { id: string; name: string; price: number; group?: string | null };
 
 export type MenuItem = {
   id: string;

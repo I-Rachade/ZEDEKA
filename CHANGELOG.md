@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Robot WhatsApp : correction « Champ manquant : » (colis et repas)
+
+- Cause : la requête interne du robot vers `/api/parcels` et `/api/orders` partait sans `Content-Length`. Dans le Worker, `express.json()` ne lisait pas le corps, et la demande arrivait vide (test de Rachade, 11 déc. 2026, 21 h 06).
+- Correction : `src/internalRequest.ts` envoie toujours la longueur du corps (vérifié dans workerd).
+- Quand la demande entière manque, le message dit maintenant « Demande vide : aucune donnée reçue » au lieu d'un nom de champ vide.
+- Nouveau test `whatsappInternal.test.ts` : il rejoue le parcours exact (nom + numéro +228 avec espaces, payé par le destinataire, Confirmer), relit la requête comme le Worker l'envoie et la passe à la vraie validation de `/api/parcels` et `/api/orders`.
+
 ### Robot WhatsApp : colis et courses créés directement
 
 - COLIS et COURSE : le robot crée lui-même la livraison ou la course après le « Confirmer » du client. Jacqueline n'a plus rien à accepter (demande de Rachade, 11 déc. 2026).

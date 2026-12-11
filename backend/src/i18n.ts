@@ -149,6 +149,7 @@ const EN: Record<string, string> = {
 
   // Validation
   "Données invalides": "Invalid data",
+  "Demande vide : aucune donnée reçue": "Empty request: no data received",
   "Certains champs sont à corriger.": "Some fields need fixing.",
   "champ obligatoire": "required field",
   "type invalide": "invalid type",

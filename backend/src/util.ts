@@ -19,6 +19,7 @@ export const webUrl = z
 
 // Champ absent du formulaire (message posé par src/zodFr.ts).
 export const MISSING_FIELD = "champ obligatoire";
+export const EMPTY_BODY = "Demande vide : aucune donnée reçue";
 export const isMissing = (issue: z.core.$ZodIssue) => issue.code === "invalid_type" && issue.message === MISSING_FIELD;
 
 // Modification partielle (PATCH) : chaque champ devient facultatif et perd sa valeur par défaut. Avec zod 4,
@@ -37,7 +38,8 @@ export function patchOf<S extends z.ZodObject>(schema: S) {
 export function firstError(error: z.ZodError): string {
   const issue = error.issues[0];
   if (!issue) return "Données invalides";
-  if (isMissing(issue)) return `Champ manquant : ${issue.path.join(".")}`;
+  // Chemin vide : c'est la demande entière qui manque (corps absent ou illisible), pas un champ.
+  if (isMissing(issue)) return issue.path.length ? `Champ manquant : ${issue.path.join(".")}` : EMPTY_BODY;
   return issue.path.length ? `${issue.path.join(".")} : ${issue.message}` : issue.message;
 }
 

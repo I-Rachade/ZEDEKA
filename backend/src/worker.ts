@@ -1,6 +1,7 @@
 import { notifyExpiringIds } from "./idExpiry.js";
 import { env, waitUntil } from "cloudflare:workers";
 import { httpServerHandler } from "cloudflare:node";
+import { internalRequest } from "./internalRequest.js";
 import { adminAccess } from "./access.js";
 import { escalateUnanswered } from "./alerts.js";
 import { remindTableCalls } from "./tableCalls.js";
@@ -296,11 +297,7 @@ const http = httpServerHandler({ port: PORT });
 let lastCtx: ExecutionContext | null = null;
 async function postOrderInside(body: unknown, phone: string, path: "/api/orders" | "/api/parcels" = "/api/orders"): Promise<{ status: number; json: Record<string, unknown> }> {
   const origin = config.FRONTEND_ORIGIN ?? "https://zedeka.poinderecharge.com";
-  const request = new Request(`${origin.replace(/\/$/, "")}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "cf-connecting-ip": `whatsapp:${phone.replace(/\D/g, "")}` },
-    body: JSON.stringify(body),
-  });
+  const request = internalRequest(origin, path, body, phone);
   const res = await http.fetch!(request as never, env as never, (lastCtx ?? { waitUntil: () => {}, passThroughOnException: () => {} }) as never);
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   return { status: res.status, json };

@@ -8,7 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import { fromPrice, unitPrice } from "./useRestaurantCart";
 
 // Fiche d'un plat : photos, taille à choisir (obligatoire si le plat en a), choix sans prix (sauce, cuisson…),
-// suppléments facultatifs, quantité (limitée au stock s'il y en a un) et total recalculé à chaque choix.
+// suppléments facultatifs rangés par rubrique (Boissons, Accompagnement…), instruction pour la cuisine, quantité (limitée au stock s'il y en a un) et total recalculé à chaque choix.
 export default function ItemDialog({
   item,
   open,
@@ -19,7 +19,7 @@ export default function ItemDialog({
   item: MenuItem;
   open: boolean;
   shop?: boolean; // commerce de type Boutique : « article », « Boutique fermée »
-  onAdd: (variantId: string | undefined, addonIds: string[], quantity: number, choices: string[]) => void;
+  onAdd: (variantId: string | undefined, addonIds: string[], quantity: number, choices: string[], note?: string) => void;
   onClose: () => void;
 }) {
   const [variantId, setVariantId] = useState<string | undefined>(
@@ -29,12 +29,31 @@ export default function ItemDialog({
   const [addonIds, setAddonIds] = useState<string[]>([]);
   const groups = item.options ?? [];
   const [choices, setChoices] = useState<(string | undefined)[]>(groups.map((g) => (g.values.length === 1 ? g.values[0] : undefined)));
-  const [quantity, setQuantity] = useState(1);
+  // La quantité se change ensuite dans le panier : la fiche ajoute un plat à la fois.
+  const quantity = 1;
+  const [note, setNote] = useState("");
   const t = useT();
+  // Suppléments rangés par rubrique : « Suppléments » (sans rubrique) en haut, les boissons en bas, le reste entre.
+  const plain = t("Suppléments");
+  const addonGroups: { name: string; required: boolean; addons: MenuItem["addons"] }[] = [];
+  for (const a of item.addons) {
+    const name = a.group?.trim() || plain;
+    const g = addonGroups.find((x) => x.name === name);
+    if (g) g.addons.push(a);
+    else addonGroups.push({ name, required: !!a.group?.trim() && (item.requiredGroups ?? []).includes(a.group.trim()), addons: [a] });
+  }
+  const rank = (g: { name: string; addons: MenuItem["addons"] }) => (!g.addons[0].group?.trim() || /^suppl[ée]ments?$/i.test(g.name) ? 0 : /boisson/i.test(g.name) ? 2 : 1);
+  addonGroups.sort((a, b) => rank(a) - rank(b));
+  // Rubrique obligatoire (ex. Accompagnement) : un choix et un seul.
+  const missingGroup = addonGroups.find((g) => g.required && !g.addons.some((a) => addonIds.includes(a.id)));
+  const pick = (g: (typeof addonGroups)[number], id: string, on: boolean) =>
+    setAddonIds((ids) => {
+      const rest = g.required ? ids.filter((x) => !g.addons.some((a) => a.id === x)) : ids.filter((x) => x !== id);
+      return on || g.required ? [...rest, id] : rest;
+    });
   const needsVariant = item.variants.length > 0 && !variantId;
   const missingChoice = groups.find((_, i) => !choices[i]);
   const gone = soldOut(item);
-  const maxQuantity = item.stock != null ? Math.min(20, item.stock) : 20;
   const photos = [item.imageUrl, ...(item.imageUrls ?? [])].filter((u): u is string => !!u);
   const base = fromPrice(item);
   const total = unitPrice(item, variantId ?? (item.variants.length ? item.variants[0].id : undefined), addonIds) * quantity;
@@ -130,55 +149,67 @@ export default function ItemDialog({
                 </div>
               </fieldset>
             ))}
-            {item.addons.length > 0 && (
-              <fieldset>
+            {addonGroups.map((g) => (
+              <fieldset key={g.name}>
                 <legend className="mb-2 flex w-full items-center justify-between px-4 text-[13px] uppercase tracking-wide text-stone-500">
-                  {t("Suppléments")}
-                  <span className="normal-case tracking-normal">{t("Facultatif")}</span>
+                  {g.name}
+                  {g.required ? (
+                    <span className={`normal-case tracking-normal ${missingGroup === g ? "font-medium text-amber-700" : ""}`}>{t("Obligatoire")}</span>
+                  ) : (
+                    <span className="normal-case tracking-normal">{t("Facultatif")}</span>
+                  )}
                 </legend>
                 <div className="ios-list overflow-hidden rounded-[10px] bg-surface">
-                {item.addons.map((a) => (
-                  <label key={a.id} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-3 text-[17px] active:bg-stone-100">
-                    <span className="flex-1">
-                      {a.name}
-                      <span className="block text-[13px] text-stone-500">{a.price ? `+ ${fcfa(a.price)}` : t("gratuit")}</span>
-                    </span>
-                    {/* Interrupteur iOS pour les suppléments. */}
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      className="peer sr-only"
-                      checked={addonIds.includes(a.id)}
-                      onChange={(e) => setAddonIds((ids) => (e.target.checked ? [...ids, a.id] : ids.filter((x) => x !== a.id)))}
-                    />
-                    <span aria-hidden="true" className="relative h-[31px] w-[51px] shrink-0 rounded-full bg-stone-200 transition-colors peer-checked:bg-emerald-500 after:absolute after:left-0.5 after:top-0.5 after:h-[27px] after:w-[27px] after:rounded-full after:bg-surface after:shadow-[0_3px_8px_rgb(0_0_0/0.15)] after:transition-transform peer-checked:after:translate-x-5" />
-                  </label>
-                ))}
+                  {g.addons.map((a) => {
+                    const on = addonIds.includes(a.id);
+                    return (
+                      <label key={a.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 text-[17px] active:bg-stone-100">
+                        <input
+                          type={g.required ? "radio" : "checkbox"}
+                          name={g.required ? `addon-${g.name}` : undefined}
+                          className="peer sr-only"
+                          checked={on}
+                          onChange={(e) => pick(g, a.id, e.target.checked)}
+                        />
+                        {/* Rond « + » qui devient une coche verte quand le supplément est pris. */}
+                        <span
+                          aria-hidden="true"
+                          className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[15px] leading-none peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 ${on ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 text-stone-400"}`}
+                        >
+                          {on ? <Icon name="check" className="h-4 w-4" /> : "+"}
+                        </span>
+                        <span className="flex-1">{a.name}</span>
+                        <span className="text-[15px] text-stone-500">{a.price ? `+ ${fcfa(a.price)}` : t("gratuit")}</span>
+                      </label>
+                    );
+                  })}
                 </div>
               </fieldset>
+            ))}
+            {!gone && (
+              <label className="block">
+                <span className="mb-2 block px-4 text-[13px] uppercase tracking-wide text-stone-500">{shop ? t("Précision pour le vendeur") : t("Instruction pour la cuisine")}</span>
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value.slice(0, 140))}
+                  rows={2}
+                  maxLength={140}
+                  placeholder={shop ? t("Ex. taille, couleur (facultatif)") : t("Ex. sans oignon, bien cuit, peu pimenté (facultatif)")}
+                  className="w-full resize-none rounded-[10px] border border-stone-200 bg-surface px-4 py-3 text-[16px] placeholder:text-stone-400 focus:border-emerald-500 focus:outline-none"
+                />
+              </label>
             )}
             {item.variants.length === 0 && item.addons.length === 0 && groups.length === 0 && <p className="text-sm text-stone-500">{shop ? t("Pas d'option pour cet article.") : t("Pas d'option pour ce plat.")}</p>}
           </div>
         </div>
 
-        <div className="glass hairline-t flex items-center gap-3 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <div className="flex items-center gap-1 rounded-full bg-stone-200/70 p-1">
-            <button onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label={t("Une de moins")} className="grid h-9 w-9 place-items-center rounded-full bg-surface text-lg shadow-[0_1px_2px_rgb(0_0_0/0.08)]">
-              −
-            </button>
-            <span aria-label={t("Quantité")} className="w-6 text-center font-semibold">
-              {quantity}
-            </span>
-            <button onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))} aria-label={t("Une de plus")} className="grid h-9 w-9 place-items-center rounded-full bg-surface text-lg shadow-[0_1px_2px_rgb(0_0_0/0.08)]">
-              +
-            </button>
-          </div>
+        <div className="glass hairline-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
-            disabled={!open || gone || needsVariant || !!missingChoice}
-            onClick={() => onAdd(variantId, addonIds, quantity, choices as string[])}
-            className="flex flex-1 items-center justify-between gap-2 rounded-full bg-emerald-600 px-5 py-3 text-[17px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
+            disabled={!open || gone || needsVariant || !!missingChoice || !!missingGroup}
+            onClick={() => onAdd(variantId, addonIds, quantity, choices as string[], note.trim() || undefined)}
+            className="flex h-12 w-full items-center justify-between gap-3 whitespace-nowrap rounded-full bg-emerald-600 px-5 text-[16px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
           >
-            <span>
+            <span className="truncate">
               {!open
                 ? shop
                   ? t("Boutique fermée")
@@ -189,9 +220,11 @@ export default function ItemDialog({
                     ? t("Choisissez une taille")
                     : missingChoice
                       ? t("Choisissez : {name}", { name: missingChoice.name })
-                      : t("Ajouter au panier")}
+                      : missingGroup
+                        ? t("Choisissez : {name}", { name: missingGroup.name })
+                        : t("Ajouter au panier")}
             </span>
-            <span>{fcfa(total)}</span>
+            <span className="shrink-0">{fcfa(total)}</span>
           </button>
         </div>
       </DialogBox>

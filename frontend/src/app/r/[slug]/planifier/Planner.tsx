@@ -115,7 +115,7 @@ export default function Planner({ restaurant }: { restaurant: Restaurant }) {
           latitude: point.latitude,
           longitude: point.longitude,
           note: note.trim() || undefined,
-          items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices })),
+          items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note })),
         },
       });
       setDone(created);

@@ -5,6 +5,7 @@ import { foodRoadKm } from "./roadDistance.js";
 import type { Notifier } from "./notify.js";
 import { availability } from "./openingHours.js";
 import { formatFcfa, priceOrder, type CartLine } from "./pricing.js";
+import { withShopAddons } from "./menuRelations.js";
 import { OutOfStock, takeStock } from "./stock.js";
 import { createOrderWithCode, getSettings } from "./util.js";
 
@@ -44,6 +45,7 @@ export const plannedInput = z
           variantId: z.string().optional(),
           addonIds: z.array(z.string()).max(20).optional(),
           choices: z.array(z.string().max(60)).max(10).optional(),
+          note: z.string().trim().max(140).optional(), // instruction du client pour ce plat (ex. « sans oignon »)
         }),
       )
       .min(1, "Le panier est vide")
@@ -111,8 +113,9 @@ const itemSelect = {
   name: true,
   price: true,
   variants: { select: { id: true, name: true, price: true } },
-  addons: { where: { available: true }, select: { id: true, name: true, price: true } },
+  addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } },
   options: true,
+  requiredGroups: true,
   stock: true,
 } as const;
 
@@ -126,7 +129,9 @@ export async function quotePlanned(
   const [settings, zoneId, menuItems] = await Promise.all([
     getSettings(prisma),
     zoneForPoint(prisma, drop),
-    prisma.menuItem.findMany({ where: { restaurantId: restaurant.id, available: true, onSiteOnly: false, id: { in: items.map((i) => i.menuItemId) } }, select: itemSelect }),
+    prisma.menuItem
+      .findMany({ where: { restaurantId: restaurant.id, available: true, onSiteOnly: false, id: { in: items.map((i) => i.menuItemId) } }, select: itemSelect })
+      .then((list) => withShopAddons(prisma, restaurant.id, list, items)),
   ]);
   if (!zoneId) throw new PlanError("Ce point de livraison est hors de nos zones");
   const zones = await prisma.zone.findMany({ where: { id: { in: [zoneId, restaurant.zoneId].filter((x): x is string => !!x) } } });

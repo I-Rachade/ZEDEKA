@@ -319,6 +319,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
           variantId: l.variantId,
           addonIds: l.addonIds,
           choices: l.choices,
+          note: l.note,
         })),
       });
       if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(30);

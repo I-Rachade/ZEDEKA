@@ -164,7 +164,9 @@ export default function RestaurantView({
   // nom ou la photo l'ouvre toujours pour changer la taille ou ajouter un supplément.
   function quickAdd(item: MenuItem) {
     const groups = item.options ?? [];
-    if (soldOut(item) || groups.some((g) => g.values.length > 1)) return setOpened(item);
+    // Choix à faire (sauce, accompagnement obligatoire…) : on ouvre la fiche du plat.
+    const mustPick = (item.requiredGroups ?? []).some((r) => item.addons.some((a) => a.group?.trim() === r));
+    if (soldOut(item) || mustPick || groups.some((g) => g.values.length > 1)) return setOpened(item);
     const variant = item.variants.length ? item.variants.reduce((a, v) => (v.price < a.price ? v : a)) : undefined;
     const label = variant && item.variants.length > 1 ? `${item.name} (${variant.name})` : item.name;
     if (cart.add(item, variant?.id, [], 1, groups.map((g) => g.values[0]))) {
@@ -514,8 +516,8 @@ export default function RestaurantView({
           open={open}
           shop={shop}
           onClose={() => setOpened(null)}
-          onAdd={(variantId, addonIds, quantity, choices) => {
-            if (cart.add(opened, variantId, addonIds, quantity, choices)) setAdded(opened.name);
+          onAdd={(variantId, addonIds, quantity, choices, note) => {
+            if (cart.add(opened, variantId, addonIds, quantity, choices, note)) setAdded(opened.name);
             setOpened(null);
           }}
         />

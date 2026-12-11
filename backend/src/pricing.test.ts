@@ -23,6 +23,40 @@ describe("priceOrder", () => {
     expect(r.lines[0]).toMatchObject({ menuItemId: "a", quantity: 2, unitPrice: 2500 });
   });
 
+  it("garde l'instruction du client dans le libellé et sépare les lignes qui en ont une", () => {
+    const steak = { id: "s", name: "Steak", price: 4400, variants: [], addons: [{ id: "cola", name: "Coca Cola", price: 800 }] };
+    const r = priceOrder(
+      [
+        { menuItemId: "s", quantity: 1, addonIds: ["cola"], note: "  bien   cuit · sans sel " },
+        { menuItemId: "s", quantity: 1, addonIds: ["cola"] },
+        { menuItemId: "s", quantity: 1, addonIds: ["cola"], note: "bien cuit - sans sel" },
+      ],
+      [steak],
+      0,
+    );
+    expect(r.lines).toHaveLength(2);
+    expect(r.lines[0]).toMatchObject({ variantName: "Note : bien cuit - sans sel", quantity: 2, unitPrice: 5200 });
+    expect(r.lines[1]).toMatchObject({ variantName: null, quantity: 1 });
+  });
+
+  it("exige un supplément et un seul dans une rubrique obligatoire du plat", () => {
+    const steak = {
+      id: "s",
+      name: "Steak",
+      price: 4400,
+      variants: [],
+      requiredGroups: ["Accompagnement", "Sauce"], // « Sauce » : aucun supplément de ce nom, ignorée
+      addons: [
+        { id: "frites", name: "Frites", price: 1500, group: "Accompagnement" },
+        { id: "riz", name: "Riz", price: 1000, group: "Accompagnement" },
+        { id: "cola", name: "Coca Cola", price: 800, group: "Boissons" },
+      ],
+    };
+    expect(() => priceOrder([{ menuItemId: "s", quantity: 1, addonIds: ["cola"] }], [steak], 0)).toThrow("Choisissez « Accompagnement »");
+    expect(() => priceOrder([{ menuItemId: "s", quantity: 1, addonIds: ["frites", "riz"] }], [steak], 0)).toThrow("Un seul choix « Accompagnement »");
+    expect(priceOrder([{ menuItemId: "s", quantity: 1, addonIds: ["riz", "cola"] }], [steak], 0).subtotal).toBe(6200);
+  });
+
   it("refuse un article inconnu", () => {
     expect(() => priceOrder([{ menuItemId: "x", quantity: 1 }], items, 1000)).toThrow();
   });

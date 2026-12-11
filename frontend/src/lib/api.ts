@@ -7,7 +7,8 @@ export const API_URL = "";
 // réglages facturent la livraison par zone (mode ZONE) ; au km, il est ignoré.
 export type Zone = { id: string; name: string; latitude?: number | null; longitude?: number | null; deliveryFee?: number };
 
-export type Option = { id: string; name: string; price: number };
+// group : rubrique du supplément dans la fiche du plat (« Boissons », « Accompagnement »…) ; vide : « Suppléments ».
+export type Option = { id: string; name: string; price: number; group?: string | null };
 
 export type MenuItem = {
   id: string;
@@ -18,6 +19,7 @@ export type MenuItem = {
   imageUrl: string | null;
   imageUrls?: string[]; // photos en plus, dans la fiche du plat
   options?: OptionGroup[]; // choix sans prix : une réponse par groupe
+  requiredGroups?: string[]; // rubriques de suppléments où le client doit en choisir un (ex. Accompagnement)
   stock?: number | null; // vide : illimité ; 0 : épuisé
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : visible et commandable seulement à table
   variants: Option[];

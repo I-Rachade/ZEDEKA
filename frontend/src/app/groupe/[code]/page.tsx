@@ -76,7 +76,7 @@ export default function GroupOrderPage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await addGroupPart(code, name.trim(), mine.map((p) => ({ menuItemId: p.menuItemId, quantity: p.quantity, variantId: p.variantId, addonIds: p.addonIds, choices: p.choices })));
+      const r = await addGroupPart(code, name.trim(), mine.map((p) => ({ menuItemId: p.menuItemId, quantity: p.quantity, variantId: p.variantId, addonIds: p.addonIds, choices: p.choices, note: p.note })));
       rememberPartKey(r.id, r.editKey);
       setMine([]);
       await load();
@@ -223,9 +223,9 @@ export default function GroupOrderPage() {
           item={opened}
           open
           onClose={() => setOpened(null)}
-          onAdd={(variantId, addonIds, quantity, choices) => {
+          onAdd={(variantId, addonIds, quantity, choices, note) => {
             const unit = (opened.variants.find((v) => v.id === variantId)?.price ?? opened.price) + opened.addons.filter((a) => addonIds.includes(a.id)).reduce((s, a) => s + a.price, 0);
-            setMine((list) => [...list, { key: `${opened.id}-${list.length}-${Date.now()}`, name: opened.name, unit, menuItemId: opened.id, quantity, variantId, addonIds, ...(choices.length ? { choices } : {}) }]);
+            setMine((list) => [...list, { key: `${opened.id}-${list.length}-${Date.now()}`, name: opened.name, unit, menuItemId: opened.id, quantity, variantId, addonIds, ...(choices.length ? { choices } : {}), ...(note ? { note } : {}) }]);
             setOpened(null);
           }}
         />

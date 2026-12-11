@@ -1,5 +1,6 @@
 // choices : une valeur par groupe de choix du plat, dans l'ordre des groupes (ex. ["Arachide", "Piquant"]).
-export type CartLine = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[] };
+// note : instruction du client pour ce plat (« sans oignon », « bien cuit »), montrée à la cuisine avec le plat.
+export type CartLine = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[]; note?: string };
 
 export type OptionGroup = { name: string; values: string[] };
 
@@ -13,6 +14,10 @@ export function optionGroups(raw: unknown): OptionGroup[] {
   );
 }
 
+export function requiredGroupsOf(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((g): g is string => typeof g === "string" && g.trim() !== "").map((g) => g.trim()) : [];
+}
+
 export function photoList(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((u): u is string => typeof u === "string") : [];
 }
@@ -22,8 +27,9 @@ export type PricedItem = {
   name: string;
   price: number;
   variants: { id: string; name: string; price: number }[];
-  addons: { id: string; name: string; price: number }[];
+  addons: { id: string; name: string; price: number; group?: string | null }[];
   options?: unknown; // groupes de choix (JSON de la base)
+  requiredGroups?: unknown; // rubriques de suppléments où il faut en choisir un (JSON de la base)
   stock?: number | null; // vide : illimité
 };
 
@@ -58,11 +64,19 @@ export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: n
       if (!variant) throw new Error(`Choisissez une variante pour « ${item.name} »`);
     }
     const addonIds = [...new Set(line.addonIds ?? [])].sort();
-    const addons = addonIds.map((id) => {
+    const picked = addonIds.map((id) => {
       const addon = item.addons.find((a) => a.id === id);
       if (!addon) throw new Error(`Supplément indisponible pour « ${item.name} »`);
-      return { name: addon.name, price: addon.price };
+      return addon;
     });
+    // Rubrique obligatoire pour ce plat (ex. Accompagnement) : un supplément et un seul, s'il y en a de proposés.
+    for (const group of requiredGroupsOf(item.requiredGroups)) {
+      const inGroup = (a: { group?: string | null }) => (a.group ?? "").trim() === group;
+      if (!item.addons.some(inGroup)) continue;
+      const n = picked.filter(inGroup).length;
+      if (n !== 1) throw new Error(n ? `Un seul choix « ${group} » pour « ${item.name} »` : `Choisissez « ${group} » pour « ${item.name} »`);
+    }
+    const addons = picked.map((a) => ({ name: a.name, price: a.price }));
 
     // Un choix par groupe (sauce, cuisson…) : obligatoire, et parmi les valeurs proposées par le restaurant.
     const groups = optionGroups(item.options);
@@ -72,14 +86,16 @@ export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: n
       return `${g.name} : ${value}`;
     });
 
-    const key = [item.id, variant?.id ?? "", ...addonIds, ...choices].join("|");
+    // Instruction du client : sur une seule ligne, sans le séparateur « · » du libellé.
+    const note = (line.note ?? "").replace(/\s+/g, " ").replace(/·/g, "-").trim().slice(0, 140);
+    const key = [item.id, variant?.id ?? "", ...addonIds, ...choices, note ? `note=${note}` : ""].join("|");
     const existing = merged.get(key);
     if (existing) {
       existing.quantity += line.quantity;
       continue;
     }
     // Les choix suivent la variante dans le libellé : cuisine, livreur et reçu les voient sans autre changement.
-    const label = [variant?.name, ...choices].filter(Boolean).join(" · ");
+    const label = [variant?.name, ...choices, note ? `Note : ${note}` : ""].filter(Boolean).join(" · ");
     merged.set(key, {
       menuItemId: item.id,
       name: item.name,

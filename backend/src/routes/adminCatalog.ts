@@ -97,6 +97,8 @@ export const menuItemInput = z.object({
     )
     .max(5, "5 choix au maximum")
     .default([]),
+  // Rubriques de suppléments où le client doit en choisir un pour ce plat (ex. « Accompagnement »).
+  requiredGroups: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
   // Vide : illimité. À 0, le plat apparaît épuisé.
   stock: z.number().int().min(0).max(100_000).nullable().default(null),
   available: z.boolean().default(true),
@@ -109,7 +111,20 @@ export const variantsInput = z.object({
   variants: z.array(z.object({ name: z.string().trim().min(1).max(60), price: amount })).max(20),
 });
 export const itemAddonsInput = z.object({ addonIds: z.array(z.string()).max(30) });
-export const addonInput = z.object({ name: z.string().trim().min(1).max(60), price: amount, available: z.boolean().default(true) });
+// group : rubrique où le supplément apparaît dans la fiche du plat (ex. « Boissons », « Fromage »). Vide : « Suppléments ».
+export const addonInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  price: amount,
+  group: z
+    .string()
+    .trim()
+    .max(40)
+    .nullish()
+    .transform((g) => g || null),
+  // Proposé sur tous les plats du restaurant (ex. boissons), sans le cocher plat par plat.
+  allItems: z.boolean().default(false),
+  available: z.boolean().default(true),
+});
 
 
 // Une zone sert seulement à placer les livreurs et à répartir les courses. Le prix de la livraison ne dépend plus

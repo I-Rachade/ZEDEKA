@@ -58,6 +58,11 @@ const restaurantInput = z.object({
   reviewNewItems: z.boolean().default(false),
   // Nouveautés : le commerce publie lui-même ses vidéos (10 au plus) depuis son espace.
   reelsEnabled: z.boolean().default(false),
+  // Modules en option (src/modules.ts) : borne, caisse comptoir, réservations, tablette d'avis.
+  kioskEnabled: z.boolean().default(false),
+  counterEnabled: z.boolean().default(false),
+  reservationsEnabled: z.boolean().default(false),
+  feedbackEnabled: z.boolean().default(false),
 });
 
 // Bannière en haut de la page d'un commerce (image, ou vidéo avec son image d'attente).

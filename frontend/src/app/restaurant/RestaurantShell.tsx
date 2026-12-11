@@ -35,6 +35,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   const shop = kind === "SHOP";
   // Vidéos Nouveautés : la page n'apparaît que si l'équipe l'a activée pour ce commerce.
   const [reels, setReels] = useState(false);
+  // Modules en option : visibles seulement quand l'équipe les a allumés dans le backoffice.
+  const [mods, setMods] = useState({ kiosk: false, counter: false, reservations: false, feedback: false });
   const t = useT();
   const loadStatus = () =>
     restaurantFetch<Me>("/me").then((me) => {
@@ -43,6 +45,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       setMemberName(me.account.role === "OWNER" ? null : me.account.name);
       setKind(me.kind === "SHOP" ? "SHOP" : "RESTAURANT");
       setReels(!!me.reelsEnabled);
+      setMods({ kiosk: !!me.kioskEnabled, counter: !!me.counterEnabled, reservations: !!me.reservationsEnabled, feedback: !!me.feedbackEnabled });
     }, () => {});
   useWakeLock(ready);
   // Temps réel : le pouls est relu dès qu'une commande du restaurant change (nouvelle, annulée, livreur…).
@@ -119,8 +122,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     items: [
       ...(shop ? [] : [{ href: "/restaurant/caisse", label: "Mode caisse", icon: "receipt" as const }]),
       // Client présent au comptoir : la commande est saisie ici et part en cuisine.
-      ...(shop ? [] : [{ href: "/restaurant/caisse/nouvelle", label: "Commande comptoir", icon: "plus" as const }]),
-      ...(shop ? [] : [{ href: "/restaurant/reservations", label: "Réservations", icon: "clock" as const }]),
+      ...(mods.counter ? [{ href: "/restaurant/caisse/nouvelle", label: shop ? "Vente comptoir" : "Commande comptoir", icon: "plus" as const }] : []),
+      ...(mods.reservations ? [{ href: "/restaurant/reservations", label: "Réservations", icon: "clock" as const }] : []),
       { href: "/restaurant/commandes", label: "Commandes", icon: "orders", count: counts?.PENDING },
       { href: "/restaurant/commandes?statut=PREPARING", label: shop ? "En préparation" : "En cuisine", icon: "fire", count: active },
       // Client venu par téléphone ou WhatsApp : la livraison est enregistrée ici.
@@ -146,7 +149,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
             ...(reels ? [{ href: "/restaurant/videos", label: "Vidéos Nouveautés", icon: "reel" as const }] : []),
             { href: "/restaurant/reglages", label: "Horaires et réglages", icon: "settings" },
             { href: "/restaurant/releves", label: "Relevés", icon: "wallet" },
-            ...(shop ? [] : [{ href: "/restaurant/avis", label: "Avis clients", icon: "comment" as const }]),
+            ...(mods.feedback ? [{ href: "/restaurant/avis", label: "Avis clients", icon: "comment" as const }] : []),
             { href: "/restaurant/livreurs", label: "Mes livreurs", icon: "heart" },
             { href: "/restaurant/equipe", label: "Équipe", icon: "team" },
           ],

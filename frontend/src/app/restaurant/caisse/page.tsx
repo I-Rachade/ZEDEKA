@@ -4,25 +4,64 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon, type IconName } from "@/components/panel/icons";
-import { OpenSwitch, useRinging, type OpenState } from "@/components/panel/partner";
+import {
+  OpenSwitch,
+  useRinging,
+  type OpenState,
+} from "@/components/panel/partner";
 import { ErrorNote } from "@/components/panel/ui";
 import { fcfa } from "@/lib/api";
 import { restaurantClient } from "@/lib/partnerClients";
-import { AuthError, hasKitchenScreen, logout, restaurantFetch, type Me, type RestaurantOrder } from "@/lib/restaurant";
+import {
+  AuthError,
+  hasKitchenScreen,
+  logout,
+  restaurantFetch,
+  type Me,
+  type RestaurantOrder,
+} from "@/lib/restaurant";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { ordersChanged, useOnNewOrder } from "../useNewOrders";
 import { useOnOrdersChanged } from "../pulse";
-import { BoardView, NewOrderAlert, QueueView, SplitView, type Layout, type Lists, type Move } from "./PosViews";
+import {
+  BoardView,
+  NewOrderAlert,
+  QueueView,
+  SplitView,
+  type Layout,
+  type Lists,
+  type Move,
+} from "./PosViews";
 import { setPosMode } from "./mode";
 import { useRestaurantRole } from "../RestaurantRole";
 
 const LAYOUT_KEY = "zedeka-pos-layout";
 // Commandes mises de côté (« Voir le tableau ») : elles ne réapparaissent pas en grand au rechargement de l'onglet.
 const LATER_KEY = "zedeka-pos-later";
-const LAYOUTS: { value: Layout; title: string; hint: string; icon: IconName }[] = [
-  { value: "tableau", title: "Tableau cuisine", hint: "Trois colonnes : nouvelles, en cuisine, prêtes", icon: "dispatch" },
-  { value: "file", title: "File unique", hint: "À accepter et à traiter, la plus urgente en haut", icon: "orders" },
-  { value: "caisse", title: "Caisse", hint: "La liste à gauche, le ticket en grand à droite", icon: "receipt" },
+const LAYOUTS: {
+  value: Layout;
+  title: string;
+  hint: string;
+  icon: IconName;
+}[] = [
+  {
+    value: "tableau",
+    title: "Tableau cuisine",
+    hint: "Trois colonnes : nouvelles, en cuisine, prêtes",
+    icon: "dispatch",
+  },
+  {
+    value: "file",
+    title: "File unique",
+    hint: "À accepter et à traiter, la plus urgente en haut",
+    icon: "orders",
+  },
+  {
+    value: "caisse",
+    title: "Caisse",
+    hint: "La liste à gauche, le ticket en grand à droite",
+    icon: "receipt",
+  },
 ];
 
 type Dashboard = { today: { orders: number; sales: number; net: number } };
@@ -78,11 +117,18 @@ export default function PosPage() {
   const load = useCallback(async () => {
     try {
       const [pending, confirmed, preparing, ready] = await Promise.all(
-        ["PENDING", "CONFIRMED", "PREPARING", "READY"].map((s) => restaurantFetch<RestaurantOrder[]>(`/orders?status=${s}`)),
+        ["PENDING", "CONFIRMED", "PREPARING", "READY"].map((s) =>
+          restaurantFetch<RestaurantOrder[]>(`/orders?status=${s}`),
+        ),
       );
       // Les plus anciennes d'abord : c'est l'ordre d'arrivée en cuisine.
-      const old = (l: RestaurantOrder[]) => [...l].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      setLists({ pending: old(pending), cooking: old([...confirmed, ...preparing]), ready: old(ready) });
+      const old = (l: RestaurantOrder[]) =>
+        [...l].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      setLists({
+        pending: old(pending),
+        cooking: old([...confirmed, ...preparing]),
+        ready: old(ready),
+      });
       setError(null);
     } catch (e) {
       if (e instanceof AuthError) router.replace("/restaurant/connexion");
@@ -91,7 +137,10 @@ export default function PosPage() {
   }, [router]);
   const loadSide = useCallback(() => {
     restaurantFetch<Me & OpenState>("/me").then(setMe, () => {});
-    restaurantFetch<Dashboard>("/dashboard").then((d) => setToday(d.today), () => {});
+    restaurantFetch<Dashboard>("/dashboard").then(
+      (d) => setToday(d.today),
+      () => {},
+    );
   }, []);
 
   useEffect(() => {
@@ -109,7 +158,10 @@ export default function PosPage() {
     async (o, status, extra = {}) => {
       setActionError(null);
       try {
-        await restaurantFetch(`/orders/${o.id}/status`, { method: "POST", body: { status, ...extra } });
+        await restaurantFetch(`/orders/${o.id}/status`, {
+          method: "POST",
+          body: { status, ...extra },
+        });
         await load();
         ordersChanged();
         if (status === "DELIVERED") loadSide();
@@ -125,7 +177,10 @@ export default function PosPage() {
   );
 
   // La plus ancienne commande en attente que le restaurant n'a pas mise de côté s'affiche en grand et sonne.
-  const alert = useMemo(() => lists?.pending.find((o) => !later.includes(o.id)) ?? null, [lists, later]);
+  const alert = useMemo(
+    () => lists?.pending.find((o) => !later.includes(o.id)) ?? null,
+    [lists, later],
+  );
   const soundBlocked = useRinging(!!alert);
 
   // Tableau cuisine réservé au plan Pro : sans Pro, la caisse s'affiche en file unique.
@@ -137,10 +192,14 @@ export default function PosPage() {
     <div className="flex h-dvh flex-col bg-stone-50 text-ink">
       <header className="flex items-center justify-between gap-2 border-b border-stone-200 bg-surface px-3 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-600 text-lg font-extrabold text-white">Z</span>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-600 text-lg font-extrabold text-white">
+            Z
+          </span>
           <div className="min-w-0 leading-tight">
             <p className="truncate font-bold">{me?.name ?? t("Restaurant")}</p>
-            <p className="hidden text-xs text-stone-500 sm:block">{t("Mode caisse")}</p>
+            <p className="hidden text-xs text-stone-500 sm:block">
+              {t("Mode caisse")}
+            </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -152,12 +211,21 @@ export default function PosPage() {
               </p>
             </div>
           )}
-          <Link href="/restaurant/caisse/nouvelle" className="flex h-10 items-center gap-2 rounded-full bg-emerald-600 px-3 text-sm font-semibold text-white">
-            <Icon name="plus" />
-            <span className="hidden sm:inline">{t("Commande comptoir")}</span>
-          </Link>
+          {me?.counterEnabled && (
+            <Link
+              href="/restaurant/caisse/nouvelle"
+              className="flex h-10 items-center gap-2 rounded-full bg-emerald-600 px-3 text-sm font-semibold text-white"
+            >
+              <Icon name="plus" />
+              <span className="hidden sm:inline">{t("Commande comptoir")}</span>
+            </Link>
+          )}
           <OpenSwitch api={restaurantClient} state={me} onChange={loadSide} />
-          <button onClick={() => setMenu(true)} className="flex h-10 items-center gap-2 rounded-full bg-stone-100 px-3 text-sm font-semibold text-stone-800" aria-label={t("Plus")}>
+          <button
+            onClick={() => setMenu(true)}
+            className="flex h-10 items-center gap-2 rounded-full bg-stone-100 px-3 text-sm font-semibold text-stone-800"
+            aria-label={t("Plus")}
+          >
             <Icon name="more" />
             <span className="hidden sm:inline">{t("Plus")}</span>
           </button>
@@ -173,7 +241,9 @@ export default function PosPage() {
       {lists ? (
         <View lists={lists} now={now} move={move} />
       ) : (
-        <div className="grid flex-1 place-items-center text-stone-500">{error ? null : t("Chargement…")}</div>
+        <div className="grid flex-1 place-items-center text-stone-500">
+          {error ? null : t("Chargement…")}
+        </div>
       )}
 
       {alert && lists && (
@@ -188,35 +258,95 @@ export default function PosPage() {
         />
       )}
 
-      {menu && <PlusMenu layout={layout === "tableau" && !kitchen ? "file" : layout} kitchen={kitchen} setLayout={setLayout} today={today} onClose={() => setMenu(false)} />}
+      {menu && (
+        <PlusMenu
+          layout={layout === "tableau" && !kitchen ? "file" : layout}
+          kitchen={kitchen}
+          setLayout={setLayout}
+          today={today}
+          onClose={() => setMenu(false)}
+        />
+      )}
     </div>
   );
 }
 
 // Tout ce qui n'est pas une commande en cours : rangé ici, à un geste.
-function PlusMenu({ layout, kitchen, setLayout, today, onClose }: { layout: Layout; kitchen: boolean; setLayout: (l: Layout) => void; today: Dashboard["today"] | null; onClose: () => void }) {
+function PlusMenu({
+  layout,
+  kitchen,
+  setLayout,
+  today,
+  onClose,
+}: {
+  layout: Layout;
+  kitchen: boolean;
+  setLayout: (l: Layout) => void;
+  today: Dashboard["today"] | null;
+  onClose: () => void;
+}) {
   const t = useT();
   const router = useRouter();
   // La caissière n'a que les commandes et son compte.
   const cashier = useRestaurantRole() === "CASHIER";
   const all: { href: string; icon: IconName; label: string; hint: string }[] = [
-    { href: "/restaurant/commandes?statut=DELIVERED", icon: "orders", label: "Commandes terminées", hint: "Livrées, annulées, recherche" },
-    { href: "/restaurant/carte", icon: "menu", label: "Carte", hint: "Plats, prix, plats épuisés" },
-    { href: "/restaurant/tables", icon: "qr", label: "Tables et QR codes", hint: "Commande sur place" },
-    { href: "/restaurant/reglages", icon: "settings", label: "Horaires et réglages", hint: "Ouverture, temps de préparation" },
-    { href: "/restaurant/releves", icon: "wallet", label: "Relevés", hint: "Ventes, commissions, versements" },
-    { href: "/restaurant/compte", icon: "user", label: "Mon compte", hint: "Mot de passe, équipe" },
+    {
+      href: "/restaurant/commandes?statut=DELIVERED",
+      icon: "orders",
+      label: "Commandes terminées",
+      hint: "Livrées, annulées, recherche",
+    },
+    {
+      href: "/restaurant/carte",
+      icon: "menu",
+      label: "Carte",
+      hint: "Plats, prix, plats épuisés",
+    },
+    {
+      href: "/restaurant/tables",
+      icon: "qr",
+      label: "Tables et QR codes",
+      hint: "Commande sur place",
+    },
+    {
+      href: "/restaurant/reglages",
+      icon: "settings",
+      label: "Horaires et réglages",
+      hint: "Ouverture, temps de préparation",
+    },
+    {
+      href: "/restaurant/releves",
+      icon: "wallet",
+      label: "Relevés",
+      hint: "Ventes, commissions, versements",
+    },
+    {
+      href: "/restaurant/compte",
+      icon: "user",
+      label: "Mon compte",
+      hint: "Mot de passe, équipe",
+    },
   ];
-  const links = cashier ? all.filter((l) => /\/(commandes|compte)/.test(l.href)) : all;
+  const links = cashier
+    ? all.filter((l) => /\/(commandes|compte)/.test(l.href))
+    : all;
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-label={t("Plus")}>
-      <button aria-label={t("Fermer")} onClick={onClose} className="absolute inset-0 bg-ink-deep/40" />
+      <button
+        aria-label={t("Fermer")}
+        onClick={onClose}
+        className="absolute inset-0 bg-ink-deep/40"
+      />
       <aside className="absolute inset-y-0 right-0 flex w-full max-w-sm flex-col overflow-y-auto bg-stone-50 pb-6 shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4">
           <p className="text-xl font-extrabold">{t("Plus")}</p>
           <div className="flex items-center gap-2">
             <LanguageSwitch />
-            <button onClick={onClose} aria-label={t("Fermer")} className="grid h-9 w-9 place-items-center rounded-full bg-stone-200">
+            <button
+              onClick={onClose}
+              aria-label={t("Fermer")}
+              className="grid h-9 w-9 place-items-center rounded-full bg-stone-200"
+            >
               <Icon name="close" className="h-4 w-4" />
             </button>
           </div>
@@ -234,43 +364,71 @@ function PlusMenu({ layout, kitchen, setLayout, today, onClose }: { layout: Layo
           </div>
         )}
 
-        <p className="px-6 pb-1 pt-4 text-xs font-bold uppercase tracking-wide text-stone-500">{t("Affichage")}</p>
-        <div className="mx-4 space-y-2" role="radiogroup" aria-label={t("Affichage")}>
+        <p className="px-6 pb-1 pt-4 text-xs font-bold uppercase tracking-wide text-stone-500">
+          {t("Affichage")}
+        </p>
+        <div
+          className="mx-4 space-y-2"
+          role="radiogroup"
+          aria-label={t("Affichage")}
+        >
           {LAYOUTS.map((l) => {
             const locked = l.value === "tableau" && !kitchen;
             return (
-            <button
-              key={l.value}
-              role="radio"
-              aria-checked={layout === l.value}
-              disabled={locked}
-              onClick={() => (setLayout(l.value), onClose())}
-              className={`flex w-full items-center gap-3 rounded-xl border-2 bg-surface px-4 py-3 text-left disabled:opacity-60 ${layout === l.value ? "border-emerald-600" : "border-stone-200"}`}
-            >
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${layout === l.value ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`}>
-                <Icon name={l.icon} className="h-[18px] w-[18px]" />
-              </span>
-              <span className="flex-1">
-                <span className="block font-semibold">{t(l.title)}</span>
-                <span className="block text-xs text-stone-500">{locked ? t("Inclus dans le plan Pro : appelez Zedeka au +228 78 27 87 44") : t(l.hint)}</span>
-              </span>
-              {locked && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">Pro</span>}
-              {layout === l.value && <Icon name="check" className="h-5 w-5 text-emerald-700" />}
-            </button>
+              <button
+                key={l.value}
+                role="radio"
+                aria-checked={layout === l.value}
+                disabled={locked}
+                onClick={() => (setLayout(l.value), onClose())}
+                className={`flex w-full items-center gap-3 rounded-xl border-2 bg-surface px-4 py-3 text-left disabled:opacity-60 ${layout === l.value ? "border-emerald-600" : "border-stone-200"}`}
+              >
+                <span
+                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${layout === l.value ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`}
+                >
+                  <Icon name={l.icon} className="h-[18px] w-[18px]" />
+                </span>
+                <span className="flex-1">
+                  <span className="block font-semibold">{t(l.title)}</span>
+                  <span className="block text-xs text-stone-500">
+                    {locked
+                      ? t(
+                          "Inclus dans le plan Pro : appelez Zedeka au +228 78 27 87 44",
+                        )
+                      : t(l.hint)}
+                  </span>
+                </span>
+                {locked && (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                    Pro
+                  </span>
+                )}
+                {layout === l.value && (
+                  <Icon name="check" className="h-5 w-5 text-emerald-700" />
+                )}
+              </button>
             );
           })}
         </div>
 
-        <p className="px-6 pb-1 pt-4 text-xs font-bold uppercase tracking-wide text-stone-500">{t("Gestion")}</p>
+        <p className="px-6 pb-1 pt-4 text-xs font-bold uppercase tracking-wide text-stone-500">
+          {t("Gestion")}
+        </p>
         <div className="mx-4 divide-y divide-stone-100 rounded-xl border border-stone-200 bg-surface">
           {links.map((l) => (
-            <Link key={l.href} href={l.href} className="flex items-center gap-3 px-4 py-3">
+            <Link
+              key={l.href}
+              href={l.href}
+              className="flex items-center gap-3 px-4 py-3"
+            >
               <span className="grid h-9 w-9 place-items-center rounded-lg bg-stone-100 text-stone-700">
                 <Icon name={l.icon} className="h-[18px] w-[18px]" />
               </span>
               <span className="flex-1">
                 <span className="block font-semibold">{t(l.label)}</span>
-                <span className="block text-xs text-stone-500">{t(l.hint)}</span>
+                <span className="block text-xs text-stone-500">
+                  {t(l.hint)}
+                </span>
               </span>
               <Icon name="chevron" className="h-4 w-4 text-stone-400" />
             </Link>
@@ -286,8 +444,12 @@ function PlusMenu({ layout, kitchen, setLayout, today, onClose }: { layout: Layo
         >
           <Icon name="home" />
           <span className="flex-1">
-            <span className="block font-semibold">{t("Passer en mode complet")}</span>
-            <span className="block text-xs">{t("L'espace restaurant habituel, avec le tableau de bord")}</span>
+            <span className="block font-semibold">
+              {t("Passer en mode complet")}
+            </span>
+            <span className="block text-xs">
+              {t("L'espace restaurant habituel, avec le tableau de bord")}
+            </span>
           </span>
         </button>
         <button

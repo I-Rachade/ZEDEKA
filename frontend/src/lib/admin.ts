@@ -366,6 +366,11 @@ export type AdminRestaurant = {
   shopCategory?: string | null;
   reviewNewItems?: boolean;
   reelsEnabled?: boolean; // le commerce publie ses vidéos Nouveautés (10 au plus)
+  // Modules en option : borne, caisse comptoir, réservations, tablette d'avis.
+  kioskEnabled?: boolean;
+  counterEnabled?: boolean;
+  reservationsEnabled?: boolean;
+  feedbackEnabled?: boolean;
   banners?: AdminBanner[];
   categories?: { key: string; label: string; emoji: string }[];
 };

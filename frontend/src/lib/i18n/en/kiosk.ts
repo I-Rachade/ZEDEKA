@@ -80,6 +80,22 @@ const en: Record<string, string> = {
   "Derniers avis": "Latest reviews",
   "Aucun avis pour le moment.": "No reviews yet.",
   "Goût {a} · Rapidité {b} · Accueil {c} · Propreté {d}": "Taste {a} · Speed {b} · Welcome {c} · Cleanliness {d}",
+  "Modules en option": "Optional modules",
+  "Caisse comptoir": "Counter till",
+  "Saisir la vente ou la commande d'un client présent, encaissée au comptoir.": "Enter the sale or order of a customer on site, paid at the counter.",
+  "Une tablette où le client commande seul et paie au comptoir.": "A tablet where customers order by themselves and pay at the counter.",
+  "Réservations de table notées par l'équipe.": "Table bookings taken by the team.",
+  "Le client note le commerce sur une tablette ; avis privés.": "Customers rate the business on a tablet; reviews stay private.",
+  "Vente comptoir": "Counter sale",
+  "Pour un client présent en boutique : touchez les articles, encaissez, et remettez-lui ses articles.": "For a customer in the shop: tap the items, take payment and hand over the items.",
+  "Chercher un article": "Search an item",
+  "Vente enregistrée": "Sale recorded",
+  "Nouvelle vente": "New sale",
+  "Voir les commandes": "See orders",
+  "Aucun article": "No items",
+  "Touchez un article pour l'ajouter.": "Tap an item to add it.",
+  "Encaissé maintenant (espèces ou mobile money en boutique)": "Paid now (cash or mobile money in the shop)",
+  "Valider la vente · {total}": "Confirm sale · {total}",
 };
 
 export default en;

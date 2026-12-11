@@ -21,6 +21,7 @@ const restaurant = {
   closedUntil: null,
   openingHours: [],
   kioskToken: TOKEN,
+  kioskEnabled: true,
 };
 
 function db(lastNumber: number | null = null) {
@@ -109,6 +110,18 @@ describe("borne de commande", () => {
     const res = await request(app).post("/api/orders").send({ ...order, kioskToken: "kZZZZZZZZZZZZZZZZ" }).expect(400);
     expect(res.body.error).toMatch(/borne/);
     expect(state.orders).toHaveLength(0);
+  });
+
+  it("module borne éteint par l'équipe : lien introuvable, commande refusée", async () => {
+    const { app, state } = db();
+    restaurant.kioskEnabled = false;
+    try {
+      await request(app).get(`/api/borne/${TOKEN}`).expect(404);
+      await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN }).expect(400);
+      expect(state.orders).toHaveLength(0);
+    } finally {
+      restaurant.kioskEnabled = true;
+    }
   });
 
   it("hors borne, le prénom reste obligatoire", async () => {

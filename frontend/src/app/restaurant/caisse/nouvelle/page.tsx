@@ -2,20 +2,44 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { button, buttonGhost, ErrorNote, input, Loading, PageHeader } from "@/components/panel/ui";
+import {
+  button,
+  buttonGhost,
+  ErrorNote,
+  input,
+  Loading,
+  PageHeader,
+} from "@/components/panel/ui";
 import { Icon } from "@/components/panel/icons";
-import { apiGet, fcfa, soldOut, type MenuItem, type Restaurant } from "@/lib/api";
-import { restaurantFetch, type Me, type RestaurantOrder } from "@/lib/restaurant";
+import {
+  apiGet,
+  fcfa,
+  soldOut,
+  type MenuItem,
+  type Restaurant,
+} from "@/lib/api";
+import {
+  restaurantFetch,
+  type Me,
+  type RestaurantOrder,
+} from "@/lib/restaurant";
 import { lineKey } from "@/lib/cart";
 import { useT } from "@/lib/i18n/client";
 import ItemDialog from "@/app/r/[slug]/ItemDialog";
-import { describe, unitPrice, type CartLine } from "@/app/r/[slug]/useRestaurantCart";
+import {
+  describe,
+  unitPrice,
+  type CartLine,
+} from "@/app/r/[slug]/useRestaurantCart";
 import { useRestaurant, useRestaurantAction } from "../../useRestaurant";
 
 type Mode = "SUR_PLACE" | "A_EMPORTER";
 
 // Plat qui demande un choix (taille, accompagnement obligatoire, sauce) : la fiche s'ouvre ; sinon, un toucher l'ajoute.
-const needsChoice = (m: MenuItem) => m.variants.length > 0 || (m.options ?? []).length > 0 || (m.requiredGroups ?? []).length > 0;
+const needsChoice = (m: MenuItem) =>
+  m.variants.length > 0 ||
+  (m.options ?? []).length > 0 ||
+  (m.requiredGroups ?? []).length > 0;
 
 // Caisse comptoir : la caissière saisit la commande d'un client présent (sur place, à une table, ou à emporter), et
 // l'encaisse tout de suite ou plus tard. La commande part directement en cuisine, déjà acceptée.
@@ -38,49 +62,108 @@ export default function CounterOrderPage() {
   const [done, setDone] = useState<RestaurantOrder | null>(null);
 
   const slug = me.data?.slug;
+  // Boutique : vente d'articles en main, sans cuisine ni table ; la vente est prête à remettre.
+  const shop = me.data?.kind === "SHOP";
   useEffect(() => {
     if (!slug) return;
-    apiGet<Restaurant>(`/api/restaurants/${encodeURIComponent(slug)}?surPlace=1`)
-      .then((r) => (r ? setRestaurant(r) : setLoadError(t("Carte introuvable"))))
+    apiGet<Restaurant>(
+      `/api/restaurants/${encodeURIComponent(slug)}?surPlace=1`,
+    )
+      .then((r) =>
+        r ? setRestaurant(r) : setLoadError(t("Carte introuvable")),
+      )
       .catch((e: Error) => setLoadError(e.message));
   }, [slug, t]);
 
-  const items = useMemo(() => (restaurant?.menuItems ?? []).filter((m) => !soldOut(m)), [restaurant]);
-  const categories = useMemo(() => [...new Set(items.map((m) => m.category))], [items]);
+  const items = useMemo(
+    () => (restaurant?.menuItems ?? []).filter((m) => !soldOut(m)),
+    [restaurant],
+  );
+  const categories = useMemo(
+    () => [...new Set(items.map((m) => m.category))],
+    [items],
+  );
   const q = search.trim().toLowerCase();
-  const shown = items.filter((m) => (q ? m.name.toLowerCase().includes(q) : !category || m.category === category));
+  const shown = items.filter((m) =>
+    q ? m.name.toLowerCase().includes(q) : !category || m.category === category,
+  );
 
-  if (me.error || loadError) return <ErrorNote message={me.error ?? loadError} />;
+  if (me.error || loadError)
+    return <ErrorNote message={me.error ?? loadError} />;
   if (!restaurant) return <Loading />;
 
-  const add = (item: MenuItem, variantId: string | undefined, addonIds: string[], quantity = 1, choices: string[] = [], lineNote?: string) => {
+  const add = (
+    item: MenuItem,
+    variantId: string | undefined,
+    addonIds: string[],
+    quantity = 1,
+    choices: string[] = [],
+    lineNote?: string,
+  ) => {
     const key = lineKey(item.id, variantId, addonIds, choices, lineNote);
     setLines((ls) =>
       ls.some((l) => l.key === key)
-        ? ls.map((l) => (l.key === key ? { ...l, quantity: l.quantity + quantity } : l))
-        : [...ls, { key, item, variantId, addonIds, ...(choices.length ? { choices } : {}), ...(lineNote ? { note: lineNote } : {}), quantity }],
+        ? ls.map((l) =>
+            l.key === key ? { ...l, quantity: l.quantity + quantity } : l,
+          )
+        : [
+            ...ls,
+            {
+              key,
+              item,
+              variantId,
+              addonIds,
+              ...(choices.length ? { choices } : {}),
+              ...(lineNote ? { note: lineNote } : {}),
+              quantity,
+            },
+          ],
     );
   };
-  const change = (key: string, delta: number) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, quantity: l.quantity + delta } : l)).filter((l) => l.quantity > 0));
-  const total = lines.reduce((s, l) => s + unitPrice(l.item, l.variantId, l.addonIds) * l.quantity, 0);
+  const change = (key: string, delta: number) =>
+    setLines((ls) =>
+      ls
+        .map((l) =>
+          l.key === key ? { ...l, quantity: l.quantity + delta } : l,
+        )
+        .filter((l) => l.quantity > 0),
+    );
+  const total = lines.reduce(
+    (s, l) => s + unitPrice(l.item, l.variantId, l.addonIds) * l.quantity,
+    0,
+  );
   const count = lines.reduce((s, l) => s + l.quantity, 0);
-  const tableNumber = mode === "SUR_PLACE" && /^\d{1,3}$/.test(table.trim()) && Number(table) > 0 ? Number(table) : undefined;
+  const sale: Mode = shop ? "A_EMPORTER" : mode;
+  const tableNumber =
+    sale === "SUR_PLACE" && /^\d{1,3}$/.test(table.trim()) && Number(table) > 0
+      ? Number(table)
+      : undefined;
 
   const send = () =>
     action.run(async () => {
       setSending(true);
       try {
-        const order = await restaurantFetch<RestaurantOrder>("/counter-orders", {
-          method: "POST",
-          body: {
-            mode,
-            tableNumber,
-            customerName: name.trim(),
-            note: note.trim() || undefined,
-            paid,
-            items: lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note })),
+        const order = await restaurantFetch<RestaurantOrder>(
+          "/counter-orders",
+          {
+            method: "POST",
+            body: {
+              mode: sale,
+              tableNumber,
+              customerName: name.trim(),
+              note: note.trim() || undefined,
+              paid,
+              items: lines.map((l) => ({
+                menuItemId: l.item.id,
+                quantity: l.quantity,
+                variantId: l.variantId,
+                addonIds: l.addonIds,
+                choices: l.choices,
+                note: l.note,
+              })),
+            },
           },
-        });
+        );
         setDone(order);
         setLines([]);
         setTable("");
@@ -98,38 +181,72 @@ export default function CounterOrderPage() {
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-700">
           <Icon name="check" className="h-7 w-7" />
         </span>
-        <p className="text-xl font-semibold">{t("Commande envoyée en cuisine")}</p>
+        <p className="text-xl font-semibold">
+          {shop ? t("Vente enregistrée") : t("Commande envoyée en cuisine")}
+        </p>
         <p className="text-stone-700">
-          {done.customerName} · {fcfa(done.total)} · {done.paymentStatus === "PAID" ? t("Encaissée") : t("À encaisser")}
+          {done.customerName} · {fcfa(done.total)} ·{" "}
+          {done.paymentStatus === "PAID" ? t("Encaissée") : t("À encaisser")}
         </p>
         <p className="font-mono text-sm text-stone-500">{done.code}</p>
         <div className="flex justify-center gap-2">
           <button onClick={() => setDone(null)} className={button}>
-            <Icon name="plus" className="h-4 w-4" /> {t("Nouvelle commande")}
+            <Icon name="plus" className="h-4 w-4" />{" "}
+            {shop ? t("Nouvelle vente") : t("Nouvelle commande")}
           </button>
-          <Link href="/restaurant/caisse" className={buttonGhost}>
-            {t("Retour à la caisse")}
+          <Link
+            href={shop ? "/restaurant/commandes" : "/restaurant/caisse"}
+            className={buttonGhost}
+          >
+            {shop ? t("Voir les commandes") : t("Retour à la caisse")}
           </Link>
         </div>
       </div>
     );
 
-  const pill = (on: boolean) => `whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${on ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`;
+  const pill = (on: boolean) =>
+    `whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${on ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`;
 
   return (
     <div className="space-y-4">
-      <PageHeader icon="plus" title="Commande comptoir" description="Pour un client présent au restaurant : touchez les plats, choisissez sur place ou à emporter, et la commande part en cuisine." />
+      {shop ? (
+        <PageHeader
+          icon="plus"
+          title="Vente comptoir"
+          description="Pour un client présent en boutique : touchez les articles, encaissez, et remettez-lui ses articles."
+        />
+      ) : (
+        <PageHeader
+          icon="plus"
+          title="Commande comptoir"
+          description="Pour un client présent au restaurant : touchez les plats, choisissez sur place ou à emporter, et la commande part en cuisine."
+        />
+      )}
       <ErrorNote message={action.error} />
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
         <section className="min-w-0 space-y-3">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Chercher un plat")} className={input} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={
+              shop ? t("Chercher un article") : t("Chercher un plat")
+            }
+            className={input}
+          />
           {!q && (
             <div className="flex gap-2 overflow-x-auto pb-1">
-              <button onClick={() => setCategory(null)} className={pill(!category)}>
+              <button
+                onClick={() => setCategory(null)}
+                className={pill(!category)}
+              >
                 {t("Tout")}
               </button>
               {categories.map((c) => (
-                <button key={c} onClick={() => setCategory(c)} className={pill(category === c)}>
+                <button
+                  key={c}
+                  onClick={() => setCategory(c)}
+                  className={pill(category === c)}
+                >
                   {c}
                 </button>
               ))}
@@ -139,34 +256,68 @@ export default function CounterOrderPage() {
             {shown.map((m) => (
               <button
                 key={m.id}
-                onClick={() => (needsChoice(m) || m.addons.length ? setOpen(m) : add(m, undefined, []))}
+                onClick={() =>
+                  needsChoice(m) || m.addons.length
+                    ? setOpen(m)
+                    : add(m, undefined, [])
+                }
                 className="flex min-h-24 flex-col justify-between rounded-xl border border-stone-200 bg-surface p-3 text-left active:scale-[0.98]"
               >
                 <span className="line-clamp-2 font-semibold">{m.name}</span>
-                <span className="mt-2 text-sm text-stone-600">{fcfa(m.variants.length ? Math.min(...m.variants.map((v) => v.price)) : m.price)}</span>
+                <span className="mt-2 text-sm text-stone-600">
+                  {fcfa(
+                    m.variants.length
+                      ? Math.min(...m.variants.map((v) => v.price))
+                      : m.price,
+                  )}
+                </span>
               </button>
             ))}
-            {shown.length === 0 && <p className="col-span-full p-4 text-center text-stone-500">{t("Aucun plat")}</p>}
+            {shown.length === 0 && (
+              <p className="col-span-full p-4 text-center text-stone-500">
+                {shop ? t("Aucun article") : t("Aucun plat")}
+              </p>
+            )}
           </div>
         </section>
 
         <aside className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4 lg:sticky lg:top-4 lg:self-start">
-          <h2 className="font-semibold">{t("Ticket · {n} article(s)", { n: count })}</h2>
+          <h2 className="font-semibold">
+            {t("Ticket · {n} article(s)", { n: count })}
+          </h2>
           {lines.length === 0 ? (
-            <p className="text-sm text-stone-500">{t("Touchez un plat pour l'ajouter.")}</p>
+            <p className="text-sm text-stone-500">
+              {shop
+                ? t("Touchez un article pour l'ajouter.")
+                : t("Touchez un plat pour l'ajouter.")}
+            </p>
           ) : (
             <ul className="divide-y divide-stone-100 text-sm">
               {lines.map((l) => (
                 <li key={l.key} className="flex items-center gap-2 py-2">
                   <span className="min-w-0 flex-1">{describe(l)}</span>
-                  <button onClick={() => change(l.key, -1)} className="grid h-8 w-8 place-items-center rounded-full bg-stone-100" aria-label={t("Retirer un")}>
+                  <button
+                    onClick={() => change(l.key, -1)}
+                    className="grid h-8 w-8 place-items-center rounded-full bg-stone-100"
+                    aria-label={t("Retirer un")}
+                  >
                     −
                   </button>
-                  <span className="w-5 text-center font-semibold">{l.quantity}</span>
-                  <button onClick={() => change(l.key, 1)} className="grid h-8 w-8 place-items-center rounded-full bg-stone-100" aria-label={t("Ajouter un")}>
+                  <span className="w-5 text-center font-semibold">
+                    {l.quantity}
+                  </span>
+                  <button
+                    onClick={() => change(l.key, 1)}
+                    className="grid h-8 w-8 place-items-center rounded-full bg-stone-100"
+                    aria-label={t("Ajouter un")}
+                  >
                     +
                   </button>
-                  <span className="w-20 text-right">{fcfa(unitPrice(l.item, l.variantId, l.addonIds) * l.quantity)}</span>
+                  <span className="w-20 text-right">
+                    {fcfa(
+                      unitPrice(l.item, l.variantId, l.addonIds) * l.quantity,
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -175,38 +326,94 @@ export default function CounterOrderPage() {
             <span>{t("Total")}</span>
             <span>{fcfa(total)}</span>
           </div>
-          <div className="flex gap-2">
-            <button onClick={() => setMode("SUR_PLACE")} aria-pressed={mode === "SUR_PLACE"} className={`flex-1 ${pill(mode === "SUR_PLACE")}`}>
-              {t("Sur place")}
-            </button>
-            <button onClick={() => setMode("A_EMPORTER")} aria-pressed={mode === "A_EMPORTER"} className={`flex-1 ${pill(mode === "A_EMPORTER")}`}>
-              {t("À emporter")}
-            </button>
-          </div>
-          {mode === "SUR_PLACE" && (
+          {!shop && (
+            <div className="flex gap-2">
+              <button
+                onClick={() => setMode("SUR_PLACE")}
+                aria-pressed={mode === "SUR_PLACE"}
+                className={`flex-1 ${pill(mode === "SUR_PLACE")}`}
+              >
+                {t("Sur place")}
+              </button>
+              <button
+                onClick={() => setMode("A_EMPORTER")}
+                aria-pressed={mode === "A_EMPORTER"}
+                className={`flex-1 ${pill(mode === "A_EMPORTER")}`}
+              >
+                {t("À emporter")}
+              </button>
+            </div>
+          )}
+          {!shop && mode === "SUR_PLACE" && (
             <label className="block text-sm">
-              {t("Table")} <span className="text-stone-500">({t("facultatif")})</span>
-              <input value={table} onChange={(e) => setTable(e.target.value)} inputMode="numeric" maxLength={3} className={`${input} mt-1`} />
+              {t("Table")}{" "}
+              <span className="text-stone-500">({t("facultatif")})</span>
+              <input
+                value={table}
+                onChange={(e) => setTable(e.target.value)}
+                inputMode="numeric"
+                maxLength={3}
+                className={`${input} mt-1`}
+              />
             </label>
           )}
           <label className="block text-sm">
-            {t("Prénom du client")} <span className="text-stone-500">({t("facultatif")})</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={`${input} mt-1`} />
+            {t("Prénom du client")}{" "}
+            <span className="text-stone-500">({t("facultatif")})</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              className={`${input} mt-1`}
+            />
           </label>
           <label className="block text-sm">
-            {t("Remarque pour la cuisine")} <span className="text-stone-500">({t("facultatif")})</span>
-            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={`${input} mt-1`} />
+            {shop ? t("Remarque") : t("Remarque pour la cuisine")}{" "}
+            <span className="text-stone-500">({t("facultatif")})</span>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={300}
+              className={`${input} mt-1`}
+            />
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="h-5 w-5" />
-            {t("Encaissé maintenant (espèces ou mobile money au restaurant)")}
+            <input
+              type="checkbox"
+              checked={paid}
+              onChange={(e) => setPaid(e.target.checked)}
+              className="h-5 w-5"
+            />
+            {shop
+              ? t("Encaissé maintenant (espèces ou mobile money en boutique)")
+              : t(
+                  "Encaissé maintenant (espèces ou mobile money au restaurant)",
+                )}
           </label>
-          <button onClick={send} disabled={sending || lines.length === 0} className={`${button} w-full py-3 text-base`}>
-            {sending ? t("Envoi…") : t("Envoyer en cuisine · {total}", { total: fcfa(total) })}
+          <button
+            onClick={send}
+            disabled={sending || lines.length === 0}
+            className={`${button} w-full py-3 text-base`}
+          >
+            {sending
+              ? t("Envoi…")
+              : shop
+                ? t("Valider la vente · {total}", { total: fcfa(total) })
+                : t("Envoyer en cuisine · {total}", { total: fcfa(total) })}
           </button>
         </aside>
       </div>
-      {open && <ItemDialog item={open} open onAdd={(v, a, qty, c, n) => (add(open, v, a, qty, c, n), setOpen(null))} onClose={() => setOpen(null)} />}
+      {open && (
+        <ItemDialog
+          item={open}
+          open
+          onAdd={(v, a, qty, c, n) => (
+            add(open, v, a, qty, c, n),
+            setOpen(null)
+          )}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 }

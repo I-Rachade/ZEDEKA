@@ -4,10 +4,10 @@ import { CounterError, counterLabels, createCounterOrder } from "./counter.js";
 import { restaurantRoleMay } from "./restaurantTeam.js";
 
 // Caisse comptoir : commande saisie par l'équipe pour un client présent, déjà acceptée et partie en cuisine.
-function db(stock: number | null = null) {
+function db(stock: number | null = null, kind = "RESTAURANT") {
   const orders: Record<string, unknown>[] = [];
   const prisma = {
-    restaurant: { findUnique: async () => ({ id: "r1", name: "Chez Ama", zoneId: "z-be", latitude: 6.13, longitude: 1.23 }) },
+    restaurant: { findUnique: async () => ({ id: "r1", name: "Chez Ama", kind, zoneId: "z-be", latitude: 6.13, longitude: 1.23 }) },
     zone: { findUnique: async () => ({ id: "z-be", name: "Bè", active: true }), findFirst: async () => null },
     menuItem: {
       findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
@@ -69,6 +69,13 @@ describe("caisse comptoir", () => {
     const { prisma, orders } = db();
     await createCounterOrder(prisma, "r1", cashier, { ...base, mode: "SUR_PLACE", tableNumber: 3 });
     expect(orders[0]).toMatchObject({ paymentStatus: "UNPAID", counterPaidBy: null, tableNumber: 3 });
+  });
+
+  it("boutique : la vente est prête à remettre, pas en cuisine", async () => {
+    const { prisma, orders } = db(null, "SHOP");
+    const now = new Date("2026-12-11T12:00:00Z");
+    await createCounterOrder(prisma, "r1", cashier, { ...base, paid: true }, now);
+    expect(orders[0]).toMatchObject({ status: "READY", readyAt: now, paymentStatus: "PAID" });
   });
 
   it("plat inconnu : erreur lisible, rien de créé", async () => {

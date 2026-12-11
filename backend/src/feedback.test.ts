@@ -9,9 +9,9 @@ import { restaurantRoleMay } from "./restaurantTeam.js";
 // Tablette d'avis à la sortie du restaurant.
 const TOKEN = "aAbCdEfGh12345678";
 
-function db(active = true) {
+function db(active = true, feedbackEnabled = true) {
   const saved: Record<string, unknown>[] = [];
-  const restaurant = { id: "r1", name: "Chez Ama", logoUrl: null, active, feedbackToken: TOKEN };
+  const restaurant = { id: "r1", name: "Chez Ama", logoUrl: null, active, feedbackEnabled, feedbackToken: TOKEN };
   const prisma = {
     restaurant: { findUnique: async ({ where }: { where: { feedbackToken?: string } }) => (where.feedbackToken === TOKEN ? restaurant : null) },
     restaurantFeedback: {
@@ -59,5 +59,8 @@ describe("tablette d'avis", () => {
     await request(app).post("/api/avis/aZZZZZZZZZZZZZZZZ").send(notes).expect(404);
     expect(saved).toHaveLength(0);
     await request(db(false).app).get(`/api/avis/${TOKEN}`).expect(404);
+    // Module éteint par l'équipe : la tablette ne s'ouvre plus et n'enregistre rien.
+    await request(db(true, false).app).get(`/api/avis/${TOKEN}`).expect(404);
+    await request(db(true, false).app).post(`/api/avis/${TOKEN}`).send(notes).expect(404);
   });
 });

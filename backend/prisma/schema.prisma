@@ -2775,6 +2775,7 @@ model WhatsappBotSession {
   pausedUntil   DateTime? // un humain a la main jusqu'à cette heure
   absenceSentAt DateTime?
   food          String? // commande de repas en cours (JSON : restaurant, panier, prénom), voir src/whatsappFood.ts
+  delivery      String? // colis ou course en cours de création (JSON : destinataire, prénom, qui paie), voir src/whatsappBot.ts
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }

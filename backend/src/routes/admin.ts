@@ -13,6 +13,7 @@ import { ISSUE_KINDS } from "../driver.js";
 import { availability } from "../openingHours.js";
 import { BREAK_EVEN_PER_DAY, buildReport, salariesPerDay, startOfDayUtc, subscriptionsPerDay, zedekaRevenue, zedPlansPerDay } from "../stats.js";
 import { adminCatalogRouter } from "./adminCatalog.js";
+import { adminMenuEditRouter } from "../menuEdits.js";
 import { adminServicesRouter } from "./adminServices.js";
 import { adminServiceRequestsRouter } from "./serviceApp.js";
 import { adminZedRouter, type RoutingConfig } from "./zedApp.js";
@@ -474,6 +475,7 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(adminServicesRouter(prisma));
   router.use(adminServiceRequestsRouter(prisma, config.notifier));
   router.use(adminCatalogRouter(prisma, { frontendOrigin: config.frontendOrigin ?? "", files: config.files }));
+  router.use(adminMenuEditRouter(prisma, { frontendOrigin: config.frontendOrigin }));
   router.use(adminAdsRouter(prisma, { files: config.files, frontendOrigin: config.frontendOrigin ?? "" }));
   router.use(adminReelsRouter(prisma, { files: config.files, frontendOrigin: config.frontendOrigin ?? "" }));
   router.use(adminFinanceRouter(prisma));

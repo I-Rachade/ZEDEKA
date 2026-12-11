@@ -24,6 +24,7 @@ model Restaurant {
   reelsEnabled      Boolean                @default(false) // Nouveautés : le commerce publie ses vidéos (10 au plus)
   reels             Reel[]
   banners           RestaurantBanner[]
+  menuEditLinks     MenuEditLink[]
   phone             String
   address           String
   commissionRate    Int                    @default(0) // en pourcentage (0 : le commerce paie un abonnement)
@@ -156,6 +157,7 @@ model MenuItem {
   orderItems   OrderItem[]
   reels        Reel[]
   banners      RestaurantBanner[]
+  editProposals MenuEditProposal[]
 
   @@index([restaurantId])
 }
@@ -2626,4 +2628,47 @@ model MobileTransfer {
   @@index([settlementId])
   @@index([driverId, createdAt])
   @@index([provider, providerRef])
+}
+
+// Lien d'édition de la carte (src/menuEdits.ts) : créé dans l'admin sur la fiche d'un restaurant pour un opérateur ou
+// une secrétaire, ouvert sans compte (/edition-plats/<jeton>). Il y propose de nouvelles photos et descriptions des
+// plats, sans toucher à la carte en ligne. Terminé dans l'admin : le lien ne s'ouvre plus.
+model MenuEditLink {
+  id           String             @id @default(cuid())
+  token        String             @unique
+  restaurant   Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  name         String // opérateur ou secrétaire
+  createdBy    String
+  createdAt    DateTime           @default(now())
+  endedAt      DateTime?
+  endedBy      String?
+  proposals    MenuEditProposal[]
+
+  @@index([restaurantId])
+}
+
+// Proposition de changement d'un plat faite depuis un lien d'édition : nom, description et photos voulus.
+// DRAFT (brouillon de l'opérateur), SUBMITTED (envoyée à l'équipe), APPLIED (appliquée à la carte en ligne) ou
+// REJECTED (refusée). Une seule proposition par lien et par plat : la modifier la remet en brouillon.
+model MenuEditProposal {
+  id           String       @id @default(cuid())
+  link         MenuEditLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  linkId       String
+  restaurantId String
+  menuItem     MenuItem     @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItemId   String
+  name         String
+  description  String?
+  imageUrl     String?
+  imageUrls    Json         @default("[]")
+  note         String? // mot de l'opérateur pour l'équipe
+  status       String       @default("DRAFT")
+  updatedAt    DateTime     @default(now()) @updatedAt
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  reviewedBy   String?
+
+  @@unique([linkId, menuItemId])
+  @@index([restaurantId, status])
 }

@@ -18,6 +18,7 @@ import { publicRouter } from "./routes/public.js";
 import { paymentsRouter } from "./routes/payments.js";
 import type { PaymentProvider } from "./payments/provider.js";
 import { fieldLinkRouter } from "./routes/fieldLinks.js";
+import { menuEditPublicRouter } from "./menuEdits.js";
 import { chargingPublicRouter } from "./routes/chargingPublic.js";
 import { tableCallPublicRouter } from "./tableCalls.js";
 import { positionRouter } from "./routes/position.js";
@@ -129,6 +130,9 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/shops", limitFor(["POST"], limits.forms));
   // Liens de prospection (/terrain/<jeton>) : fiches et comptes créés sur le terrain.
   app.use("/api/terrain", limitFor(["POST", "PATCH"], limits.forms), limitFor(["GET"], limits.lookup));
+  // Liens d'édition de la carte (/edition-plats/<jeton>) : un opérateur enregistre plat après plat et envoie ses photos,
+  // d'où le plafond large (le jeton de 24 caractères ne se devine pas).
+  app.use("/api/plats-edition", limitFor(["GET", "PUT", "POST", "DELETE"], limits.ipBurst));
   app.use("/api/group-orders", limitFor(["POST", "DELETE"], limits.forms));
   app.use("/api/group-orders", limitFor(["GET"], limits.lookup));
   // Recharge ouverte : réservations (formulaire) et tickets (code + numéro).
@@ -207,6 +211,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", paymentsRouter(prisma, { secret, notifier, provider: config.payments ?? null }));
   app.use("/api", shopPublicRouter(prisma));
   app.use("/api", fieldLinkRouter(prisma, { notifier, frontendOrigin: config.frontendOrigin }));
+  app.use("/api", menuEditPublicRouter(prisma, { files, frontendOrigin: config.frontendOrigin }));
   // Commandes groupées : lien partagé /groupe/<code> (src/routes/companyRoutes.ts).
   app.use("/api", groupOrderPublicRouter(prisma));
   // Messagerie client ↔ livreur depuis la page de suivi (compte ou appareil qui a commandé).

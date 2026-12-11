@@ -15,7 +15,8 @@ const MAX_AHEAD_MS = 90 * 86_400_000;
 // Une réservation oubliée peut encore être notée jusqu'à une heure après coup.
 const PAST_GRACE_MS = 3_600_000;
 
-const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+// AAAA-MM-JJ vérifié caractère par caractère (comme la caisse, src/pos.ts), sans expression régulière sur la saisie.
+const isIsoDay = (d: string) => d.length === 10 && [...d].every((ch, i) => (i === 4 || i === 7 ? ch === "-" : ch >= "0" && ch <= "9"));
 
 export const reservationInput = z.object({
   customerName: z.string().trim().min(2, "Nom : 2 caractères minimum").max(80),
@@ -39,7 +40,7 @@ export class ReservationError extends Error {
 
 // Début et fin d'une journée (UTC).
 export function dayRange(day: string | undefined, now = new Date()) {
-  const start = day && isoDay.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) ? new Date(`${day}T00:00:00Z`) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start = day && isIsoDay(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) ? new Date(`${day}T00:00:00Z`) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   return { start, end: new Date(start.getTime() + 86_400_000), key: start.toISOString().slice(0, 10) };
 }
 

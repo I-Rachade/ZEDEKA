@@ -2745,3 +2745,30 @@ model PhotoLibraryItem {
   @@index([origin])
   @@index([onMenu])
 }
+
+// Robot WhatsApp (Bird, src/whatsappBot.ts) : une conversation par numéro de client. Le robot prépare la demande
+// (service, positions, prix de la grille) et l'équipe la confirme au back-office.
+model WhatsappBotSession {
+  phone         String    @id // numéro du client, format international (+228…)
+  step          String    @default("START")
+  kind          String? // FOOD, PARCEL ou RIDE
+  keyword       String? // mot clé de suivi (COLIS, REPAS, REPAS AFFICHE…)
+  pickupLat     Float?
+  pickupLng     Float?
+  dropLat       Float?
+  dropLng       Float?
+  details       String?
+  misses        Int       @default(0)
+  pausedUntil   DateTime? // un humain a la main jusqu'à cette heure
+  absenceSentAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Notifications Bird déjà traitées (Bird peut envoyer deux fois la même) : identifiant webhook-id.
+model WhatsappBotEvent {
+  id        String   @id
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

@@ -6,7 +6,16 @@
 
 - Nouvelle tablette d'avis, ouverte sur `/avis/<lien>` au comptoir ou à la sortie. Le client note d'un toucher le goût, la rapidité, l'accueil et la propreté (5 visages), avec un mot et un prénom facultatifs. « Merci », puis la tablette revient à zéro après 6 s.
 - Espace restaurant, **Avis clients** (gérant et manageuse, pas la caissière) : créer, copier, changer ou arrêter le lien ; moyennes des 7 et 30 derniers jours et les 50 derniers avis. Les avis restent privés : jamais publiés.
-- Migration 0111 (additive) : `Restaurant.feedbackToken`, table `RestaurantFeedback`.
+- Migration 0112 (additive) : `Restaurant.feedbackToken`, table `RestaurantFeedback`.
+
+### Robot WhatsApp avec Bird (réponses automatiques pour la livraison)
+
+- Nouveau point d'entrée `POST /api/whatsapp/bird` : Bird y envoie les messages WhatsApp reçus sur le +228 78 27 87 44 (signature vérifiée, doublons ignorés).
+- Le robot accueille le client, lit le mot clé de suivi (COLIS, COURSE, REPAS, REPAS AFFICHE, RESTO, LIVREUR), demande repas, colis ou course (boutons), recueille les positions (position WhatsApp, lien Google Maps, coordonnées) et donne le prix de la grille des réglages (500 / 1 000 / 1 500 F, distance par la route). Repas : la grille seulement, l'équipe donne le prix exact.
+- Il ne crée pas la course : il envoie une alerte « Commande à confirmer » à l'équipe (fil des notifications, catégorie Commandes) avec le résumé et les liens Google Maps, puis se tait 2 h pour que Jacqueline confirme (décision de Rachade, 11 déc. 2026).
+- Il passe aussi la main pour une note vocale, une photo, une demande d'un humain ou une position incomprise 3 fois. Il se tait 2 h dès qu'un membre de l'équipe répond depuis l'appli WhatsApp Business. La nuit (0 h – 6 h, Lomé) : message d'absence, une fois.
+- Éteint par défaut : `BIRD_BOT` absent ou `off`, rien n'est envoyé. `test` : réponses seulement aux numéros de `BIRD_BOT_TEST_NUMBERS`. `on` : à tout le monde. Voir DEPLOIEMENT.md, « Robot WhatsApp (Bird) ».
+- Migration 0111 (additive) : tables `WhatsappBotSession` et `WhatsappBotEvent`.
 
 ### Réservations de table
 

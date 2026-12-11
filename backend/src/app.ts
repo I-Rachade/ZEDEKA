@@ -17,6 +17,7 @@ import type { PhoneVerifier } from "./otp.js";
 import { publicRouter } from "./routes/public.js";
 import { feedbackPublicRouter } from "./feedback.js";
 import { paymentsRouter } from "./routes/payments.js";
+import { birdWebhookRouter, type BirdBotConfig } from "./routes/birdWebhook.js";
 import type { PaymentProvider } from "./payments/provider.js";
 import { fieldLinkRouter } from "./routes/fieldLinks.js";
 import { menuEditPublicRouter } from "./menuEdits.js";
@@ -82,6 +83,8 @@ type Config = {
   audit?: AuditConfig;
   // Paiement mobile money (src/payments) : FedaPay tant que l'API directe de Yas n'est pas ouverte. Absent : désactivé.
   payments?: PaymentProvider | null;
+  // Robot WhatsApp (Bird) : notifications reçues sur /api/whatsapp/bird. Absent : la route n'existe pas.
+  whatsappBot?: BirdBotConfig;
 };
 
 export function createApp(prisma: PrismaClient, config: Config) {
@@ -105,6 +108,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/admin/hr/employees/:id/documents", express.json({ limit: "4500kb" }));
   // Notifications du fournisseur de paiement : corps brut, pour vérifier la signature.
   app.use("/api/payments/webhook", express.text({ type: "*/*", limit: "100kb" }));
+  // Notifications WhatsApp de Bird : corps brut aussi, pour la signature.
+  app.use("/api/whatsapp/bird", express.text({ type: "*/*", limit: "200kb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(i18nResponses);
 
@@ -213,6 +218,12 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", feedbackPublicRouter(prisma));
   app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog }));
   app.use("/api", paymentsRouter(prisma, { secret, notifier, provider: config.payments ?? null }));
+  if (config.whatsappBot) {
+    // Limité par adresse IP (Cloudflare) : toutes les notifications viennent des serveurs de Bird, d'où le plafond
+    // large des serveurs partenaires (600 par minute) plutôt que celui des visiteurs.
+    app.use("/api/whatsapp/bird", limitFor(["POST"], limits.partner));
+    app.use("/api", birdWebhookRouter(prisma, notifier, config.whatsappBot));
+  }
   app.use("/api", shopPublicRouter(prisma));
   app.use("/api", fieldLinkRouter(prisma, { notifier, frontendOrigin: config.frontendOrigin }));
   app.use("/api", menuEditPublicRouter(prisma, { files, frontendOrigin: config.frontendOrigin }));

@@ -13,6 +13,8 @@ import type { Notifier } from "../notify.js";
 import { roadKm } from "../roadDistance.js";
 import { getSettings } from "../util.js";
 import { HUMAN_PAUSE_MS, NEW_SESSION, step, type BotSession, type LatLng, type Quote } from "../whatsappBot.js";
+import { NEW_FOOD, type FoodCatalog, type FoodState } from "../whatsappFood.js";
+import { whatsappCatalog, type OrderPoster } from "../whatsappCatalog.js";
 
 export type BirdBotConfig = {
   webhookSecret: string;
@@ -20,6 +22,8 @@ export type BirdBotConfig = {
   mode: "off" | "test" | "on";
   testNumbers: string[];
   resolvePoint?: (text: string) => Promise<LatLng | null>; // liens courts Google Maps
+  food?: FoodCatalog; // commande de repas dans la conversation (src/whatsappCatalog.ts), sinon construite avec postOrder
+  postOrder?: OrderPoster; // création de la commande par la route publique POST /api/orders
 };
 
 const digits = (p: string) => p.replace(/\D/g, "");
@@ -41,7 +45,19 @@ type Row = {
   pausedUntil: Date | null;
   absenceSentAt: Date | null;
   updatedAt: Date;
+  food?: string | null;
 };
+
+// Commande de repas gardée en JSON : illisible (ancienne forme) = pas de commande en cours.
+function foodOf(raw: string | null | undefined): FoodState | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as FoodState;
+    return v && typeof v === "object" && Array.isArray(v.cart) ? { ...NEW_FOOD, ...v } : null;
+  } catch {
+    return null;
+  }
+}
 
 function fromRow(r: Row | null): BotSession {
   if (!r) return NEW_SESSION;
@@ -56,6 +72,7 @@ function fromRow(r: Row | null): BotSession {
     pausedUntil: r.pausedUntil,
     absenceSentAt: r.absenceSentAt,
     updatedAt: r.updatedAt,
+    food: foodOf(r.food),
   };
 }
 
@@ -72,11 +89,13 @@ function toRow(s: BotSession) {
     misses: s.misses,
     pausedUntil: s.pausedUntil,
     absenceSentAt: s.absenceSentAt,
+    food: s.food ? JSON.stringify(s.food) : null,
   };
 }
 
-export function birdWebhookRouter(prisma: PrismaClient, notifier: Notifier, config: BirdBotConfig, clock: () => Date = () => new Date()) {
+export function birdWebhookRouter(prisma: PrismaClient, notifier: Notifier, config: BirdBotConfig, clock: () => Date = () => new Date(), frontendOrigin = "") {
   const router = Router();
+  const food = config.food ?? (config.postOrder ? whatsappCatalog(prisma, { postOrder: config.postOrder, frontendOrigin }) : undefined);
 
   router.post("/whatsapp/bird", async (req, res) => {
     const raw = typeof req.body === "string" ? req.body : "";
@@ -140,7 +159,7 @@ export function birdWebhookRouter(prisma: PrismaClient, notifier: Notifier, conf
     };
 
     const prev = fromRow(await prisma.whatsappBotSession.findUnique({ where: { phone: event.from } }));
-    const result = await step(prev, message, now, quote);
+    const result = await step(prev, message, now, quote, food ? { catalog: food, phone: event.from } : undefined);
     await prisma.whatsappBotSession.upsert({
       where: { phone: event.from },
       update: toRow(result.session),

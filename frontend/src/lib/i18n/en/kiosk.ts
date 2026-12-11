@@ -86,6 +86,8 @@ const en: Record<string, string> = {
   "Une tablette où le client commande seul et paie au comptoir.": "A tablet where customers order by themselves and pay at the counter.",
   "Réservations de table notées par l'équipe.": "Table bookings taken by the team.",
   "Le client note le commerce sur une tablette ; avis privés.": "Customers rate the business on a tablet; reviews stay private.",
+  "Commande WhatsApp": "WhatsApp ordering",
+  "Le robot WhatsApp propose ce commerce, ses plats et leurs photos. Seulement avec l'accord écrit du commerce.": "The WhatsApp bot offers this business, its dishes and their photos. Only with the business's written consent.",
   "Vente comptoir": "Counter sale",
   "Pour un client présent en boutique : touchez les articles, encaissez, et remettez-lui ses articles.": "For a customer in the shop: tap the items, take payment and hand over the items.",
   "Chercher un article": "Search an item",

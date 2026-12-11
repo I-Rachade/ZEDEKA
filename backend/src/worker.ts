@@ -244,6 +244,7 @@ createApp(prisma, {
           mode: parseBotMode(config.BIRD_BOT),
           testNumbers: (config.BIRD_BOT_TEST_NUMBERS ?? "").split(",").map((n) => n.trim()).filter(Boolean),
           resolvePoint: (text: string) => resolveMapsLink(text),
+          postOrder: postOrderInside,
         },
       }
     : {}),
@@ -290,6 +291,21 @@ createApp(prisma, {
 
 const http = httpServerHandler({ port: PORT });
 
+// Commande de repas du robot WhatsApp : passée par la route publique POST /api/orders de ce même Worker (mêmes
+// contrôles que l'appli), sans sortir sur le réseau. Plafond des formulaires compté par numéro de client.
+let lastCtx: ExecutionContext | null = null;
+async function postOrderInside(body: unknown, phone: string): Promise<{ status: number; json: Record<string, unknown> }> {
+  const origin = config.FRONTEND_ORIGIN ?? "https://zedeka.poinderecharge.com";
+  const request = new Request(`${origin.replace(/\/$/, "")}/api/orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "cf-connecting-ip": `whatsapp:${phone.replace(/\D/g, "")}` },
+    body: JSON.stringify(body),
+  });
+  const res = await http.fetch!(request as never, env as never, (lastCtx ?? { waitUntil: () => {}, passThroughOnException: () => {} }) as never);
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { status: res.status, json };
+}
+
 // Connexion temps réel d'un écran : ticket signé obtenu juste avant par une route de l'API (src/live.ts).
 function connectLive(request: Request, url: URL): Promise<Response> | Response {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket attendu", { status: 426 });
@@ -306,6 +322,7 @@ export default {
     const url = new URL(request.url);
     if ((request.method === "GET" || request.method === "HEAD") && isMapPath(url.pathname)) return serveMap(request, config.MEDIA);
     if (url.pathname === "/api/live") return connectLive(request, url);
+    lastCtx = ctx;
     return http.fetch!(request, env, ctx);
   },
   // Chaque minute (wrangler.jsonc) : relances des restaurants, propositions expirées, attribution automatique, livreurs inactifs,

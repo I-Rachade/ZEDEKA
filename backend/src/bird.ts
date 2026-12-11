@@ -102,6 +102,24 @@ export function parseBirdEvent(json: unknown, findPoint: (text: string) => LatLn
   return { kind: "ignore" };
 }
 
+// Contenu Bird d'une réponse du robot : texte, boutons (avec photo au-dessus), ou liste à dérouler.
+export function birdContent(reply: Reply) {
+  if ("list" in reply) {
+    return { interactive: { type: "list", body_text: reply.text.slice(0, 4096), list: { button_text: reply.list.button, sections: reply.list.sections } } };
+  }
+  if ("buttons" in reply) {
+    return {
+      interactive: {
+        type: "button",
+        body_text: reply.text.slice(0, 1024),
+        ...(reply.image ? { header: { type: "image", url: reply.image } } : {}),
+        buttons: reply.buttons.map((b) => ({ type: "quick_reply", quick_reply: { slug: b.slug, text: b.text } })),
+      },
+    };
+  }
+  return { text: { body: reply.text.slice(0, 4096) } };
+}
+
 export type BirdSender = (to: string, reply: Reply, inReplyTo?: string | null) => Promise<void>;
 
 // Envoi d'un message de service (dans les 24 h qui suivent le message du client) depuis le numéro Zedeka.
@@ -109,22 +127,13 @@ export function birdSender(opts: { apiKey: string; from: string; region?: string
   const region = opts.region || (opts.apiKey.startsWith("bk_eu1_") ? "eu1" : "us1");
   const url = `https://${region}.platform.bird.com/v1/whatsapp/messages`;
   const doFetch = opts.fetcher ?? fetch;
+  const post = (body: unknown) =>
+    doFetch(url, { method: "POST", headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   return async (to, reply, inReplyTo) => {
-    const content =
-      "buttons" in reply
-        ? {
-            interactive: {
-              type: "button",
-              body_text: reply.text,
-              buttons: reply.buttons.map((b) => ({ type: "quick_reply", quick_reply: { slug: b.slug, text: b.text } })),
-            },
-          }
-        : { text: { body: reply.text } };
-    const res = await doFetch(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ to, from: opts.from, ...content, metadata: { source: BOT_MARK }, ...(inReplyTo ? { in_reply_to_message_id: inReplyTo } : {}) }),
-    });
+    const base = { to, from: opts.from, metadata: { source: BOT_MARK }, ...(inReplyTo ? { in_reply_to_message_id: inReplyTo } : {}) };
+    let res = await post({ ...base, ...birdContent(reply) });
+    // Photo du plat refusée (format, adresse) : le même message, sans la photo.
+    if (!res.ok && "image" in reply && reply.image) res = await post({ ...base, ...birdContent({ ...reply, image: undefined }) });
     if (!res.ok) throw new Error(`Bird ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
   };
 }

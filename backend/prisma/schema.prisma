@@ -27,6 +27,9 @@ model Restaurant {
   counterEnabled      Boolean                @default(false) // caisse comptoir
   reservationsEnabled Boolean                @default(false) // réservations de table
   feedbackEnabled     Boolean                @default(false) // tablette d'avis
+  // Commande WhatsApp (robot Bird, src/whatsappFood.ts) : le commerce, ses plats et leurs photos sont proposés dans la
+  // conversation. À allumer seulement après l'accord écrit du commerce.
+  whatsappEnabled     Boolean                @default(false)
   reels               Reel[]
   banners             RestaurantBanner[]
   menuEditLinks       MenuEditLink[]
@@ -440,6 +443,7 @@ model Order {
   dispatchRoute       String?
   // APP : passée dans l'appli ; RESTAURANT : livraison enregistrée par le restaurant (client venu par téléphone…).
   // PHONE, WHATSAPP, WALK_IN (au bureau) ou OTHER : saisie au back-office par l'équipe (src/routes/adminManual.ts).
+  // WHATSAPP sans createdBy : commande de repas passée au robot WhatsApp (src/whatsappCatalog.ts).
   source              String                @default("APP")
   createdBy           String? // membre de l'équipe qui a saisi la commande au back-office
   // Ancienne vente d'une boutique en ligne de l'appli marchand (retirée : les boutiques sont des commerces).
@@ -2767,6 +2771,7 @@ model WhatsappBotSession {
   misses        Int       @default(0)
   pausedUntil   DateTime? // un humain a la main jusqu'à cette heure
   absenceSentAt DateTime?
+  food          String? // commande de repas en cours (JSON : restaurant, panier, prénom), voir src/whatsappFood.ts
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }

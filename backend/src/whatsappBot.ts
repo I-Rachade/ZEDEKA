@@ -1,14 +1,18 @@
 // Robot WhatsApp de Zedeka (Bird) : il accueille le client, demande repas, colis ou course, recueille les positions
-// et donne le prix de la grille. Il ne crée jamais la course : il prévient l'équipe (Jacqueline), qui vérifie et
-// crée la commande au back-office (décision de Rachade, 11 déc. 2026 : « Robot prépare, Jacqueline confirme »).
+// et donne le prix de la grille. Colis et courses : il ne crée pas la course, il prévient l'équipe (Jacqueline), qui
+// vérifie et crée la commande au back-office (décision de Rachade, 11 déc. 2026 : « Robot prépare, Jacqueline
+// confirme »). Repas : le client choisit restaurant et plats dans la conversation et le robot crée la commande
+// (demande de Rachade, 11 déc. 2026, 15 h 16 ; voir src/whatsappFood.ts).
 // Il se tait dès qu'un humain répond depuis l'appli WhatsApp Business (pause), la nuit (message d'absence) et
 // pour tout ce qu'il ne comprend pas (note vocale, photo, plainte) : il passe alors la main à l'équipe.
 //
 // Ce fichier ne fait que la logique (sans base ni réseau) : src/routes/birdWebhook.ts lit et écrit la session,
 // envoie les réponses par Bird et l'alerte à l'équipe.
 
+import { FOOD_STEPS, foodStart, foodStep, foodSummary, type FoodCatalog, type FoodInbound, type FoodState, type FoodStep } from "./whatsappFood.js";
+
 export type BotKind = "FOOD" | "PARCEL" | "RIDE";
-export type BotStep = "START" | "KIND" | "FOOD_DETAILS" | "PICKUP" | "DROP" | "PARCEL_DETAILS" | "DONE";
+export type BotStep = "START" | "KIND" | "FOOD_DETAILS" | "PICKUP" | "DROP" | "PARCEL_DETAILS" | "DONE" | FoodStep;
 export type LatLng = { latitude: number; longitude: number };
 
 export type BotSession = {
@@ -22,6 +26,7 @@ export type BotSession = {
   pausedUntil: Date | null;
   absenceSentAt: Date | null;
   updatedAt: Date | null;
+  food: FoodState | null; // commande de repas en cours (restaurant, panier…)
 };
 
 export const NEW_SESSION: BotSession = {
@@ -35,6 +40,7 @@ export const NEW_SESSION: BotSession = {
   pausedUntil: null,
   absenceSentAt: null,
   updatedAt: null,
+  food: null,
 };
 
 // Message reçu, ramené à ce qui compte pour le robot.
@@ -44,7 +50,12 @@ export type Inbound =
   | { type: "choice"; slug: string; text: string } // bouton touché
   | { type: "other"; what: string }; // note vocale, photo, document…
 
-export type Reply = { text: string } | { text: string; buttons: { slug: string; text: string }[] };
+// Réponse : texte seul, avec boutons (et photo au-dessus), ou avec une liste à dérouler (10 lignes au plus).
+export type ListRow = { slug: string; text: string; description?: string };
+export type Reply =
+  | { text: string }
+  | { text: string; buttons: { slug: string; text: string }[]; image?: string }
+  | { text: string; list: { button: string; sections: { title: string; rows: ListRow[] }[] } };
 
 // Ce que la route doit faire ensuite.
 export type Handoff = { reason: string; summary: string };
@@ -60,12 +71,16 @@ export const SESSION_IDLE_MS = 6 * 3_600_000;
 export const NIGHT_START_HOUR = 0;
 export const NIGHT_END_HOUR = 6;
 const MAX_MISSES = 2;
+const MAX_FOOD_MISSES = 3;
 
 // Mots clés de suivi validés par Rachade (28 nov. 2026, 9 déc. 2026). Le mot clé dit d'où vient le client.
 const KEYWORDS: Record<string, BotKind | "RESTO" | "LIVREUR"> = {
   COLIS: "PARCEL",
   COURSE: "RIDE",
   REPAS: "FOOD",
+  // REPAS validé par Rachade (11 déc. 2026, 15 h 18) ; « menu » et « commander » lancent aussi la commande.
+  MENU: "FOOD",
+  COMMANDER: "FOOD",
   "REPAS AFFICHE": "FOOD",
   "REPAS INSTA": "FOOD",
   RESTO: "RESTO",
@@ -75,7 +90,7 @@ const KEYWORDS: Record<string, BotKind | "RESTO" | "LIVREUR"> = {
 // Demandes d'un humain : on passe la main tout de suite.
 const HUMAN_WORDS = /\b(humain|conseill[eè]re?|agent|appel(?:le|ez)[- ]moi|jacqueline|plainte|probl[eè]me|arnaque)\b/i;
 // Recommencer la conversation.
-const RESTART_WORDS = /^(menu|recommencer|annuler|stop robot|0)$/i;
+const RESTART_WORDS = /^(recommencer|stop robot|0)$/i;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Textes. Accueil, prix, position, colis, course, repas, resto et absence reprennent les textes validés par Rachade
@@ -148,12 +163,17 @@ function pointOf(m: Inbound): LatLng | null {
 // Prix calculé par la route : gridFee de la grille des réglages, sur la distance donnée.
 export type Quote = { km: number; fee: number };
 
-// Étape suivante de la conversation. `quote` calcule la distance et le prix entre deux points.
+// Commande de repas dans la conversation : la carte des restaurants et le numéro du client.
+export type FoodOptions = { catalog: FoodCatalog; phone: string };
+
+// Étape suivante de la conversation. `quote` calcule la distance et le prix entre deux points ; `foodOpts` permet
+// de commander un repas dans la conversation (sans lui, l'équipe prend la commande de repas).
 export async function step(
   prev: BotSession,
   msg: Inbound,
   now: Date,
   quote: (a: LatLng, b: LatLng) => Promise<Quote>,
+  foodOpts?: FoodOptions,
 ): Promise<BotResult> {
   // Un humain a la main : le robot ne dit rien.
   if (prev.pausedUntil && prev.pausedUntil > now) return { session: prev, replies: [], handoff: null };
@@ -177,7 +197,8 @@ export async function step(
   // Note vocale, photo, document : un humain écoute ou regarde.
   if (msg.type === "other") return handOff(s, now, `Message ${msg.what} reçu`, [{ text: TEXTS.toHuman }]);
 
-  if (msg.type === "text" && RESTART_WORDS.test(text)) {
+  // « annuler » au milieu d'une commande de repas : elle s'arrête ; ailleurs, on recommence.
+  if (msg.type === "text" && (RESTART_WORDS.test(text) || /^annuler$/i.test(text))) {
     s = { ...NEW_SESSION, updatedAt: now, absenceSentAt: s.absenceSentAt };
     s.step = "KIND";
     return { session: s, replies: [{ text: TEXTS.welcome, buttons: TEXTS.kindButtons }], handoff: null };
@@ -192,20 +213,25 @@ export async function step(
     const target = KEYWORDS[kw];
     if (target === "RESTO") return handOff(s, now, "Restaurant (RESTO)", [{ text: TEXTS.resto }]);
     if (target === "LIVREUR") return handOff(s, now, "Candidat livreur (LIVREUR)", [{ text: TEXTS.livreur }]);
-    return startKind(s, target, [{ text: TEXTS.welcome }]);
+    return startKind(s, target, [{ text: TEXTS.welcome }], now, foodOpts);
+  }
+
+  if (isFoodStep(s.step)) {
+    if (!foodOpts || !s.food) return startKind(s, "FOOD", [], now, foodOpts);
+    return foodTurn(s, s.step, msg as FoodInbound, now, foodOpts);
   }
 
   switch (s.step) {
     case "START": {
       // Premier message sans mot clé : peut-être déjà « colis », « repas »…
       const k = msg.type === "choice" ? kindFromSlug(msg.slug) : kindFromText(text);
-      if (k) return startKind(s, k, [{ text: TEXTS.welcome }]);
+      if (k) return startKind(s, k, [{ text: TEXTS.welcome }], now, foodOpts);
       s.step = "KIND";
       return { session: s, replies: [{ text: TEXTS.welcome, buttons: TEXTS.kindButtons }], handoff: null };
     }
     case "KIND": {
       const k = msg.type === "choice" ? kindFromSlug(msg.slug) : kindFromText(text);
-      if (k) return startKind(s, k, []);
+      if (k) return startKind(s, k, [], now, foodOpts);
       if (pointOf(msg)) {
         // Position envoyée avant de choisir : on la garde comme départ et on redemande le service.
         s.pickup = pointOf(msg);
@@ -252,9 +278,18 @@ function kindFromSlug(slug: string): BotKind | null {
   return k === "FOOD" || k === "PARCEL" || k === "RIDE" ? k : null;
 }
 
-function startKind(s: BotSession, kind: BotKind, before: Reply[]): BotResult {
+async function startKind(s: BotSession, kind: BotKind, before: Reply[], now: Date, foodOpts?: FoodOptions): Promise<BotResult> {
   s.kind = kind;
   s.misses = 0;
+  if (kind === "FOOD" && foodOpts) {
+    // Liste des restaurants ; aucun restaurant allumé : l'ancien parcours (l'équipe prend la commande).
+    const out = await foodStart(foodOpts.catalog, now, before).catch(() => null);
+    if (out) {
+      s.step = out.step as BotStep;
+      s.food = out.food;
+      return { session: s, replies: out.replies, handoff: null };
+    }
+  }
   if (kind === "FOOD") {
     s.step = "FOOD_DETAILS";
     return { session: s, replies: [...before, { text: TEXTS.foodDetails }], handoff: null };
@@ -267,6 +302,27 @@ function startKind(s: BotSession, kind: BotKind, before: Reply[]): BotResult {
   s.step = "PICKUP";
   const ask = kind === "RIDE" ? TEXTS.askPickupRide : TEXTS.askPickupParcel;
   return { session: s, replies: [...before, { text: `${ask} ${TEXTS.howToSendPosition}` }], handoff: null };
+}
+
+const isFoodStep = (st: string): st is FoodStep => FOOD_STEPS.includes(st);
+
+// Un tour de la commande de repas (src/whatsappFood.ts).
+async function foodTurn(s: BotSession, st: FoodStep, msg: FoodInbound, now: Date, opts: FoodOptions): Promise<BotResult> {
+  const out = await foodStep(st, s.food!, msg, now, opts.catalog, { phone: opts.phone, keyword: s.keyword, drop: s.drop });
+  s.food = out.food;
+  if (out.drop) s.drop = out.drop;
+  s.misses = out.miss ? s.misses + 1 : 0;
+  if (out.done === "handoff") return handOff(s, now, out.handoffReason ?? "Commande de repas à reprendre", out.replies);
+  if (s.misses > MAX_FOOD_MISSES) return handOff(s, now, "Le client ne s'en sort pas avec la commande de repas", [{ text: TEXTS.toHuman }]);
+  if (out.done === "placed") {
+    // Commande créée : l'équipe et le restaurant sont prévenus par la création ; les questions qui suivent
+    // (« où est mon livreur ? ») vont à un humain.
+    s.step = "DONE";
+    s.pausedUntil = new Date(now.getTime() + HUMAN_PAUSE_MS);
+    return { session: s, replies: out.replies, handoff: null };
+  }
+  s.step = out.step === "DONE" ? "DONE" : out.step;
+  return { session: s, replies: out.replies, handoff: null };
 }
 
 function missedPosition(s: BotSession, now: Date): BotResult {
@@ -308,6 +364,8 @@ export function summaryOf(s: BotSession, q: Quote | null): string {
   if (s.keyword) parts.push(`mot clé ${s.keyword}`);
   if (q) parts.push(`${q.km.toLocaleString("fr-FR")} km, ${formatF(q.fee)}`);
   if (s.details) parts.push(s.details.slice(0, 200));
+  const food = foodSummary(s.food);
+  if (food) parts.push(food);
   if (s.pickup) parts.push(`départ ${mapsUrl(s.pickup)}`);
   if (s.drop) parts.push(`arrivée ${mapsUrl(s.drop)}`);
   return parts.join(" · ");

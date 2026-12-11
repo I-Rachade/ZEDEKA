@@ -222,7 +222,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
     // Limité par adresse IP (Cloudflare) : toutes les notifications viennent des serveurs de Bird, d'où le plafond
     // large des serveurs partenaires (600 par minute) plutôt que celui des visiteurs.
     app.use("/api/whatsapp/bird", limitFor(["POST"], limits.partner));
-    app.use("/api", birdWebhookRouter(prisma, notifier, config.whatsappBot));
+    app.use("/api", birdWebhookRouter(prisma, notifier, config.whatsappBot, undefined, config.frontendOrigin));
   }
   app.use("/api", shopPublicRouter(prisma));
   app.use("/api", fieldLinkRouter(prisma, { notifier, frontendOrigin: config.frontendOrigin }));

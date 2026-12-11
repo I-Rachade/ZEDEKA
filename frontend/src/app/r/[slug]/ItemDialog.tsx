@@ -29,7 +29,8 @@ export default function ItemDialog({
   const [addonIds, setAddonIds] = useState<string[]>([]);
   const groups = item.options ?? [];
   const [choices, setChoices] = useState<(string | undefined)[]>(groups.map((g) => (g.values.length === 1 ? g.values[0] : undefined)));
-  const [quantity, setQuantity] = useState(1);
+  // La quantité se change ensuite dans le panier : la fiche ajoute un plat à la fois.
+  const quantity = 1;
   const [note, setNote] = useState("");
   const t = useT();
   // Suppléments rangés par rubrique, dans l'ordre où l'API les donne ; sans rubrique : « Suppléments ».
@@ -45,7 +46,6 @@ export default function ItemDialog({
   const needsVariant = item.variants.length > 0 && !variantId;
   const missingChoice = groups.find((_, i) => !choices[i]);
   const gone = soldOut(item);
-  const maxQuantity = item.stock != null ? Math.min(20, item.stock) : 20;
   const photos = [item.imageUrl, ...(item.imageUrls ?? [])].filter((u): u is string => !!u);
   const base = fromPrice(item);
   const total = unitPrice(item, variantId ?? (item.variants.length ? item.variants[0].id : undefined), addonIds) * quantity;
@@ -190,24 +190,13 @@ export default function ItemDialog({
           </div>
         </div>
 
-        <div className="glass hairline-t flex items-center gap-3 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <div className="flex items-center gap-1 rounded-full bg-stone-200/70 p-1">
-            <button onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label={t("Une de moins")} className="grid h-9 w-9 place-items-center rounded-full bg-surface text-lg shadow-[0_1px_2px_rgb(0_0_0/0.08)]">
-              −
-            </button>
-            <span aria-label={t("Quantité")} className="w-6 text-center font-semibold">
-              {quantity}
-            </span>
-            <button onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))} aria-label={t("Une de plus")} className="grid h-9 w-9 place-items-center rounded-full bg-surface text-lg shadow-[0_1px_2px_rgb(0_0_0/0.08)]">
-              +
-            </button>
-          </div>
+        <div className="glass hairline-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
             disabled={!open || gone || needsVariant || !!missingChoice}
             onClick={() => onAdd(variantId, addonIds, quantity, choices as string[], note.trim() || undefined)}
-            className="flex flex-1 items-center justify-between gap-2 rounded-full bg-emerald-600 px-5 py-3 text-[17px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
+            className="flex h-12 w-full items-center justify-between gap-3 whitespace-nowrap rounded-full bg-emerald-600 px-5 text-[16px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
           >
-            <span>
+            <span className="truncate">
               {!open
                 ? shop
                   ? t("Boutique fermée")
@@ -220,7 +209,7 @@ export default function ItemDialog({
                       ? t("Choisissez : {name}", { name: missingChoice.name })
                       : t("Ajouter au panier")}
             </span>
-            <span>{fcfa(total)}</span>
+            <span className="shrink-0">{fcfa(total)}</span>
           </button>
         </div>
       </DialogBox>

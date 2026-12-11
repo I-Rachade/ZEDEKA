@@ -174,7 +174,7 @@ export function birdWebhookRouter(
       const point = await config.resolvePoint(message.text).catch((e) => (console.warn("robot WhatsApp : lien de position", e), null));
       if (point) message = { ...message, point };
       // Domaine seulement (jamais le lien entier) : pour voir dans les journaux quels liens restent illisibles.
-      else console.warn("robot WhatsApp : position introuvable dans un lien", message.text.match(/https?:\/\/([^/\s]+)/)?.[1] ?? "?");
+      else console.warn("robot WhatsApp : position introuvable dans un lien", linkHost(message.text));
     }
 
     const settings = await getSettings(prisma);
@@ -215,3 +215,11 @@ export function birdWebhookRouter(
 
   return router;
 }
+
+// Domaine d'un lien, réduit à des lettres, chiffres, points et tirets : rien d'autre n'entre dans les journaux.
+function linkHost(text: string): string {
+  const host = text.match(/https?:\/\/([^/\s]+)/)?.[1] ?? "";
+  const safe = host.toLowerCase().replace(/[^a-z0-9.-]/g, "").slice(0, 60);
+  return KNOWN_HOSTS.has(safe) ? safe : "autre domaine";
+}
+const KNOWN_HOSTS = new Set(["share.google", "maps.app.goo.gl", "goo.gl", "g.co", "www.google.com", "google.com", "maps.google.com", "www.google.tg"]);

@@ -64,3 +64,11 @@ async function searchByName(text: string, fetcher: Fetcher): Promise<Place[]> {
     })
     .filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
 }
+
+// Robot WhatsApp : position tirée d'un lien collé dans la conversation, comme le formulaire de l'appli. Un lien
+// share.google qui mène à une recherche Google (nom du lieu, sans coordonnées) est cherché par ce nom.
+export async function pointFromLink(text: string, fetcher: Fetcher = fetch): Promise<LatLng | null> {
+  if (!looksLikeLink(text.trim())) return null;
+  const [first] = await searchPlaces(text, fetcher);
+  return first ? { latitude: first.latitude, longitude: first.longitude } : null;
+}

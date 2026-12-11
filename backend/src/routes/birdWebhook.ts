@@ -168,11 +168,13 @@ export function birdWebhookRouter(
       return;
     }
 
-    // Lien court Google Maps (maps.app.goo.gl) : suivi pour en tirer la position.
+    // Lien Google Maps (maps.app.goo.gl, share.google…) : suivi pour en tirer la position, sinon nom du lieu cherché.
     let message = event.message;
     if (message.type === "text" && !message.point && config.resolvePoint && /https?:\/\//.test(message.text)) {
-      const point = await config.resolvePoint(message.text).catch(() => null);
+      const point = await config.resolvePoint(message.text).catch((e) => (console.warn("robot WhatsApp : lien de position", e), null));
       if (point) message = { ...message, point };
+      // Domaine seulement (jamais le lien entier) : pour voir dans les journaux quels liens restent illisibles.
+      else console.warn("robot WhatsApp : position introuvable dans un lien", message.text.match(/https?:\/\/([^/\s]+)/)?.[1] ?? "?");
     }
 
     const settings = await getSettings(prisma);

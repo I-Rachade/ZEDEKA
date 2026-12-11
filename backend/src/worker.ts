@@ -43,7 +43,7 @@ import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
 import { birdSender } from "./bird.js";
 import { parseBotMode } from "./routes/birdWebhook.js";
-import { resolveMapsLink } from "./mapsLink.js";
+import { pointFromLink } from "./places.js";
 
 // Classe du serveur d'itinéraires (Cloudflare Containers), déclarée dans wrangler.jsonc.
 export { Osrm };
@@ -244,7 +244,7 @@ createApp(prisma, {
           send: config.BIRD_API_KEY && config.BIRD_WHATSAPP_FROM ? birdSender({ apiKey: config.BIRD_API_KEY, from: config.BIRD_WHATSAPP_FROM, region: config.BIRD_REGION }) : null,
           mode: parseBotMode(config.BIRD_BOT),
           testNumbers: (config.BIRD_BOT_TEST_NUMBERS ?? "").split(",").map((n) => n.trim()).filter(Boolean),
-          resolvePoint: (text: string) => resolveMapsLink(text),
+          resolvePoint: (text: string) => pointFromLink(text),
           postOrder: postOrderInside,
         },
       }

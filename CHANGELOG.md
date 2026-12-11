@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Robot WhatsApp : liens share.google
+
+- Un lien share.google (bouton « Partager » de Google sur Android) mène souvent à une recherche Google sans coordonnées. Le robot ne lisait que les coordonnées et répondait « Je n'ai pas trouvé de position » (test de Rachade, 11 déc. 2026, 21 h 49).
+- Il fait maintenant comme le formulaire de l'appli : si le lien ne donne pas de coordonnées, il cherche le nom du lieu sur la carte (`pointFromLink` dans `places.ts`).
+- Un lien resté illisible est noté dans les journaux (domaine seulement), pour repérer les nouveaux formats.
+
 ### Robot WhatsApp : correction « Champ manquant : » (colis et repas)
 
 - Cause : la requête interne du robot vers `/api/parcels` et `/api/orders` partait sans `Content-Length`. Dans le Worker, `express.json()` ne lisait pas le corps, et la demande arrivait vide (test de Rachade, 11 déc. 2026, 21 h 06).

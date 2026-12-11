@@ -25,6 +25,7 @@ import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
 import { isTableToken, tableAddress } from "../tables.js";
+import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, nextKioskNumber } from "../kiosk.js";
 import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
 
@@ -64,6 +65,10 @@ const orderInput = z.object({
   locationRequestKey: z.string().optional(),
   // Commande sur place : lien du QR code de la table. Numéro facultatif (le client est à table).
   tableToken: z.string().optional(),
+  // Borne de commande du restaurant (src/kiosk.ts) : lien de la borne, sur place ou à emporter. Prénom facultatif.
+  kioskToken: z.string().optional(),
+  kioskMode: z.enum(KIOSK_MODES).default("A_EMPORTER"),
+  customerName: z.string().trim().max(80),
   customerPhone: z.union([phone, z.literal("")]).optional(),
   // Code promo saisi à la caisse (ou activé sur l'accueil) : la remise est recalculée ici.
   promoCode: z.string().trim().max(30).optional(),
@@ -84,6 +89,9 @@ const orderInput = z.object({
     )
     .min(1, "Le panier est vide")
     .max(50, "Panier trop grand"),
+}).superRefine((o, ctx) => {
+  // Le prénom reste obligatoire, sauf à la borne (le numéro d'appel suffit).
+  if (o.kioskToken === undefined && o.customerName.length < 2) ctx.addIssue({ code: "custom", path: ["customerName"], message: "au moins 2 caractère(s)" });
 });
 
 // Colis : pour le retrait comme pour la livraison, une adresse écrite ou une position suffit. Le prix vient de la
@@ -387,11 +395,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
   // existante. Sans compte, la clé du reçu est remplacée, puisque la première n'est jamais arrivée au téléphone.
   async function alreadySent(clientKey: string | undefined) {
     if (!clientKey) return null;
-    const o = await prisma.order.findUnique({ where: { clientKey }, select: { id: true, code: true, total: true, tableNumber: true, customerId: true } });
+    const o = await prisma.order.findUnique({ where: { clientKey }, select: { id: true, code: true, total: true, tableNumber: true, kioskNumber: true, customerId: true } });
     if (!o) return null;
     const guestKey = o.customerId ? null : newReceiptKey();
     if (guestKey) await prisma.order.update({ where: { id: o.id }, data: { receiptKeyHash: guestKey.hash } });
-    return { code: o.code, total: o.total, tableNumber: o.tableNumber, receiptKey: guestKey?.key ?? null, duplicate: true };
+    return { code: o.code, total: o.total, tableNumber: o.tableNumber, kioskNumber: o.kioskNumber, receiptKey: guestKey?.key ?? null, duplicate: true };
   }
 
   class AlreadySent extends Error {
@@ -446,7 +454,26 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: "Ce QR code de table n'est plus valable : demandez-en un nouveau au restaurant." });
       return;
     }
-    if (!table && !input.customerPhone) {
+    const kiosk =
+      input.kioskToken === undefined || table
+        ? null
+        : isKioskToken(input.kioskToken)
+          ? await prisma.restaurant.findUnique({ where: { kioskToken: input.kioskToken }, select: { slug: true } })
+          : null;
+    if (input.kioskToken !== undefined && !table && (!kiosk || kiosk.slug !== input.restaurantSlug)) {
+      res.status(400).json({ error: "Cette borne n'est plus active : demandez au comptoir." });
+      return;
+    }
+    // Borne : retrait au comptoir, payé au comptoir (espèces, ou mobile money encaissé par le restaurant).
+    if (kiosk) {
+      input.fulfillment = "PICKUP";
+      input.paymentMethod = "CASH";
+      input.useFreeDelivery = undefined;
+      input.companyId = undefined;
+    }
+    // Sur place (table ou borne) : ni compte, ni numéro demandés.
+    const onSite = !!table || !!kiosk;
+    if (!onSite && !input.customerPhone) {
       res.status(400).json({ error: "Numéro de téléphone invalide" });
       return;
     }
@@ -517,7 +544,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       },
     });
     // Plat « sur place uniquement » : seul un client assis à table (QR code) peut le commander.
-    const onSiteItem = table ? undefined : menuItems.find((m) => m.onSiteOnly);
+    const onSiteItem = table || (kiosk && input.kioskMode === "SUR_PLACE") ? undefined : menuItems.find((m) => m.onSiteOnly);
     if (onSiteItem) {
       res.status(400).json({ error: `« ${onSiteItem.name} » se commande seulement sur place, à table : retirez-le du panier.` });
       return;
@@ -538,12 +565,13 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
 
     // Le minimum de commande vaut pour la livraison et l'emporter, pas pour un client assis à table.
-    if (!table && priced.subtotal < restaurant.minOrderAmount) {
+    if (!onSite && priced.subtotal < restaurant.minOrderAmount) {
       res.status(400).json({ error: `Commande minimum : ${formatFcfa(restaurant.minOrderAmount)} (hors livraison)` });
       return;
     }
 
-    const owner = await customerId(req);
+    // Borne : tablette partagée, jamais rattachée au compte de quelqu'un.
+    const owner = kiosk ? null : await customerId(req);
     // Code promo : vérifié et calculé ici, quel que soit l'aperçu montré à la caisse.
     let promo: { id: string; code: string; payer: string; discount: number } | null = null;
     if (input.promoCode) {
@@ -619,6 +647,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
     // Sans compte : clé de suivi pour cet appareil seulement (voir receiptAllowed).
     const guestKey = owner ? null : newReceiptKey();
+    const kioskNumber = kiosk ? await nextKioskNumber(prisma, restaurant.id, now) : null;
     const order = await createOrderOnce(input.clientKey, {
       type: "FOOD",
       customerId: owner,
@@ -627,12 +656,15 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       fulfillment: input.fulfillment,
       restaurantId: restaurant.id,
       zoneId: zone.id,
-      customerName: input.customerName,
+      customerName: kioskNumber !== null && input.customerName.length < 2 ? kioskCustomerName(kioskNumber) : input.customerName,
       customerPhone: input.customerPhone ?? "",
       termsAcceptedAt: now,
       tableNumber: table?.number ?? null,
+      kioskNumber,
       address: table
         ? tableAddress(table.number, restaurant.name)
+        : kiosk
+        ? kioskAddress(input.kioskMode, restaurant.name)
         : !delivery
         ? `À emporter chez ${restaurant.name}`
         : input.address || (request?.landmark ? `Repère : ${request.landmark}` : shared ? "Position partagée par la personne livrée" : "Position sur la carte"),
@@ -654,7 +686,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       plusApplied,
       loyaltyRedeemed,
       // Sur place : pas de commission, le restaurant paie déjà son abonnement mensuel.
-      commission: table ? 0 : Math.round((priced.subtotal * restaurant.commissionRate) / 100),
+      commission: onSite ? 0 : Math.round((priced.subtotal * restaurant.commissionRate) / 100),
       items: { create: priced.lines },
     }).catch(async (e) => {
       await restoreStock();
@@ -667,7 +699,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Alarme chez le restaurant (et pour la répartition), même si son panneau est fermé.
     void config.notifier.push("restaurant", restaurant.id, {
       title: `Nouvelle commande ${order.code}`,
-      body: `${formatFcfa(order.subtotal)} · ${table ? `table ${table.number}` : input.fulfillment === "PICKUP" ? "à emporter" : zone.name}`,
+      body: `${formatFcfa(order.subtotal)} · ${table ? `table ${table.number}` : kioskNumber !== null ? `borne n° ${kioskNumber}` : input.fulfillment === "PICKUP" ? "à emporter" : zone.name}`,
       url: `/restaurant/commandes/${order.id}`,
       tag: `order-${order.id}`,
       alarm: true,
@@ -676,11 +708,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
     const message = whatsappMessage({
       ...order,
-      title: `Restaurant : ${restaurant.name}${table ? ` (sur place, table ${table.number})` : input.fulfillment === "PICKUP" ? " (à emporter)" : ""}`,
+      title: `Restaurant : ${restaurant.name}${table ? ` (sur place, table ${table.number})` : kioskNumber !== null ? ` (borne n° ${kioskNumber})` : input.fulfillment === "PICKUP" ? " (à emporter)" : ""}`,
       zoneName: [zone.name, km !== null ? `${km} km` : ""].filter(Boolean).join(", "),
       details: foodDetails(priced.lines),
     });
-    res.status(201).json({ code: order.code, total: order.total, tableNumber: order.tableNumber, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) });
+    res.status(201).json({ code: order.code, total: order.total, tableNumber: order.tableNumber, kioskNumber: order.kioskNumber, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) });
   });
 
   // Offres de l'accueil (« Offres pour vous ») : codes actifs marqués « afficher sur l'accueil ».
@@ -732,6 +764,18 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     res.json({ number: table.number, restaurant: { slug: table.restaurant.slug, name: table.restaurant.name }, calls: table.restaurant.tableCallsEnabled !== false });
+  });
+
+  // Borne de commande : restaurant de la borne, pour ouvrir la carte en mode borne.
+  router.get("/borne/:token", async (req, res) => {
+    const r = isKioskToken(req.params.token)
+      ? await prisma.restaurant.findUnique({ where: { kioskToken: req.params.token }, select: { slug: true, name: true, active: true } })
+      : null;
+    if (!r || !r.active) {
+      res.status(404).json({ error: "Borne introuvable" });
+      return;
+    }
+    res.json({ restaurant: { slug: r.slug, name: r.name } });
   });
 
   router.post("/parcels", async (req, res) => {

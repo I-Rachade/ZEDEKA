@@ -55,8 +55,9 @@ function WeekHours({ hours }: { hours: { day: number; open: string; close: strin
 
 // Page d'un restaurant : en-tête, onglets de catégories qui suivent le défilement, plats en grille,
 // panier fixe à droite sur grand écran et barre en bas sur téléphone.
-// table : carte ouverte depuis le QR code d'une table (commande sur place, servie à table).
-export type TableContext = { number: number; token: string; calls?: boolean };
+// table : carte ouverte depuis le QR code d'une table (commande sur place, servie à table), ou depuis la borne de
+// commande du restaurant (kiosk : le client commande seul et paie au comptoir ; number vaut 0).
+export type TableContext = { number: number; token: string; calls?: boolean; kiosk?: boolean };
 
 // pricing : tarif des repas (réglages), pour l'aperçu du prix de la livraison selon la distance du client.
 export default function RestaurantView({
@@ -286,7 +287,19 @@ export default function RestaurantView({
                   <strong>{t("Fermé pour le moment.")}</strong> {restaurant.availability.reason} {t("Vous pouvez consulter la carte, mais pas commander.")}
                 </p>
               )}
-              {table && (
+              {table?.kiosk && (
+                <p className="mt-3 flex items-center gap-3 rounded-xl bg-emerald-50 p-4 text-base text-emerald-900">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
+                    <Icon name="receipt" className="h-6 w-6" />
+                  </span>
+                  <span>
+                    <strong>{t("Commandez ici, payez au comptoir")}</strong>
+                    <br />
+                    {t("Touchez un plat pour l'ajouter. Vous recevez un numéro : on l'appelle quand c'est prêt.")}
+                  </span>
+                </p>
+              )}
+              {table && !table.kiosk && (
                 <p className="mt-3 flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
                   <span className="grid h-11 min-w-11 shrink-0 place-items-center rounded-xl bg-emerald-600 px-2 text-lg font-bold text-white">{table.number}</span>
                   <span>
@@ -474,7 +487,7 @@ export default function RestaurantView({
       )}
 
       {/* Sonnerie de table : appeler le serveur ou demander l'addition depuis le QR code. */}
-      {table && table.calls !== false && <TableBell token={table.token} number={table.number} lifted={cart.count > 0} />}
+      {table && !table.kiosk && table.calls !== false && <TableBell token={table.token} number={table.number} lifted={cart.count > 0} />}
 
       {cart.count > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
@@ -578,14 +591,14 @@ function CartPanel({ restaurant, table, cart, onClose }: { restaurant: Restauran
             <span>{t("Sous-total")}</span>
             <span>{fcfa(cart.subtotal)}</span>
           </div>
-          <p className="mt-1 text-xs text-stone-500">{table ? t("Servi à votre table, sans frais de livraison.") : t("Frais de livraison calculés à l'étape suivante.")}</p>
+          <p className="mt-1 text-xs text-stone-500">{table?.kiosk ? t("À payer au comptoir, sans frais de livraison.") : table ? t("Servi à votre table, sans frais de livraison.") : t("Frais de livraison calculés à l'étape suivante.")}</p>
           {missing > 0 && (
             <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
               {t("Encore {amount} pour atteindre le minimum de {min}.", { amount: fcfa(missing), min: fcfa(restaurant.minOrderAmount) })}
             </p>
           )}
           {restaurant.availability.open && missing <= 0 ? (
-            <Link href={table ? `/t/${table.token}/commande` : `/r/${restaurant.slug}/commande`} className="mt-4 block rounded-2xl bg-emerald-600 px-4 py-4 text-center text-[17px] font-semibold text-white active:scale-[0.98]">
+            <Link href={table?.kiosk ? `/borne/${table.token}/commande` : table ? `/t/${table.token}/commande` : `/r/${restaurant.slug}/commande`} className="mt-4 block rounded-2xl bg-emerald-600 px-4 py-4 text-center text-[17px] font-semibold text-white active:scale-[0.98]">
               {t("Commander")}
             </Link>
           ) : (

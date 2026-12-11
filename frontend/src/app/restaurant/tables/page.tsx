@@ -38,9 +38,74 @@ export default function RestaurantTablesPage() {
       <div className="print:hidden">
         <ErrorNote message={action.error} />
       </div>
+      <KioskSetting />
       <TableCallsSetting />
       <TablesEditor tables={data} fetcher={restaurantFetch} run={action.run} reload={reload} restaurant={name} />
     </div>
+  );
+}
+
+// Borne de commande : une tablette posée dans le restaurant, ouverte sur ce lien. Le client commande seul et paie au
+// comptoir ; la commande arrive ici avec un numéro d'appel. Changer le lien coupe les tablettes ouvertes sur l'ancien.
+function KioskSetting() {
+  const kiosk = useRestaurant<{ token: string | null }>("/kiosk");
+  const action = useRestaurantAction();
+  const [origin, setOrigin] = useState("");
+  const [copied, setCopied] = useState(false);
+  const t = useT();
+  useEffect(() => setOrigin(window.location.origin), []);
+  if (!kiosk.data) return null;
+  const token = kiosk.data.token;
+  const url = token && origin ? `${origin}/borne/${token}` : "";
+  const call = (method: "POST" | "DELETE") =>
+    action.run(async () => {
+      await restaurantFetch("/kiosk", { method });
+      await kiosk.reload();
+    });
+  const copy = async () => {
+    await navigator.clipboard?.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <section className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4 print:hidden">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${token ? "bg-sun/40 text-ink-deep" : "bg-stone-100 text-stone-400"}`}>
+          <Icon name="receipt" className="h-6 w-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-ink">{t("Borne de commande")}</p>
+          <p className="text-sm text-stone-600">
+            {token
+              ? t("Ouvrez ce lien sur la tablette de la borne. Le client commande seul, sur place ou à emporter, et paie au comptoir avec son numéro d'appel.")
+              : t("Une tablette dans le restaurant où le client commande seul et paie au comptoir. Créez le lien, puis ouvrez-le sur la tablette.")}
+          </p>
+        </div>
+        {!token && (
+          <button onClick={() => call("POST")} className={buttonGhost}>
+            {t("Créer le lien de la borne")}
+          </button>
+        )}
+      </div>
+      {token && (
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="min-w-0 flex-1 truncate rounded-lg bg-stone-100 px-3 py-2 text-sm">{url}</code>
+          <button onClick={copy} className={buttonGhost}>
+            {copied ? t("Copié") : t("Copier")}
+          </button>
+          <a href={url} target="_blank" rel="noreferrer" className={buttonGhost}>
+            {t("Ouvrir")}
+          </a>
+          <button onClick={() => call("POST")} className={buttonGhost}>
+            {t("Changer le lien")}
+          </button>
+          <button onClick={() => call("DELETE")} className={buttonGhost}>
+            {t("Arrêter la borne")}
+          </button>
+        </div>
+      )}
+      <ErrorNote message={action.error} />
+    </section>
   );
 }
 

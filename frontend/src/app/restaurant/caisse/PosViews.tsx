@@ -54,6 +54,12 @@ function ModeBadge({ o, big }: { o: RestaurantOrder; big?: boolean }) {
         {t("Table {number}", { number: o.tableNumber })}
       </span>
     );
+  if (o.kioskNumber != null)
+    return (
+      <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-500 px-3 py-1 font-bold text-white ${size}`}>
+        {t("Borne n° {number}", { number: o.kioskNumber })}
+      </span>
+    );
   if (o.fulfillment === "PICKUP")
     return (
       <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky-100 px-3 py-1 font-semibold text-sky-800 ${size}`}>

@@ -68,6 +68,9 @@ Mise en ligne : [DEPLOIEMENT.md](DEPLOIEMENT.md).
   Une seule variante (taille ou formule) par plat ; plusieurs groupes de choix restent à faire.
 - `/colis` : en deux étapes. Une fenêtre demande le type de colis, la classe de poids et la taille ; puis
   expéditeur et destinataire côte à côte, le colis rappelé en haut avec un crayon pour le modifier.
+- `/borne/<lien>` : borne de commande posée dans le restaurant (lien créé dans **Tables et QR codes**). Le client
+  commande seul, sur place ou à emporter, paie au comptoir et reçoit un numéro d'appel du jour ; la borne revient à la
+  carte après 30 s. Aucun lien vers le reste du site, rien n'est gardé sur la tablette.
 - `/suivi` : suivi sans compte avec le code et le numéro utilisé (client ou destinataire), plus les commandes
   passées sur l'appareil.
 - `/commande/<code>` : suivi de la commande.

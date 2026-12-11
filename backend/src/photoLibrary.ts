@@ -27,7 +27,9 @@ export type Origin = (typeof ORIGINS)[number];
 
 // <origine>/<nom du fichier sans extension>
 export const SLUG = /^(commons|wikidata|zedeka|tiktok|import)\/[A-Za-z0-9._-]{1,120}$/;
-const ID = /^[0-9a-f-]{36}$/;
+// Expressions simples (sans répétition imbriquée), appliquées à des textes de longueur bornée.
+const isId = (s: string) => s.length === 36 && /^[0-9a-f-]{36}$/.test(s);
+const isHash = (s: string) => s.length >= 8 && s.length <= 64 && /^[0-9a-f]+$/.test(s);
 const MAX_LIBRARY_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const fail = (res: Response, status: number, error: string) => res.status(status).json({ error });
@@ -166,7 +168,7 @@ export function photoLibrarySyncRouter(prisma: PrismaClient, config: { files?: F
     if (!row) return fail(res, 404, "Fiche introuvable : envoyez d'abord la fiche de la photo");
     const thumb = req.query.size === "thumb";
     await config.files.put(`${LIBRARY_PREFIX}${thumb ? THUMBS : ""}${row.id}.jpg`, body, "image/jpeg");
-    const hash = typeof req.query.hash === "string" && /^[0-9a-f]{8,64}$/.test(req.query.hash) ? req.query.hash : null;
+    const hash = typeof req.query.hash === "string" && isHash(req.query.hash) ? req.query.hash : null;
     await prisma.photoLibraryItem.update({ where: { slug }, data: thumb ? { hasThumb: true } : { hasImage: true, hash } });
     res.json({ ok: true });
   });
@@ -236,7 +238,7 @@ export function adminPhotoLibraryRouter(prisma: PrismaClient, config: { frontend
 
   router.patch("/photo-library/:id", async (req, res) => {
     const id = String(req.params.id);
-    if (!ID.test(id)) return fail(res, 404, "Photo introuvable");
+    if (!isId(id)) return fail(res, 404, "Photo introuvable");
     const parsed = editInput.safeParse(req.body ?? {});
     if (!parsed.success) return fail(res, 400, firstError(parsed.error));
     const found = await prisma.photoLibraryItem.findUnique({ where: { id }, select: { name: true, description: true, category: true, restaurant: true, origin: true } });
@@ -300,7 +302,7 @@ export function libraryForLinkRouter(
     if (!link) return;
     if (!config.files) return fail(res, 503, "Envoi de photos indisponible");
     const id = String(req.params.id);
-    const row = ID.test(id)
+    const row = isId(id)
       ? await prisma.photoLibraryItem.findUnique({ where: { id }, select: { id: true, name: true, description: true, origin: true, onMenu: true, restaurant: true, hasImage: true, hasThumb: true } })
       : null;
     if (!row || !row.hasImage) return fail(res, 404, "Photo introuvable");

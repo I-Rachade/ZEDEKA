@@ -55,7 +55,7 @@ const customer = {
 // Repas : comme pour les colis, le point de livraison est une position (la mienne, placée sur la carte, tirée d'un
 // lien Google Maps, ou partagée par la personne livrée via un lien). La zone s'en déduit ; l'adresse écrite n'est
 // plus qu'un repère facultatif. Une zone et une adresse écrite, sans position, restent acceptées (anciens écrans).
-const orderInput = z.object({
+export const orderInput = z.object({
   ...customer,
   zoneId: z.string().optional(),
   restaurantSlug: z.string().min(1),
@@ -97,7 +97,7 @@ const orderInput = z.object({
 
 // Colis : pour le retrait comme pour la livraison, une adresse écrite ou une position suffit. Le prix vient de la
 // distance entre les deux positions, au tarif des réglages ; la zone, obligatoire, se déduit de la position de livraison.
-const parcelInput = z
+export const parcelInput = z
   .object({
     ...customer,
     // Jamais choisie par le client : déduite de la position.

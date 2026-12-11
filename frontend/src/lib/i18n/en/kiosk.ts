@@ -40,6 +40,20 @@ const en: Record<string, string> = {
   "Prénom du client": "Customer first name",
   "Encaissé maintenant (espèces ou mobile money au restaurant)": "Paid now (cash or mobile money at the restaurant)",
   "Envoyer en cuisine · {total}": "Send to the kitchen · {total}",
+  // Réservations de table (/restaurant/reservations).
+  "Notez les réservations prises au téléphone ou au comptoir. Une table ne peut pas être réservée deux fois à moins de 2 heures d'écart.": "Record bookings taken by phone or at the counter. A table cannot be booked twice less than 2 hours apart.",
+  "Nouvelle réservation": "New booking",
+  "Heure (Lomé)": "Time (Lomé)",
+  "Personnes": "People",
+  "Ex. anniversaire, chaise bébé": "E.g. birthday, high chair",
+  "Enregistrer la réservation": "Save the booking",
+  "{n} réservation(s) · {g} personne(s) attendue(s) · {u} à venir en tout": "{n} booking(s) · {g} guest(s) expected · {u} upcoming in total",
+  "{n} pers.": "{n} ppl",
+  "notée par {name}": "taken by {name}",
+  "Pas venu": "No-show",
+  "Remettre en réservée": "Back to booked",
+  "Pas venue": "No-show",
+  "Client arrivé": "Guest arrived",
 };
 
 export default en;

@@ -11,6 +11,7 @@ import { useAction, useAdmin } from "../../useAdmin";
 import { useT } from "@/lib/i18n/client";
 import { fcfa } from "@/lib/api";
 import { PositionBlock } from "../RestaurantLocation";
+import MenuEditsBlock from "../MenuEditsBlock";
 import { commerceBody, CommerceKindFields } from "../CommerceKind";
 import BannersBlock from "@/components/panel/BannersBlock";
 import FavoriteLinks from "../../FavoriteLinks";
@@ -349,6 +350,8 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
       <FavoriteLinks query={`?restaurantId=${data.id}`} kind="RESTAURANT" />
 
       {manages && <TablesBlock id={data.id} name={data.name} />}
+
+      {manages && <MenuEditsBlock restaurantId={data.id} restaurantName={data.name} onApplied={reload} />}
 
       <MenuEditor
         items={data.menuItems ?? []}

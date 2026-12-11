@@ -85,6 +85,7 @@ const en: Record<string, string> = {
   "Prime de {amount} versée": "{amount} bonus paid",
   "Encore {n}": "{n} to go",
   "Mises en avant": "Featured listings",
+  "Bibliothèque photos": "Photo library",
   "Publicité payée par les commerces : en tête de la liste des restaurants ou des boutiques, avec le badge « Sponsorisé ». Prix à la semaine, réglable dans les réglages.":
     "Advertising paid by businesses: top of the restaurant or shop list, with the “Sponsored” badge. Weekly price, set in settings.",
   "Commerces mis en avant": "Featured businesses",

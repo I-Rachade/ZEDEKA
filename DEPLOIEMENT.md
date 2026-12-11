@@ -200,3 +200,29 @@ directe de Yas pourra le remplacer sans changer le reste.
 Sans paiement confirmé 15 minutes après la commande, elle repasse en espèces à la livraison (le livreur encaisse).
 Les noms des réseaux chez FedaPay (`togocel` pour Mixx, `moov_tg` pour Flooz) se changent avec `FEDAPAY_MODE_MIXX` et
 `FEDAPAY_MODE_FLOOZ` si FedaPay les nomme autrement. Un remboursement se fait dans le tableau de bord FedaPay.
+
+## Robot WhatsApp (Bird)
+
+Le robot répond aux messages WhatsApp de livraison (src/whatsappBot.ts). Il prépare la demande et donne le prix de la
+grille ; l'équipe confirme et crée la course au back-office.
+
+1. Brancher le +228 78 27 87 44 dans Bird en « coexistence » (l'appli WhatsApp Business reste sur le téléphone) :
+   https://bird.com/docs/guides/whatsapp/coexistence/connect
+2. Bird > Platform tools > Webhooks > nouvel endpoint : `https://zedeka.poinderecharge.com/api/whatsapp/bird`,
+   événements `whatsapp.received`, `whatsapp.accepted`, `whatsapp.sent`. Copier le secret `whsec_…` (montré une seule fois).
+3. Bird > clé d'API avec l'envoi WhatsApp.
+4. Sur `zedeka-api` (Cloudflare > Workers > Settings > Variables and secrets) :
+
+| Nom | Valeur |
+| --- | --- |
+| `BIRD_WEBHOOK_SECRET` | secret `whsec_…` de l'étape 2 (secret) |
+| `BIRD_API_KEY` | clé d'API Bird (secret) |
+| `BIRD_WHATSAPP_FROM` | `+22878278744` |
+| `BIRD_BOT` | `off` (défaut), `test` ou `on` |
+| `BIRD_BOT_TEST_NUMBERS` | numéros d'essai, séparés par des virgules (mode `test`) |
+| `BIRD_REGION` | facultatif : `us1` ou `eu1` (déduit de la clé sinon) |
+
+5. Essai en `test` avec les numéros de l'équipe, puis `on` après le « OK » écrit de Rachade.
+
+Coût : chaque message envoyé par le robot est un message « service » facturé par Bird (0,009 $ vers le Togo, prix
+public du 11 déc. 2026) ; les messages reçus et ceux tapés dans l'appli sont gratuits.

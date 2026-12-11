@@ -178,8 +178,19 @@ export function PhotoField({
 
 function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuItem; addons: AdminOption[]; run: Run; reload: () => Promise<void>; fetcher: Fetcher }) {
   const [variants, setVariants] = useState(item.variants.map((v) => ({ name: v.name, price: String(v.price) })));
-  const [addonIds, setAddonIds] = useState(item.addons.map((a) => a.id));
+  // Les suppléments « tous les plats » ne sont pas liés au plat : on ne les renvoie pas avec la liste cochée.
+  const [addonIds, setAddonIds] = useState(item.addons.map((a) => a.id).filter((id) => !addons.find((x) => x.id === id)?.allItems));
   const [groups, setGroups] = useState((item.options ?? []).map((g) => ({ name: g.name, values: g.values.join(", ") })));
+  const [required, setRequired] = useState(item.requiredGroups ?? []);
+  // Rubriques des suppléments proposés sur ce plat : chacune peut devenir obligatoire.
+  const offered = [
+    ...new Set(
+      addons
+        .filter((a) => a.allItems || addonIds.includes(a.id))
+        .map((a) => a.group?.trim())
+        .filter((g): g is string => !!g),
+    ),
+  ];
   const t = useT();
 
   return (
@@ -288,7 +299,9 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
             <label key={a.id} className="flex items-center gap-2">
               <input
                 type="checkbox"
-                checked={addonIds.includes(a.id)}
+                // « Tous les plats » : déjà proposé ici, on le change dans la liste des suppléments.
+                disabled={a.allItems}
+                checked={a.allItems || addonIds.includes(a.id)}
                 onChange={(e) => {
                   const next = e.target.checked ? [...addonIds, a.id] : addonIds.filter((x) => x !== a.id);
                   setAddonIds(next);
@@ -300,10 +313,36 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
               />
               {a.group ? `${a.group} · ` : ""}
               {a.name} (+ {fcfa(a.price)})
+              {a.allItems && <span className="text-stone-500">{t("(tous les plats)")}</span>}
             </label>
           ))
         )}
       </div>
+
+      {offered.length > 0 && (
+        <div className="space-y-1 border-t border-stone-200 pt-3">
+          <p className="font-medium">
+            {t("Rubriques obligatoires")} <span className="font-normal text-stone-500">{t("(le client doit choisir un supplément de la rubrique, ex. Accompagnement)")}</span>
+          </p>
+          {offered.map((g) => (
+            <label key={g} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={required.includes(g)}
+                onChange={(e) => {
+                  const next = e.target.checked ? [...required, g] : required.filter((x) => x !== g);
+                  setRequired(next);
+                  run(async () => {
+                    await fetcher(`/items/${item.id}`, { method: "PATCH", body: { requiredGroups: next } });
+                    await reload();
+                  });
+                }}
+              />
+              {t("{name} : choix obligatoire", { name: g })}
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -523,7 +562,7 @@ export default function MenuEditor({
 
       <Card title="Suppléments">
         <p className="text-sm text-stone-500">
-          {t("Rangez les suppléments par rubrique (ex. Boissons, Accompagnement, Fromage) : le client les voit groupés dans la fiche du plat. Cochez ensuite, plat par plat, ceux qui sont proposés.")}
+          {t("Rangez les suppléments par rubrique (ex. Boissons, Accompagnement, Fromage) : le client les voit groupés dans la fiche du plat. « Tous les plats » : proposé sur toute la carte (ex. les boissons). Sinon, cochez-le plat par plat dans « Options ».")}
         </p>
         <ul className="divide-y divide-stone-100">
           {[...addons].sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "") || a.name.localeCompare(b.name)).map((a) => (
@@ -548,6 +587,19 @@ export default function MenuEditor({
                 }}
                 className={`${input} w-40`}
               />
+              <label className="flex items-center gap-1 text-stone-600">
+                <input
+                  type="checkbox"
+                  checked={!!a.allItems}
+                  onChange={(e) =>
+                    run(async () => {
+                      await fetcher(`/addons/${a.id}`, { method: "PATCH", body: { allItems: e.target.checked } });
+                      await reload();
+                    })
+                  }
+                />
+                {t("Tous les plats")}
+              </label>
               <button
                 onClick={() =>
                   run(async () => {

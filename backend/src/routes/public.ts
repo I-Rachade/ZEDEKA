@@ -25,7 +25,7 @@ import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
 import { isTableToken, tableAddress } from "../tables.js";
-import { menuRelations } from "../menuRelations.js";
+import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
 
 type Config = { zedekaWhatsapp: string; secret: string; notifier: Notifier; frontendOrigin: string; catalog?: CatalogCache };
@@ -354,6 +354,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
             imageUrl: true,
             imageUrls: true,
             options: true,
+            requiredGroups: true,
             stock: true,
             onSiteOnly: true,
           },
@@ -508,8 +509,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         name: true,
         price: true,
         variants: { select: { id: true, name: true, price: true } },
-        addons: { where: { available: true }, select: { id: true, name: true, price: true } },
+        addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } },
         options: true,
+        requiredGroups: true,
         stock: true,
         onSiteOnly: true,
       },
@@ -529,7 +531,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
     let priced;
     try {
-      priced = priceOrder(input.items, menuItems, fee);
+      priced = priceOrder(input.items, await withShopAddons(prisma, restaurant.id, menuItems, input.items), fee);
     } catch (e) {
       res.status(400).json({ error: (e as Error).message });
       return;

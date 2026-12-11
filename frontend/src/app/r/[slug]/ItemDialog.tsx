@@ -33,16 +33,24 @@ export default function ItemDialog({
   const quantity = 1;
   const [note, setNote] = useState("");
   const t = useT();
-  // Suppléments rangés par rubrique, dans l'ordre où l'API les donne ; sans rubrique : « Suppléments ».
-  const addonGroups: { name: string; addons: MenuItem["addons"] }[] = [];
+  // Suppléments rangés par rubrique : « Suppléments » (sans rubrique) en haut, les boissons en bas, le reste entre.
+  const plain = t("Suppléments");
+  const addonGroups: { name: string; required: boolean; addons: MenuItem["addons"] }[] = [];
   for (const a of item.addons) {
-    const name = a.group?.trim() || t("Suppléments");
+    const name = a.group?.trim() || plain;
     const g = addonGroups.find((x) => x.name === name);
     if (g) g.addons.push(a);
-    else addonGroups.push({ name, addons: [a] });
+    else addonGroups.push({ name, required: !!a.group?.trim() && (item.requiredGroups ?? []).includes(a.group.trim()), addons: [a] });
   }
-  // Les suppléments sans rubrique passent après les rubriques nommées.
-  addonGroups.sort((a, b) => Number(!a.addons[0].group?.trim()) - Number(!b.addons[0].group?.trim()));
+  const rank = (g: { name: string; addons: MenuItem["addons"] }) => (!g.addons[0].group?.trim() || /^suppl[ée]ments?$/i.test(g.name) ? 0 : /boisson/i.test(g.name) ? 2 : 1);
+  addonGroups.sort((a, b) => rank(a) - rank(b));
+  // Rubrique obligatoire (ex. Accompagnement) : un choix et un seul.
+  const missingGroup = addonGroups.find((g) => g.required && !g.addons.some((a) => addonIds.includes(a.id)));
+  const pick = (g: (typeof addonGroups)[number], id: string, on: boolean) =>
+    setAddonIds((ids) => {
+      const rest = g.required ? ids.filter((x) => !g.addons.some((a) => a.id === x)) : ids.filter((x) => x !== id);
+      return on || g.required ? [...rest, id] : rest;
+    });
   const needsVariant = item.variants.length > 0 && !variantId;
   const missingChoice = groups.find((_, i) => !choices[i]);
   const gone = soldOut(item);
@@ -145,7 +153,11 @@ export default function ItemDialog({
               <fieldset key={g.name}>
                 <legend className="mb-2 flex w-full items-center justify-between px-4 text-[13px] uppercase tracking-wide text-stone-500">
                   {g.name}
-                  <span className="normal-case tracking-normal">{t("Facultatif")}</span>
+                  {g.required ? (
+                    <span className={`normal-case tracking-normal ${missingGroup === g ? "font-medium text-amber-700" : ""}`}>{t("Obligatoire")}</span>
+                  ) : (
+                    <span className="normal-case tracking-normal">{t("Facultatif")}</span>
+                  )}
                 </legend>
                 <div className="ios-list overflow-hidden rounded-[10px] bg-surface">
                   {g.addons.map((a) => {
@@ -153,10 +165,11 @@ export default function ItemDialog({
                     return (
                       <label key={a.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 text-[17px] active:bg-stone-100">
                         <input
-                          type="checkbox"
+                          type={g.required ? "radio" : "checkbox"}
+                          name={g.required ? `addon-${g.name}` : undefined}
                           className="peer sr-only"
                           checked={on}
-                          onChange={(e) => setAddonIds((ids) => (e.target.checked ? [...ids, a.id] : ids.filter((x) => x !== a.id)))}
+                          onChange={(e) => pick(g, a.id, e.target.checked)}
                         />
                         {/* Rond « + » qui devient une coche verte quand le supplément est pris. */}
                         <span
@@ -192,7 +205,7 @@ export default function ItemDialog({
 
         <div className="glass hairline-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
-            disabled={!open || gone || needsVariant || !!missingChoice}
+            disabled={!open || gone || needsVariant || !!missingChoice || !!missingGroup}
             onClick={() => onAdd(variantId, addonIds, quantity, choices as string[], note.trim() || undefined)}
             className="flex h-12 w-full items-center justify-between gap-3 whitespace-nowrap rounded-full bg-emerald-600 px-5 text-[16px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
           >
@@ -207,7 +220,9 @@ export default function ItemDialog({
                     ? t("Choisissez une taille")
                     : missingChoice
                       ? t("Choisissez : {name}", { name: missingChoice.name })
-                      : t("Ajouter au panier")}
+                      : missingGroup
+                        ? t("Choisissez : {name}", { name: missingGroup.name })
+                        : t("Ajouter au panier")}
             </span>
             <span className="shrink-0">{fcfa(total)}</span>
           </button>

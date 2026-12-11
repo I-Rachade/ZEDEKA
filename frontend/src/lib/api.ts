@@ -19,6 +19,7 @@ export type MenuItem = {
   imageUrl: string | null;
   imageUrls?: string[]; // photos en plus, dans la fiche du plat
   options?: OptionGroup[]; // choix sans prix : une réponse par groupe
+  requiredGroups?: string[]; // rubriques de suppléments où le client doit en choisir un (ex. Accompagnement)
   stock?: number | null; // vide : illimité ; 0 : épuisé
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : visible et commandable seulement à table
   variants: Option[];

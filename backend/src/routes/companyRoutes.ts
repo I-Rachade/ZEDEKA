@@ -7,6 +7,7 @@ import { hashLocationToken, isTokenShape, newLocationToken } from "../locationRe
 import type { Notifier } from "../notify.js";
 import { PlanError, placeFoodOrder } from "../plannedMeals.js";
 import { normalizeCode, priceOrder, publicCode, type CartLine } from "../pricing.js";
+import { withShopAddons } from "../menuRelations.js";
 import { firstError, patchOf } from "../util.js";
 
 // Comptes entreprise (admin), facturation à l'entreprise et commandes groupées (client et lien public).
@@ -142,17 +143,19 @@ export function adminCompaniesRouter(prisma: PrismaClient) {
 
 type GroupLine = { id: string; participant: string; items: string; subtotal: number };
 
-async function menuFor(prisma: PrismaClient, restaurantId: string, ids: string[]) {
-  return prisma.menuItem.findMany({
+async function menuFor(prisma: PrismaClient, restaurantId: string, cart: CartLine[]) {
+  const ids = [...new Set(cart.map((i) => i.menuItemId))];
+  const list = await prisma.menuItem.findMany({
     where: { restaurantId, available: true, onSiteOnly: false, id: { in: ids } },
-    select: { id: true, name: true, price: true, variants: { select: { id: true, name: true, price: true } }, addons: { where: { available: true }, select: { id: true, name: true, price: true } }, options: true, stock: true },
+    select: { id: true, name: true, price: true, variants: { select: { id: true, name: true, price: true } }, addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } }, options: true, requiredGroups: true, stock: true },
   });
+  return withShopAddons(prisma, restaurantId, list, cart);
 }
 
 // Panier commun : toutes les parts fusionnées, et le récapitulatif « qui a pris quoi » pour la note du restaurant.
 export async function mergeLines(prisma: PrismaClient, restaurantId: string, lines: GroupLine[]) {
   const items = lines.flatMap((l) => JSON.parse(l.items) as CartLine[]);
-  const menu = await menuFor(prisma, restaurantId, [...new Set(items.map((i) => i.menuItemId))]);
+  const menu = await menuFor(prisma, restaurantId, items);
   const who = lines.map((l) => {
     const mine = JSON.parse(l.items) as CartLine[];
     const names = mine.map((i) => `${i.quantity} × ${menu.find((m) => m.id === i.menuItemId)?.name ?? "?"}`).join(", ");
@@ -209,7 +212,7 @@ export function groupOrderPublicRouter(prisma: PrismaClient) {
     if (!group) return send(res, 404, "Commande groupée introuvable");
     if (group.status !== "OPEN" || (group.deadline && group.deadline < new Date())) return send(res, 409, "Cette commande groupée est fermée");
     if (group._count.lines >= 60) return send(res, 409, "Commande groupée complète (60 parts)");
-    const menu = await menuFor(prisma, group.restaurantId, parsed.data.items.map((i) => i.menuItemId));
+    const menu = await menuFor(prisma, group.restaurantId, parsed.data.items);
     let subtotal: number;
     try {
       subtotal = priceOrder(parsed.data.items, menu, 0).subtotal;

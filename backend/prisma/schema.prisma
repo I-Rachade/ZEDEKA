@@ -146,6 +146,7 @@ model MenuItem {
   price        Int
   imageUrl     String? // photo principale (liste de la carte)
   imageUrls    Json          @default("[]") // photos en plus, montrées dans la fiche du plat
+  requiredGroups Json        @default("[]") // rubriques de suppléments où le client doit en choisir un (ex. ["Accompagnement"])
   options      Json          @default("[]") // choix sans prix : [{ name: "Sauce", values: ["Arachide", "Tomate"] }]
   stock        Int? // vide : illimité ; à 0, le plat est épuisé
   available    Boolean       @default(true)
@@ -198,6 +199,7 @@ model Addon {
   restaurantId String
   name         String
   price        Int
+  allItems     Boolean    @default(false) // proposé sur tous les plats du restaurant (ex. boissons), sans les cocher un à un
   group        String? // rubrique dans la fiche du plat (ex. « Boissons », « Accompagnement ») ; vide : « Suppléments »
   available    Boolean    @default(true)
   menuItems    MenuItem[]

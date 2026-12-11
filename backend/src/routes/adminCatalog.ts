@@ -97,6 +97,8 @@ export const menuItemInput = z.object({
     )
     .max(5, "5 choix au maximum")
     .default([]),
+  // Rubriques de suppléments où le client doit en choisir un pour ce plat (ex. « Accompagnement »).
+  requiredGroups: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
   // Vide : illimité. À 0, le plat apparaît épuisé.
   stock: z.number().int().min(0).max(100_000).nullable().default(null),
   available: z.boolean().default(true),
@@ -119,6 +121,8 @@ export const addonInput = z.object({
     .max(40)
     .nullish()
     .transform((g) => g || null),
+  // Proposé sur tous les plats du restaurant (ex. boissons), sans le cocher plat par plat.
+  allItems: z.boolean().default(false),
   available: z.boolean().default(true),
 });
 

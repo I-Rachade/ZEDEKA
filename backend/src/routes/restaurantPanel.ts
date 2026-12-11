@@ -18,6 +18,7 @@ import { startOfDayUtc } from "../stats.js";
 import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
 import { counterRouter } from "../counter.js";
+import { requireModule } from "../modules.js";
 import { reservationsRouter } from "../reservations.js";
 import { feedbackPanelRouter } from "../feedback.js";
 import { activeTableCalls, tableCallPanelRouter } from "../tableCalls.js";
@@ -941,20 +942,21 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   router.use(
     "/counter-orders",
+    requireModule(prisma, me, "counterEnabled"),
     counterRouter(prisma, me, actorOf, async (id) => forRestaurant(await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude }))),
   );
 
   // --- Réservations de table (src/reservations.ts), caissière comprise ---
 
-  router.use("/reservations", reservationsRouter(prisma, me, actorOf));
+  router.use("/reservations", requireModule(prisma, me, "reservationsEnabled"), reservationsRouter(prisma, me, actorOf));
 
   // --- Avis clients de la tablette d'avis (src/feedback.ts), gérant et manageuse ---
 
-  router.use("/feedback", feedbackPanelRouter(prisma, me));
+  router.use("/feedback", requireModule(prisma, me, "feedbackEnabled"), feedbackPanelRouter(prisma, me));
 
   // --- Borne de commande (kiosque) : lien de la tablette posée dans le restaurant ---
 
-  router.use("/kiosk", kioskPanelRouter(prisma, me));
+  router.use("/kiosk", requireModule(prisma, me, "kioskEnabled"), kioskPanelRouter(prisma, me));
 
   // --- Sonnerie de table : appels des clients assis (toute l'équipe, caissière comprise) ---
 

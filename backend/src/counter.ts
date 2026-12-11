@@ -10,7 +10,7 @@ import type { RestaurantActor } from "./restaurantTeam.js";
 
 // Caisse comptoir : la caissière (ou le gérant) saisit la commande d'un client présent au restaurant, sur place (avec
 // ou sans numéro de table) ou à emporter. La commande part tout de suite en cuisine, déjà acceptée, et peut être
-// encaissée dans le même geste. Comme pour la borne et le QR code de table : ni livreur, ni frais, ni commission ; le
+// encaissée dans le même geste. En boutique, la vente est prête tout de suite (bouton « Remis » ensuite). Comme pour la borne et le QR code de table : ni livreur, ni frais, ni commission ; le
 // restaurant garde l'argent (paiement noté en espèces au comptoir, src/orderFlow.ts owedSubtotal).
 
 export const COUNTER_PREP_MINUTES = 15;
@@ -69,8 +69,10 @@ export class CounterError extends Error {
 }
 
 export async function createCounterOrder(prisma: PrismaClient, restaurantId: string, actor: RestaurantActor, input: CounterInput, now = new Date()) {
-  const restaurant = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true, name: true, zoneId: true, latitude: true, longitude: true } });
+  const restaurant = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true, name: true, kind: true, zoneId: true, latitude: true, longitude: true } });
   if (!restaurant) throw new CounterError(404, "Restaurant introuvable");
+  // Boutique : l'article est déjà en main, la vente est prête à remettre (pas de cuisine).
+  const shop = restaurant.kind === "SHOP";
   const menuItems = await withShopAddons(
     prisma,
     restaurant.id,
@@ -116,10 +118,11 @@ export async function createCounterOrder(prisma: PrismaClient, restaurantId: str
     deliveryFee: 0,
     total: priced.total,
     commission: 0,
-    // Déjà acceptée : la commande part en cuisine.
-    status: "PREPARING",
+    // Déjà acceptée : la commande part en cuisine ; en boutique, elle est prête à remettre au client.
+    status: shop ? "READY" : "PREPARING",
     confirmedAt: now,
     preparingAt: now,
+    readyAt: shop ? now : null,
     prepMinutes: input.prepMinutes,
     confirmedBy: actor.name,
     confirmedByRole: actor.role,

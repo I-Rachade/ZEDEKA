@@ -13,70 +13,75 @@ datasource db {
 // Tous les montants sont en FCFA (entiers).
 
 model Restaurant {
-  id                String                 @id @default(cuid())
-  slug              String                 @unique
-  name              String
+  id                  String                 @id @default(cuid())
+  slug                String                 @unique
+  name                String
   // Type de commerce : RESTAURANT (par défaut) ou SHOP (boutique : mode, beauté, épicerie…).
-  kind              String                 @default("RESTAURANT")
-  shopCategory      String? // boutique : clé de STORE_CATEGORIES (store.ts)
+  kind                String                 @default("RESTAURANT")
+  shopCategory        String? // boutique : clé de STORE_CATEGORIES (store.ts)
   // Nouveaux articles ajoutés par le commerce : masqués jusqu'à ce que l'équipe les vérifie et les affiche.
-  reviewNewItems    Boolean                @default(false)
-  reelsEnabled      Boolean                @default(false) // Nouveautés : le commerce publie ses vidéos (10 au plus)
-  reels             Reel[]
-  banners           RestaurantBanner[]
-  menuEditLinks     MenuEditLink[]
-  phone             String
-  address           String
-  commissionRate    Int                    @default(0) // en pourcentage (0 : le commerce paie un abonnement)
-  subscriptionFee   Int? // abonnement mensuel en FCFA
-  plan              String                 @default("ESSENTIEL") // palier d'abonnement : ESSENTIEL ou PRO (src/offers.ts)
-  sponsoredUntil    DateTime? // mise en avant payée : en tête des listes, badge « Sponsorisé » (src/loyalty.ts)
-  sponsorPayments   SponsorPayment[]
-  active            Boolean                @default(true)
-  zone              Zone?                  @relation(fields: [zoneId], references: [id])
-  zoneId            String?
-  deliveryTimeMin   Int                    @default(20) // minutes
-  deliveryTimeMax   Int                    @default(40)
-  logoUrl           String?
-  latitude          Float?
-  longitude         Float?
+  reviewNewItems      Boolean                @default(false)
+  reelsEnabled        Boolean                @default(false) // Nouveautés : le commerce publie ses vidéos (10 au plus)
+  // Modules en option, allumés par l'équipe dans le backoffice (src/modules.ts).
+  kioskEnabled        Boolean                @default(false) // borne de commande
+  counterEnabled      Boolean                @default(false) // caisse comptoir
+  reservationsEnabled Boolean                @default(false) // réservations de table
+  feedbackEnabled     Boolean                @default(false) // tablette d'avis
+  reels               Reel[]
+  banners             RestaurantBanner[]
+  menuEditLinks       MenuEditLink[]
+  phone               String
+  address             String
+  commissionRate      Int                    @default(0) // en pourcentage (0 : le commerce paie un abonnement)
+  subscriptionFee     Int? // abonnement mensuel en FCFA
+  plan                String                 @default("ESSENTIEL") // palier d'abonnement : ESSENTIEL ou PRO (src/offers.ts)
+  sponsoredUntil      DateTime? // mise en avant payée : en tête des listes, badge « Sponsorisé » (src/loyalty.ts)
+  sponsorPayments     SponsorPayment[]
+  active              Boolean                @default(true)
+  zone                Zone?                  @relation(fields: [zoneId], references: [id])
+  zoneId              String?
+  deliveryTimeMin     Int                    @default(20) // minutes
+  deliveryTimeMax     Int                    @default(40)
+  logoUrl             String?
+  latitude            Float?
+  longitude           Float?
   // Réglages gérés par le restaurant lui-même
-  temporarilyClosed Boolean                @default(false)
-  closedUntil       DateTime? // fermeture temporaire jusqu'à cette heure ; null = jusqu'à réouverture manuelle
-  openingHours      Json                   @default("[]") // [{ day: 0-6 (0 = dimanche), open: "08:00", close: "22:00" }] ; vide = toujours ouvert
-  minOrderAmount    Int                    @default(0)
+  temporarilyClosed   Boolean                @default(false)
+  closedUntil         DateTime? // fermeture temporaire jusqu'à cette heure ; null = jusqu'à réouverture manuelle
+  openingHours        Json                   @default("[]") // [{ day: 0-6 (0 = dimanche), open: "08:00", close: "22:00" }] ; vide = toujours ouvert
+  minOrderAmount      Int                    @default(0)
   // Accès à l'espace restaurant
-  ownerEmail        String?                @unique
-  ownerPasswordHash String?
-  sessionsValidFrom DateTime? // « se déconnecter partout » : les jetons émis avant sont refusés
+  ownerEmail          String?                @unique
+  ownerPasswordHash   String?
+  sessionsValidFrom   DateTime? // « se déconnecter partout » : les jetons émis avant sont refusés
   // Connexion du gérant par numéro et code PIN (4 chiffres, haché), en plus de l'e-mail et du mot de passe.
-  pinHash           String?
-  pinAttempts       Int                    @default(0)
-  pinLockedUntil    DateTime?
+  pinHash             String?
+  pinAttempts         Int                    @default(0)
+  pinLockedUntil      DateTime?
   // Numéro mobile money pour les reversements des relevés (choisi par le gérant ou l'équipe).
-  payoutPhone       String?
-  deletedAt         DateTime? // supprimé depuis l'admin : masqué partout, gardé pour l'historique des commandes
-  menuItems         MenuItem[]
-  addons            Addon[]
-  promos            Promo[]
-  orders            Order[]
-  settlements       RestaurantSettlement[]
-  supportRequests   SupportRequest[]
-  deposits          RestaurantDeposit[]
-  tables            RestaurantTable[]
-  tableCallsEnabled Boolean                @default(true) // sonnerie de table (appel serveur, addition)
-  kioskToken        String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
-  feedbackToken     String?                @unique // lien secret de la tablette d'avis (feedback.ts), null : pas de tablette
-  tableCalls        TableCall[]
-  reservations      TableReservation[]
-  feedbacks         RestaurantFeedback[]
-  staff             RestaurantStaff[]
-  createdAt         DateTime               @default(now())
-  vendorApplication VendorApplication?
-  locationRequest   LocationRequest? // position demandée au gérant par un lien
+  payoutPhone         String?
+  deletedAt           DateTime? // supprimé depuis l'admin : masqué partout, gardé pour l'historique des commandes
+  menuItems           MenuItem[]
+  addons              Addon[]
+  promos              Promo[]
+  orders              Order[]
+  settlements         RestaurantSettlement[]
+  supportRequests     SupportRequest[]
+  deposits            RestaurantDeposit[]
+  tables              RestaurantTable[]
+  tableCallsEnabled   Boolean                @default(true) // sonnerie de table (appel serveur, addition)
+  kioskToken          String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
+  feedbackToken       String?                @unique // lien secret de la tablette d'avis (feedback.ts), null : pas de tablette
+  tableCalls          TableCall[]
+  reservations        TableReservation[]
+  feedbacks           RestaurantFeedback[]
+  staff               RestaurantStaff[]
+  createdAt           DateTime               @default(now())
+  vendorApplication   VendorApplication?
+  locationRequest     LocationRequest? // position demandée au gérant par un lien
   // Livreurs favoris (src/favorites.ts) : courses proposées d'abord à eux si favoriteFirst.
-  favoriteDrivers   FavoriteDriver[]
-  favoriteFirst     Boolean                @default(true)
+  favoriteDrivers     FavoriteDriver[]
+  favoriteFirst       Boolean                @default(true)
 }
 
 // Équipe d'un restaurant : comptes créés par le gérant (propriétaire du compte) ou une manageuse.
@@ -179,27 +184,27 @@ model TableCall {
 }
 
 model MenuItem {
-  id           String        @id @default(cuid())
-  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id])
-  restaurantId String
-  category     String
-  name         String
-  description  String?
-  price        Int
-  imageUrl     String? // photo principale (liste de la carte)
-  imageUrls    Json          @default("[]") // photos en plus, montrées dans la fiche du plat
-  requiredGroups Json        @default("[]") // rubriques de suppléments où le client doit en choisir un (ex. ["Accompagnement"])
-  options      Json          @default("[]") // choix sans prix : [{ name: "Sauce", values: ["Arachide", "Tomate"] }]
-  stock        Int? // vide : illimité ; à 0, le plat est épuisé
-  available    Boolean       @default(true)
-  onSiteOnly   Boolean       @default(false) // sur place uniquement (vin, etc.) : commandé seulement à table (QR code)
-  sortOrder    Int           @default(0)
-  variants     MenuVariant[]
-  addons       Addon[]
-  orderItems   OrderItem[]
-  reels        Reel[]
-  banners      RestaurantBanner[]
-  editProposals MenuEditProposal[]
+  id             String             @id @default(cuid())
+  restaurant     Restaurant         @relation(fields: [restaurantId], references: [id])
+  restaurantId   String
+  category       String
+  name           String
+  description    String?
+  price          Int
+  imageUrl       String? // photo principale (liste de la carte)
+  imageUrls      Json               @default("[]") // photos en plus, montrées dans la fiche du plat
+  requiredGroups Json               @default("[]") // rubriques de suppléments où le client doit en choisir un (ex. ["Accompagnement"])
+  options        Json               @default("[]") // choix sans prix : [{ name: "Sauce", values: ["Arachide", "Tomate"] }]
+  stock          Int? // vide : illimité ; à 0, le plat est épuisé
+  available      Boolean            @default(true)
+  onSiteOnly     Boolean            @default(false) // sur place uniquement (vin, etc.) : commandé seulement à table (QR code)
+  sortOrder      Int                @default(0)
+  variants       MenuVariant[]
+  addons         Addon[]
+  orderItems     OrderItem[]
+  reels          Reel[]
+  banners        RestaurantBanner[]
+  editProposals  MenuEditProposal[]
 
   @@index([restaurantId])
 }
@@ -446,7 +451,8 @@ model Order {
   // livreurs. Table à part : D1 limite une table à 100 colonnes.
   partnerLink         PartnerOrder?
 
-  mobilePayments      MobilePayment[]
+  mobilePayments MobilePayment[]
+
   @@index([restaurantId, createdAt])
   @@index([restaurantId, status])
   @@index([status, createdAt])
@@ -493,22 +499,22 @@ enum DriverStatus {
 }
 
 model Driver {
-  id                String             @id @default(cuid())
+  id                String                  @id @default(cuid())
   name              String
-  phone             String             @unique
+  phone             String                  @unique
   // Facultatif : pour se connecter aussi avec l'e-mail et le PIN, et recevoir un code si le PIN est oublié.
-  email             String?            @unique
-  active            Boolean            @default(true)
-  status            DriverStatus       @default(APPROVED)
-  online            Boolean            @default(false)
-  vehicle           VehicleType        @default(MOTO)
-  employment        DriverEmployment   @default(FREELANCE)
+  email             String?                 @unique
+  active            Boolean                 @default(true)
+  status            DriverStatus            @default(APPROVED)
+  online            Boolean                 @default(false)
+  vehicle           VehicleType             @default(MOTO)
+  employment        DriverEmployment        @default(FREELANCE)
   monthlySalary     Int? // salaire mensuel en FCFA des livreurs salariés de Zedeka
   // Indépendant (src/driverFee.ts) : COMMISSION, Zedeka prend un % des frais ; SUBSCRIPTION, abonnement payé, il garde tout.
-  feeMode           String             @default("COMMISSION")
+  feeMode           String                  @default("COMMISSION")
   zedekaShare       Int? // % pris par Zedeka (COMMISSION) ; vide : part du livreur des Réglages
   subscriptions     DriverSubscription[]
-  zone              Zone?              @relation(fields: [zoneId], references: [id])
+  zone              Zone?                   @relation(fields: [zoneId], references: [id])
   zoneId            String?
   orders            Order[]
   cashCollections   CashCollection[]
@@ -526,14 +532,14 @@ model Driver {
   // (seule la limite générale de 15 km au retrait). Indépendant : il le règle dans son application ; salarié : l'équipe.
   deliveryRadiusKm  Int?
   // Courses livrées d'affilée sans désistement (prime série, src/driverBonus.ts).
-  deliveryStreak    Int                @default(0)
+  deliveryStreak    Int                     @default(0)
   // Dernier jour (AAAA-MM-JJ) où le livreur et l'équipe ont été prévenus d'espèces non remises à l'heure (src/cashRemit.ts).
   cashRemindedOn    String?
   // Jetons émis avant cette date refusés (suspension, numéro changé, « tous les appareils »).
   sessionsValidFrom DateTime?
   // Code PIN à 4 chiffres (haché), comme les clients : choisi à la candidature, ou donné par le directeur.
   pinHash           String?
-  pinAttempts       Int                @default(0)
+  pinAttempts       Int                     @default(0)
   pinLockedUntil    DateTime?
   // Après un code SMS vérifié : nouveau PIN sans l'ancien pendant quelques minutes.
   pinResetUntil     DateTime?
@@ -541,23 +547,23 @@ model Driver {
   deletedAt         DateTime?
   // Conditions livreurs et confidentialité acceptées à la candidature.
   termsAcceptedAt   DateTime?
-  createdAt         DateTime           @default(now())
+  createdAt         DateTime                @default(now())
   // Mode Zed (moto-taxi). deliveries : faux pour un conducteur Zed inscrit seul (pas de livraisons).
-  deliveries        Boolean            @default(true)
+  deliveries        Boolean                 @default(true)
   zedStatus         String? // PENDING, ACTIVE, REJECTED, SUSPENDED ; null : pas inscrit
-  zedAvailable      Boolean            @default(false) // « Disponible pour les Zed »
+  zedAvailable      Boolean                 @default(false) // « Disponible pour les Zed »
   plate             String?
   zedAppliedAt      DateTime?
   zedReviewedAt     DateTime?
   zedReviewedBy     String?
   zedNote           String?
-  zedMissed         Int                @default(0) // propositions laissées sans réponse d'affilée
+  zedMissed         Int                     @default(0) // propositions laissées sans réponse d'affilée
   zedDocuments      ZedDocument[]
   zedPayments       ZedPayment[]
   zedRides          ZedRide[]
   zedOffers         ZedOffer[]
   // Services faits par ce livreur ou prestataire : codes séparés par des virgules (« ERRAND,GAS »).
-  serviceCodes      String             @default("")
+  serviceCodes      String                  @default("")
   serviceRequests   ServiceRequest[]
   // Salarié de Zedeka : moto du parc prise pour son service (une à la fois), et l'historique des prises.
   motorbike         Motorbike?
@@ -569,7 +575,7 @@ model Driver {
   challengeRewards  DriverChallengeReward[]
   // Transport scolaire : vérification renforcée (casier, entretien) avant de transporter des écoliers, abonnements
   // dont il est le conducteur attitré, et les trajets faits.
-  schoolCleared     Boolean            @default(false)
+  schoolCleared     Boolean                 @default(false)
   schoolClearedAt   DateTime?
   schoolClearedBy   String?
   schoolPasses      SchoolPass[]
@@ -689,16 +695,16 @@ model Ad {
 // Membres de l'équipe Zedeka qui se connectent à l'admin. Le directeur voit tout ; le dispatcheur gère
 // les commandes, la répartition et la disponibilité des livreurs, sans finances ni réglages.
 model TeamMember {
-  id           String    @id @default(cuid())
-  name         String
-  email        String    @unique
-  passwordHash String
-  role         TeamRole  @default(DISPATCHER)
-  active       Boolean   @default(true)
-  lastLoginAt  DateTime?
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  passwordHash      String
+  role              TeamRole  @default(DISPATCHER)
+  active            Boolean   @default(true)
+  lastLoginAt       DateTime?
   // Jetons émis avant cette date refusés (mot de passe changé).
   sessionsValidFrom DateTime?
-  createdAt    DateTime  @default(now())
+  createdAt         DateTime  @default(now())
 }
 
 enum TeamRole {
@@ -711,103 +717,103 @@ enum TeamRole {
 }
 
 model Settings {
-  id                      Int     @id @default(1)
-  parcelDriverCommission  Int     @default(0) // % des frais de colis reversés au livreur (0 : livreurs salariés)
-  foodDriverCommission    Int     @default(0) // % des frais de livraison repas reversés au livreur
-  freeCancellationMinutes Int     @default(5) // annulation gratuite pendant ce délai
-  cancellationFeePercent  Int     @default(50) // % des frais de livraison retenus ensuite
-  vendorSubscriptionFee   Int     @default(15000) // abonnement mensuel du palier Standard (FCFA ; clé interne ESSENTIEL)
-  parcelMinFee            Int     @default(500) // colis : prix de livraison minimum (FCFA)
-  parcelPerKmFee          Int     @default(100) // colis : prix par km entre le retrait et la livraison
-  parcelMaxFee            Int     @default(0) // colis : prix maximum, 0 pour aucun plafond
-  foodMinFee              Int     @default(500) // repas : prix de livraison minimum (FCFA), position du client connue
-  foodPerKmFee            Int     @default(150) // repas : prix par km entre le restaurant et le point de livraison (moins cher que les colis)
-  foodMaxFee              Int     @default(0) // repas : prix maximum, 0 pour aucun plafond
-  foodPricingMode         String  @default("GRID") // repas : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
-  parcelPricingMode       String  @default("GRID") // colis : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
-  zedPricingMode          String  @default("GRID") // course demandée : GRID (grille par tranches) ou KM (tarif au km)
-  gridTier1Km             Int     @default(5) // grille : 1re tranche jusqu'à ce nombre de km inclus
-  gridTier1Fee            Int     @default(500) // grille : prix de la 1re tranche (FCFA)
-  gridTier2Km             Int     @default(10) // grille : 2e tranche jusqu'à ce nombre de km inclus
-  gridTier2Fee            Int     @default(1000) // grille : prix de la 2e tranche (FCFA)
-  gridTier3Fee            Int     @default(1500) // grille : prix au-delà, jamais plus (FCFA)
+  id                        Int       @id @default(1)
+  parcelDriverCommission    Int       @default(0) // % des frais de colis reversés au livreur (0 : livreurs salariés)
+  foodDriverCommission      Int       @default(0) // % des frais de livraison repas reversés au livreur
+  freeCancellationMinutes   Int       @default(5) // annulation gratuite pendant ce délai
+  cancellationFeePercent    Int       @default(50) // % des frais de livraison retenus ensuite
+  vendorSubscriptionFee     Int       @default(15000) // abonnement mensuel du palier Standard (FCFA ; clé interne ESSENTIEL)
+  parcelMinFee              Int       @default(500) // colis : prix de livraison minimum (FCFA)
+  parcelPerKmFee            Int       @default(100) // colis : prix par km entre le retrait et la livraison
+  parcelMaxFee              Int       @default(0) // colis : prix maximum, 0 pour aucun plafond
+  foodMinFee                Int       @default(500) // repas : prix de livraison minimum (FCFA), position du client connue
+  foodPerKmFee              Int       @default(150) // repas : prix par km entre le restaurant et le point de livraison (moins cher que les colis)
+  foodMaxFee                Int       @default(0) // repas : prix maximum, 0 pour aucun plafond
+  foodPricingMode           String    @default("GRID") // repas : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
+  parcelPricingMode         String    @default("GRID") // colis : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
+  zedPricingMode            String    @default("GRID") // course demandée : GRID (grille par tranches) ou KM (tarif au km)
+  gridTier1Km               Int       @default(5) // grille : 1re tranche jusqu'à ce nombre de km inclus
+  gridTier1Fee              Int       @default(500) // grille : prix de la 1re tranche (FCFA)
+  gridTier2Km               Int       @default(10) // grille : 2e tranche jusqu'à ce nombre de km inclus
+  gridTier2Fee              Int       @default(1000) // grille : prix de la 2e tranche (FCFA)
+  gridTier3Fee              Int       @default(1500) // grille : prix au-delà, jamais plus (FCFA)
   // Supplément de nuit et de week-end sur la grille (contrat de livraison exclusif), en FCFA par course ; 0 : aucun.
-  nightSurcharge          Int     @default(0)
-  weekendSurcharge        Int     @default(0)
-  dayStartHour            Int     @default(8) // début du tarif de jour (heure de Lomé)
-  nightStartHour          Int     @default(20) // début du tarif de nuit
-  mobileMoneyEnabled      Boolean @default(false) // paiement mobile money proposé aux clients
-  depositAmount           Int     @default(25000) // somme laissée par Zedeka chez chaque restaurant (FCFA)
-  depositLowThreshold     Int     @default(5000) // alerte « dépôt bas » sous ce solde (FCFA)
-  autoDispatchEnabled     Boolean @default(false) // attribution automatique des courses au livreur en ligne le plus proche
-  autoDispatchMaxTries    Int     @default(3) // propositions automatiques par commande avant de laisser la main à l'équipe
-  slotOfferLeadMinutes    Int     @default(120) // retrait programmé : proposé aux livreurs à partir de ce délai avant l'heure
-  slotOfferSeconds        Int     @default(180) // retrait programmé : délai pour accepter la réservation
+  nightSurcharge            Int       @default(0)
+  weekendSurcharge          Int       @default(0)
+  dayStartHour              Int       @default(8) // début du tarif de jour (heure de Lomé)
+  nightStartHour            Int       @default(20) // début du tarif de nuit
+  mobileMoneyEnabled        Boolean   @default(false) // paiement mobile money proposé aux clients
+  depositAmount             Int       @default(25000) // somme laissée par Zedeka chez chaque restaurant (FCFA)
+  depositLowThreshold       Int       @default(5000) // alerte « dépôt bas » sous ce solde (FCFA)
+  autoDispatchEnabled       Boolean   @default(false) // attribution automatique des courses au livreur en ligne le plus proche
+  autoDispatchMaxTries      Int       @default(3) // propositions automatiques par commande avant de laisser la main à l'équipe
+  slotOfferLeadMinutes      Int       @default(120) // retrait programmé : proposé aux livreurs à partir de ce délai avant l'heure
+  slotOfferSeconds          Int       @default(180) // retrait programmé : délai pour accepter la réservation
   // Primes des livreurs (src/driverBonus.ts), en FCFA, ajoutées à leur part de la course livrée.
-  rainBonus               Int     @default(200) // par course livrée pendant que l'équipe a déclaré « Il pleut »
-  streakBonus             Int     @default(300) // à chaque série de streakLength courses livrées sans désistement
-  streakLength            Int     @default(10)
+  rainBonus                 Int       @default(200) // par course livrée pendant que l'équipe a déclaré « Il pleut »
+  streakBonus               Int       @default(300) // à chaque série de streakLength courses livrées sans désistement
+  streakLength              Int       @default(10)
   // Primes du contrat de travail des livreurs salariés (src/driverBonus.ts, staffContractBonus), en FCFA. Rang 0 ou
   // montant 0 : prime coupée. 10e livraison du jour : frais de livraison de la course, au moins staffTenthMin.
-  staffTenthRank          Int     @default(10)
-  staffTenthMin           Int     @default(1000)
-  staffDayTier1Rank       Int     @default(15) // palier journalier : prime à la livraison de ce rang dans la journée
-  staffDayTier1Bonus      Int     @default(1000)
-  staffDayTier2Rank       Int     @default(20)
-  staffDayTier2Bonus      Int     @default(1500)
-  staffMonthRank          Int     @default(300) // prime de volume : à la livraison de ce rang dans le mois
-  staffMonthBonus         Int     @default(10000)
-  staffRainStreak         Boolean @default(false) // primes pluie et série aussi pour les salariés (hors contrat)
-  salesExclusiveMonthTarget Int   @default(50) // contrat commercial : partenariats exclusifs comptés par mois
-  salesBtobWeekTarget     Int     @default(5) // contrat commercial : partenariats BtoB comptés par semaine
-  bagStartFee             Int     @default(2000) // sac des livreurs indépendants : forfait de départ (2 premiers mois)
-  driverSubDayPrice       Int     @default(600) // abonnement livreur indépendant à la journée (FCFA)
-  driverSubMonthPrice     Int     @default(15000) // abonnement livreur indépendant au mois (FCFA, 30 jours)
-  bagMonthlyFee           Int     @default(1000) // puis forfait par mois, à partir du 3e mois
-  bagValue                Int     @default(0) // valeur du sac en cas de perte (contrat : à fixer ; 0 : non fixée)
-  cashRemitHour           Int     @default(0) // heure limite (0–23, Lomé) de remise des espèces du jour par les livreurs (contrats) ; 0 : pas d'heure
-  raining                 Boolean @default(false) // bouton « Il pleut » de la répartition
-  rainingSince            DateTime?
-  zedEnabled              Boolean @default(false) // appel d'un Zed proposé aux clients
-  zedRadiusM              Int     @default(1000) // rayon de recherche des conducteurs Zed (m)
-  zedOfferSeconds         Int     @default(15) // délai pour accepter une alerte Zed
-  zedMaxOffers            Int     @default(5) // conducteurs alertés l'un après l'autre avant « aucun Zed »
-  zedFarRadiusM           Int     @default(5000) // « Demander une course » (aucun Zed proche, ou course programmée) : rayon élargi (m)
-  zedMinFee               Int     @default(500) // course demandée : prix minimum (FCFA)
-  zedPerKmFee             Int     @default(100) // course demandée : prix par km de l'itinéraire (FCFA)
-  zedMonthPrice           Int     @default(15000) // plan Zed au mois (FCFA, 30 jours)
-  zedDayPrice             Int     @default(500) // plan Zed à la journée (FCFA)
-  zedTrialDays            Int     @default(30) // essai offert à la validation du dossier
-  zedPaymentNumber        String  @default("") // numéro mobile money de Zedeka pour payer le plan
-  zedekaWhatsapp          String  @default("") // numéro WhatsApp de Zedeka (commandes, aide, livreurs) ; vide : variable ZEDEKA_WHATSAPP
-  zedButtonColor          String  @default("SUN") // bouton Zed de l'appli client : SUN, GREEN, CORAL ou INK
-  proSubscriptionFee      Int     @default(35000) // abonnement mensuel du palier Pro (FCFA ; réglé à 25 000 par la migration 0089)
-  essentialOrderLimit     Int     @default(300) // commandes livrées par mois au-delà desquelles le palier Pro est conseillé
-  merchantFlatFee         Int     @default(800) // tarif boutique : prix de livraison d'un colis au-delà du seuil du mois (FCFA)
-  merchantFlatFrom        Int     @default(20) // colis déjà envoyés dans le mois avant le tarif boutique (0 : tarif coupé)
-  warehouseAddress        String  @default("") // logistique : adresse de l'entrepôt Zedeka (vide : stockage fermé)
-  warehouseLatitude       Float?
-  warehouseLongitude      Float?
-  storageFeePerItem       Int     @default(25) // logistique : stockage, prix par article et par mois (FCFA)
-  returnFee               Int     @default(500) // logistique : retour d'un colis au marchand (FCFA)
-  leaseHomeRate           Int     @default(1000) // leasing : moto rechargeable à la maison, prix par jour (FCFA)
-  leaseZedekaRate         Int     @default(2000) // leasing : moto Zedeka, prix par jour (FCFA)
-  leaseBlockDays          Int     @default(0) // jours de retard du leasing avant de bloquer la mise en ligne (0 : jamais)
-  plusEnabled             Boolean @default(true) // Zedeka+ proposé aux clients
-  plusMonthlyFee          Int     @default(2500) // Zedeka+ : prix par mois (FCFA)
-  plusDeliveryDiscount    Int     @default(100) // Zedeka+ : remise sur la livraison des repas (%), 100 : offerte
-  plusMinSubtotal         Int     @default(3000) // Zedeka+ : panier minimum pour la remise (FCFA, hors livraison)
-  loyaltySpendPerPoint    Int     @default(100) // fidélité : FCFA dépensés pour 1 point (0 : points coupés)
-  loyaltyRewardPoints     Int     @default(300) // fidélité : points échangés contre une livraison offerte
-  sponsorWeekFee          Int     @default(5000) // mise en avant d'un commerce : prix d'une semaine (FCFA)
+  staffTenthRank            Int       @default(10)
+  staffTenthMin             Int       @default(1000)
+  staffDayTier1Rank         Int       @default(15) // palier journalier : prime à la livraison de ce rang dans la journée
+  staffDayTier1Bonus        Int       @default(1000)
+  staffDayTier2Rank         Int       @default(20)
+  staffDayTier2Bonus        Int       @default(1500)
+  staffMonthRank            Int       @default(300) // prime de volume : à la livraison de ce rang dans le mois
+  staffMonthBonus           Int       @default(10000)
+  staffRainStreak           Boolean   @default(false) // primes pluie et série aussi pour les salariés (hors contrat)
+  salesExclusiveMonthTarget Int       @default(50) // contrat commercial : partenariats exclusifs comptés par mois
+  salesBtobWeekTarget       Int       @default(5) // contrat commercial : partenariats BtoB comptés par semaine
+  bagStartFee               Int       @default(2000) // sac des livreurs indépendants : forfait de départ (2 premiers mois)
+  driverSubDayPrice         Int       @default(600) // abonnement livreur indépendant à la journée (FCFA)
+  driverSubMonthPrice       Int       @default(15000) // abonnement livreur indépendant au mois (FCFA, 30 jours)
+  bagMonthlyFee             Int       @default(1000) // puis forfait par mois, à partir du 3e mois
+  bagValue                  Int       @default(0) // valeur du sac en cas de perte (contrat : à fixer ; 0 : non fixée)
+  cashRemitHour             Int       @default(0) // heure limite (0–23, Lomé) de remise des espèces du jour par les livreurs (contrats) ; 0 : pas d'heure
+  raining                   Boolean   @default(false) // bouton « Il pleut » de la répartition
+  rainingSince              DateTime?
+  zedEnabled                Boolean   @default(false) // appel d'un Zed proposé aux clients
+  zedRadiusM                Int       @default(1000) // rayon de recherche des conducteurs Zed (m)
+  zedOfferSeconds           Int       @default(15) // délai pour accepter une alerte Zed
+  zedMaxOffers              Int       @default(5) // conducteurs alertés l'un après l'autre avant « aucun Zed »
+  zedFarRadiusM             Int       @default(5000) // « Demander une course » (aucun Zed proche, ou course programmée) : rayon élargi (m)
+  zedMinFee                 Int       @default(500) // course demandée : prix minimum (FCFA)
+  zedPerKmFee               Int       @default(100) // course demandée : prix par km de l'itinéraire (FCFA)
+  zedMonthPrice             Int       @default(15000) // plan Zed au mois (FCFA, 30 jours)
+  zedDayPrice               Int       @default(500) // plan Zed à la journée (FCFA)
+  zedTrialDays              Int       @default(30) // essai offert à la validation du dossier
+  zedPaymentNumber          String    @default("") // numéro mobile money de Zedeka pour payer le plan
+  zedekaWhatsapp            String    @default("") // numéro WhatsApp de Zedeka (commandes, aide, livreurs) ; vide : variable ZEDEKA_WHATSAPP
+  zedButtonColor            String    @default("SUN") // bouton Zed de l'appli client : SUN, GREEN, CORAL ou INK
+  proSubscriptionFee        Int       @default(35000) // abonnement mensuel du palier Pro (FCFA ; réglé à 25 000 par la migration 0089)
+  essentialOrderLimit       Int       @default(300) // commandes livrées par mois au-delà desquelles le palier Pro est conseillé
+  merchantFlatFee           Int       @default(800) // tarif boutique : prix de livraison d'un colis au-delà du seuil du mois (FCFA)
+  merchantFlatFrom          Int       @default(20) // colis déjà envoyés dans le mois avant le tarif boutique (0 : tarif coupé)
+  warehouseAddress          String    @default("") // logistique : adresse de l'entrepôt Zedeka (vide : stockage fermé)
+  warehouseLatitude         Float?
+  warehouseLongitude        Float?
+  storageFeePerItem         Int       @default(25) // logistique : stockage, prix par article et par mois (FCFA)
+  returnFee                 Int       @default(500) // logistique : retour d'un colis au marchand (FCFA)
+  leaseHomeRate             Int       @default(1000) // leasing : moto rechargeable à la maison, prix par jour (FCFA)
+  leaseZedekaRate           Int       @default(2000) // leasing : moto Zedeka, prix par jour (FCFA)
+  leaseBlockDays            Int       @default(0) // jours de retard du leasing avant de bloquer la mise en ligne (0 : jamais)
+  plusEnabled               Boolean   @default(true) // Zedeka+ proposé aux clients
+  plusMonthlyFee            Int       @default(2500) // Zedeka+ : prix par mois (FCFA)
+  plusDeliveryDiscount      Int       @default(100) // Zedeka+ : remise sur la livraison des repas (%), 100 : offerte
+  plusMinSubtotal           Int       @default(3000) // Zedeka+ : panier minimum pour la remise (FCFA, hors livraison)
+  loyaltySpendPerPoint      Int       @default(100) // fidélité : FCFA dépensés pour 1 point (0 : points coupés)
+  loyaltyRewardPoints       Int       @default(300) // fidélité : points échangés contre une livraison offerte
+  sponsorWeekFee            Int       @default(5000) // mise en avant d'un commerce : prix d'une semaine (FCFA)
 
-  screenDailyGoal         Int     @default(0) // écran du bureau : objectif de livraisons du jour (0 : calculé sur les 7 derniers jours)
-  schoolMonthlyFee        Int     @default(30000) // transport scolaire, écolier aller-retour : prix par mois (FCFA)
-  schoolOneWayFee         Int     @default(18000) // écolier, aller ou retour seulement
-  studentMonthlyFee       Int     @default(25000) // étudiant aller-retour
-  studentOneWayFee        Int     @default(15000) // étudiant, aller ou retour seulement
-  schoolGraceDays         Int     @default(5) // jours du mois où les trajets continuent avant le paiement du mois
-  schoolMaxPerDriver      Int     @default(4) // abonnements au plus par conducteur attitré
+  screenDailyGoal    Int @default(0) // écran du bureau : objectif de livraisons du jour (0 : calculé sur les 7 derniers jours)
+  schoolMonthlyFee   Int @default(30000) // transport scolaire, écolier aller-retour : prix par mois (FCFA)
+  schoolOneWayFee    Int @default(18000) // écolier, aller ou retour seulement
+  studentMonthlyFee  Int @default(25000) // étudiant aller-retour
+  studentOneWayFee   Int @default(15000) // étudiant, aller ou retour seulement
+  schoolGraceDays    Int @default(5) // jours du mois où les trajets continuent avant le paiement du mois
+  schoolMaxPerDriver Int @default(4) // abonnements au plus par conducteur attitré
 }
 
 // Espèces remises par un livreur à Zedeka.
@@ -823,24 +829,24 @@ model CashCollection {
 
 // Reversement à un restaurant pour ses commandes livrées sur une période.
 model RestaurantSettlement {
-  id           String     @id @default(cuid())
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
-  restaurantId String
-  periodStart  DateTime
-  periodEnd    DateTime
-  orderCount   Int
-  orderTotal   Int // sous-totaux des commandes
-  commission   Int
-  amountDue    Int
-  paidAt       DateTime?
+  id              String           @id @default(cuid())
+  restaurant      Restaurant       @relation(fields: [restaurantId], references: [id])
+  restaurantId    String
+  periodStart     DateTime
+  periodEnd       DateTime
+  orderCount      Int
+  orderTotal      Int // sous-totaux des commandes
+  commission      Int
+  amountDue       Int
+  paidAt          DateTime?
   // Comment le relevé a été réglé : CASH (espèces) ou MOBILE_MONEY, au numéro du commerce à ce moment-là,
   // avec la référence de la transaction et le membre de l'équipe qui l'a noté.
-  payoutMethod String?
-  payoutPhone  String?
-  payoutRef    String?
-  paidBy       String?
-  orders       Order[]
-  createdAt    DateTime   @default(now())
+  payoutMethod    String?
+  payoutPhone     String?
+  payoutRef       String?
+  paidBy          String?
+  orders          Order[]
+  createdAt       DateTime         @default(now())
   mobileTransfers MobileTransfer[]
 }
 
@@ -1262,24 +1268,24 @@ model Promo {
 // Profil marchand ajouté à un compte client (même connexion : numéro ou e-mail et PIN). Point de ramassage,
 // jours et heure du ramassage habituel, numéro mobile money pour les reversements du contre-remboursement.
 model Merchant {
-  id                   String           @id @default(cuid())
-  customer             Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  customerId           String           @unique
+  id                   String            @id @default(cuid())
+  customer             Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId           String            @unique
   shopName             String
   phone                String
   pickupAddress        String
   pickupLatitude       Float?
   pickupLongitude      Float?
-  pickupDays           String           @default("") // jours du ramassage habituel : « 1,3,5 » (0 = dimanche)
+  pickupDays           String            @default("") // jours du ramassage habituel : « 1,3,5 » (0 = dimanche)
   pickupTime           String? // « 10:00 »
   payoutPhone          String? // mobile money pour les reversements
-  active               Boolean          @default(true) // suspendu par l'équipe : plus d'envois
+  active               Boolean           @default(true) // suspendu par l'équipe : plus d'envois
   pickupRequestedAt    DateTime? // dernier « Venez ramasser » envoyé à l'équipe
-  createdAt            DateTime         @default(now())
+  createdAt            DateTime          @default(now())
   orders               Order[]
   payouts              MerchantPayout[]
   favoriteDrivers      FavoriteDriver[]
-  favoriteFirst        Boolean          @default(true)
+  favoriteFirst        Boolean           @default(true)
   // Logistique (src/logistics.ts) : stock à l'entrepôt Zedeka, dépôts annoncés, retours et frais logistiques.
   stockItems           StockItem[]
   stockDeposits        StockDeposit[]
@@ -1287,14 +1293,14 @@ model Merchant {
   logisticsCharges     LogisticsCharge[]
   posSales             PosSale[]
   // Vente en ligne (src/store.ts) : NONE, PENDING (à valider par l'équipe), ONLINE, REJECTED ou SUSPENDED.
-  storeStatus          String           @default("NONE")
-  storeSlug            String?          @unique // adresse de la page publique, donnée à la validation
+  storeStatus          String            @default("NONE")
+  storeSlug            String?           @unique // adresse de la page publique, donnée à la validation
   storeCategory        String? // clé de STORE_CATEGORIES
   storeDescription     String?
   storeLogoUrl         String?
   storeIdNumber        String? // n° de pièce d'identité ou IFU, vérifié par l'équipe
   // Facturation, comme les restaurants : commission en % par vente, ou 0 % et un abonnement mensuel (FCFA).
-  storeCommissionRate  Int              @default(10)
+  storeCommissionRate  Int               @default(10)
   storeSubscriptionFee Int?
   storeRequestedAt     DateTime?
   storeReviewedAt      DateTime?
@@ -1306,14 +1312,14 @@ model Merchant {
 
 // Reversement au marchand : contre-remboursements encaissés moins les frais de livraison qu'il paie.
 model MerchantPayout {
-  id         String   @id @default(cuid())
-  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  id         String            @id @default(cuid())
+  merchant   Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   merchantId String
   amount     Int
-  orderCount Int      @default(0)
+  orderCount Int               @default(0)
   note       String?
   paidBy     String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime          @default(now())
   orders     Order[]
   charges    LogisticsCharge[] // frais logistiques retenus sur ce reversement
 
@@ -1594,19 +1600,19 @@ model LeasePayment {
 model ApiMetric {
   bucket       Int
   route        String
-  count        Int @default(0)
-  errors       Int @default(0) // réponses 5xx
-  clientErrors Int @default(0) // réponses 4xx
-  totalMs      Int @default(0)
-  maxMs        Int @default(0)
-  h50          Int @default(0)
-  h100         Int @default(0)
-  h200         Int @default(0)
-  h500         Int @default(0)
-  h1000        Int @default(0)
-  h2000        Int @default(0)
-  h5000        Int @default(0)
-  hMore        Int @default(0)
+  count        Int    @default(0)
+  errors       Int    @default(0) // réponses 5xx
+  clientErrors Int    @default(0) // réponses 4xx
+  totalMs      Int    @default(0)
+  maxMs        Int    @default(0)
+  h50          Int    @default(0)
+  h100         Int    @default(0)
+  h200         Int    @default(0)
+  h500         Int    @default(0)
+  h1000        Int    @default(0)
+  h2000        Int    @default(0)
+  h5000        Int    @default(0)
+  hMore        Int    @default(0)
 
   @@id([bucket, route])
 }
@@ -2380,8 +2386,8 @@ model RiderFinancePayment {
 // forfait de départ pour les 2 premiers mois, puis forfait mensuel à la fin de chaque mois à partir du 3e.
 // Montants figés à la remise (src/driverBag.ts). returnedAt : sac rendu, plus rien ne court.
 model DriverBag {
-  id           String           @id @default(cuid())
-  driver       Driver           @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  id           String             @id @default(cuid())
+  driver       Driver             @relation(fields: [driverId], references: [id], onDelete: Cascade)
   driverId     String
   ref          String
   issuedAt     DateTime
@@ -2391,7 +2397,7 @@ model DriverBag {
   returnedAt   DateTime?
   conditionIn  String?
   createdBy    String?
-  createdAt    DateTime         @default(now())
+  createdAt    DateTime           @default(now())
   payments     DriverBagPayment[]
 
   @@index([driverId])
@@ -2416,26 +2422,26 @@ model DriverBagPayment {
 // (boutique sur Zedeka et toutes ses livraisons) ou BTOB (livraisons sans exclusivité). Compté pour le commercial
 // quand il passe ACTIVE (activeAt), une seule fois (src/salesLeads.ts).
 model SalesLead {
-  id           String    @id @default(cuid())
-  name         String
-  contact      String?
-  phone        String?
-  area         String?
-  kind         String // RESTAURANT, SHOP, ONLINE_SELLER, COMPANY, OTHER
-  source       String?
-  status       String    @default("IDENTIFIED")
-  partnership  String?
-  commercial   String? // nom du commercial qui l'a prospecté et fait signer
-  note         String?
-  nextAction   String?
-  lastActionAt DateTime  @default(now())
-  signedAt     DateTime?
-  activeAt     DateTime?
-  createdBy    String
-  createdAt    DateTime  @default(now())
+  id               String          @id @default(cuid())
+  name             String
+  contact          String?
+  phone            String?
+  area             String?
+  kind             String // RESTAURANT, SHOP, ONLINE_SELLER, COMPANY, OTHER
+  source           String?
+  status           String          @default("IDENTIFIED")
+  partnership      String?
+  commercial       String? // nom du commercial qui l'a prospecté et fait signer
+  note             String?
+  nextAction       String?
+  lastActionAt     DateTime        @default(now())
+  signedAt         DateTime?
+  activeAt         DateTime?
+  createdBy        String
+  createdAt        DateTime        @default(now())
   // Fiche remplie sur le terrain par un prospecteur, depuis son lien (src/fieldLinks.ts) : domaine précis, position
   // prise sur place, repère, horaires d'ouverture, intérêt du responsable et compte créé (restaurant ou marchand).
-  fieldLink        FieldLink? @relation(fields: [fieldLinkId], references: [id], onDelete: SetNull)
+  fieldLink        FieldLink?      @relation(fields: [fieldLinkId], references: [id], onDelete: SetNull)
   fieldLinkId      String?
   category         String?
   latitude         Float?
@@ -2448,13 +2454,13 @@ model SalesLead {
   merchantId       String?
   accountCreatedAt DateTime?
   // Prospecteur (check-in nom et prénom) et sa position GPS au moment de l'envoi de la fiche : carte de la prospection.
-  fieldCheckin     FieldCheckin? @relation(fields: [fieldCheckinId], references: [id], onDelete: SetNull)
+  fieldCheckin     FieldCheckin?   @relation(fields: [fieldCheckinId], references: [id], onDelete: SetNull)
   fieldCheckinId   String?
   agentLatitude    Float?
   agentLongitude   Float?
   agentAccuracy    Int?
   // Prospection planifiée dont la fiche fait partie (src/fieldMissions.ts).
-  fieldMission     FieldMission? @relation(fields: [fieldMissionId], references: [id], onDelete: SetNull)
+  fieldMission     FieldMission?   @relation(fields: [fieldMissionId], references: [id], onDelete: SetNull)
   fieldMissionId   String?
   visits           ProspectVisit[]
 
@@ -2466,12 +2472,12 @@ model SalesLead {
 // Lien de prospection d'un prospecteur (src/fieldLinks.ts) : créé dans l'admin (Prospects), ouvert sur son téléphone
 // sans compte ; il y remplit les fiches des commerces visités. Terminé dans l'admin : le lien ne s'ouvre plus.
 model FieldLink {
-  id        String     @id @default(cuid())
-  token     String     @unique
+  id        String         @id @default(cuid())
+  token     String         @unique
   name      String
   phone     String?
   createdBy String
-  createdAt DateTime   @default(now())
+  createdAt DateTime       @default(now())
   endedAt   DateTime?
   endedBy   String?
   leads     SalesLead[]
@@ -2484,25 +2490,25 @@ model FieldLink {
 // position et la distance au lieu prévu sont gardées. PLANNED, DONE ou CANCELLED ; une mission prévue dont le jour est
 // passé est « manquée ».
 model FieldMission {
-  id           String      @id @default(cuid())
-  fieldLink    FieldLink   @relation(fields: [fieldLinkId], references: [id], onDelete: Cascade)
-  fieldLinkId  String
-  title        String
-  area         String?
-  latitude     Float
-  longitude    Float
-  plannedFor   DateTime // jour prévu, minuit UTC (Lomé)
-  note         String?
-  status       String      @default("PLANNED")
-  doneAt       DateTime?
-  doneBy       String?
+  id            String      @id @default(cuid())
+  fieldLink     FieldLink   @relation(fields: [fieldLinkId], references: [id], onDelete: Cascade)
+  fieldLinkId   String
+  title         String
+  area          String?
+  latitude      Float
+  longitude     Float
+  plannedFor    DateTime // jour prévu, minuit UTC (Lomé)
+  note          String?
+  status        String      @default("PLANNED")
+  doneAt        DateTime?
+  doneBy        String?
   doneLatitude  Float?
   doneLongitude Float?
-  doneDistance Int? // mètres entre le prospecteur et le lieu prévu au moment de terminer
-  doneNote     String?
-  createdBy    String
-  createdAt    DateTime    @default(now())
-  leads        SalesLead[]
+  doneDistance  Int? // mètres entre le prospecteur et le lieu prévu au moment de terminer
+  doneNote      String?
+  createdBy     String
+  createdAt     DateTime    @default(now())
+  leads         SalesLead[]
 
   @@index([fieldLinkId, plannedFor])
   @@index([status, plannedFor])
@@ -2548,18 +2554,18 @@ model DriverSubscription {
 // API 1 : le partenaire envoie ses commandes à livrer ; Zedeka a priorityWindowSec pour les prendre, sinon elles
 // lui reviennent. API 2 : Zedeka propose ses courses sans livreur depuis offerAfterSec aux livreurs du partenaire.
 model ApiPartner {
-  id                String   @id @default(cuid())
+  id                String         @id @default(cuid())
   name              String
-  keyHash           String   @unique // empreinte SHA-256 de la clé API, la clé n'est montrée qu'une fois
+  keyHash           String         @unique // empreinte SHA-256 de la clé API, la clé n'est montrée qu'une fois
   keyPrefix         String // début de la clé, pour la reconnaître dans l'admin
   webhookSecret     String // signe les appels de Zedeka vers le partenaire (en-tête X-Zedeka-Signature)
   webhookUrl        String? // statuts des commandes du partenaire (API 1)
   offerUrl          String? // courses Zedeka proposées à ses livreurs (API 2) ; vide : rien n'est proposé
-  priorityWindowSec Int      @default(60)
-  offerAfterSec     Int      @default(120)
-  sharePercent      Int      @default(50) // part de Zedeka sur le pourcentage prélevé sur la livraison
-  active            Boolean  @default(true)
-  createdAt         DateTime @default(now())
+  priorityWindowSec Int            @default(60)
+  offerAfterSec     Int            @default(120)
+  sharePercent      Int            @default(50) // part de Zedeka sur le pourcentage prélevé sur la livraison
+  active            Boolean        @default(true)
+  createdAt         DateTime       @default(now())
   orders            PartnerOrder[]
 }
 

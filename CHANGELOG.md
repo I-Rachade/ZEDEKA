@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Modules en option allumés par l'équipe, et vente comptoir pour les boutiques
+
+- Backoffice, fiche d'un commerce, **Modules en option** : caisse comptoir, borne de commande, réservations et tablette d'avis. Éteints par défaut ; l'équipe les allume commerce par commerce (décision de Rachade, 11 déc. 2026).
+- Module éteint : il disparaît du menu de l'espace commerce, ses routes répondent 403 avec « Demandez-la à l'équipe Zedeka », et la borne ou la tablette d'avis publique ne s'ouvre plus (404).
+- Boutiques : la caisse comptoir devient **Vente comptoir**. On touche les articles, on encaisse, et la vente est tout de suite prête à remettre (pas de cuisine, pas de table).
+- Migration 0113 (additive) : `kioskEnabled`, `counterEnabled`, `reservationsEnabled`, `feedbackEnabled` sur `Restaurant`.
+
 ### Tablette d'avis clients
 
 - Nouvelle tablette d'avis, ouverte sur `/avis/<lien>` au comptoir ou à la sortie. Le client note d'un toucher le goût, la rapidité, l'accueil et la propreté (5 visages), avec un mot et un prénom facultatifs. « Merci », puis la tablette revient à zéro après 6 s.

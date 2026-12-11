@@ -1,25 +1,77 @@
 "use client";
 
 import { useState } from "react";
-import { SHOP_CATEGORIES, type AdminRestaurant, type CommerceKind } from "@/lib/admin";
+import {
+  SHOP_CATEGORIES,
+  type AdminRestaurant,
+  type CommerceKind,
+} from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { input } from "../ui";
+
+// Modules en option du commerce, éteints par défaut : l'équipe les allume ici (src/modules.ts côté serveur).
+type ModuleKey =
+  | "kioskEnabled"
+  | "counterEnabled"
+  | "reservationsEnabled"
+  | "feedbackEnabled";
+const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
+  {
+    key: "counterEnabled",
+    label: "Caisse comptoir",
+    hint: "Saisir la vente ou la commande d'un client présent, encaissée au comptoir.",
+  },
+  {
+    key: "kioskEnabled",
+    label: "Borne de commande",
+    hint: "Une tablette où le client commande seul et paie au comptoir.",
+  },
+  {
+    key: "reservationsEnabled",
+    label: "Réservations",
+    hint: "Réservations de table notées par l'équipe.",
+  },
+  {
+    key: "feedbackEnabled",
+    label: "Tablette d'avis",
+    hint: "Le client note le commerce sur une tablette ; avis privés.",
+  },
+];
 
 // Type de commerce dans les formulaires de l'admin : restaurant ou boutique (avec sa catégorie), et la
 // vérification des nouveaux articles par l'équipe, et les vidéos Nouveautés. Les valeurs partent avec le
 // formulaire (kind, shopCategory, reviewNewItems, reelsEnabled) ; commerceBody les lit.
-export function CommerceKindFields({ initial }: { initial?: Pick<AdminRestaurant, "kind" | "shopCategory" | "reviewNewItems" | "reelsEnabled"> }) {
+export function CommerceKindFields({
+  initial,
+}: {
+  initial?: Pick<
+    AdminRestaurant,
+    "kind" | "shopCategory" | "reviewNewItems" | "reelsEnabled" | ModuleKey
+  >;
+}) {
   const [kind, setKind] = useState<CommerceKind>(initial?.kind ?? "RESTAURANT");
   const t = useT();
   return (
     <fieldset className="grid gap-2 rounded-lg border border-stone-200 p-3 text-sm sm:col-span-2 sm:grid-cols-2">
       <legend className="px-1 font-medium">{t("Type de commerce")}</legend>
-      <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as CommerceKind)} className={input} aria-label={t("Type de commerce")}>
+      <select
+        name="kind"
+        value={kind}
+        onChange={(e) => setKind(e.target.value as CommerceKind)}
+        className={input}
+        aria-label={t("Type de commerce")}
+      >
         <option value="RESTAURANT">{t("Restaurant")}</option>
         <option value="SHOP">{t("Boutique")}</option>
       </select>
       {kind === "SHOP" && (
-        <select name="shopCategory" required defaultValue={initial?.shopCategory ?? ""} className={input} aria-label={t("Catégorie de la boutique")}>
+        <select
+          name="shopCategory"
+          required
+          defaultValue={initial?.shopCategory ?? ""}
+          className={input}
+          aria-label={t("Catégorie de la boutique")}
+        >
           <option value="" disabled>
             {t("Catégorie de la boutique")}
           </option>
@@ -31,19 +83,52 @@ export function CommerceKindFields({ initial }: { initial?: Pick<AdminRestaurant
         </select>
       )}
       <label className="flex items-start gap-2 sm:col-span-2">
-        <input name="reviewNewItems" type="checkbox" defaultChecked={initial?.reviewNewItems ?? false} className="mt-1" />
+        <input
+          name="reviewNewItems"
+          type="checkbox"
+          defaultChecked={initial?.reviewNewItems ?? false}
+          className="mt-1"
+        />
         <span>
           {t("Vérifier les nouveaux articles")}
-          <span className="block text-xs text-stone-500">{t("Un article ajouté par le commerce reste masqué jusqu'à ce que l'équipe le rende disponible.")}</span>
+          <span className="block text-xs text-stone-500">
+            {t(
+              "Un article ajouté par le commerce reste masqué jusqu'à ce que l'équipe le rende disponible.",
+            )}
+          </span>
         </span>
       </label>
       <label className="flex items-start gap-2 sm:col-span-2">
-        <input name="reelsEnabled" type="checkbox" defaultChecked={initial?.reelsEnabled ?? false} className="mt-1" />
+        <input
+          name="reelsEnabled"
+          type="checkbox"
+          defaultChecked={initial?.reelsEnabled ?? false}
+          className="mt-1"
+        />
         <span>
           {t("Vidéos Nouveautés")}
-          <span className="block text-xs text-stone-500">{t("Le commerce publie lui-même ses vidéos dans l'onglet Nouveautés, 10 au plus. Désactivé : ses vidéos disparaissent du fil.")}</span>
+          <span className="block text-xs text-stone-500">
+            {t(
+              "Le commerce publie lui-même ses vidéos dans l'onglet Nouveautés, 10 au plus. Désactivé : ses vidéos disparaissent du fil.",
+            )}
+          </span>
         </span>
       </label>
+      <p className="pt-1 font-medium sm:col-span-2">{t("Modules en option")}</p>
+      {MODULES.map((m) => (
+        <label key={m.key} className="flex items-start gap-2">
+          <input
+            name={m.key}
+            type="checkbox"
+            defaultChecked={initial?.[m.key] ?? false}
+            className="mt-1"
+          />
+          <span>
+            {t(m.label)}
+            <span className="block text-xs text-stone-500">{t(m.hint)}</span>
+          </span>
+        </label>
+      ))}
     </fieldset>
   );
 }
@@ -52,13 +137,18 @@ export function commerceBody(f: FormData) {
   const kind = (f.get("kind") as CommerceKind | null) ?? "RESTAURANT";
   return {
     kind,
-    shopCategory: kind === "SHOP" ? String(f.get("shopCategory") || "") || null : null,
+    shopCategory:
+      kind === "SHOP" ? String(f.get("shopCategory") || "") || null : null,
     reviewNewItems: f.get("reviewNewItems") === "on",
     reelsEnabled: f.get("reelsEnabled") === "on",
+    ...Object.fromEntries(MODULES.map((m) => [m.key, f.get(m.key) === "on"])),
   };
 }
 
-export function kindLabel(r: Pick<AdminRestaurant, "kind" | "shopCategory">, t: (s: string) => string) {
+export function kindLabel(
+  r: Pick<AdminRestaurant, "kind" | "shopCategory">,
+  t: (s: string) => string,
+) {
   if (r.kind !== "SHOP") return t("Restaurant");
   const c = SHOP_CATEGORIES.find((x) => x.key === r.shopCategory);
   return c ? `${t("Boutique")} · ${c.emoji} ${t(c.label)}` : t("Boutique");

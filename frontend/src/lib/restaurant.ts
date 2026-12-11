@@ -128,6 +128,11 @@ export type Me = {
   minOrderAmount: number;
   tableCallsEnabled: boolean;
   reelsEnabled?: boolean; // vidéos Nouveautés activées par l'équipe
+  // Modules en option allumés par l'équipe dans le backoffice.
+  kioskEnabled?: boolean;
+  counterEnabled?: boolean;
+  reservationsEnabled?: boolean;
+  feedbackEnabled?: boolean;
   deliveryTimeMin: number;
   deliveryTimeMax: number;
   zone: { name: string } | null;

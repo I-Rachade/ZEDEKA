@@ -39,11 +39,11 @@ export function summarize(rows: Row[]) {
 export function feedbackPublicRouter(prisma: PrismaClient) {
   const router = Router();
   const find = (token: string) =>
-    isFeedbackToken(token) ? prisma.restaurant.findUnique({ where: { feedbackToken: token }, select: { id: true, name: true, logoUrl: true, active: true } }) : null;
+    isFeedbackToken(token) ? prisma.restaurant.findUnique({ where: { feedbackToken: token }, select: { id: true, name: true, logoUrl: true, active: true, feedbackEnabled: true } }) : null;
 
   router.get("/avis/:token", async (req, res) => {
     const r = await find(req.params.token);
-    if (!r || !r.active) {
+    if (!r || !r.active || !r.feedbackEnabled) {
       res.status(404).json({ error: "Tablette d'avis introuvable" });
       return;
     }
@@ -52,7 +52,7 @@ export function feedbackPublicRouter(prisma: PrismaClient) {
 
   router.post("/avis/:token", async (req, res) => {
     const r = await find(req.params.token);
-    if (!r || !r.active) {
+    if (!r || !r.active || !r.feedbackEnabled) {
       res.status(404).json({ error: "Tablette d'avis introuvable" });
       return;
     }

@@ -458,9 +458,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       input.kioskToken === undefined || table
         ? null
         : isKioskToken(input.kioskToken)
-          ? await prisma.restaurant.findUnique({ where: { kioskToken: input.kioskToken }, select: { slug: true } })
+          ? await prisma.restaurant.findUnique({ where: { kioskToken: input.kioskToken }, select: { slug: true, kioskEnabled: true } })
           : null;
-    if (input.kioskToken !== undefined && !table && (!kiosk || kiosk.slug !== input.restaurantSlug)) {
+    if (input.kioskToken !== undefined && !table && (!kiosk || !kiosk.kioskEnabled || kiosk.slug !== input.restaurantSlug)) {
       res.status(400).json({ error: "Cette borne n'est plus active : demandez au comptoir." });
       return;
     }
@@ -769,9 +769,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
   // Borne de commande : restaurant de la borne, pour ouvrir la carte en mode borne.
   router.get("/borne/:token", async (req, res) => {
     const r = isKioskToken(req.params.token)
-      ? await prisma.restaurant.findUnique({ where: { kioskToken: req.params.token }, select: { slug: true, name: true, active: true } })
+      ? await prisma.restaurant.findUnique({ where: { kioskToken: req.params.token }, select: { slug: true, name: true, active: true, kioskEnabled: true } })
       : null;
-    if (!r || !r.active) {
+    if (!r || !r.active || !r.kioskEnabled) {
       res.status(404).json({ error: "Borne introuvable" });
       return;
     }

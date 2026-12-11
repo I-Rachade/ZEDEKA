@@ -18,6 +18,7 @@ import { startOfDayUtc } from "../stats.js";
 import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
 import { counterRouter } from "../counter.js";
+import { reservationsRouter } from "../reservations.js";
 import { activeTableCalls, tableCallPanelRouter } from "../tableCalls.js";
 import { alertLowDeposit, depositBalance, depositMovements } from "../deposit.js";
 import { createOrderWithCode, getSettings, phone, webUrl } from "../util.js";
@@ -941,6 +942,10 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     "/counter-orders",
     counterRouter(prisma, me, actorOf, async (id) => forRestaurant(await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude }))),
   );
+
+  // --- Réservations de table (src/reservations.ts), caissière comprise ---
+
+  router.use("/reservations", reservationsRouter(prisma, me, actorOf));
 
   // --- Borne de commande (kiosque) : lien de la tablette posée dans le restaurant ---
 

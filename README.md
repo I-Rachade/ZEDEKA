@@ -152,6 +152,8 @@ le numéro de Zedeka.
   égal ou inférieur, avec un motif. Le total est recalculé par le serveur, le client voit la modification sur son
   suivi et l'écart payé en mobile money est noté à rembourser.
 - **Carte** : plats, photos, variantes, suppléments, épuisé ou disponible.
+- **Réservations** (`/restaurant/reservations`, caissière comprise) : réservations de table notées par l'équipe, liste par
+  jour, client arrivé, pas venu ou annulée ; une table n'est pas réservée deux fois à moins de 2 heures d'écart.
 - **Commande comptoir** (`/restaurant/caisse/nouvelle`, caissière comprise) : saisir la commande d'un client présent,
   sur place (table facultative) ou à emporter ; elle part en cuisine déjà acceptée, encaissée tout de suite ou plus tard.
 - **Horaires et réglages** : fermeture temporaire, horaires par jour (créneaux de nuit possibles), montant minimum,

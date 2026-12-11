@@ -67,6 +67,7 @@ model Restaurant {
   tableCallsEnabled Boolean                @default(true) // sonnerie de table (appel serveur, addition)
   kioskToken        String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
   tableCalls        TableCall[]
+  reservations      TableReservation[]
   staff             RestaurantStaff[]
   createdAt         DateTime               @default(now())
   vendorApplication VendorApplication?
@@ -113,6 +114,27 @@ model RestaurantTable {
   calls        TableCall[]
 
   @@unique([restaurantId, number])
+}
+
+// Réservation de table notée par l'équipe du restaurant (src/reservations.ts). at : jour et heure (UTC = heure de Lomé).
+// status : BOOKED, SEATED (client arrivé), NO_SHOW (pas venu) ou CANCELLED.
+model TableReservation {
+  id            String     @id @default(cuid())
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId  String
+  customerName  String
+  customerPhone String     @default("")
+  partySize     Int
+  at            DateTime
+  tableNumber   Int?
+  note          String?
+  status        String     @default("BOOKED")
+  createdBy     String?
+  statusBy      String?
+  statusAt      DateTime?
+  createdAt     DateTime   @default(now())
+
+  @@index([restaurantId, at])
 }
 
 // Sonnerie de table : appel du client assis (serveur, addition, autre). Voir tableCalls.ts.

@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Réservations de table
+
+- Espace restaurant, **Réservations** (menu Commandes, caissière comprise) : noter une réservation prise au téléphone ou au comptoir (jour, heure de Lomé, nom, téléphone facultatif, nombre de personnes, table facultative, remarque).
+- Liste par jour avec le nombre de personnes attendues ; boutons « Arrivé », « Pas venu », « Annuler » (et « Remettre en réservée »), avec qui a noté et qui a changé le statut.
+- Une même table ne peut pas être réservée deux fois à moins de 2 heures d'écart. Réservation jusqu'à 90 jours à l'avance.
+- Migration 0110 (additive) : table `TableReservation`.
+
 ### Caisse comptoir : commande saisie pour un client présent
 
 - Espace restaurant, **Commande comptoir** (menu Commandes et bouton vert du mode caisse) : la caissière touche les plats (la fiche s'ouvre pour une taille ou un accompagnement à choisir), règle les quantités, choisit sur place (numéro de table facultatif) ou à emporter, prénom et remarque facultatifs.

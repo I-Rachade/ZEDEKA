@@ -93,7 +93,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   }, [login, router]);
 
   // La caissière n'ouvre que les commandes, le mode caisse et son compte : les autres pages la renvoient aux commandes.
-  const cashierBlocked = role === "CASHIER" && !login && !/^\/restaurant\/(commandes|caisse|compte|livraison)(\/|$)/.test(pathname);
+  const cashierBlocked = role === "CASHIER" && !login && !/^\/restaurant\/(commandes|caisse|compte|livraison|reservations)(\/|$)/.test(pathname);
   useEffect(() => {
     if (cashierBlocked) router.replace("/restaurant/commandes");
   }, [cashierBlocked, router]);
@@ -120,6 +120,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       ...(shop ? [] : [{ href: "/restaurant/caisse", label: "Mode caisse", icon: "receipt" as const }]),
       // Client présent au comptoir : la commande est saisie ici et part en cuisine.
       ...(shop ? [] : [{ href: "/restaurant/caisse/nouvelle", label: "Commande comptoir", icon: "plus" as const }]),
+      ...(shop ? [] : [{ href: "/restaurant/reservations", label: "Réservations", icon: "clock" as const }]),
       { href: "/restaurant/commandes", label: "Commandes", icon: "orders", count: counts?.PENDING },
       { href: "/restaurant/commandes?statut=PREPARING", label: shop ? "En préparation" : "En cuisine", icon: "fire", count: active },
       // Client venu par téléphone ou WhatsApp : la livraison est enregistrée ici.

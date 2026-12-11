@@ -18,6 +18,19 @@ export function requiredGroupsOf(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((g): g is string => typeof g === "string" && g.trim() !== "").map((g) => g.trim()) : [];
 }
 
+// Nombre de choix permis dans une rubrique de suppléments d'un plat (ex. Accompagnements : au moins 2, au plus 6).
+export type ChoiceLimit = { group: string; min: number; max: number | null };
+export function choiceLimitsOf(raw: unknown): ChoiceLimit[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((l) => {
+    const g = l && typeof l === "object" ? (l as Record<string, unknown>) : null;
+    if (!g || typeof g.group !== "string" || !g.group.trim()) return [];
+    const min = typeof g.min === "number" && g.min > 0 ? Math.floor(g.min) : 0;
+    const max = typeof g.max === "number" && g.max > 0 ? Math.floor(g.max) : null;
+    return min || max ? [{ group: g.group.trim(), min, max }] : [];
+  });
+}
+
 export function photoList(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((u): u is string => typeof u === "string") : [];
 }
@@ -30,6 +43,7 @@ export type PricedItem = {
   addons: { id: string; name: string; price: number; group?: string | null }[];
   options?: unknown; // groupes de choix (JSON de la base)
   requiredGroups?: unknown; // rubriques de suppléments où il faut en choisir un (JSON de la base)
+  choiceLimits?: unknown; // nombre de choix permis par rubrique (JSON de la base)
   stock?: number | null; // vide : illimité
 };
 
@@ -75,6 +89,14 @@ export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: n
       if (!item.addons.some(inGroup)) continue;
       const n = picked.filter(inGroup).length;
       if (n !== 1) throw new Error(n ? `Un seul choix « ${group} » pour « ${item.name} »` : `Choisissez « ${group} » pour « ${item.name} »`);
+    }
+    // Nombre de choix fixé par le restaurant pour une rubrique : un minimum avant de pouvoir commander, un maximum.
+    for (const { group, min, max } of choiceLimitsOf(item.choiceLimits)) {
+      const inGroup = (a: { group?: string | null }) => (a.group ?? "").trim() === group;
+      if (!item.addons.some(inGroup)) continue;
+      const n = picked.filter(inGroup).length;
+      if (n < min) throw new Error(`Choisissez au moins ${min} « ${group} » pour « ${item.name} »`);
+      if (max !== null && n > max) throw new Error(`Au plus ${max} « ${group} » pour « ${item.name} »`);
     }
     const addons = picked.map((a) => ({ name: a.name, price: a.price }));
 

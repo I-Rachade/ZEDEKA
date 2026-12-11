@@ -147,7 +147,7 @@ async function menuFor(prisma: PrismaClient, restaurantId: string, cart: CartLin
   const ids = [...new Set(cart.map((i) => i.menuItemId))];
   const list = await prisma.menuItem.findMany({
     where: { restaurantId, available: true, onSiteOnly: false, id: { in: ids } },
-    select: { id: true, name: true, price: true, variants: { select: { id: true, name: true, price: true } }, addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } }, options: true, requiredGroups: true, stock: true },
+    select: { id: true, name: true, price: true, variants: { select: { id: true, name: true, price: true } }, addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } }, options: true, requiredGroups: true, choiceLimits: true, stock: true },
   });
   return withShopAddons(prisma, restaurantId, list, cart);
 }

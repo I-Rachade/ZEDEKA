@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Nombre de choix par rubrique d'un plat
+
+- Carte (restaurant et backoffice), dans les options d'un plat : **Nombre de choix** par rubrique de suppléments, « au moins » et « au plus » (ex. Accompagnements : au moins 2, au plus 6). Vide : sans limite.
+- Fiche du plat côté client : la rubrique affiche « 2 à 6 choix », « Au moins 2 choix » ou « Jusqu'à 6 choix ». Le bouton reste bloqué tant que le minimum n'est pas atteint (« Accompagnements : encore 1 ») et les autres cases se grisent au maximum. Le serveur refuse aussi toute commande hors limites (application, borne, caisse comptoir, WhatsApp).
+- Migration 0115 (additive) : `MenuItem.choiceLimits`.
+
 ### Commande de repas dans le robot WhatsApp
 
 - Le client écrit **REPAS** (ou « menu », « commander », ou un mot clé des comptes) au +228 78 27 87 44. Le robot montre la liste des restaurants ouverts, puis la carte (rubriques, puis plats, avec « Voir plus » et retour).

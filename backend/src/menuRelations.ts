@@ -44,15 +44,15 @@ type PricedAddon = { id: string; name: string; price: number; group: string | nu
 
 // Ajoute à chaque plat les suppléments « tous les plats » du restaurant (ex. boissons), pour calculer le prix d'une
 // commande : ils ne sont pas liés plat par plat en base. Lus seulement si le panier en a besoin (un supplément qui
-// n'est pas lié au plat, ou un plat avec une rubrique obligatoire).
-export async function withShopAddons<T extends { id: string; addons: PricedAddon[]; requiredGroups?: unknown }>(
+// n'est pas lié au plat, ou un plat avec une rubrique obligatoire ou un nombre de choix).
+export async function withShopAddons<T extends { id: string; addons: PricedAddon[]; requiredGroups?: unknown; choiceLimits?: unknown }>(
   prisma: PrismaClient,
   restaurantId: string,
   items: T[],
   cart: { menuItemId: string; addonIds?: string[] }[],
 ): Promise<T[]> {
   const needed =
-    items.some((i) => Array.isArray(i.requiredGroups) && i.requiredGroups.length > 0) ||
+    items.some((i) => (Array.isArray(i.requiredGroups) && i.requiredGroups.length > 0) || (Array.isArray(i.choiceLimits) && i.choiceLimits.length > 0)) ||
     cart.some((l) => (l.addonIds ?? []).some((id) => !items.find((i) => i.id === l.menuItemId)?.addons.some((a) => a.id === id)));
   if (!needed) return items;
   const everywhere = await prisma.addon.findMany({

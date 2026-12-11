@@ -3,7 +3,7 @@
 import { DialogBox } from "@/components/DialogBox";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
-import { fcfa, soldOut, type MenuItem } from "@/lib/api";
+import { fcfa, limitFor, soldOut, type MenuItem } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
 import { fromPrice, unitPrice } from "./useRestaurantCart";
 
@@ -35,17 +35,25 @@ export default function ItemDialog({
   const t = useT();
   // Suppléments rangés par rubrique : « Suppléments » (sans rubrique) en haut, les boissons en bas, le reste entre.
   const plain = t("Suppléments");
-  const addonGroups: { name: string; required: boolean; addons: MenuItem["addons"] }[] = [];
+  const addonGroups: { name: string; required: boolean; min: number; max: number | null; addons: MenuItem["addons"] }[] = [];
   for (const a of item.addons) {
     const name = a.group?.trim() || plain;
     const g = addonGroups.find((x) => x.name === name);
     if (g) g.addons.push(a);
-    else addonGroups.push({ name, required: !!a.group?.trim() && (item.requiredGroups ?? []).includes(a.group.trim()), addons: [a] });
+    else {
+      const limit = a.group?.trim() ? limitFor(item, a.group.trim()) : undefined;
+      addonGroups.push({ name, required: !!a.group?.trim() && (item.requiredGroups ?? []).includes(a.group.trim()), min: limit?.min ?? 0, max: limit?.max ?? null, addons: [a] });
+    }
   }
   const rank = (g: { name: string; addons: MenuItem["addons"] }) => (!g.addons[0].group?.trim() || /^suppl[ée]ments?$/i.test(g.name) ? 0 : /boisson/i.test(g.name) ? 2 : 1);
   addonGroups.sort((a, b) => rank(a) - rank(b));
   // Rubrique obligatoire (ex. Accompagnement) : un choix et un seul.
   const missingGroup = addonGroups.find((g) => g.required && !g.addons.some((a) => addonIds.includes(a.id)));
+  // Nombre de choix fixé par le restaurant : un minimum avant d'ajouter, un maximum à ne pas dépasser.
+  const taken = (g: (typeof addonGroups)[number]) => g.addons.filter((a) => addonIds.includes(a.id)).length;
+  const shortGroup = addonGroups.find((g) => !g.required && g.min > 0 && taken(g) < g.min);
+  const limitLabel = (g: (typeof addonGroups)[number]) =>
+    g.min && g.max ? t("{min} à {max} choix", { min: g.min, max: g.max }) : g.min ? t("Au moins {n} choix", { n: g.min }) : g.max ? t("Jusqu'à {n} choix", { n: g.max }) : null;
   const pick = (g: (typeof addonGroups)[number], id: string, on: boolean) =>
     setAddonIds((ids) => {
       const rest = g.required ? ids.filter((x) => !g.addons.some((a) => a.id === x)) : ids.filter((x) => x !== id);
@@ -155,6 +163,8 @@ export default function ItemDialog({
                   {g.name}
                   {g.required ? (
                     <span className={`normal-case tracking-normal ${missingGroup === g ? "font-medium text-amber-700" : ""}`}>{t("Obligatoire")}</span>
+                  ) : limitLabel(g) ? (
+                    <span className={`normal-case tracking-normal ${shortGroup === g ? "font-medium text-amber-700" : ""}`}>{limitLabel(g)}</span>
                   ) : (
                     <span className="normal-case tracking-normal">{t("Facultatif")}</span>
                   )}
@@ -162,13 +172,16 @@ export default function ItemDialog({
                 <div className="ios-list overflow-hidden rounded-[10px] bg-surface">
                   {g.addons.map((a) => {
                     const on = addonIds.includes(a.id);
+                    // Maximum atteint : les autres choix de la rubrique attendent qu'on en retire un.
+                    const full = !g.required && !on && g.max !== null && taken(g) >= g.max;
                     return (
-                      <label key={a.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 text-[17px] active:bg-stone-100">
+                      <label key={a.id} className={`flex min-h-11 items-center gap-3 px-4 py-3 text-[17px] ${full ? "opacity-40" : "cursor-pointer active:bg-stone-100"}`}>
                         <input
                           type={g.required ? "radio" : "checkbox"}
                           name={g.required ? `addon-${g.name}` : undefined}
                           className="peer sr-only"
                           checked={on}
+                          disabled={full}
                           onChange={(e) => pick(g, a.id, e.target.checked)}
                         />
                         {/* Rond « + » qui devient une coche verte quand le supplément est pris. */}
@@ -205,7 +218,7 @@ export default function ItemDialog({
 
         <div className="glass hairline-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
-            disabled={!open || gone || needsVariant || !!missingChoice || !!missingGroup}
+            disabled={!open || gone || needsVariant || !!missingChoice || !!missingGroup || !!shortGroup}
             onClick={() => onAdd(variantId, addonIds, quantity, choices as string[], note.trim() || undefined)}
             className="flex h-12 w-full items-center justify-between gap-3 whitespace-nowrap rounded-full bg-emerald-600 px-5 text-[16px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
           >
@@ -222,7 +235,9 @@ export default function ItemDialog({
                       ? t("Choisissez : {name}", { name: missingChoice.name })
                       : missingGroup
                         ? t("Choisissez : {name}", { name: missingGroup.name })
-                        : t("Ajouter au panier")}
+                        : shortGroup
+                          ? t("{name} : encore {n}", { name: shortGroup.name, n: shortGroup.min - taken(shortGroup) })
+                          : t("Ajouter au panier")}
             </span>
             <span className="shrink-0">{fcfa(total)}</span>
           </button>

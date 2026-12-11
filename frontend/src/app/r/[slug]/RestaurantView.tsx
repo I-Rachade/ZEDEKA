@@ -166,7 +166,9 @@ export default function RestaurantView({
   function quickAdd(item: MenuItem) {
     const groups = item.options ?? [];
     // Choix à faire (sauce, accompagnement obligatoire…) : on ouvre la fiche du plat.
-    const mustPick = (item.requiredGroups ?? []).some((r) => item.addons.some((a) => a.group?.trim() === r));
+    const mustPick =
+      (item.requiredGroups ?? []).some((r) => item.addons.some((a) => a.group?.trim() === r)) ||
+      (item.choiceLimits ?? []).some((l) => l.min > 0 && item.addons.some((a) => a.group?.trim() === l.group));
     if (soldOut(item) || mustPick || groups.some((g) => g.values.length > 1)) return setOpened(item);
     const variant = item.variants.length ? item.variants.reduce((a, v) => (v.price < a.price ? v : a)) : undefined;
     const label = variant && item.variants.length > 1 ? `${item.name} (${variant.name})` : item.name;

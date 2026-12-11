@@ -174,7 +174,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         category: true,
         price: true,
         options: true,
-        requiredGroups: true,
+        requiredGroups: true, choiceLimits: true,
       },
     });
     // Variantes et suppléments lus par restaurant : une carte de plus de 100 plats dépasserait la limite de D1.
@@ -284,7 +284,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
           variants: { select: { id: true, name: true, price: true } },
           addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } },
           options: true,
-          requiredGroups: true,
+          requiredGroups: true, choiceLimits: true,
           stock: true,
         },
       });

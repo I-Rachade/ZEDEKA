@@ -182,6 +182,18 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
   const [addonIds, setAddonIds] = useState(item.addons.map((a) => a.id).filter((id) => !addons.find((x) => x.id === id)?.allItems));
   const [groups, setGroups] = useState((item.options ?? []).map((g) => ({ name: g.name, values: g.values.join(", ") })));
   const [required, setRequired] = useState(item.requiredGroups ?? []);
+  // Nombre de choix par rubrique (ex. Accompagnements : au moins 2, au plus 6), gardé en texte pendant la saisie.
+  const [limits, setLimits] = useState<Record<string, { min: string; max: string }>>(
+    Object.fromEntries((item.choiceLimits ?? []).map((l) => [l.group, { min: l.min ? String(l.min) : "", max: l.max ? String(l.max) : "" }])),
+  );
+  const saveLimits = () =>
+    run(async () => {
+      const choiceLimits = Object.entries(limits)
+        .map(([group, l]) => ({ group, min: Number(l.min) || 0, max: Number(l.max) || null }))
+        .filter((l) => offered.includes(l.group) && (l.min > 0 || l.max !== null));
+      await fetcher(`/items/${item.id}`, { method: "PATCH", body: { choiceLimits } });
+      await reload();
+    });
   // Rubriques des suppléments proposés sur ce plat : chacune peut devenir obligatoire.
   const offered = [
     ...new Set(
@@ -341,6 +353,44 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
               {t("{name} : choix obligatoire", { name: g })}
             </label>
           ))}
+        </div>
+      )}
+
+      {offered.length > 0 && (
+        <div className="space-y-2 border-t border-stone-200 pt-3">
+          <p className="font-medium">
+            {t("Nombre de choix")} <span className="font-normal text-stone-500">{t("(ex. au moins 2 et au plus 6 accompagnements ; vide : sans limite)")}</span>
+          </p>
+          {offered.map((g) => (
+            <div key={g} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-32 flex-1">{g}</span>
+              <label className="flex items-center gap-1">
+                {t("au moins")}
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={limits[g]?.min ?? ""}
+                  onChange={(e) => setLimits((ls) => ({ ...ls, [g]: { min: e.target.value, max: ls[g]?.max ?? "" } }))}
+                  className={`${input} w-20`}
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                {t("au plus")}
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={limits[g]?.max ?? ""}
+                  onChange={(e) => setLimits((ls) => ({ ...ls, [g]: { min: ls[g]?.min ?? "", max: e.target.value } }))}
+                  className={`${input} w-20`}
+                />
+              </label>
+            </div>
+          ))}
+          <button type="button" onClick={saveLimits} className={button}>
+            {t("Enregistrer le nombre de choix")}
+          </button>
         </div>
       )}
     </div>

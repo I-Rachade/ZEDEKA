@@ -115,7 +115,7 @@ const itemSelect = {
   variants: { select: { id: true, name: true, price: true } },
   addons: { where: { available: true }, select: { id: true, name: true, price: true, group: true } },
   options: true,
-  requiredGroups: true,
+  requiredGroups: true, choiceLimits: true,
   stock: true,
 } as const;
 

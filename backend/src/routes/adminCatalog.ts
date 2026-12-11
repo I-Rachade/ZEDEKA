@@ -106,6 +106,15 @@ export const menuItemInput = z.object({
     .default([]),
   // Rubriques de suppléments où le client doit en choisir un pour ce plat (ex. « Accompagnement »).
   requiredGroups: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
+  // Nombre de choix par rubrique de suppléments (ex. Accompagnements : au moins 2, au plus 6). max vide : sans limite.
+  choiceLimits: z
+    .array(
+      z
+        .object({ group: z.string().trim().min(1).max(40), min: z.number().int().min(0).max(30).default(0), max: z.number().int().min(1).max(30).nullable().default(null) })
+        .refine((l) => l.max === null || l.max >= l.min, "Le maximum doit être au moins égal au minimum"),
+    )
+    .max(10)
+    .default([]),
   // Vide : illimité. À 0, le plat apparaît épuisé.
   stock: z.number().int().min(0).max(100_000).nullable().default(null),
   available: z.boolean().default(true),

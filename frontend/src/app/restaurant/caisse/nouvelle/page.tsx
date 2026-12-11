@@ -39,7 +39,8 @@ type Mode = "SUR_PLACE" | "A_EMPORTER";
 const needsChoice = (m: MenuItem) =>
   m.variants.length > 0 ||
   (m.options ?? []).length > 0 ||
-  (m.requiredGroups ?? []).length > 0;
+  (m.requiredGroups ?? []).length > 0 ||
+  (m.choiceLimits ?? []).some((l) => l.min > 0);
 
 // Caisse comptoir : la caissière saisit la commande d'un client présent (sur place, à une table, ou à emporter), et
 // l'encaisse tout de suite ou plus tard. La commande part directement en cuisine, déjà acceptée.

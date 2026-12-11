@@ -371,6 +371,7 @@ export type AdminRestaurant = {
   counterEnabled?: boolean;
   reservationsEnabled?: boolean;
   feedbackEnabled?: boolean;
+  whatsappEnabled?: boolean;
   banners?: AdminBanner[];
   categories?: { key: string; label: string; emoji: string }[];
 };

@@ -2,6 +2,16 @@
 
 ## 2.0.0 (en cours)
 
+### Commande de repas dans le robot WhatsApp
+
+- Le client écrit **REPAS** (ou « menu », « commander », ou un mot clé des comptes) au +228 78 27 87 44. Le robot montre la liste des restaurants ouverts, puis la carte (rubriques, puis plats, avec « Voir plus » et retour).
+- Le plat touché s'affiche avec sa photo, son nom, son prix et sa description. Ensuite viennent la formule, l'accompagnement obligatoire, les choix (piment, sauce…), les suppléments et la quantité. Le panier peut contenir plusieurs plats.
+- « Commander » : position (ou lien Google Maps), prénom, puis récapitulatif avec sous-total, livraison au km et total. Paiement à la livraison (le lien Mixx by Yas n'est pas encore branché). « Confirmer » crée la commande par `POST /api/orders` : prix, stock, heures et minimum sont contrôlés comme dans l'appli. Le client reçoit le code et le lien de suivi.
+- Commande refusée (restaurant fermé, plat épuisé…), ou client perdu après 3 réponses non comprises : le robot passe la main à l'équipe avec le panier dans l'alerte.
+- Backoffice, fiche d'un commerce, **Modules en option > Commande WhatsApp** : seuls les commerces allumés apparaissent dans le robot. À allumer seulement après l'accord écrit du commerce pour montrer ses plats et ses photos. Si aucun commerce n'est allumé, le robot garde l'ancien parcours : l'équipe prend la commande.
+- Les commandes du robot portent la source `WHATSAPP`.
+- Migration 0114 (additive) : `Restaurant.whatsappEnabled`, `WhatsappBotSession.food`.
+
 ### Modules en option allumés par l'équipe, et vente comptoir pour les boutiques
 
 - Backoffice, fiche d'un commerce, **Modules en option** : caisse comptoir, borne de commande, réservations et tablette d'avis. Éteints par défaut ; l'équipe les allume commerce par commerce (décision de Rachade, 11 déc. 2026).

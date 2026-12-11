@@ -223,6 +223,9 @@ grille ; l'équipe confirme et crée la course au back-office.
 | `BIRD_REGION` | facultatif : `us1` ou `eu1` (déduit de la clé sinon) |
 
 5. Essai en `test` avec les numéros de l'équipe, puis `on` après le « OK » écrit de Rachade.
+6. Commande de repas dans la conversation : backoffice > fiche du commerce > Modules en option > **Commande
+   WhatsApp**, commerce par commerce, après son accord écrit (plats et photos montrés dans WhatsApp). La commande est
+   créée par la route publique `POST /api/orders` du même Worker.
 
 Coût : chaque message envoyé par le robot est un message « service » facturé par Bird (0,009 $ vers le Togo, prix
 public du 11 déc. 2026) ; les messages reçus et ceux tapés dans l'appli sont gratuits.

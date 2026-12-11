@@ -63,6 +63,8 @@ const restaurantInput = z.object({
   counterEnabled: z.boolean().default(false),
   reservationsEnabled: z.boolean().default(false),
   feedbackEnabled: z.boolean().default(false),
+  // Commande WhatsApp : le robot propose ce commerce, ses plats et leurs photos (après l'accord écrit du commerce).
+  whatsappEnabled: z.boolean().default(false),
 });
 
 // Bannière en haut de la page d'un commerce (image, ou vidéo avec son image d'attente).

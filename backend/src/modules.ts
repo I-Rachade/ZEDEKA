@@ -8,6 +8,7 @@ export const MODULES = {
   counterEnabled: "La caisse comptoir n'est pas activée",
   reservationsEnabled: "Les réservations ne sont pas activées",
   feedbackEnabled: "La tablette d'avis n'est pas activée",
+  whatsappEnabled: "La commande WhatsApp n'est pas activée",
 } as const;
 export type ModuleKey = keyof typeof MODULES;
 

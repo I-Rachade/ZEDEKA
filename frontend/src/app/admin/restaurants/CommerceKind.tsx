@@ -14,7 +14,8 @@ type ModuleKey =
   | "kioskEnabled"
   | "counterEnabled"
   | "reservationsEnabled"
-  | "feedbackEnabled";
+  | "feedbackEnabled"
+  | "whatsappEnabled";
 const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
   {
     key: "counterEnabled",
@@ -35,6 +36,11 @@ const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
     key: "feedbackEnabled",
     label: "Tablette d'avis",
     hint: "Le client note le commerce sur une tablette ; avis privés.",
+  },
+  {
+    key: "whatsappEnabled",
+    label: "Commande WhatsApp",
+    hint: "Le robot WhatsApp propose ce commerce, ses plats et leurs photos. Seulement avec l'accord écrit du commerce.",
   },
 ];
 

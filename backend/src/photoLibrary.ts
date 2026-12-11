@@ -8,9 +8,8 @@
 // 3. Lien d'édition des plats (/api/plats-edition/<jeton>/bibliotheque) : l'opérateur cherche un modèle et, si la photo
 //    peut aller sur la carte, la choisit pour un plat. Elle est copiée dans les photos du restaurant et passe, comme
 //    toute proposition, par « Appliquer » dans l'admin.
-// Droits : une photo ne va sur la carte des clients que si onMenu est vrai (licence libre sans crédit obligatoire, ou
-// autorisée par l'équipe), ou si c'est une photo de la carte du restaurant lui-même. Les photos TikTok ne servent que de
-// modèle.
+// Droits : choix de la direction (11/12/2026) : toutes les photos peuvent aller sur la carte. L'équipe peut en retirer
+// une (onMenu faux) depuis l'admin ; elle ne sert alors que de modèle.
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import express, { Router, type Request, type Response } from "express";
@@ -45,17 +44,13 @@ export const fold = (s: string) =>
 const searchText = (f: { name: string; description?: string | null; category?: string | null; restaurant?: string | null }) =>
   fold([f.name, f.description, f.category, f.restaurant].filter(Boolean).join(" "));
 
-// Licences qui permettent de mettre la photo sur la carte sans afficher de crédit.
-const FREE_LICENCES = ["cc0", "public domain", "domaine public", "no restrictions"];
-export function defaultOnMenu(origin: string, licence: string | null | undefined): boolean {
-  if (origin === "tiktok" || origin === "zedeka") return false;
-  const l = fold(licence ?? "");
-  return FREE_LICENCES.some((f) => l === f || l.startsWith(`${f} `));
+// Toute nouvelle photo peut aller sur la carte (choix de la direction) ; l'équipe peut la retirer dans l'admin.
+export function defaultOnMenu(_origin: string, _licence: string | null | undefined): boolean {
+  return true;
 }
 
-// Peut aller sur la carte de ce restaurant : autorisée par l'équipe, ou photo de sa propre carte.
+// Peut aller sur la carte de ce restaurant : autorisée (onMenu), ou photo de sa propre carte.
 export function usableFor(item: { origin: string; onMenu: boolean; restaurant: string | null }, restaurantName: string): boolean {
-  if (item.origin === "tiktok") return false;
   if (item.onMenu) return true;
   return item.origin === "zedeka" && !!item.restaurant && fold(item.restaurant) === fold(restaurantName);
 }
@@ -244,7 +239,6 @@ export function adminPhotoLibraryRouter(prisma: PrismaClient, config: { frontend
     const found = await prisma.photoLibraryItem.findUnique({ where: { id }, select: { name: true, description: true, category: true, restaurant: true, origin: true } });
     if (!found) return fail(res, 404, "Photo introuvable");
     const d = parsed.data;
-    if (d.onMenu && found.origin === "tiktok") return fail(res, 400, "Les photos TikTok ne sont pas à Zedeka : elles servent seulement de modèle");
     const next = {
       name: d.name ?? found.name,
       description: d.description !== undefined ? d.description : found.description,

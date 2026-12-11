@@ -35,7 +35,7 @@ const ORIGINS: [string, string][] = [
   ["commons", "Commons"],
   ["wikidata", "Wikidata"],
   ["zedeka", "Cartes Zedeka"],
-  ["tiktok", "TikTok (modèles)"],
+  ["tiktok", "TikTok"],
   ["import", "Imports"],
 ];
 
@@ -91,7 +91,6 @@ function Edit({ item, onSaved }: { item: Item; onSaved: (i: Item) => void }) {
 function Tile({ item, onSaved }: { item: Item; onSaved: (i: Item) => void }) {
   const [open, setOpen] = useState(false);
   const action = useAction();
-  const model = item.origin === "tiktok";
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface">
       {item.thumbUrl ? (
@@ -112,21 +111,19 @@ function Tile({ item, onSaved }: { item: Item; onSaved: (i: Item) => void }) {
           {item.credit ? ` · ${item.credit}` : ""}
         </p>
         {item.editedAt && <p className="text-xs text-sky-700">Corrigée par {item.editedBy ?? "l'équipe"}</p>}
-        <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${item.onMenu ? "bg-emerald-100 text-emerald-800" : model ? "bg-stone-200 text-stone-700" : "bg-amber-100 text-amber-800"}`}>
-          {item.onMenu ? "Peut aller sur la carte" : model ? "Modèle seulement" : item.origin === "zedeka" ? "Carte de son restaurant seulement" : "Pas sur la carte"}
+        <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${item.onMenu ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-700"}`}>
+          {item.onMenu ? "Peut aller sur la carte" : item.origin === "zedeka" ? "Carte de son restaurant seulement" : "Modèle seulement"}
         </span>
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="text-xs font-medium text-emerald-700" onClick={() => setOpen((o) => !o)}>
             {open ? "Fermer" : "Modifier"}
           </button>
-          {!model && (
-            <button
-              className="text-xs font-medium text-stone-600"
-              onClick={() => void action.run(async () => onSaved(await adminFetch<Item>(`/photo-library/${item.id}`, { method: "PATCH", body: { onMenu: !item.onMenu } })))}
-            >
-              {item.onMenu ? "Retirer de la carte" : "Autoriser sur la carte"}
-            </button>
-          )}
+          <button
+            className="text-xs font-medium text-stone-600"
+            onClick={() => void action.run(async () => onSaved(await adminFetch<Item>(`/photo-library/${item.id}`, { method: "PATCH", body: { onMenu: !item.onMenu } })))}
+          >
+            {item.onMenu ? "Retirer de la carte" : "Autoriser sur la carte"}
+          </button>
           {item.sourceUrl && (
             <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="text-xs text-stone-500 underline">
               Source

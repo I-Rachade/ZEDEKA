@@ -77,18 +77,16 @@ async function add(a: express.Express, slug: string, body: Row) {
 }
 
 describe("bibliothèque photos", () => {
-  it("met sur la carte seulement les licences libres sans crédit", () => {
-    expect(defaultOnMenu("commons", "CC0")).toBe(true);
-    expect(defaultOnMenu("wikidata", "Public domain")).toBe(true);
-    expect(defaultOnMenu("commons", "CC BY-SA 4.0")).toBe(false);
-    expect(defaultOnMenu("tiktok", "CC0")).toBe(false);
-    expect(defaultOnMenu("zedeka", "photo de la carte Zedeka")).toBe(false);
+  it("met toute nouvelle photo sur la carte (choix de la direction)", () => {
+    expect(defaultOnMenu("commons", "CC BY-SA 4.0")).toBe(true);
+    expect(defaultOnMenu("tiktok", "image de tiers, usage interne")).toBe(true);
   });
 
-  it("autorise la photo de sa propre carte, jamais TikTok", () => {
+  it("une photo retirée de la carte reste utilisable pour son propre restaurant seulement", () => {
     expect(usableFor({ origin: "zedeka", onMenu: false, restaurant: "AKIF FAST FOOD" }, "Akif Fast Food")).toBe(true);
     expect(usableFor({ origin: "zedeka", onMenu: false, restaurant: "La Terrazza" }, "Akif Fast Food")).toBe(false);
-    expect(usableFor({ origin: "tiktok", onMenu: true, restaurant: null }, "Akif Fast Food")).toBe(false);
+    expect(usableFor({ origin: "tiktok", onMenu: false, restaurant: null }, "Akif Fast Food")).toBe(false);
+    expect(usableFor({ origin: "tiktok", onMenu: true, restaurant: null }, "Akif Fast Food")).toBe(true);
     expect(fold("  Bœuf  Épicé ")).toBe("bœuf epice");
   });
 
@@ -103,7 +101,7 @@ describe("bibliothèque photos", () => {
     const { a, rows } = app();
     await add(a, "commons/123", { name: "Poulet yassa", description: "Poulet aux oignons", licence: "CC BY-SA 4.0" });
     const id = rows[0].id as string;
-    expect(rows[0]).toMatchObject({ hasImage: true, hash: "abcdef12", onMenu: false });
+    expect(rows[0]).toMatchObject({ hasImage: true, hash: "abcdef12", onMenu: true });
     const edited = await request(a).patch(`/api/admin/photo-library/${id}`).send({ description: "Poulet mariné au citron et aux oignons" }).expect(200);
     expect(edited.body).toMatchObject({ editedBy: "Emefa", imageUrl: `https://z.test/api/media/photo-library/${id}.jpg` });
     const again = await request(a).put("/api/photo-library-sync/item?slug=commons/123").set("X-Library-Key", KEY).send({ name: "Poulet yassa", description: "Ancienne" }).expect(200);
@@ -113,16 +111,19 @@ describe("bibliothèque photos", () => {
     expect(state.body.items[0]).toMatchObject({ slug: "commons/123", description: "Poulet mariné au citron et aux oignons", hash: "abcdef12" });
   });
 
-  it("n'autorise jamais une photo TikTok sur la carte", async () => {
+  it("laisse l'équipe retirer une photo de la carte", async () => {
     const { a, rows } = app();
     await add(a, "tiktok/aidysfood-51", { name: "Garba" });
-    await request(a).patch(`/api/admin/photo-library/${rows[0].id}`).send({ onMenu: true }).expect(400);
+    expect(rows[0].onMenu).toBe(true);
+    await request(a).patch(`/api/admin/photo-library/${rows[0].id}`).send({ onMenu: false }).expect(200);
+    expect(rows[0].onMenu).toBe(false);
   });
 
   it("copie la photo choisie par l'opérateur dans les photos du restaurant", async () => {
     const { a, rows, files } = app();
     await add(a, "commons/1", { name: "Poulet braisé", description: "Poulet grillé au feu de bois", licence: "CC0" });
     await add(a, "tiktok/x-1", { name: "Poulet braisé maison" });
+    await request(a).patch(`/api/admin/photo-library/${rows[1].id}`).send({ onMenu: false }).expect(200);
     const found = await request(a).get("/api/plats-edition/ok/bibliotheque?q=poulet").expect(200);
     expect(found.body.items.map((i: Row) => [i.name, i.usable])).toEqual([
       ["Poulet braisé", true],

@@ -45,7 +45,7 @@ describe("robot WhatsApp : la demande arrive entière à l'API", () => {
       sent.push({ path, issues: parsed.success ? null : firstError(parsed.error), length: r.length, bytes: r.bytes });
       return parsed.success ? { status: 200, json: { code: "ZD-COLI-T001", total: 1000 } } : { status: 400, json: { error: firstError(parsed.error) } };
     };
-    const delivery = whatsappDelivery(fakePrisma, { postOrder, frontendOrigin: "https://zedeka.poinderecharge.com", notifier: { notify: async () => {} } as never });
+    const delivery = whatsappDelivery(fakePrisma, { postOrder, frontendOrigin: "https://zedeka.poinderecharge.com", notifier: { notify: async () => {} } as never, placeFetcher: async () => new Response("", { status: 503 }) });
     delivery.quoteParcel = async () => ({ km: 9.5, fee: 1000 });
 
     let s: BotSession = NEW_SESSION;

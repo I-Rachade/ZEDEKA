@@ -107,3 +107,20 @@ describe("robot WhatsApp : colis et course créés directement", () => {
     expect(recipientOf("Ama 1234")).toBeNull();
   });
 });
+
+describe("robot WhatsApp : récapitulatif avec les quartiers", () => {
+  it("colis : « Trajet : Agoè Assiyéyé vers Adidogomé » au lieu des liens", async () => {
+    const names = new Map([[A.latitude, "Agoè Assiyéyé"], [B.latitude, "Adidogomé"]]);
+    const { delivery } = fake({ placeName: async (p) => names.get(p.latitude) ?? null });
+    const r = await talk(delivery, [text("COLIS"), loc(A), loc(B), text("Kossi 90 12 34 56"), text("Ama"), choice("payer:SENDER", "Moi")]);
+    expect(r.session.step).toBe("CONFIRM");
+    expect(r.replies[0].text).toContain("Trajet : Agoè Assiyéyé vers Adidogomé");
+    expect(r.replies[0].text).not.toContain("maps.google.com");
+  });
+
+  it("quartier inconnu : le lien reste, pour ne rien perdre", async () => {
+    const { delivery } = fake({ placeName: async (p) => (p.latitude === A.latitude ? "Agoè Assiyéyé" : null) });
+    const r = await talk(delivery, [text("COURSE"), loc(A), loc(B), text("Ama")]);
+    expect(r.replies[0].text).toContain("Trajet : Agoè Assiyéyé vers https://maps.google.com/?q=6.168300,1.204900");
+  });
+});

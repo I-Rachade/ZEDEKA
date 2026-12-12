@@ -57,6 +57,8 @@ export type DeliveryCatalog = {
   placeParcel: (input: ParcelInput) => Promise<Placed>;
   quoteRide: (from: LatLng, to: LatLng) => Promise<{ km: number | null; fee: number } | null>;
   placeRide: (input: RideInput) => Promise<Placed>;
+  // Nom du quartier d'une position, pour un récapitulatif lisible (« Agoè Assiyéyé vers Adidogomé »).
+  placeName?: (p: LatLng) => Promise<string | null>;
 };
 
 export const NEW_SESSION: BotSession = {
@@ -393,18 +395,25 @@ function askName(s: BotSession): BotResult {
 // Récapitulatif avant de créer : le client touche « Confirmer ».
 async function recap(s: BotSession, delivery: DeliveryCatalog): Promise<BotResult> {
   const d = { ...(s.delivery ?? NEW_DELIVERY) };
-  if (s.pickup && s.drop) d.quote = await (s.kind === "RIDE" ? delivery.quoteRide(s.pickup, s.drop) : delivery.quoteParcel(s.pickup, s.drop)).catch(() => null);
+  const nameOf = async (p: LatLng | null) => (p && delivery.placeName ? await delivery.placeName(p).catch(() => null) : null);
+  const [quote, from, to] = await Promise.all([
+    s.pickup && s.drop ? (s.kind === "RIDE" ? delivery.quoteRide(s.pickup, s.drop) : delivery.quoteParcel(s.pickup, s.drop)).catch(() => null) : Promise.resolve(d.quote),
+    nameOf(s.pickup),
+    nameOf(s.drop),
+  ]);
+  d.quote = quote;
+  // Quartiers plutôt que des liens (demande de Rachade, 12 déc. 2026) ; le lien reste si le quartier est inconnu.
+  const trip = `${from ?? mapsUrl(s.pickup!)} vers ${to ?? mapsUrl(s.drop!)}`;
   s.delivery = d;
   s.step = "CONFIRM";
   const q = d.quote;
   const price = q ? `${formatF(q.fee)}${q.km != null ? ` (environ ${q.km.toLocaleString("fr-FR")} km)` : ""}` : "donné par le livreur";
   const lines =
     s.kind === "RIDE"
-      ? [`Course Zed au nom de ${d.name}.`, `Départ : ${mapsUrl(s.pickup!)}`, `Arrivée : ${mapsUrl(s.drop!)}`, `Prix : ${price}, à payer au conducteur.`]
+      ? [`Course Zed au nom de ${d.name}.`, `Trajet : ${trip}`, `Prix : ${price}, à payer au conducteur.`]
       : [
           `Colis envoyé par ${d.name}.`,
-          `Retrait : ${mapsUrl(s.pickup!)}`,
-          `Livraison : ${mapsUrl(s.drop!)}`,
+          `Trajet : ${trip}`,
           `Destinataire : ${d.recipientName}, ${d.recipientPhone}${d.note ? ` (${d.note})` : ""}`,
           `Prix : ${price}, payé en espèces au livreur par ${d.payer === "RECIPIENT" ? "le destinataire, à la livraison" : "toi, au retrait"}.`,
         ];

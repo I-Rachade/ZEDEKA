@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { birdContent, birdSender, signBird } from "./bird.js";
 import { silentNotifier } from "./notify.js";
@@ -235,6 +235,13 @@ describe("Bird : listes et photos", () => {
 });
 
 describe("route /api/whatsapp/bird : commande de repas", () => {
+  // Heure fixe (jeudi midi, Lomé) : hors horaires, le robot répond par le message d'absence et ces tests échouaient
+  // la nuit et tôt le matin.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
   const SECRET = "whsec_" + btoa("cle-secrete-repas");
   it("le panier est gardé entre deux messages (liste touchée), la commande part par POST /api/orders", async () => {
     const sessions = new Map<string, Record<string, unknown>>();

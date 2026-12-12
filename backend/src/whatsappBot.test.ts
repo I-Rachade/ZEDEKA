@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { BOT_MARK, parseBirdEvent, signBird, verifyBird } from "./bird.js";
 import { parseMapsLink } from "./mapsLink.js";
@@ -135,6 +135,13 @@ describe("Bird", () => {
 });
 
 describe("route /api/whatsapp/bird", () => {
+  // Heure fixe (jeudi midi, Lomé) : hors horaires, le robot répond par le message d'absence et ces tests échouaient
+  // la nuit et tôt le matin.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
   const SECRET = "whsec_" + btoa("cle-secrete-route");
   function setup(mode: "off" | "test" | "on", testNumbers: string[] = []) {
     const sessions = new Map<string, Record<string, unknown>>();

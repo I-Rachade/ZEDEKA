@@ -48,7 +48,7 @@ export default function TabletSetup({ kind }: { kind: TabletKind }) {
     } catch {}
     if (!saved) return setReady(true);
     void check(kind, saved).then((ok) => {
-      if (ok) location.replace(`/${kind}/${saved}`);
+      if (ok) location.replace(`/${kind}/${encodeURIComponent(saved)}`);
       else {
         try {
           localStorage.removeItem(storeKey(kind));
@@ -67,7 +67,7 @@ export default function TabletSetup({ kind }: { kind: TabletKind }) {
     setError(null);
     if (await check(kind, token)) {
       rememberTablet(kind, token);
-      location.replace(`/${kind}/${token}`);
+      location.replace(`/${kind}/${encodeURIComponent(token)}`);
     } else {
       setBusy(false);
       setError(t("Ce lien n'est pas actif. Vérifiez qu'il n'a pas été changé ou arrêté."));

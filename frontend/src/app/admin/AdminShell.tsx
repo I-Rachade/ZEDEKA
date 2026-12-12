@@ -84,7 +84,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   // Le dispatcheur ou la managerin qui ouvre un écran du directeur revient au tableau de bord ;
   // le dispatcheur n'a pas non plus les demandes ni la liste des partenaires.
-  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|zones|finances|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile)(\/|$)/.test(pathname);
+  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|partenaires-api|zones|finances|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile)(\/|$)/.test(pathname);
   const managerOnly = /^\/admin\/(demandes|partenaires)(\/|$)/.test(pathname);
   useEffect(() => {
     if (login) return;
@@ -177,6 +177,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         { href: "/admin/restaurants", label: "Commerces", icon: "store", badges: badges.restaurants, show: director },
         { href: "/admin/partenaires", label: "Restaurants et boutiques", icon: "store", badges: badges.restaurants, show: manager },
         { href: "/admin/marchands", label: "Marchands", icon: "bag", show: director },
+        { href: "/admin/partenaires-api", label: "Partenaires API", icon: "globe", show: director },
       ]),
       group("Livreurs et motos", [
         { href: "/admin/livreurs", label: "Livreurs", icon: "rider", count: counts?.pendingDrivers, badges: badges.drivers },

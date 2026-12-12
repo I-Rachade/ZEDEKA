@@ -1,0 +1,27 @@
+{
+  "generatedAt": "2026-12-12T06:57:30.694Z",
+  "commit": "dd4a78544538542c203d8a7394656d51f65ce169",
+  "npmAudit": {
+    "critical": 0,
+    "high": 0,
+    "moderate": 0,
+    "low": 0,
+    "packages": []
+  },
+  "secrets": {
+    "findings": 0
+  },
+  "semgrep": {
+    "error": 0,
+    "warning": 0,
+    "top": []
+  },
+  "tests": {
+    "ok": true,
+    "note": "903 réussis"
+  },
+  "tls": {
+    "daysLeft": 45,
+    "protocol": "TLSv1.3"
+  }
+}

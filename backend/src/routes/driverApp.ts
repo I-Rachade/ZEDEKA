@@ -394,19 +394,17 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
 
   router.post("/otp/verify", async (req, res) => {
     const parsed = z
-      .object({ phone: phoneInput, code: z.string().trim().regex(/^\d{6}$/, "Le code a 6 chiffres"), channel: z.enum(["sms", "email"]).optional() })
+      .object({ phone: phoneInput, code: z.string().trim().regex(/^\d{6}$/, "Le code a 6 chiffres") })
       .safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
-    const { phone, code, channel } = parsed.data;
-    // Code par e-mail : vérifié avec l'adresse du livreur qui l'a reçu.
-    const mailTo = channel === "email" ? (await driverByPhone(prisma, phone))?.email : null;
-    if (channel === "email" && !mailTo) {
-      res.status(400).json({ error: "Code expiré. Demandez-en un nouveau." });
-      return;
-    }
+    const { phone, code } = parsed.data;
+    // Code par e-mail : vérifié avec l'adresse du livreur qui l'a reçu. Le serveur choisit lui-même :
+    // e-mail si un code e-mail attend pour ce livreur, sinon SMS.
+    const email = (await driverByPhone(prisma, phone))?.email;
+    const mailTo = email && (await prisma.otpCode.findFirst({ where: { phone: mailKey(phone, email), consumedAt: null }, select: { id: true } })) ? email : null;
     const checked = mailTo
       ? await verifyOtp(prisma, { secret: config.secret, devCodes: config.devCodes }, mailKey(phone, mailTo), phone, code)
       : await verifyOtp(prisma, config, otpKey(phone), phone, code);

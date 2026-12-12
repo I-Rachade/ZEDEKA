@@ -59,7 +59,7 @@ async function register(app: ReturnType<typeof appFor>, phone = "90 12 34 56", e
   const sent = await request(app).post("/api/customer/otp/request").send({ phone, email }).expect(200);
   expect(sent.body.channel).toBe("email");
   const code = codeOf ? codeOf() : sent.body.devCode;
-  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, code, name: "Kofi Mensah", email, channel: "email" }).expect(200);
+  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, code, name: "Kofi Mensah", email }).expect(200);
   expect(verified.body.customer.hasPin).toBe(false);
   const chosen = await request(app).put("/api/customer/me/pin").set("authorization", `Bearer ${verified.body.token}`).send({ pin: "2580" }).expect(200);
   return chosen.body.token as string;
@@ -84,7 +84,7 @@ describe("code PIN", () => {
     const { prisma } = fakePrisma();
     const app = appFor(prisma);
     const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "kofi@example.tg" });
-    const { body } = await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "kofi@example.tg", channel: "email" });
+    const { body } = await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "kofi@example.tg" });
     const res = await request(app).put("/api/customer/me/pin").set("authorization", `Bearer ${body.token}`).send({ pin: "1234" }).expect(400);
     expect(res.body.error).toBe("Code PIN trop facile à deviner. Évitez 1234, 0000 ou 1212.");
   });
@@ -118,7 +118,7 @@ describe("code PIN", () => {
     const { prisma } = fakePrisma();
     const app = appFor(prisma);
     const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "kofi@example.tg" });
-    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "kofi@example.tg", channel: "email" });
+    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "kofi@example.tg" });
     const res = await request(app).post("/api/customer/pin/login").send({ phone: "90123456", pin: "2580" }).expect(400);
     expect(res.body.noPin).toBe(true);
   });
@@ -190,7 +190,7 @@ describe("code PIN", () => {
     expect(mails.map((m) => m.to)).toEqual(["kofi@example.tg"]);
     const code = /(\d{6})/.exec(mails[0].text)![1];
     // L'adresse tapée ne remplace pas celle du compte.
-    const ok = await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code, channel: "email", email: "pirate@example.tg" }).expect(200);
+    const ok = await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code, email: "pirate@example.tg" }).expect(200);
     expect(ok.body.customer.email).toBe("kofi@example.tg");
   });
 
@@ -198,7 +198,7 @@ describe("code PIN", () => {
     const { prisma } = fakePrisma();
     const app = appFor(prisma);
     const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "ami@example.tg" }).expect(200);
-    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, channel: "email", email: "autre@example.tg", name: "Kofi" }).expect(400);
+    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "autre@example.tg", name: "Kofi" }).expect(400);
   });
 
   it("numéro inconnu sans e-mail (PIN oublié) : même réponse, rien n'est envoyé", async () => {

@@ -75,7 +75,7 @@ async function signIn(app: ReturnType<typeof setup>["app"], phone: string) {
   // Inscription avec un code par e-mail ; une adresse par numéro.
   const email = `${phone.replace(/\D/g, "")}@example.tg`;
   const sent = await request(app).post("/api/customer/otp/request").send({ phone, email }).expect(200);
-  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, email, channel: "email", code: sent.body.devCode, name: "Kofi Mensah" }).expect(200);
+  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, email, code: sent.body.devCode, name: "Kofi Mensah" }).expect(200);
   return verified.body.token as string;
 }
 

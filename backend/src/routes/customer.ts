@@ -45,8 +45,6 @@ const verifyInput = z.object({
   email: emailInput.optional(),
   // Inscription : case « conditions et confidentialité acceptées » cochée.
   acceptTerms: z.boolean().optional(),
-  // Code reçu par e-mail (« email ») plutôt que par SMS : voir /otp/request.
-  channel: z.enum(["sms", "email"]).optional(),
 });
 
 const pinLoginInput = z.union([
@@ -175,19 +173,17 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
-    const { phone, code, name, email, acceptTerms, channel } = parsed.data;
+    const { phone, code, name, email, acceptTerms } = parsed.data;
     if (email && (await emailTaken(email, phone))) {
       res.status(409).json({ error: "Cette adresse e-mail est déjà utilisée par un autre compte" });
       return;
     }
     // Code par e-mail : vérifié avec l'adresse qui l'a reçu (celle du compte, ou celle de l'inscription).
-    const byMail = channel === "email";
-    const known = byMail ? await prisma.customer.findUnique({ where: { phone }, select: { email: true, deletedAt: true } }) : null;
+    // Le serveur choisit lui-même : e-mail si un code e-mail attend pour ce numéro et cette adresse, sinon SMS.
+    const known = await prisma.customer.findUnique({ where: { phone }, select: { email: true, deletedAt: true } });
     const mailTo = known && !known.deletedAt ? known.email : email;
-    if (byMail && !mailTo) {
-      res.status(400).json({ error: "Code expiré. Demandez-en un nouveau." });
-      return;
-    }
+    const pendingMail = mailTo ? await prisma.otpCode.findFirst({ where: { phone: mailKey(phone, mailTo), consumedAt: null }, select: { id: true } }) : null;
+    const byMail = !!pendingMail;
     const checked = byMail
       ? await verifyOtp(prisma, { secret: config.secret, devCodes: config.devCodes }, mailKey(phone, mailTo!), phone, code)
       : await verifyOtp(prisma, config, phone, phone, code);

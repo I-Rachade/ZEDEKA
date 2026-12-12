@@ -69,7 +69,7 @@ test("nouveautés : vidéo publiée par l'équipe, aimée, commentée et command
   // Inscription : le code part à l'e-mail (affiché en mode test).
   const email = `${phone.replace(/\D/g, "")}@e2e.zedeka.test`;
   const { devCode } = await (await ctx.post(`${API}/customer/otp/request`, { data: { phone, email } })).json();
-  const session = await (await ctx.post(`${API}/customer/otp/verify`, { data: { phone, code: devCode, email, channel: "email", name: "Ama Kpodar", acceptTerms: true } })).json();
+  const session = await (await ctx.post(`${API}/customer/otp/verify`, { data: { phone, code: devCode, email, name: "Ama Kpodar", acceptTerms: true } })).json();
   await page.evaluate((s) => localStorage.setItem("zedeka.customer", JSON.stringify(s)), { token: session.token, ...session.customer, hasPin: true });
 
   await test.step("connectée, la cliente aime et commente", async () => {

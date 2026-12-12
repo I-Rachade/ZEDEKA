@@ -163,8 +163,9 @@ describe("connexion des livreurs par code PIN", () => {
     expect(sent.body.channel).toBe("email");
     expect(mails[0].to).toBe("afi@example.tg");
     const code = /(\d{6})/.exec(mails[0].text)![1];
-    await request(app).post("/api/livreur/otp/verify").send({ phone: "90123456", code }).expect(400);
-    const ok = await request(app).post("/api/livreur/otp/verify").send({ phone: "90123456", code, channel: "email" }).expect(200);
+    // Le serveur sait que le code attendu est celui de l'e-mail : rien à préciser.
+    await request(app).post("/api/livreur/otp/verify").send({ phone: "90123456", code: code === "000000" ? "111111" : "000000" }).expect(400);
+    const ok = await request(app).post("/api/livreur/otp/verify").send({ phone: "90123456", code }).expect(200);
     await request(app).put("/api/livreur/me/pin").set("authorization", `Bearer ${ok.body.token}`).send({ pin: "7042" }).expect(200);
   });
 });

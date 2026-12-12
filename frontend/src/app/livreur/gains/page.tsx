@@ -102,7 +102,7 @@ export default function EarningsPage() {
                     <p className={data.fee.subscriptionLate ? "font-semibold text-red-700" : "text-stone-600"}>
                       {data.fee.subscriptionUntil && !data.fee.subscriptionLate
                         ? t("Payé jusqu'au {date}.", { date: new Date(data.fee.subscriptionUntil).toLocaleDateString(dateLocale(currentLang()), { day: "numeric", month: "long", timeZone: "UTC" }) })
-                        : t("Pas d'abonnement payé : le prix du jour est retenu sur votre première course du jour.")}
+                        : t("Pas d'abonnement payé : le prix du jour est retenu sur vos gains à la fin de la journée.")}
                     </p>
                   </>
                 ) : (

@@ -2,8 +2,8 @@
 // - COMMISSION : Zedeka prend un pourcentage des frais de livraison. Pourcentage propre au livreur (zedekaShare),
 //   sinon la « part du livreur » des Réglages (au départ 100 % : Zedeka ne prend rien) ;
 // - SUBSCRIPTION : le livreur paie un abonnement (600 F par jour ou 15 000 F par mois) et garde tous les frais.
-//   Sans abonnement payé, le prix du jour est retenu sur sa première course du jour (décision de Rachade,
-//   10 déc. 2026), et sur les suivantes si la première ne suffit pas.
+//   Sans abonnement payé, le prix du jour est retenu sur ses gains du jour, à la fin de la journée de travail
+//   (décision de Rachade, 10 déc. 2026 ; src/driverDayFee.ts). Une journée sans course ne coûte rien.
 // Les salariés n'ont pas de part par course (salaire mensuel) : rien ici ne les concerne.
 
 export const FEE_MODES = ["COMMISSION", "SUBSCRIPTION"] as const;
@@ -61,12 +61,25 @@ export function lomeDay(now = new Date()) {
 }
 
 // Note des abonnements créés par la retenue automatique (à distinguer de ceux payés au bureau).
-export const AUTO_RETENUE_NOTE = "Retenue automatique sur les courses du jour";
+export const AUTO_RETENUE_NOTE = "Retenue automatique en fin de journée";
 
-// Retenue du jour sur une course d'un livreur en abonnement : rien s'il a un abonnement payé qui couvre ce moment,
-// sinon ce qui manque encore pour payer la journée, dans la limite de ce qu'il gagne sur cette course.
+// Retenue de fin de journée d'un livreur en abonnement : rien s'il a un abonnement payé qui couvre la journée,
+// sinon ce qui manque encore pour payer la journée, dans la limite de ce qu'il a gagné ce jour-là.
 export function dailyRetention(o: { dayPrice: number; paidCovers: boolean; alreadyRetained: number; earning: number }): number {
   if (o.paidCovers) return 0;
   const due = Math.max(0, o.dayPrice - o.alreadyRetained);
   return Math.max(0, Math.min(due, o.earning));
+}
+
+// Répartit une retenue sur les courses du jour, de la plus récente à la plus ancienne, sans passer une part sous 0.
+export function spreadRetention(orders: { id: string; earning: number }[], take: number): { id: string; minus: number }[] {
+  const out: { id: string; minus: number }[] = [];
+  let left = take;
+  for (const o of orders) {
+    if (left <= 0) break;
+    const minus = Math.min(left, Math.max(0, o.earning));
+    if (minus > 0) out.push({ id: o.id, minus });
+    left -= minus;
+  }
+  return out;
 }

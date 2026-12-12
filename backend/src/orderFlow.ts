@@ -1,4 +1,4 @@
-import { AUTO_RETENUE_NOTE, dailyRetention, driverRates, lomeDay } from "./driverFee.js";
+import { driverRates } from "./driverFee.js";
 import type { Order, OrderStatus, Prisma, PrismaClient } from "@prisma/client";
 import { cancellationFee, driverEarning } from "./delivery.js";
 import { deliveryBonus, staffContractBonus } from "./driverBonus.js";
@@ -115,12 +115,6 @@ export async function statusUpdate(
       update.driverBonus = amount;
       update.driverBonusKinds = kinds.join(",");
     }
-    // Indépendant en abonnement sans abonnement payé : le prix du jour (600 F) est retenu sur sa première course
-    // du jour, puis sur les suivantes si elle ne suffit pas (src/driverFee.ts).
-    if (driver?.employment === "FREELANCE" && driver.feeMode === "SUBSCRIPTION" && current.driverId) {
-      const taken = await retainDailySubscription(prisma, current.driverId, update.driverEarning as number, settings.driverSubDayPrice, now);
-      update.driverEarning = (update.driverEarning as number) - taken;
-    }
     if (current.paymentMethod === "MOBILE_MONEY") update.paymentStatus = "PAID";
     // Retrait remis au client : payé au comptoir s'il ne l'était pas déjà.
     if (current.fulfillment === "PICKUP") update.paymentStatus = "PAID";
@@ -136,20 +130,3 @@ export async function statusUpdate(
   return update;
 }
 
-// Retient sur une course ce qui manque pour payer la journée d'abonnement du livreur, et l'enregistre comme
-// abonnement payé par retenue (valable jusqu'à minuit, heure de Lomé). Renvoie le montant retenu.
-export async function retainDailySubscription(prisma: PrismaClient, driverId: string, earning: number, dayPrice: number, now = new Date()): Promise<number> {
-  const { start, end } = lomeDay(now);
-  const subs = await prisma.driverSubscription.findMany({ where: { driverId, endsAt: { gt: now } }, select: { id: true, amount: true, note: true, method: true, startsAt: true } });
-  const isToday = (s: { note: string | null; method: string; startsAt: Date }) => s.method === "RETENUE" && s.note === AUTO_RETENUE_NOTE && s.startsAt >= start;
-  const auto = subs.find(isToday);
-  const paidCovers = subs.some((s) => !isToday(s) && s.startsAt <= now);
-  const take = dailyRetention({ dayPrice, paidCovers, alreadyRetained: auto?.amount ?? 0, earning });
-  if (take <= 0) return 0;
-  if (auto) await prisma.driverSubscription.update({ where: { id: auto.id }, data: { amount: { increment: take } } });
-  else
-    await prisma.driverSubscription.create({
-      data: { driverId, plan: "DAY", count: 1, days: 1, amount: take, method: "RETENUE", note: AUTO_RETENUE_NOTE, startsAt: start, endsAt: end, createdBy: "Zedeka (automatique)" },
-    });
-  return take;
-}

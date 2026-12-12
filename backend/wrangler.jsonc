@@ -40,17 +40,23 @@
   // Serveur d'itinéraires (OSRM, réseau routier du Togo) pour l'écran « Naviguer » des livreurs : Cloudflare Containers,
   // image construite depuis osrm/Dockerfile à chaque déploiement. Démarré à la demande, arrêté après 30 min sans
   // itinéraire (src/osrm.ts). « basic » : 1/4 de vCPU et 1 Go de mémoire, assez pour la carte du Togo.
-  "containers": [{ "class_name": "Osrm", "image": "./osrm/Dockerfile", "instance_type": "basic", "max_instances": 2 }],
+  // TiktokLive : lecteur des commentaires d'un live TikTok (Vente en live, src/liveReader.ts), un exemplaire par live.
+  "containers": [
+    { "class_name": "Osrm", "image": "./osrm/Dockerfile", "instance_type": "basic", "max_instances": 2 },
+    { "class_name": "TiktokLive", "image": "./live-reader/Dockerfile", "instance_type": "basic", "max_instances": 5 }
+  ],
   // LIVE : temps réel des écrans (WebSocket, src/liveHub.ts), un seul exemplaire « hub ».
   "durable_objects": {
     "bindings": [
       { "name": "OSRM", "class_name": "Osrm" },
-      { "name": "LIVE", "class_name": "Live" }
+      { "name": "LIVE", "class_name": "Live" },
+      { "name": "TIKTOK_LIVE", "class_name": "TiktokLive" }
     ]
   },
   "migrations": [
     { "tag": "v1-osrm", "new_sqlite_classes": ["Osrm"] },
-    { "tag": "v2-live", "new_sqlite_classes": ["Live"] }
+    { "tag": "v2-live", "new_sqlite_classes": ["Live"] },
+    { "tag": "v3-tiktok-live", "new_sqlite_classes": ["TiktokLive"] }
   ],
   // En local (npm run dev, tests de bout en bout) : pas de Docker, les itinéraires passent par le serveur public.
   "dev": { "enable_containers": false },

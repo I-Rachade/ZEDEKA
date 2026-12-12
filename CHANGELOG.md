@@ -2,6 +2,16 @@
 
 ## 2.0.0 (en cours)
 
+### Vente en live, étape 2 : lecture automatique du live
+
+- Case « Lire les commentaires du live automatiquement » au lancement d'un live (compte TikTok obligatoire). Un lecteur tourne dans Cloudflare Containers, un par live (`live-reader/`, classe `TiktokLive` dans `src/liveReader.ts`), et s'arrête 10 min après la dernière demande.
+- Le panneau du vendeur lit les nouveaux commentaires toutes les 5 secondes. Un « je prends » sur un article reconnu crée le panier tout seul avec son code ; un nouvel achat du même acheteur s'ajoute à son panier ; « j'annule » annule son panier. Un achat dont l'article n'est pas reconnu est marqué « à noter à la main ».
+- Numéro écrit en commentaire : gardé et utilisé (message WhatsApp avec le code) seulement si le vendeur a coché « J'annonce dans le live : laisse ton numéro en commentaire pour recevoir ton code sur WhatsApp ». Sinon il n'est pas gardé.
+- Analyse par mots clés, sans frais. Avec la clé `ANTHROPIC_API_KEY` (secret), l'IA Claude lit les commentaires ; en cas d'erreur, retour aux mots clés.
+- Rapport de fin de live : nouvelle liste « acheteurs probables sans panier » (achats non reconnus, questions, numéros).
+- Si le compte n'est pas encore en direct ou si la connexion coupe : nouvel essai toutes les 30 secondes.
+- Migration additive `0118_lecture_du_live.sql` (colonnes du live et du panier, table `LiveComment`).
+
 ### Vente en live (module en option, étape 1)
 
 - Nouveau module « Vente en live » (idée reprise de TackTack), à allumer par commerce dans le backoffice, restaurant ou boutique (décisions de Rachade, 12 déc. 2026, 6 h 56).

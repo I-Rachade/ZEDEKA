@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { button, buttonGhost, ErrorNote, input, Loading, PageHeader } from "@/components/panel/ui";
 import { restaurantFetch } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
@@ -19,12 +19,45 @@ type Cart = {
   amount: number;
   status: "OPEN" | "ORDERED" | "CANCELLED";
   orderCode: string | null;
+  source?: "MANUAL" | "AUTO";
   createdAt: string;
 };
-type Session = { id: string; title: string | null; tiktokHandle: string | null; itemIds: string[]; startedAt: string };
+type Session = {
+  id: string;
+  title: string | null;
+  tiktokHandle: string | null;
+  itemIds: string[];
+  startedAt: string;
+  autoRead: boolean;
+  phoneConsent: boolean;
+  readerStatus: string | null;
+  readerError: string | null;
+};
+type Comment = { id: string; seq: number; buyer: string; nickname: string | null; text: string; intent: "BUY" | "CANCEL" | "QUESTION" | "OTHER"; phone: string | null; action: string | null; analyzer: string; createdAt: string };
+type Prospect = { buyer: string; nickname: string; phone: string | null; buy: number; questions: number; lastText: string };
 type Terms = { mode: "COMMISSION" | "FIXED"; commissionRate: number; monthlyFee: number | null };
-type LiveView = { terms: Terms; whatsapp: string; inviteReady: boolean; session: Session | null; carts: Cart[]; products: Product[] };
-type Report = { totals: { carts: number; ordered: number; orderedAmount: number; open: number; openAmount: number; cancelled: number }; ordered: Cart[]; waitingWithPhone: Cart[]; toFollowUp: Cart[] };
+type LiveView = { terms: Terms; whatsapp: string; inviteReady: boolean; readerReady: boolean; aiReady: boolean; session: Session | null; carts: Cart[]; products: Product[]; comments: Comment[] };
+type Report = {
+  totals: { carts: number; ordered: number; orderedAmount: number; open: number; openAmount: number; cancelled: number };
+  ordered: Cart[];
+  waitingWithPhone: Cart[];
+  toFollowUp: Cart[];
+  prospects?: Prospect[];
+};
+
+// État du lecteur des commentaires (conteneur Cloudflare).
+const READER: Record<string, { label: string; tone: string }> = {
+  connecting: { label: "Connexion au live…", tone: "bg-amber-100 text-amber-900" },
+  live: { label: "Commentaires lus en direct", tone: "bg-emerald-100 text-emerald-800" },
+  offline: { label: "Le compte n'est pas en direct : nouvel essai toutes les 30 secondes", tone: "bg-amber-100 text-amber-900" },
+  disconnected: { label: "Connexion coupée : nouvel essai toutes les 30 secondes", tone: "bg-amber-100 text-amber-900" },
+  error: { label: "Lecture impossible pour le moment : nouvel essai toutes les 30 secondes", tone: "bg-red-100 text-red-800" },
+  ended: { label: "Le live TikTok est terminé", tone: "bg-stone-200 text-stone-700" },
+  stopped: { label: "Lecture arrêtée", tone: "bg-stone-200 text-stone-700" },
+};
+const INTENT: Record<Comment["intent"], string> = { BUY: "Achat", CANCEL: "Annulation", QUESTION: "Question", OTHER: "Numéro" };
+const ACTION: Record<string, string> = { CART: "panier créé", ADDED: "ajouté au panier", CANCELLED: "panier annulé", PHONE: "numéro ajouté au panier", TODO: "à noter à la main" };
+const SYNC_MS = 5000;
 
 const fcfa = (n: number) => `${n.toLocaleString("fr-FR").replace(/[  ]/g, " ")} F`;
 // 22878278744 → +228 78 27 87 44
@@ -42,11 +75,33 @@ export default function LivePage() {
   const { data, error, reload } = useRestaurant<LiveView>("/live-sales");
   const action = useRestaurantAction();
   const t = useT();
-  const [setup, setSetup] = useState({ title: "", tiktokHandle: "", itemIds: [] as string[] });
+  const [setup, setSetup] = useState({ title: "", tiktokHandle: "", itemIds: [] as string[], autoRead: false, phoneConsent: false });
   const [buyer, setBuyer] = useState({ name: "", phone: "", consent: false });
   const [lines, setLines] = useState<Line[]>([]);
   const [last, setLast] = useState<Cart | null>(null);
   const [report, setReport] = useState<Report | null>(null);
+
+  // Lecture automatique : toutes les 5 secondes, nouveaux commentaires lus et paniers mis à jour.
+  const readingId = data?.session?.autoRead ? data.session.id : null;
+  useEffect(() => {
+    if (!readingId) return;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const r = await restaurantFetch<{ read: number; actions: number; status: string | null }>(`/live-sales/sessions/${readingId}/sync`, { method: "POST" });
+        if (!stopped && (r.read > 0 || r.status !== data?.session?.readerStatus)) await reload();
+      } catch {
+        // Coupure réseau : on réessaie au prochain tour.
+      }
+    };
+    const timer = setInterval(() => void tick(), SYNC_MS);
+    void tick();
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readingId]);
 
   if (error) return <ErrorNote message={error} />;
   if (!data) return <Loading />;
@@ -63,7 +118,15 @@ export default function LivePage() {
   const start = (e: React.FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
-      await restaurantFetch("/live-sales/sessions", { method: "POST", body: { title: setup.title.trim() || undefined, tiktokHandle: setup.tiktokHandle.trim() || undefined, itemIds: setup.itemIds } });
+      await restaurantFetch("/live-sales/sessions", {
+        method: "POST",
+        body: {
+          title: setup.title.trim() || undefined,
+          tiktokHandle: setup.tiktokHandle.trim() || undefined,
+          itemIds: setup.itemIds,
+          ...(setup.autoRead ? { autoRead: true, phoneConsent: setup.phoneConsent } : {}),
+        },
+      });
       setReport(null);
       await reload();
     });
@@ -164,12 +227,39 @@ export default function LivePage() {
               </div>
             )}
           </fieldset>
-          <button className={button}>
+          {data.readerReady && (
+            <div className="space-y-2 rounded-xl bg-stone-50 p-3">
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={setup.autoRead} onChange={(e) => setSetup((s) => ({ ...s, autoRead: e.target.checked }))} className="mt-1" />
+                <span>
+                  {t("Lire les commentaires du live automatiquement")}
+                  <span className="block text-stone-500">
+                    {data.aiReady ? t("L'IA repère les « je prends » et crée les paniers.") : t("Les « je prends » sur un article reconnu créent les paniers tout seuls.")} {t("Compte TikTok obligatoire.")}
+                  </span>
+                </span>
+              </label>
+              {setup.autoRead && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" checked={setup.phoneConsent} onChange={(e) => setSetup((s) => ({ ...s, phoneConsent: e.target.checked }))} className="mt-1" />
+                  <span>
+                    {t("J'annonce dans le live : « Laisse ton numéro en commentaire pour recevoir ton code sur WhatsApp. »")}
+                    <span className="block text-stone-500">{t("Sans cette annonce, les numéros écrits en commentaire ne sont ni gardés ni utilisés.")}</span>
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+          <button className={button} disabled={setup.autoRead && !setup.tiktokHandle.trim()}>
             {t("Lancer le live")}
           </button>
         </form>
       ) : (
         <>
+          {session.autoRead && (
+            <p className={`rounded-xl px-3 py-2 text-sm ${(READER[session.readerStatus ?? "connecting"] ?? READER.connecting).tone}`}>
+              @{session.tiktokHandle} · {t((READER[session.readerStatus ?? "connecting"] ?? READER.connecting).label)}
+            </p>
+          )}
           {last && (
             <div className="rounded-2xl border-2 border-emerald-600 bg-emerald-50 p-4">
               <p className="text-sm text-emerald-900">{t("Panier de {buyer} : lisez ce code à l'antenne", { buyer: last.buyer })}</p>
@@ -179,7 +269,9 @@ export default function LivePage() {
             </div>
           )}
 
-          <form onSubmit={saveCart} className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4">
+          {session.autoRead && <CommentFeed comments={data.comments} onNote={(name) => setBuyer({ name, phone: "", consent: false })} />}
+
+          <form id="live-cart-form" onSubmit={saveCart} className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4">
             <h2 className="font-semibold">{t("Nouvel acheteur")}</h2>
             <div className="flex flex-wrap gap-2">
               {today.map((p) => (
@@ -260,6 +352,7 @@ export default function LivePage() {
             {data.carts.map((c) => (
               <li key={c.id} className={`flex flex-wrap items-center gap-3 p-4 ${c.status === "CANCELLED" ? "opacity-60" : ""}`}>
                 <span className="w-20 font-mono text-lg font-bold">{c.code}</span>
+                {c.source === "AUTO" && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">{t("lu dans le live")}</span>}
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">
                     @{c.buyer} · {fcfa(c.amount)}
@@ -312,6 +405,19 @@ function LiveReport({ report, summary }: { report: Report; summary: (c: Cart) =>
           </ul>
         </div>
       )}
+      {report.prospects && report.prospects.length > 0 && (
+        <div>
+          <p className="text-sm font-semibold">{t("Acheteurs probables sans panier (lus dans les commentaires)")}</p>
+          <ul className="text-sm text-stone-600">
+            {report.prospects.map((p) => (
+              <li key={p.buyer}>
+                @{p.buyer}
+                {p.phone && <> · {p.phone}</>} · « {p.lastText} »
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {report.waitingWithPhone.length > 0 && (
         <div>
           <p className="text-sm font-semibold">{t("Numéro laissé, pas encore commandé")}</p>
@@ -325,5 +431,42 @@ function LiveReport({ report, summary }: { report: Report; summary: (c: Cart) =>
         </div>
       )}
     </div>
+  );
+}
+
+// Commentaires utiles lus dans le live, du plus récent au plus ancien. « À noter à la main » : achat dont l'article
+// n'a pas été reconnu ; le bouton reprend le pseudo dans le formulaire.
+function CommentFeed({ comments, onNote }: { comments: Comment[]; onNote: (buyer: string) => void }) {
+  const t = useT();
+  return (
+    <section className="space-y-2 rounded-2xl border border-stone-200 bg-surface p-4">
+      <h2 className="font-semibold">{t("Commentaires lus")}</h2>
+      {comments.length === 0 ? (
+        <p className="text-sm text-stone-500">{t("Aucun achat ni question pour le moment.")}</p>
+      ) : (
+        <ul className="max-h-80 space-y-2 overflow-y-auto">
+          {comments.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{t(INTENT[c.intent])}</span>
+              <span className="font-semibold">@{c.buyer}</span>
+              <span className="min-w-0 flex-1 text-stone-700">{c.text}</span>
+              {c.action && c.action !== "TODO" && <span className="text-xs text-emerald-700">{t(ACTION[c.action] ?? c.action)}</span>}
+              {c.action === "TODO" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNote(c.buyer);
+                    document.getElementById("live-cart-form")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className={buttonGhost}
+                >
+                  {t("Noter son panier")}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

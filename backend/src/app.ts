@@ -1,4 +1,5 @@
-import type { LiveInvite } from "./liveSale.js";
+import type { LiveInvite, LiveReaderFactory } from "./liveSale.js";
+import type { LiveAnalyzer } from "./liveIntent.js";
 import { configureRoadDistance } from "./roadDistance.js";
 import { catalogCache, invalidateCatalog } from "./catalogCache.js";
 import { screenRouter } from "./routes/screen.js";
@@ -88,6 +89,10 @@ type Config = {
   whatsappBot?: BirdBotConfig;
   // Vente en live : code envoyé sur WhatsApp à l'acheteur qui a laissé son numéro (modèle Meta). Absent : rien.
   liveInvite?: LiveInvite | null;
+  // Vente en live, étape 2 : lecteur des commentaires du live (conteneur) et analyse par Claude. Absents : saisie à
+  // la main seulement, et analyse par mots clés.
+  liveReader?: LiveReaderFactory | null;
+  liveAnalyzer?: LiveAnalyzer | null;
 };
 
 export function createApp(prisma: PrismaClient, config: Config) {
@@ -263,7 +268,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
 
   app.use("/api/marchand", merchantAppRouter(prisma, { secret, notifier, frontendOrigin: config.frontendOrigin, files }));
 
-  app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null }));
+  app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null, liveReader: config.liveReader ?? null, liveAnalyzer: config.liveAnalyzer ?? null }));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     // Envoi refusé avant la route (JSON illisible, corps trop gros) : réponse 4xx sans détail, ce n'est pas une panne.

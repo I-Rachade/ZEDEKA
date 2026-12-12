@@ -19,7 +19,8 @@ import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
 import { counterRouter } from "../counter.js";
 import { requireModule } from "../modules.js";
-import { liveSaleRouter, type LiveInvite } from "../liveSale.js";
+import { liveSaleRouter, type LiveInvite, type LiveReaderFactory } from "../liveSale.js";
+import type { LiveAnalyzer } from "../liveIntent.js";
 import { reservationsRouter } from "../reservations.js";
 import { feedbackPanelRouter } from "../feedback.js";
 import { activeTableCalls, tableCallPanelRouter } from "../tableCalls.js";
@@ -107,7 +108,7 @@ const editInput = z.object({
     .max(30),
 });
 
-type Config = { secret: string; notifier: Notifier; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender; zedekaWhatsapp?: string; liveInvite?: LiveInvite | null };
+type Config = { secret: string; notifier: Notifier; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender; zedekaWhatsapp?: string; liveInvite?: LiveInvite | null; liveReader?: LiveReaderFactory | null; liveAnalyzer?: LiveAnalyzer | null };
 
 // Étapes du restaurant annoncées à l'équipe (refus et commande prête : alarme pour la répartition).
 const RESTAURANT_STEP: Partial<Record<string, { title: string; alarm: boolean }>> = {
@@ -957,7 +958,17 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   // --- Vente en live (src/liveSale.ts) : paniers notés pendant un live TikTok, gérant et manageuse ---
 
-  router.use("/live-sales", requireModule(prisma, me, "liveEnabled"), liveSaleRouter(prisma, me, { whatsapp: () => zedekaWhatsapp(prisma, config.zedekaWhatsapp ?? ""), invite: config.liveInvite }));
+  router.use(
+    "/live-sales",
+    requireModule(prisma, me, "liveEnabled"),
+    liveSaleRouter(prisma, me, {
+      whatsapp: () => zedekaWhatsapp(prisma, config.zedekaWhatsapp ?? ""),
+      invite: config.liveInvite,
+      reader: config.liveReader,
+      analyzer: config.liveAnalyzer,
+      aiReady: !!config.liveAnalyzer,
+    }),
+  );
 
   // --- Borne de commande (kiosque) : lien de la tablette posée dans le restaurant ---
 

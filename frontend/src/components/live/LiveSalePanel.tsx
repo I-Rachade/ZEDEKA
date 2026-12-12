@@ -394,9 +394,9 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
               <li key={c.id} className={`flex flex-wrap items-center gap-3 p-4 ${c.status === "CANCELLED" ? "opacity-60" : ""}`}>
                 <span className="w-20 font-mono text-lg font-bold">{c.code}</span>
                 {c.source === "AUTO" && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">{t("lu dans le live")}</span>}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <p className="font-semibold">
-                    @{c.buyer} · {fcfa(c.amount)}
+                    @{c.buyer} · <span className="whitespace-nowrap">{fcfa(c.amount)}</span>
                   </p>
                   <p className="text-sm text-stone-500">
                     {summary(c)}

@@ -10,7 +10,7 @@
 // Ce fichier ne fait que la logique (sans base ni réseau) : src/routes/birdWebhook.ts lit et écrit la session,
 // envoie les réponses par Bird et l'alerte à l'équipe.
 
-import { FOOD_STEPS, foodStart, foodStep, foodSummary, liveCodeOf, liveStart, type FoodCatalog, type FoodInbound, type FoodState, type FoodStep, type Placed } from "./whatsappFood.js";
+import { FOOD_STEPS, foodStart, foodStep, foodSummary, liveCartOutcome, liveCodeOf, liveStart, type FoodCatalog, type FoodInbound, type FoodState, type FoodStep, type Placed } from "./whatsappFood.js";
 
 export type BotKind = "FOOD" | "PARCEL" | "RIDE";
 export type BotStep = "START" | "KIND" | "FOOD_DETAILS" | "PICKUP" | "DROP" | "PARCEL_DETAILS" | "ASK_NAME" | "ASK_PAYER" | "CONFIRM" | "DONE" | FoodStep;
@@ -256,6 +256,18 @@ export async function step(
     const out = await liveStart(foodOpts.catalog, live, now);
     if (out) {
       s = { ...NEW_SESSION, updatedAt: now, absenceSentAt: s.absenceSentAt, keyword: "LIVE", kind: "FOOD", step: out.step as BotStep, food: out.food };
+      return { session: s, replies: out.replies, handoff: null };
+    }
+  }
+
+  // Nouvelle conversation d'un acheteur du live à qui le robot a écrit (numéro laissé) : son panier est repris tout
+  // de suite. S'il envoie déjà sa position, elle sert d'adresse de livraison.
+  if (s.step === "START" && foodOpts?.catalog?.liveCartByPhone && (msg.type === "location" || !keywordOf(text))) {
+    const found = await foodOpts.catalog.liveCartByPhone(foodOpts.phone, now).catch(() => null);
+    if (found) {
+      const out = liveCartOutcome(found);
+      s = { ...NEW_SESSION, updatedAt: now, absenceSentAt: s.absenceSentAt, keyword: "LIVE", kind: "FOOD", step: out.step as BotStep, food: out.food };
+      if (msg.type === "location") return foodTurn(s, "FOOD_DROP", msg as FoodInbound, now, foodOpts.catalog, foodOpts.phone);
       return { session: s, replies: out.replies, handoff: null };
     }
   }

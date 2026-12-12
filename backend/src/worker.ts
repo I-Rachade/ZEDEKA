@@ -42,7 +42,7 @@ import { runPartnerApi } from "./partnerApi.js";
 import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
 import { birdSender, birdTemplateSender } from "./bird.js";
-import type { LiveInvite } from "./liveSale.js";
+import { syncOpenLives, type LiveInvite } from "./liveSale.js";
 import { TiktokLive, tiktokReader } from "./liveReader.js";
 import { claudeAnalyzer } from "./liveIntent.js";
 import { parseBotMode } from "./routes/birdWebhook.js";
@@ -260,11 +260,16 @@ const liveInvite: LiveInvite | null = (() => {
     await send(phone, slug, vars);
   };
 })();
+const liveOpts = {
+  invite: liveInvite,
+  reader: config.TIKTOK_LIVE ? tiktokReader(config.TIKTOK_LIVE) : null,
+  analyzer: config.ANTHROPIC_API_KEY ? claudeAnalyzer(config.ANTHROPIC_API_KEY) : null,
+};
 createApp(prisma, {
   payments,
   liveInvite,
-  liveReader: config.TIKTOK_LIVE ? tiktokReader(config.TIKTOK_LIVE) : null,
-  liveAnalyzer: config.ANTHROPIC_API_KEY ? claudeAnalyzer(config.ANTHROPIC_API_KEY) : null,
+  liveReader: liveOpts.reader,
+  liveAnalyzer: liveOpts.analyzer,
   ...(config.BIRD_WEBHOOK_SECRET
     ? {
         whatsappBot: {
@@ -397,6 +402,8 @@ export default {
       // Une fois par heure : leasing de motos (rappels aux livreurs à partir de 7 h, retards signalés à l'équipe).
       // Toutes les 5 minutes : trajets scolaires du jour créés, et trajet pas commencé signalé à l'équipe.
       new Date(controller.scheduledTime).getUTCMinutes() % 5 === 2 ? runSchoolTrips(prisma, notifier).catch(cronFailed("transport scolaire")) : null,
+      // Chaque minute : lives TikTok en lecture automatique lus en arrière-plan (onglet Live fermé ou non).
+      syncOpenLives(prisma, liveOpts).catch(cronFailed("vente en live")),
       new Date(controller.scheduledTime).getUTCMinutes() === 10 ? remindLeases(prisma, notifier).catch(cronFailed("leasing")) : null,
       new Date(controller.scheduledTime).getUTCMinutes() === 20 ? remindCashRemit(prisma, notifier).catch(cronFailed("remise des espèces")) : null,
       // Le 1er du mois, une fois par heure (sans double facture) : frais de stockage du mois écoulé à l'entrepôt.

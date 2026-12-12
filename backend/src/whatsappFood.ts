@@ -43,6 +43,8 @@ export type FoodCatalog = {
   place: (input: PlaceInput) => Promise<Placed>;
   // Vente en live : panier préparé par le commerce pendant son live, retrouvé par son code (ZK1234).
   liveCart?: (code: string, now: Date) => Promise<LiveCartFound | { error: string } | null>;
+  // Panier du live de cet acheteur, à qui le robot a déjà écrit (numéro laissé pendant le live).
+  liveCartByPhone?: (phone: string, now: Date) => Promise<LiveCartFound | null>;
 };
 export type LiveCartFound = { code: string; restaurant: CatRestaurant; lines: FoodLine[] };
 
@@ -371,6 +373,11 @@ export async function liveStart(catalog: FoodCatalog, code: string, now: Date): 
   const found = await catalog.liveCart(code, now).catch(() => null);
   if (!found) return { step: "DONE", food: { ...NEW_FOOD, cart: [] }, replies: [{ text: LIVE_TEXTS.unknown(code) }] };
   if ("error" in found) return { step: "DONE", food: { ...NEW_FOOD, cart: [] }, replies: [{ text: found.error }] };
+  return liveCartOutcome(found);
+}
+
+// Panier repris : récapitulatif et demande de la position de livraison.
+export function liveCartOutcome(found: LiveCartFound): FoodOutcome {
   const food: FoodState = { ...NEW_FOOD, restaurant: found.restaurant, cart: found.lines, liveCode: found.code };
   const lines = found.lines.map((l) => `• ${l.quantity} × ${l.name}${l.label ? ` (${l.label})` : ""} : ${fmt(l.unit * l.quantity)}`);
   return {

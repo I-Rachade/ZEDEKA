@@ -2,11 +2,13 @@
 
 ## 2.0.0 (en cours)
 
-### Applications tablette : Zedeka Borne et Zedeka Avis
+### Vente en live : achat direct avec numéro, message privé TikTok sans numéro, lecture en arrière-plan
 
-- Deux nouvelles applications Android (et iOS) : **Zedeka Borne** (`com.zedeka.borne`) et **Zedeka Avis** (`com.zedeka.avis`), pour les tablettes posées dans le restaurant. Écran toujours allumé.
-- Premier lancement : coller le lien créé dans l'espace restaurant. La tablette le garde et se rouvre ensuite directement sur la borne ou la tablette d'avis ; un lien changé ou arrêté ramène à l'écran de départ.
-- Les APK sont construits avec les autres (7 applications).
+- Fonctionnement précisé par Rachade (12 déc. 2026). Un « je prends » crée toujours le panier et son code ZK. Avec un numéro laissé, le robot WhatsApp de Zedeka lance l'achat. Sans numéro, le vendeur envoie le code en message privé TikTok.
+- Le robot demande directement la position : l'acheteur à qui il a écrit n'a pas de code à retaper. Sa première réponse reprend son panier, et s'il envoie sa position, elle sert d'adresse (`liveCartByPhoneForBot`).
+- Rapport du live du vendeur : paniers sans numéro (bouton « Copier le message » avec le code), intéressés sans panier, lien vers le profil TikTok, bouton « Contacté ». Zedeka ne voit pas cette liste ; si un acheteur écrit à Zedeka, Zedeka répond.
+- Lecture des commentaires en arrière-plan : la tâche planifiée (chaque minute) lit les lives ouverts, même onglet fermé (`syncOpenLives`). Un curseur partagé évite les paniers en double.
+- Migration additive `0120_interesses_du_live.sql` (`contactedAt`, `contactedBy` sur `LiveCart` et `LiveComment`).
 
 ### Vente en live pour les marchands de colis
 

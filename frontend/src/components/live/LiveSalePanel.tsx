@@ -35,14 +35,15 @@ type Session = {
   readerError: string | null;
 };
 type Comment = { id: string; seq: number; buyer: string; nickname: string | null; text: string; intent: "BUY" | "CANCEL" | "QUESTION" | "OTHER"; phone: string | null; action: string | null; analyzer: string; createdAt: string };
-type Prospect = { buyer: string; nickname: string; phone: string | null; buy: number; questions: number; lastText: string };
+type Prospect = { buyer: string; nickname: string; phone: string | null; buy: number; questions: number; lastText: string; contactedAt?: string | null };
 type Terms = { mode: "COMMISSION" | "FIXED"; commissionRate: number; monthlyFee: number | null };
-type LiveView = { terms: Terms; whatsapp: string; inviteReady: boolean; readerReady: boolean; aiReady: boolean; session: Session | null; carts: Cart[]; products: Product[]; comments: Comment[] };
+type LiveView = { shop?: string; terms: Terms; whatsapp: string; inviteReady: boolean; readerReady: boolean; aiReady: boolean; session: Session | null; carts: Cart[]; products: Product[]; comments: Comment[] };
 type Report = {
+  session?: { id: string };
   totals: { carts: number; ordered: number; orderedAmount: number; open: number; openAmount: number; cancelled: number };
   ordered: Cart[];
   waitingWithPhone: Cart[];
-  toFollowUp: Cart[];
+  toFollowUp: (Cart & { contactedAt?: string | null })[];
   prospects?: Prospect[];
 };
 
@@ -234,7 +235,19 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
       <p className="text-sm text-stone-600">{tariff}</p>
       <ErrorNote message={action.error} />
 
-      {report && <LiveReport report={report} summary={summary} />}
+      {report && (
+        <LiveReport
+          report={report}
+          summary={summary}
+          shop={data.shop ?? ""}
+          whatsapp={prettyPhone(data.whatsapp)}
+          onContacted={async (buyer, done) => {
+            if (!report.session) return;
+            await fetcher(`/live-sales/sessions/${report.session.id}/contacted`, { method: "POST", body: { buyer, done } });
+            setReport(await fetcher<Report>(`/live-sales/sessions/${report.session.id}/report`));
+          }}
+        />
+      )}
 
       {!session ? (
         <form onSubmit={start} className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4">
@@ -275,7 +288,8 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
                 <span>
                   {t("Lire les commentaires du live automatiquement")}
                   <span className="block text-stone-500">
-                    {data.aiReady ? t("L'IA repère les « je prends » et crée les paniers.") : t("Les « je prends » sur un article reconnu créent les paniers tout seuls.")} {t("Compte TikTok obligatoire.")}
+                    {data.aiReady ? t("L'IA repère les « je prends » et crée les paniers.") : t("Les « je prends » sur un article reconnu créent les paniers tout seuls.")}{" "}
+                    {t("Avec un numéro, le robot WhatsApp de Zedeka lance l'achat. Sans numéro, le panier va dans votre rapport : envoyez le code en message privé TikTok.")} {t("Compte TikTok obligatoire.")}
                   </span>
                 </span>
               </label>
@@ -283,7 +297,7 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" checked={setup.phoneConsent} onChange={(e) => setSetup((s) => ({ ...s, phoneConsent: e.target.checked }))} className="mt-1" />
                   <span>
-                    {t("J'annonce dans le live : « Laisse ton numéro en commentaire pour recevoir ton code sur WhatsApp. »")}
+                    {t("J'annonce dans le live : « Laisse ton numéro en commentaire pour acheter directement sur WhatsApp. »")}
                     <span className="block text-stone-500">{t("Sans cette annonce, les numéros écrits en commentaire ne sont ni gardés ni utilisés.")}</span>
                   </span>
                 </label>
@@ -424,23 +438,66 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
   );
 }
 
-// Rapport de fin de live : ventes commandées, paniers en attente, acheteurs à relancer (sans numéro).
-function LiveReport({ report, summary }: { report: Report; summary: (c: Cart) => string }) {
+// Rapport de fin de live : ventes commandées, paniers en attente, et acheteurs à contacter en message privé TikTok
+// (décision de Rachade, 12 déc. 2026) : paniers sans numéro (on envoie le code) et intéressés sans panier.
+function LiveReport({
+  report,
+  summary,
+  shop,
+  whatsapp,
+  onContacted,
+}: {
+  report: Report;
+  summary: (c: Cart) => string;
+  shop: string;
+  whatsapp: string;
+  onContacted: (buyer: string, done: boolean) => Promise<void>;
+}) {
   const t = useT();
   const r = report.totals;
+  const [busy, setBusy] = useState<string | null>(null);
+  const dm = (code: string) =>
+    t("Bonjour ! Merci pour ton achat pendant le live de {shop}. Ton code : {code}. Écris ce code au WhatsApp de Zedeka, {whatsapp}, puis envoie ta position : on te livre.", { shop, code, whatsapp });
+  const contact = async (buyer: string, done: boolean) => {
+    setBusy(buyer);
+    try {
+      await onContacted(buyer, done);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const actions = (buyer: string, contacted: boolean, code?: string) => (
+    <span className="flex flex-wrap gap-2">
+      {code && (
+        <button type="button" className={buttonGhost} onClick={() => navigator.clipboard?.writeText(dm(code))}>
+          {t("Copier le message")}
+        </button>
+      )}
+      <a className={buttonGhost} href={`https://www.tiktok.com/@${encodeURIComponent(buyer)}`} target="_blank" rel="noreferrer">
+        {t("Profil TikTok")}
+      </a>
+      <button type="button" className={contacted ? buttonGhost : button} disabled={busy === buyer} onClick={() => contact(buyer, !contacted)}>
+        {contacted ? t("À recontacter") : t("Contacté")}
+      </button>
+    </span>
+  );
   return (
-    <div className="space-y-2 rounded-2xl border border-stone-200 bg-surface p-4">
+    <div className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4">
       <h2 className="font-semibold">{t("Rapport du live")}</h2>
       <p className="text-sm">
         {t("{n} panier(s) · {o} commandé(s) pour {oa} · {w} en attente pour {wa} · {c} annulé(s)", { n: r.carts, o: r.ordered, oa: fcfa(r.orderedAmount), w: r.open, wa: fcfa(r.openAmount), c: r.cancelled })}
       </p>
       {report.toFollowUp.length > 0 && (
         <div>
-          <p className="text-sm font-semibold">{t("À relancer (sans numéro, pas encore commandé)")}</p>
-          <ul className="text-sm text-stone-600">
+          <p className="text-sm font-semibold">{t("Sans numéro : envoyez-leur le code en message privé TikTok")}</p>
+          <ul className="divide-y divide-stone-100 text-sm">
             {report.toFollowUp.map((c) => (
-              <li key={c.id}>
-                {c.code} · @{c.buyer} · {summary(c)} · {fcfa(c.amount)}
+              <li key={c.id} className={`flex flex-wrap items-center gap-2 py-2 ${c.contactedAt ? "opacity-60" : ""}`}>
+                <span className="min-w-0 flex-1 basis-40 text-stone-700">
+                  <span className="font-mono font-bold">{c.code}</span> · @{c.buyer} · {summary(c)} · <span className="whitespace-nowrap">{fcfa(c.amount)}</span>
+                  {c.contactedAt && <span className="block text-xs text-emerald-700">{t("Contacté")}</span>}
+                </span>
+                {actions(c.buyer, !!c.contactedAt, c.code)}
               </li>
             ))}
           </ul>
@@ -448,12 +505,16 @@ function LiveReport({ report, summary }: { report: Report; summary: (c: Cart) =>
       )}
       {report.prospects && report.prospects.length > 0 && (
         <div>
-          <p className="text-sm font-semibold">{t("Acheteurs probables sans panier (lus dans les commentaires)")}</p>
-          <ul className="text-sm text-stone-600">
+          <p className="text-sm font-semibold">{t("Intéressés sans panier : proposez-leur le produit en message privé TikTok")}</p>
+          <ul className="divide-y divide-stone-100 text-sm">
             {report.prospects.map((p) => (
-              <li key={p.buyer}>
-                @{p.buyer}
-                {p.phone && <> · {p.phone}</>} · « {p.lastText} »
+              <li key={p.buyer} className={`flex flex-wrap items-center gap-2 py-2 ${p.contactedAt ? "opacity-60" : ""}`}>
+                <span className="min-w-0 flex-1 basis-40 text-stone-700">
+                  @{p.buyer}
+                  {p.phone && <> · {p.phone}</>} · « {p.lastText} »
+                  {p.contactedAt && <span className="block text-xs text-emerald-700">{t("Contacté")}</span>}
+                </span>
+                {actions(p.buyer, !!p.contactedAt)}
               </li>
             ))}
           </ul>

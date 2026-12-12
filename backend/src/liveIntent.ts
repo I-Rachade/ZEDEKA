@@ -101,7 +101,11 @@ function detailsFor(text: string, p: LiveProduct): { variantId?: string; choices
   return { ...(variantId ? { variantId } : {}), ...(choices.length ? { choices } : {}) };
 }
 
-export function keywordAnalysis(c: LiveCommentIn, products: LiveProduct[]): LiveAnalysis {
+// Expressions fixes, sans quantificateur imbriqué, sur un texte limité à 500 caractères (comme un commentaire TikTok).
+const MAX_TEXT = 500;
+
+export function keywordAnalysis(comment: LiveCommentIn, products: LiveProduct[]): LiveAnalysis {
+  const c = { ...comment, text: comment.text.slice(0, MAX_TEXT) };
   const t = norm(c.text);
   const phone = phoneIn(c.text);
   if (CANCEL.test(t)) return { seq: c.seq, intent: "CANCEL", items: [], phone };

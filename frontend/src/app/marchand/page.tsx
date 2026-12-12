@@ -55,7 +55,7 @@ export default function MerchantHome() {
         </Link>
       </header>
 
-      <MerchantTools />
+      <MerchantTools live={!!m.liveEnabled && m.active} />
 
       {!m.active && <p className="rounded-2xl bg-red-50 p-3 text-sm text-red-800">{t("Votre boutique est suspendue : contactez Zedeka pour envoyer de nouveaux colis.")}</p>}
 

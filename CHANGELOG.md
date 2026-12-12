@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Vente en live pour les marchands de colis
+
+- Le module « Vente en live » est aussi proposé aux boutiques de l'appli marchand (choix de Rachade, 12 déc. 2026). Zedeka l'allume par boutique dans le backoffice (Marchands, bouton « Live »), avec son tarif : commission sur les ventes du live (10 % par défaut) ou forfait mensuel.
+- Raccourci « Vente en live » sur l'accueil de l'appli marchand (`/marchand/live`), seulement si le module est allumé. Même écran que les commerces (`components/live/LiveSalePanel.tsx`) : les articles sont ceux du stock qui ont un prix.
+- Le client écrit son code ZK au WhatsApp de Zedeka, envoie sa position et son prénom. Le robot crée un colis du point de ramassage du marchand vers lui, payé à la livraison en espèces (articles et livraison) (`src/liveMerchant.ts`).
+- La commission du live est retenue sur le reversement du marchand (`merchantNet`). Pas de paiement avant la livraison (refusé par Rachade).
+- Migration `0119_vente_en_live_marchands.sql` : colonnes du module sur `Merchant` ; tables `LiveSession`, `LiveCart` et `LiveComment` reconstruites pour accepter un marchand (`merchantId`) à la place d'un commerce. Les lignes existantes sont recopiées.
+
 ### Vente en live, étape 2 : lecture automatique du live
 
 - Case « Lire les commentaires du live automatiquement » au lancement d'un live (compte TikTok obligatoire). Un lecteur tourne dans Cloudflare Containers, un par live (`live-reader/`, classe `TiktokLive` dans `src/liveReader.ts`), et s'arrête 10 min après la dernière demande.

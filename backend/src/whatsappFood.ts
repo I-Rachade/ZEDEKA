@@ -308,6 +308,9 @@ function showCart(food: FoodState, before = ""): FoodOutcome {
   };
 }
 
+// Panier du live d'un marchand de colis (src/liveMerchant.ts) : pas de carte à parcourir, le panier ne change pas.
+const fromMerchant = (food: FoodState) => !!food.restaurant?.id.startsWith("merchant:");
+
 function showRecap(food: FoodState): FoodOutcome {
   const sub = subtotalOf(food.cart);
   const fee = food.quote?.fee ?? 0;
@@ -330,7 +333,7 @@ function showRecap(food: FoodState): FoodOutcome {
         text: lines.join("\n"),
         buttons: [
           { slug: "confirm:yes", text: "Confirmer" },
-          { slug: "confirm:edit", text: "Modifier" },
+          ...(fromMerchant(food) ? [] : [{ slug: "confirm:edit", text: "Modifier" }]),
           { slug: "confirm:cancel", text: "Annuler" },
         ],
       },
@@ -358,6 +361,7 @@ export function liveCodeOf(text: string): string | null {
 export const LIVE_TEXTS = {
   unknown: (code: string) => `Je ne trouve pas le panier ${code}. Vérifie le code donné pendant le live, ou écris REPAS pour commander autrement.`,
   found: (name: string) => `Bonjour ! Voici ton panier du live de *${name}* :`,
+  placedMerchant: "Merci ! Ta commande est envoyée au vendeur. Un livreur Zedeka la récupère et te la livre.",
 };
 
 // Panier d'une vente en live : le client écrit le code donné pendant le live, le robot reprend le panier et demande
@@ -530,7 +534,7 @@ export async function foodStep(step: FoodStep, prev: FoodState, msg: FoodInbound
     case "FOOD_CONFIRM": {
       const slug = msg.type === "choice" ? msg.slug : "";
       const t = msg.type === "text" ? norm(msg.text) : "";
-      if (slug === "confirm:edit" || t === "modifier") return showCart(food);
+      if ((slug === "confirm:edit" || t === "modifier") && !fromMerchant(food)) return showCart(food);
       if (slug === "confirm:cancel" || t === "annuler" || t === "non") return { step: "DONE", food: { ...NEW_FOOD, cart: [] }, replies: [{ text: FOOD_TEXTS.cancelled }] };
       if (!(slug === "confirm:yes" || t === "confirmer" || t === "oui" || t === "ok")) return miss(showRecap(food));
       if (!ctx.drop) return { step: "FOOD_DROP", food, replies: [{ text: `${FOOD_TEXTS.askDrop} ${HOW_TO_SEND}` }] };
@@ -563,7 +567,7 @@ export async function foodStep(step: FoodStep, prev: FoodState, msg: FoodInbound
       return {
         step: "DONE",
         food: { ...food, cart: [] },
-        replies: [{ text: `${FOOD_TEXTS.placed}\nCode : *${placed.code}*\nTotal : ${fmt(placed.total)}, ${FOOD_TEXTS.payment.toLowerCase()}\nSuis ta commande ici : ${placed.trackUrl}` }],
+        replies: [{ text: `${fromMerchant(food) ? LIVE_TEXTS.placedMerchant : FOOD_TEXTS.placed}\nCode : *${placed.code}*\nTotal : ${fmt(placed.total)}, ${FOOD_TEXTS.payment.toLowerCase()}\nSuis ta commande ici : ${placed.trackUrl}` }],
         done: "placed",
       };
     }

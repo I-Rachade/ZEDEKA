@@ -34,6 +34,10 @@ export function adminMerchantsRouter(prisma: PrismaClient) {
           active: true,
           pickupRequestedAt: true,
           createdAt: true,
+          liveEnabled: true,
+          liveFeeMode: true,
+          liveCommissionRate: true,
+          liveMonthlyFee: true,
           customer: { select: { name: true, email: true } },
         },
       }),
@@ -59,10 +63,25 @@ export function adminMerchantsRouter(prisma: PrismaClient) {
     );
   });
 
-  // Suspendre ou réactiver une boutique (plus d'envois tant qu'elle est suspendue).
+  // Suspendre ou réactiver une boutique (plus d'envois tant qu'elle est suspendue) ; module « Vente en live » et son
+  // tarif (commission sur les ventes du live, 10 % par défaut, ou forfait mensuel).
   router.patch(
     "/merchants/:id",
-    write(z.object({ active: z.boolean() }), (data, id) => prisma.merchant.update({ where: { id }, data: { active: data.active }, select: { id: true, active: true } })),
+    write(
+      z.object({
+        active: z.boolean().optional(),
+        liveEnabled: z.boolean().optional(),
+        liveFeeMode: z.enum(["COMMISSION", "FIXED"]).optional(),
+        liveCommissionRate: z.number().int().min(0).max(50).optional(),
+        liveMonthlyFee: z.number().int().min(0).max(10_000_000).nullable().optional(),
+      }),
+      (data, id) =>
+        prisma.merchant.update({
+          where: { id },
+          data,
+          select: { id: true, active: true, liveEnabled: true, liveFeeMode: true, liveCommissionRate: true, liveMonthlyFee: true },
+        }),
+    ),
   );
 
   // Détail des colis livrés à reverser à une boutique.

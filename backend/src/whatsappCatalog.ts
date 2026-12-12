@@ -17,12 +17,13 @@ import { parcelRoadKm } from "./roadDistance.js";
 import { quoteTrip, type RoutingConfig } from "./routes/zedApp.js";
 import { advanceRide, RIDE_OPEN, rideCode } from "./zed.js";
 import { liveCartForBot } from "./liveSale.js";
+import { merchantIdOf, placeMerchantLive, quoteMerchantLive } from "./liveMerchant.js";
 
 // Création de la commande : une route publique du même Worker (POST /api/orders pour un repas, /api/parcels pour un
 // colis), avec les mêmes contrôles que l'appli. Renvoie le corps JSON de la réponse et son statut.
 export type OrderPoster = (body: unknown, phone: string, path?: "/api/orders" | "/api/parcels") => Promise<{ status: number; json: Record<string, unknown> }>;
 
-export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPoster; frontendOrigin: string }): FoodCatalog {
+export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPoster; frontendOrigin: string; notifier?: Notifier | null }): FoodCatalog {
   return {
     async restaurants(now) {
       const rows = await prisma.restaurant.findMany({
@@ -36,6 +37,7 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
     },
 
     async menu(restaurantId) {
+      if (merchantIdOf(restaurantId)) return [];
       const [items, everywhere] = await Promise.all([
         prisma.menuItem.findMany({
           where: { restaurantId, available: true, onSiteOnly: false, OR: [{ stock: null }, { stock: { gt: 0 } }] },
@@ -75,6 +77,9 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
 
     // Même calcul que la commande : distance par la route du restaurant au client, tarif repas des réglages.
     async quote(restaurantId, drop: LatLng) {
+      // Panier du live d'un marchand de colis : livraison depuis son point de ramassage, tarif colis.
+      const merchantId = merchantIdOf(restaurantId);
+      if (merchantId) return quoteMerchantLive(prisma, merchantId, drop);
       const [r, settings] = await Promise.all([
         prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { latitude: true, longitude: true, zone: true } }),
         getSettings(prisma),
@@ -87,6 +92,11 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
     liveCart: (code, now) => liveCartForBot(prisma, code, now),
 
     async place(input: PlaceInput): Promise<Placed> {
+      const merchantId = merchantIdOf(input.restaurantSlug);
+      if (merchantId) {
+        if (!input.liveCode) return { error: "Panier du live introuvable" };
+        return placeMerchantLive(prisma, merchantId, { code: input.liveCode, customerName: input.customerName, customerPhone: input.customerPhone, drop: input.drop, note: input.note }, { frontendOrigin: opts.frontendOrigin, notifier: opts.notifier });
+      }
       const zoneId = (await zoneForPoint(prisma, input.drop).catch(() => null)) ?? undefined;
       const { status, json } = await opts.postOrder(
         {

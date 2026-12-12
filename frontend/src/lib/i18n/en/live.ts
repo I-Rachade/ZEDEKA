@@ -64,6 +64,13 @@ const en: Record<string, string> = {
   "panier annulé": "basket cancelled",
   "numéro ajouté au panier": "number added to the basket",
   "à noter à la main": "to note by hand",
+  // Vente en live des marchands (/marchand/live) et réglage dans /admin/marchands.
+  "Non": "No",
+  "Live": "Live",
+  "Pendant un live TikTok, la boutique note les acheteurs ; chacun reçoit un code à écrire au WhatsApp de Zedeka, qui livre le colis et encaisse.": "During a TikTok live, the shop notes its buyers; each one gets a code to send to Zedeka's WhatsApp, and Zedeka delivers the parcel and collects the payment.",
+  "La vente en live n'est pas activée pour votre boutique. Contactez Zedeka pour l'activer.": "Live selling isn't enabled for your shop. Contact Zedeka to enable it.",
+  "Pendant votre live TikTok, notez chaque acheteur et ses articles. Lisez-lui son code : il l'écrit au WhatsApp de Zedeka, qui lui demande sa position. Un livreur Zedeka ramasse le colis chez vous et encaisse à la livraison.": "During your TikTok live, note each buyer and their items. Read them their code: they send it to Zedeka's WhatsApp, which asks for their location. A Zedeka rider picks up the parcel from you and collects payment on delivery.",
+  "Aucun article vendable : ajoutez des articles avec un prix dans votre stock.": "No items to sell: add items with a price to your stock.",
 };
 
 export default en;

@@ -112,9 +112,50 @@ export function liveSellable(i: MenuRow): boolean {
   return i.available && !i.onSiteOnly && (i.stock === null || i.stock > 0) && !requiredGroupsOf(i.requiredGroups).length && !i.unitName?.trim();
 }
 
-async function liveMenu(prisma: PrismaClient, restaurantId: string): Promise<MenuRow[]> {
+// Vendeur du live : un commerce (restaurant ou boutique, carte du commerce) ou un marchand de colis de l'appli
+// marchand (ses articles en stock, avec un prix de vente).
+export type LiveOwner = { kind: "RESTAURANT" | "MERCHANT"; id: string };
+export const ownerKey = (o: LiveOwner) => (o.kind === "MERCHANT" ? { merchantId: o.id } : { restaurantId: o.id });
+export const ownerOfRow = (r: { restaurantId: string | null; merchantId: string | null }): LiveOwner =>
+  r.merchantId ? { kind: "MERCHANT", id: r.merchantId } : { kind: "RESTAURANT", id: r.restaurantId ?? "" };
+
+async function ownerProfile(prisma: PrismaClient, o: LiveOwner) {
+  const select = { liveEnabled: true, liveFeeMode: true, liveCommissionRate: true, liveMonthlyFee: true } as const;
+  if (o.kind === "MERCHANT") {
+    const m = await prisma.merchant.findUniqueOrThrow({ where: { id: o.id }, select: { ...select, shopName: true } });
+    return { ...m, name: m.shopName };
+  }
+  return prisma.restaurant.findUniqueOrThrow({ where: { id: o.id }, select: { ...select, name: true } });
+}
+
+// Articles d'un marchand : son stock (entrepôt et boutique) avec un prix de vente, sans variante ni choix.
+async function merchantMenu(prisma: PrismaClient, merchantId: string): Promise<MenuRow[]> {
+  const rows = await prisma.stockItem.findMany({
+    where: { merchantId, archivedAt: null, price: { not: null } },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, price: true, quantity: true, shopQuantity: true },
+  });
+  return rows.map((i) => ({
+    id: i.id,
+    name: i.name,
+    price: i.price ?? 0,
+    category: null,
+    imageUrl: null,
+    available: true,
+    onSiteOnly: false,
+    stock: Math.max(0, i.quantity) + Math.max(0, i.shopQuantity),
+    options: [],
+    requiredGroups: [],
+    unitName: null,
+    variants: [],
+  }));
+}
+
+async function liveMenu(prisma: PrismaClient, owner: LiveOwner | string): Promise<MenuRow[]> {
+  const o: LiveOwner = typeof owner === "string" ? { kind: "RESTAURANT", id: owner } : owner;
+  if (o.kind === "MERCHANT") return merchantMenu(prisma, o.id);
   const rows = await prisma.menuItem.findMany({
-    where: { restaurantId },
+    where: { restaurantId: o.id },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: {
       id: true,
@@ -214,8 +255,9 @@ export async function liveCartForBot(prisma: PrismaClient, code: string, now: Da
   });
   if (!cart || cart.status === "CANCELLED") return null;
   if (cart.status === "ORDERED") return { error: `Le panier ${code} est déjà commandé${cart.orderCode ? ` (commande ${cart.orderCode})` : ""}. Notre équipe te répond ici si besoin.` };
+  if (cart.merchantId) return merchantCartForBot(prisma, cart, code);
   const r = await prisma.restaurant.findFirst({
-    where: { id: cart.restaurantId, active: true, deletedAt: null, liveEnabled: true },
+    where: { id: cart.restaurantId ?? "", active: true, deletedAt: null, liveEnabled: true },
     select: { id: true, slug: true, name: true, minOrderAmount: true, deliveryTimeMin: true, deliveryTimeMax: true },
   });
   if (!r) return { error: `Le panier ${code} n'est plus disponible. Notre équipe te répond ici.` };
@@ -227,6 +269,30 @@ export async function liveCartForBot(prisma: PrismaClient, code: string, now: Da
   }
   const restaurant: CatRestaurant = { id: r.id, slug: r.slug, name: r.name, minOrder: 0, delay: `${r.deliveryTimeMin}–${r.deliveryTimeMax} min` };
   return { code, restaurant, lines: priced.lines };
+}
+
+// Panier d'un marchand de colis : le robot le reprend comme un panier de commerce ; l'identifiant « merchant:… »
+// dit au catalogue du robot de chiffrer et de créer un colis du marchand vers l'acheteur (src/liveMerchant.ts).
+export const MERCHANT_PREFIX = "merchant:";
+async function merchantCartForBot(prisma: PrismaClient, cart: { items: string; merchantId: string | null }, code: string): Promise<LiveCartFound | { error: string }> {
+  const m = await prisma.merchant.findFirst({ where: { id: cart.merchantId ?? "", active: true, liveEnabled: true }, select: { id: true, shopName: true } });
+  if (!m) return { error: `Le panier ${code} n'est plus disponible. Notre équipe te répond ici.` };
+  let priced;
+  try {
+    priced = priceLiveLines(parseLines(cart.items), await merchantMenu(prisma, m.id));
+  } catch (e) {
+    return { error: `Un article du panier ${code} n'est plus disponible (${(e as Error).message}). Notre équipe te répond ici.` };
+  }
+  return { code, restaurant: { id: `${MERCHANT_PREFIX}${m.id}`, slug: `${MERCHANT_PREFIX}${m.id}`, name: m.shopName, minOrder: 0, delay: "" }, lines: priced.lines };
+}
+
+// Panier ouvert d'un marchand, chiffré avec son stock : pour créer le colis.
+export async function merchantLiveCart(prisma: PrismaClient, merchantId: string, code: string, now: Date) {
+  const cart = await prisma.liveCart.findFirst({
+    where: { code, merchantId, status: "OPEN", createdAt: { gt: new Date(now.getTime() - LIVE_CART_TTL_MS) } },
+  });
+  if (!cart) return null;
+  return { cart, priced: priceLiveLines(parseLines(cart.items), await merchantMenu(prisma, merchantId)) };
 }
 
 // Commande créée avec un code de live : le panier doit être ouvert, de ce commerce, et le module allumé.
@@ -298,10 +364,15 @@ export function liveProspects(comments: ProspectComment[], carts: { buyer: strin
 
 export function liveSaleRouter(
   prisma: PrismaClient,
-  me: (res: Response) => string,
+  ownerOf: (res: Response) => string | LiveOwner,
   opts: { whatsapp: () => Promise<string>; invite?: LiveInvite | null; reader?: LiveReaderFactory | null; analyzer?: LiveAnalyzer | null; aiReady?: boolean },
 ) {
   const router = Router();
+  const own = (res: Response): LiveOwner => {
+    const o = ownerOf(res);
+    return typeof o === "string" ? { kind: "RESTAURANT", id: o } : o;
+  };
+  const key = (res: Response) => ownerKey(own(res));
   const fail = (res: Response, e: unknown) => {
     if (e instanceof LiveError) res.status(e.status).json({ error: e.message });
     else throw e;
@@ -310,7 +381,7 @@ export function liveSaleRouter(
   // Envoi du code par WhatsApp, une fois par panier, s'il a un numéro et qu'un modèle est configuré.
   const invite = async <C extends { id: string; code: string; buyerPhone: string | null; invitedAt: Date | null; status: string }>(cart: C): Promise<C> => {
     if (!opts.invite || !cart.buyerPhone || cart.invitedAt || cart.status !== "OPEN") return cart;
-    const r = await prisma.restaurant.findUniqueOrThrow({ where: { id: (cart as unknown as { restaurantId: string }).restaurantId }, select: { name: true } });
+    const r = await ownerProfile(prisma, ownerOfRow(cart as unknown as { restaurantId: string | null; merchantId: string | null }));
     try {
       await opts.invite(cart.buyerPhone, { boutique: r.name, code: cart.code });
       return (await prisma.liveCart.update({ where: { id: cart.id }, data: { invitedAt: new Date(), inviteError: null } })) as unknown as C;
@@ -365,7 +436,7 @@ export function liveSaleRouter(
     const fresh = poll.comments.filter((c) => poll.restarted || c.seq > s.lastSeq);
     let actions = 0;
     if (fresh.length) {
-      const menu = await liveMenu(prisma, s.restaurantId);
+      const menu = await liveMenu(prisma, ownerOfRow(s));
       const products = liveProducts(menu, parseIds(s.itemIds));
       const analyzer = opts.analyzer ?? keywordAnalyzer;
       for (let i = 0; i < fresh.length; i += ANALYZE_BATCH) {
@@ -429,7 +500,7 @@ export function liveSaleRouter(
           const created = await prisma.liveCart.create({
             data: {
               sessionId: s.id,
-              restaurantId: s.restaurantId,
+              ...ownerKey(ownerOfRow(s)),
               code: await newLiveCode(prisma),
               buyer,
               buyerPhone: phone ?? (await knownPhone(buyer)),
@@ -456,24 +527,23 @@ export function liveSaleRouter(
       rows.push({ seq: c.seq, buyer, nickname: c.nickname.slice(0, 60) || buyer, text: c.text.slice(0, 500), intent: a.intent, items: JSON.stringify(a.items), phone, cartId, action });
     }
     for (let i = 0; i < rows.length; i += COMMENT_ROWS_PER_INSERT) {
-      await prisma.liveComment.createMany({ data: rows.slice(i, i + COMMENT_ROWS_PER_INSERT).map((r) => ({ ...r, sessionId: s.id, restaurantId: s.restaurantId, analyzer: by })) });
+      await prisma.liveComment.createMany({ data: rows.slice(i, i + COMMENT_ROWS_PER_INSERT).map((r) => ({ ...r, sessionId: s.id, ...ownerKey(ownerOfRow(s)), analyzer: by })) });
     }
     return actions;
   };
 
   // Live en cours, ses paniers, les articles vendables et le tarif du module.
   router.get("/", async (_req, res) => {
-    const id = me(res);
     const now = new Date();
     const [r, session, menu, whatsapp] = await Promise.all([
-      prisma.restaurant.findUniqueOrThrow({ where: { id }, select: { liveFeeMode: true, liveCommissionRate: true, liveMonthlyFee: true } }),
-      prisma.liveSession.findFirst({ where: { restaurantId: id, status: "OPEN" }, orderBy: { startedAt: "desc" } }),
-      liveMenu(prisma, id),
+      ownerProfile(prisma, own(res)),
+      prisma.liveSession.findFirst({ where: { ...key(res), status: "OPEN" }, orderBy: { startedAt: "desc" } }),
+      liveMenu(prisma, own(res)),
       opts.whatsapp(),
     ]);
     // Paniers du live en cours, sinon ceux des dernières 48 heures (clients qui écrivent après le live).
     const carts = await prisma.liveCart.findMany({
-      where: session ? { sessionId: session.id } : { restaurantId: id, createdAt: { gt: new Date(now.getTime() - LIVE_CART_TTL_MS) } },
+      where: session ? { sessionId: session.id } : { ...key(res), createdAt: { gt: new Date(now.getTime() - LIVE_CART_TTL_MS) } },
       orderBy: { createdAt: "desc" },
       take: 200,
     });
@@ -511,10 +581,10 @@ export function liveSaleRouter(
       return;
     }
     const now = new Date();
-    for (const old of await prisma.liveSession.findMany({ where: { restaurantId: me(res), status: "OPEN" } })) await stopReader(old);
-    await prisma.liveSession.updateMany({ where: { restaurantId: me(res), status: "OPEN" }, data: { status: "CLOSED", endedAt: now } });
+    for (const old of await prisma.liveSession.findMany({ where: { ...key(res), status: "OPEN" } })) await stopReader(old);
+    await prisma.liveSession.updateMany({ where: { ...key(res), status: "OPEN" }, data: { status: "CLOSED", endedAt: now } });
     let s = await prisma.liveSession.create({
-      data: { restaurantId: me(res), title: d.title || null, tiktokHandle: handle, itemIds: JSON.stringify(d.itemIds), autoRead: !!d.autoRead, phoneConsent: !!d.phoneConsent },
+      data: { ...key(res), title: d.title || null, tiktokHandle: handle, itemIds: JSON.stringify(d.itemIds), autoRead: !!d.autoRead, phoneConsent: !!d.phoneConsent },
     });
     if (s.autoRead) s = await startReader(s);
     res.status(201).json({ ...s, itemIds: d.itemIds });
@@ -527,7 +597,7 @@ export function liveSaleRouter(
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
-    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, restaurantId: me(res) } });
+    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, ...key(res) } });
     if (!s) {
       res.status(404).json({ error: "Live introuvable" });
       return;
@@ -556,7 +626,7 @@ export function liveSaleRouter(
 
   // Fin du live : les paniers restent valables 48 heures.
   router.post("/sessions/:id/stop", async (req, res) => {
-    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, restaurantId: me(res) } });
+    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, ...key(res) } });
     if (!s) {
       res.status(404).json({ error: "Live introuvable" });
       return;
@@ -569,7 +639,7 @@ export function liveSaleRouter(
   // Lecture du live : le panneau du vendeur appelle cette adresse toutes les quelques secondes. Nouveaux commentaires
   // lus, analysés, et paniers créés, complétés ou annulés.
   router.post("/sessions/:id/sync", async (req, res) => {
-    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, restaurantId: me(res) } });
+    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, ...key(res) } });
     if (!s) {
       res.status(404).json({ error: "Live introuvable" });
       return;
@@ -589,14 +659,14 @@ export function liveSaleRouter(
       return;
     }
     try {
-      const session = await prisma.liveSession.findFirst({ where: { restaurantId: me(res), status: "OPEN" }, orderBy: { startedAt: "desc" } });
+      const session = await prisma.liveSession.findFirst({ where: { ...key(res), status: "OPEN" }, orderBy: { startedAt: "desc" } });
       if (!session) throw new LiveError(409, "Lancez d'abord le live");
-      const priced = priceLiveLines(parsed.data.items, await liveMenu(prisma, me(res)));
+      const priced = priceLiveLines(parsed.data.items, await liveMenu(prisma, own(res)));
       const buyerPhone = buyerPhoneOf(parsed.data.buyerPhone, parsed.data.consent) ?? null;
       const cart = await prisma.liveCart.create({
         data: {
           sessionId: session.id,
-          restaurantId: me(res),
+          ...key(res),
           code: await newLiveCode(prisma),
           buyer: parsed.data.buyer.replace(/^@/, ""),
           buyerPhone,
@@ -617,7 +687,7 @@ export function liveSaleRouter(
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
-    const cart = await prisma.liveCart.findFirst({ where: { id: req.params.id, restaurantId: me(res) } });
+    const cart = await prisma.liveCart.findFirst({ where: { id: req.params.id, ...key(res) } });
     if (!cart) {
       res.status(404).json({ error: "Panier introuvable" });
       return;
@@ -626,7 +696,7 @@ export function liveSaleRouter(
       if (cart.status === "ORDERED") throw new LiveError(409, "Panier déjà commandé : il ne change plus");
       const d = parsed.data;
       const buyerPhone = buyerPhoneOf(d.buyerPhone, d.consent);
-      const priced = d.items ? priceLiveLines(d.items, await liveMenu(prisma, me(res))) : null;
+      const priced = d.items ? priceLiveLines(d.items, await liveMenu(prisma, own(res))) : null;
       // Panier annulé puis repris : son code a pu être donné à un autre acheteur entre-temps.
       const reopened = d.status === "OPEN" && cart.status !== "OPEN";
       const taken = reopened && (await prisma.liveCart.findFirst({ where: { code: cart.code, status: "OPEN", id: { not: cart.id } }, select: { id: true } }));
@@ -648,7 +718,7 @@ export function liveSaleRouter(
 
   // Rapport de fin de live : ventes commandées, paniers en attente (avec ou sans numéro), annulés.
   router.get("/sessions/:id/report", async (req, res) => {
-    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, restaurantId: me(res) } });
+    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, ...key(res) } });
     if (!s) {
       res.status(404).json({ error: "Live introuvable" });
       return;

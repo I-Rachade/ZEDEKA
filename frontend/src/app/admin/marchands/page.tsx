@@ -7,6 +7,7 @@ import DataTable from "@/components/panel/DataTable";
 import { fcfa } from "@/lib/api";
 import { adminFetch, formatTime, roleOf, telLink, useStaff, whatsappLink } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
+import { input } from "@/components/panel/ui";
 import { button, buttonGhost, Card, ErrorNote, Loading, PageHeader, StatTile, Tabs } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
 
@@ -23,6 +24,10 @@ type MerchantRow = {
   pickupTime: string | null;
   payoutPhone: string | null;
   active: boolean;
+  liveEnabled: boolean;
+  liveFeeMode: "COMMISSION" | "FIXED";
+  liveCommissionRate: number;
+  liveMonthlyFee: number | null;
   pickupRequestedAt: string | null;
   createdAt: string;
   sent30d: number;
@@ -42,6 +47,7 @@ export default function MerchantsAdminPage() {
   const [tab, setTab] = useState<"boutiques" | "reversements">("boutiques");
   const { data, error, reload } = useAdmin<MerchantRow[]>("/merchants");
   const { error: actionError, run } = useAction();
+  const [liveEdit, setLiveEdit] = useState<MerchantRow | null>(null);
 
   const toPay = data?.filter((m) => m.balanceCount > 0) ?? [];
   const recentPickups = data?.filter((m) => m.pickupRequestedAt && Date.now() - new Date(m.pickupRequestedAt).getTime() < 6 * 3600_000) ?? [];
@@ -54,6 +60,22 @@ export default function MerchantsAdminPage() {
   async function toggle(m: MerchantRow) {
     if (await run(() => adminFetch(`/merchants/${m.id}`, { method: "PATCH", body: { active: !m.active } }))) reload();
   }
+
+  // Module « Vente en live » de la boutique et son tarif (commission sur les ventes du live ou forfait mensuel).
+  async function saveLive(m: MerchantRow, f: FormData) {
+    const body = {
+      liveEnabled: f.get("liveEnabled") === "on",
+      liveFeeMode: f.get("liveFeeMode") === "FIXED" ? "FIXED" : "COMMISSION",
+      liveCommissionRate: Number(f.get("liveCommissionRate") ?? 10) || 0,
+      liveMonthlyFee: String(f.get("liveMonthlyFee") ?? "").trim() ? Number(f.get("liveMonthlyFee")) : null,
+    };
+    if (await run(() => adminFetch(`/merchants/${m.id}`, { method: "PATCH", body }))) {
+      setLiveEdit(null);
+      reload();
+    }
+  }
+  const liveLabel = (m: MerchantRow) =>
+    !m.liveEnabled ? t("Non") : m.liveFeeMode === "FIXED" ? `${m.liveMonthlyFee != null ? fcfa(m.liveMonthlyFee) : "–"} / ${t("mois")}` : `${m.liveCommissionRate} %`;
 
   return (
     <div>
@@ -70,6 +92,46 @@ export default function MerchantsAdminPage() {
         <StatTile label="À reverser" value={data ? fcfa(toPay.reduce((s, m) => s + m.balance, 0)) : "–"} hint={`${toPay.length} ${t("boutique(s)")}`} icon="wallet" />
       </div>
       <ErrorNote message={error ?? actionError} />
+      {liveEdit && (
+        <Card>
+          <form
+            key={liveEdit.id}
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveLive(liveEdit, new FormData(e.currentTarget));
+            }}
+            className="mb-4 grid gap-3 text-sm sm:grid-cols-2"
+          >
+            <p className="font-semibold sm:col-span-2">
+              {t("Vente en live")} · {liveEdit.shopName}
+            </p>
+            <label className="flex items-center gap-2 sm:col-span-2">
+              <input type="checkbox" name="liveEnabled" defaultChecked={liveEdit.liveEnabled} />
+              {t("Pendant un live TikTok, la boutique note les acheteurs ; chacun reçoit un code à écrire au WhatsApp de Zedeka, qui livre le colis et encaisse.")}
+            </label>
+            <select name="liveFeeMode" defaultValue={liveEdit.liveFeeMode} className={input} aria-label={t("Tarif de la vente en live")}>
+              <option value="COMMISSION">{t("Commission sur les ventes du live")}</option>
+              <option value="FIXED">{t("Forfait mensuel")}</option>
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <label>
+                {t("Commission (%)")}
+                <input name="liveCommissionRate" type="number" min={0} max={50} defaultValue={liveEdit.liveCommissionRate} className={input} />
+              </label>
+              <label>
+                {t("Forfait (F / mois)")}
+                <input name="liveMonthlyFee" type="number" min={0} max={1000000} defaultValue={liveEdit.liveMonthlyFee ?? ""} className={input} />
+              </label>
+            </div>
+            <span className="flex gap-2 sm:col-span-2">
+              <button className={button}>{t("Enregistrer")}</button>
+              <button type="button" className={buttonGhost} onClick={() => setLiveEdit(null)}>
+                {t("Annuler")}
+              </button>
+            </span>
+          </form>
+        </Card>
+      )}
       <Card>
         <Tabs
           tabs={[
@@ -123,6 +185,7 @@ export default function MerchantsAdminPage() {
                     </span>
                   ),
                 },
+                { header: "Vente en live", cell: (m) => <span className="text-sm">{liveLabel(m)}</span> },
                 { header: "Colis (30 j)", align: "right", cell: (m) => `${m.sent30d} · ${m.open} ${t("en cours")}` },
                 {
                   header: "À reverser",
@@ -152,6 +215,9 @@ export default function MerchantsAdminPage() {
                           {t("Reverser")}
                         </button>
                       )}
+                      <button className={buttonGhost} onClick={() => setLiveEdit(m)}>
+                        {t("Live")}
+                      </button>
                       <button className={buttonGhost} onClick={() => toggle(m)}>
                         {m.active ? t("Suspendre") : t("Réactiver")}
                       </button>

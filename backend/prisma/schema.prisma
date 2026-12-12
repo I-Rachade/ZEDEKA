@@ -1320,6 +1320,12 @@ model Merchant {
   storeReviewedAt      DateTime?
   storeReviewedBy      String?
   storeNote            String? // motif du refus ou de la suspension, montré au marchand
+  // Vente en live (src/liveSale.ts), comme les commerces : module à allumer et tarif (commission ou forfait).
+  liveEnabled          Boolean           @default(false)
+  liveFeeMode          String            @default("COMMISSION")
+  liveCommissionRate   Int               @default(10)
+  liveMonthlyFee       Int?
+  liveSessions         LiveSession[]
 
   @@index([storeStatus])
 }
@@ -2799,8 +2805,11 @@ model WhatsappBotEvent {
 // jour (JSON). status : OPEN ou CLOSED.
 model LiveSession {
   id              String        @id @default(cuid())
-  restaurant      Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  restaurantId    String
+  // Un commerce (restaurant ou boutique) OU un marchand de colis de l'appli marchand.
+  restaurant      Restaurant?   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId    String?
+  merchant        Merchant?     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchantId      String?
   title           String?
   tiktokHandle    String?
   itemIds         String        @default("[]")
@@ -2819,6 +2828,7 @@ model LiveSession {
   comments        LiveComment[]
 
   @@index([restaurantId, status])
+  @@index([merchantId, status])
 }
 
 // Panier d'un acheteur pendant un live. code : ZK + 4 chiffres, unique parmi les paniers ouverts des 48 dernières
@@ -2827,7 +2837,8 @@ model LiveCart {
   id           String      @id @default(cuid())
   session      LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   sessionId    String
-  restaurantId String
+  restaurantId String?
+  merchantId   String?
   code         String
   buyer        String
   buyerPhone   String? // numéro laissé par l'acheteur, qui a accepté d'être contacté sur WhatsApp (+228…)
@@ -2844,6 +2855,7 @@ model LiveCart {
 
   @@index([code, status])
   @@index([restaurantId, createdAt])
+  @@index([merchantId, createdAt])
   @@index([sessionId])
 }
 
@@ -2854,7 +2866,8 @@ model LiveComment {
   id           String      @id @default(cuid())
   session      LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   sessionId    String
-  restaurantId String
+  restaurantId String?
+  merchantId   String?
   seq          Int
   buyer        String
   nickname     String?

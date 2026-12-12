@@ -11,6 +11,8 @@ sur les stores. Seul ce qui touche au téléphone (icône, permissions, plugins 
 | Restaurant | `restaurant/` | `https://zedeka.poinderecharge.com/restaurant` | `com.zedeka.restaurant` |
 | Admin | `admin/` | `https://zedeka.poinderecharge.com/admin` | `com.zedeka.admin` |
 | Marchand | `marchand/` | `https://zedeka.poinderecharge.com/marchand` | `com.zedeka.marchand` |
+| Borne | `borne/` | `https://zedeka.poinderecharge.com/borne` (lien de la borne gardé sur la tablette) | `com.zedeka.borne` |
+| Avis | `avis/` | `https://zedeka.poinderecharge.com/avis` (lien de la tablette d'avis gardé sur la tablette) | `com.zedeka.avis` |
 | Agent MDM | `agent-mdm/` | application native, parc mobile `zedeka-mdm.poinderecharge.com` (voir `agent-mdm/README.md`) | `com.zedeka.mdm` |
 
 L'identifiant ne peut plus changer une fois l'application publiée.
@@ -35,6 +37,13 @@ Les alertes de l'équipe (nouvelle commande, demande, restaurant fermé…) pass
 `com.zedeka.admin` est enregistrée dans le projet Firebase (voir « Brancher Firebase », étape 2) : on les active depuis
 la cloche du back-office, le jeton est enregistré par `POST /api/admin/push/native`. Tant que ce n'est pas fait,
 l'application fonctionne et le fil de notifications du back-office reste disponible, sans alerte téléphone verrouillé.
+
+## Applications tablette : borne de commande et tablette d'avis
+
+Coques identiques, pour une tablette posée au comptoir ou à la sortie. L'écran reste allumé tant que l'application est
+ouverte, pas de permission de position ni d'alerte. Au premier lancement, `/borne` ou `/avis` demande de coller le lien
+créé dans l'espace restaurant (Tables et QR codes, ou Avis clients) ; il est gardé sur la tablette, qui rouvre ensuite
+directement la borne ou la tablette d'avis. Un lien changé ou arrêté ramène à cet écran ; `?changer` force un autre lien.
 
 ## Application marchand (e-commerce)
 

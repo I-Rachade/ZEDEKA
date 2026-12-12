@@ -113,6 +113,14 @@ const en: Record<string, string> = {
   "Pièce choisie en nombre (ex. boule ; vide : plat normal)": "Piece chosen by number (e.g. ball; empty: regular dish)",
   "boule": "ball",
   "Minimum de pièces par plat": "Minimum pieces per dish",
+  "L'ancien lien n'est plus actif. Collez le nouveau lien donné par l'espace restaurant.": "The old link is no longer active. Paste the new link from the restaurant space.",
+  "Ce lien n'est pas reconnu. Copiez-le depuis l'espace restaurant.": "This link is not recognised. Copy it from the restaurant space.",
+  "Ce lien n'est pas actif. Vérifiez qu'il n'a pas été changé ou arrêté.": "This link is not active. Check that it was not changed or stopped.",
+  "Dans l'espace restaurant, ouvrez « Tables et QR codes », créez le lien de la borne, puis collez-le ici.": "In the restaurant space, open “Tables and QR codes”, create the kiosk link, then paste it here.",
+  "Dans l'espace restaurant, ouvrez « Avis clients », créez le lien de la tablette d'avis, puis collez-le ici.": "In the restaurant space, open “Customer reviews”, create the feedback tablet link, then paste it here.",
+  "Lien ou code": "Link or code",
+  "Ouvrir sur cette tablette": "Open on this tablet",
+  "Le lien reste gardé sur la tablette : elle se rouvrira toute seule.": "The link stays saved on the tablet: it will reopen by itself.",
 };
 
 export default en;

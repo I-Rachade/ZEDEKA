@@ -1,4 +1,4 @@
-# Publie une version figée : construit les 5 APK (client, livreur, restaurant, admin, marchand) et crée la release
+# Publie une version figée : construit les 7 APK (client, livreur, restaurant, admin, marchand, borne, avis) et crée la release
 # GitHub avec le texte de CHANGELOG.md et les APK en pièces jointes. Ne touche pas au site en ligne.
 #
 # Deux façons de la lancer :
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [client, livreur, restaurant, admin, marchand]
+        app: [client, livreur, restaurant, admin, marchand, borne, avis]
     defaults:
       run:
         working-directory: mobile/${{ matrix.app }}
@@ -78,7 +78,7 @@ jobs:
             /^## / { if (found) exit; if (index($0, "## " v) == 1) { found = 1; next } }
             found { print }
           ' CHANGELOG.md > notes.md
-          printf '\n### APK\nAPK de test (non signés pour le Play Store) des 4 applications, construits depuis %s.\n' "$TAG" >> notes.md
+          printf '\n### APK\nAPK de test (non signés pour le Play Store) des 7 applications, construits depuis %s.\n' "$TAG" >> notes.md
       - name: Créer la release (et l'étiquette si elle n'existe pas)
         env:
           GH_TOKEN: ${{ github.token }}

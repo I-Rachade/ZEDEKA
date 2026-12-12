@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Applications tablette : Zedeka Borne et Zedeka Avis
+
+- Deux nouvelles applications Android (et iOS) : **Zedeka Borne** (`com.zedeka.borne`) et **Zedeka Avis** (`com.zedeka.avis`), pour les tablettes posées dans le restaurant. Écran toujours allumé.
+- Premier lancement : coller le lien créé dans l'espace restaurant. La tablette le garde et se rouvre ensuite directement sur la borne ou la tablette d'avis ; un lien changé ou arrêté ramène à l'écran de départ.
+- Les APK sont construits avec les autres (7 applications).
+
 ### Vente en live pour les marchands de colis
 
 - Le module « Vente en live » est aussi proposé aux boutiques de l'appli marchand (choix de Rachade, 12 déc. 2026). Zedeka l'allume par boutique dans le backoffice (Marchands, bouton « Live »), avec son tarif : commission sur les ventes du live (10 % par défaut) ou forfait mensuel.

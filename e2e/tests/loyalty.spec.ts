@@ -26,9 +26,11 @@ test("Zedeka+, points, défis livreurs et mises en avant", async ({ page, ip, ad
 
   // Cliente avec un compte, connectée dans le navigateur.
   const phone = uniquePhone();
+  // Inscription : le code part à l'e-mail (affiché en mode test).
+  const email = `${phone.replace(/\D/g, "")}@e2e.zedeka.test`;
   const ctx = await playwrightRequest.newContext({ extraHTTPHeaders: { "cf-connecting-ip": ip } });
-  const { devCode } = await (await ctx.post(`${API}/api/customer/otp/request`, { data: { phone } })).json();
-  const login = await (await ctx.post(`${API}/api/customer/otp/verify`, { data: { phone, code: devCode, name: "Akossiwa Mensah", acceptTerms: true } })).json();
+  const { devCode } = await (await ctx.post(`${API}/api/customer/otp/request`, { data: { phone, email } })).json();
+  const login = await (await ctx.post(`${API}/api/customer/otp/verify`, { data: { phone, code: devCode, email, channel: "email", name: "Akossiwa Mensah", acceptTerms: true } })).json();
   const auth = { authorization: `Bearer ${login.token}` };
   await page.addInitScript((s) => localStorage.setItem("zedeka.customer", JSON.stringify(s)), { token: login.token, ...login.customer });
 

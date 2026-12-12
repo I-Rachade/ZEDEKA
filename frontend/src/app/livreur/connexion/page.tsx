@@ -4,24 +4,27 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import PinField from "@/components/PinField";
+import { LogoMark } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/panel/icons";
 import { input, primary } from "@/app/app/ui";
 import { writeStored } from "@/lib/device";
 import { APPLICATION_KEY, driverPublic, saveDriverSession, setDriverPin, type Application } from "@/lib/driver";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
+import { NumberStep, PinStep, type Ident } from "@/components/auth/PhoneFirst";
 
-// Connexion : numéro ou e-mail + code PIN, comme les clients. Code SMS ou e-mail seulement pour un PIN oublié
+// Connexion : le numéro seul (ou l'e-mail), puis le code PIN, comme les clients (components/auth/PhoneFirst). Code SMS ou e-mail seulement pour un PIN oublié
 // ou pour un livreur ajouté par l'admin sans PIN, qui choisit alors le sien.
 // via : le livreur s'identifie avec son numéro ou son e-mail ; id garde ce qu'il a saisi d'un écran à l'autre.
 type Via = "phone" | "email";
-type Step = { name: "pin"; id?: string } | { name: "forgot"; id?: string } | { name: "code"; via: Via; id: string; devCode?: string } | { name: "newPin" };
+type Step = { name: "number"; id?: string } | { name: "pin"; id: string } | { name: "forgot"; id?: string } | { name: "code"; via: Via; id: string; devCode?: string; channel?: "email" | "sms" } | { name: "newPin" };
 type Opened = { token?: string; driver?: { name: string; phone: string; hasPin: boolean }; application?: Application };
 
 const shownPhone = (phone: string) => phone.replace(/^\+228(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1 $2 $3 $4");
 
 export default function DriverLogin() {
   const router = useRouter();
-  const [step, setStep] = useState<Step>({ name: "pin" });
+  const [step, setStep] = useState<Step>({ name: "number" });
+  const [attempt, setAttempt] = useState(0);
   const [via, setVia] = useState<Via>("phone");
   const [error, setError] = useState<{ message: string; noPin?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +51,7 @@ export default function DriverLogin() {
       const err = e as Error & { retryIn?: number; noPin?: boolean };
       if (err.retryIn) setWait(err.retryIn);
       setError({ message: err.message, noPin: err.noPin });
+      setAttempt((a) => a + 1);
     } finally {
       setBusy(false);
     }
@@ -70,8 +74,9 @@ export default function DriverLogin() {
   const send = (sendVia: Via, id: string) =>
     run(async () => {
       if (sendVia === "phone") {
-        const r = await driverPublic<{ phone: string; devCode?: string }>("/otp/request", { phone: id });
-        setStep({ name: "code", via: "phone", id: r.phone, devCode: r.devCode });
+        // Le code part à l'e-mail du livreur s'il en a un, sinon par SMS.
+        const r = await driverPublic<{ phone?: string; devCode?: string; channel?: "email" | "sms" }>("/otp/request", { phone: id });
+        setStep({ name: "code", via: "phone", id: r.phone ?? id, devCode: r.devCode, channel: r.channel });
       } else {
         const r = await driverPublic<{ email: string; devCode?: string }>("/email/request", { email: id });
         setStep({ name: "code", via: "email", id: r.email, devCode: r.devCode });
@@ -137,56 +142,77 @@ export default function DriverLogin() {
     </div>
   );
 
-  return (
-    <div className="flex min-h-screen flex-col px-5 py-8">
-      <div className="mb-8 flex items-center gap-3">
-        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#0a6a3f] text-xl font-bold text-white">Z</span>
-        <div className="flex-1">
-          <p className="text-lg font-bold">{t("Zedeka Livreur")}</p>
-          <p className="text-sm text-stone-500">{t("Vos courses à Lomé")}</p>
-        </div>
-        <LanguageSwitch />
-      </div>
+  // Conducteur de moto-taxi : inscription en libre-service ; livreur : compte créé par l'équipe.
+  const footer = (
+    <>
+      <Link href="/livreur/zed/inscription" className="flex items-center gap-3 rounded-2xl bg-ink-deep p-4 text-white">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sun font-display text-lg font-extrabold text-ink-deep">Zed</span>
+        <span className="flex-1">
+          <span className="block font-semibold">{t("Devenir conducteur Zed")}</span>
+          <span className="block text-sm text-stone-300">{t("Moto-taxi : recevez les appels des clients près de vous.")}</span>
+        </span>
+        <Icon name="chevron" className="h-5 w-5 shrink-0" />
+      </Link>
+      <p className="text-center text-sm text-stone-500">{t("Pas encore de compte ? Votre compte livreur est créé par l'équipe Zedeka.")}</p>
+    </>
+  );
+  const identOf = (id: string): Ident => ({ via: id.includes("@") ? "email" : "phone", id });
 
-      {step.name === "pin" && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            const id = String(f.get("id") ?? "").trim();
-            run(async () => {
-              setStep({ name: "pin", id });
-              const r = await driverPublic<Opened>("/pin/login", { [via]: id, pin: String(f.get("pin") ?? "") });
-              opened(r, false);
-            });
-          }}
-          className="space-y-4"
-        >
-          <div>
-            <h1 className="text-2xl font-bold">{t("Connexion")}</h1>
-            <p className="text-sm text-stone-600">{t("Votre numéro ou votre e-mail, et le code PIN choisi à votre inscription.")}</p>
-          </div>
-          {viaChoice}
-          {idField(step.id)}
-          <PinField name="pin" label={t("Code PIN")} hint={t("4 chiffres")} autoFocus={!!step.id} />
-          {error && (
-            <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+  if (step.name === "number")
+    return (
+      <NumberStep
+        tag={t("Livreur")}
+        app={t("Zedeka Livreur")}
+        sub={t("Vos courses à Lomé")}
+        initial={step.id ? identOf(step.id) : undefined}
+        onContinue={(ident) => {
+          setVia(ident.via);
+          go({ name: "pin", id: ident.id });
+        }}
+        footer={footer}
+      />
+    );
+
+  if (step.name === "pin")
+    return (
+      <PinStep
+        ident={identOf(step.id)}
+        busy={busy}
+        attempt={attempt}
+        onBack={() => go({ name: "number", id: step.id })}
+        onForgot={() => go({ name: "forgot", id: step.id })}
+        onSubmit={(pin) =>
+          run(async () => {
+            const r = await driverPublic<Opened>("/pin/login", { [identOf(step.id).via]: step.id, pin });
+            opened(r, false);
+          })
+        }
+        error={
+          error && (
+            <>
               <p>{error.message}</p>
               {error.noPin && (
                 <button type="button" onClick={() => go({ name: "forgot", id: step.id })} className="mt-1 font-semibold underline">
                   {t("Recevoir un code")}
                 </button>
               )}
-            </div>
-          )}
-          <button disabled={busy} className={primary}>
-            {busy ? t("Connexion…") : t("Se connecter")}
-          </button>
-          <button type="button" onClick={() => go({ name: "forgot", id: step.id })} className="min-h-11 w-full text-center text-sm font-medium text-emerald-700">
-            {t("Code PIN oublié ?")}
-          </button>
-        </form>
-      )}
+            </>
+          )
+        }
+        footer={footer}
+      />
+    );
+
+  return (
+    <div className="flex min-h-screen flex-col px-5 py-8">
+      <div className="mb-8 flex items-center gap-3">
+        <LogoMark className="h-12 w-12" />
+        <div className="flex-1">
+          <p className="text-lg font-bold">{t("Zedeka Livreur")}</p>
+          <p className="text-sm text-stone-500">{t("Vos courses à Lomé")}</p>
+        </div>
+        <LanguageSwitch />
+      </div>
 
       {step.name === "forgot" && (
         <form
@@ -198,7 +224,7 @@ export default function DriverLogin() {
         >
           <div>
             <h1 className="text-2xl font-bold">{t("Code PIN oublié")}</h1>
-            <p className="text-sm text-stone-600">{t("Recevez un code par WhatsApp, SMS ou e-mail, puis choisissez un nouveau code PIN.")}</p>
+            <p className="text-sm text-stone-600">{t("Recevez un code sur l'e-mail de votre compte, puis choisissez un nouveau code PIN.")}</p>
           </div>
           {viaChoice}
           {idField(step.id)}
@@ -206,7 +232,7 @@ export default function DriverLogin() {
           <button disabled={busy || wait > 0} className={primary}>
             {busy ? t("Envoi…") : wait > 0 ? t("Patientez {n} s", { n: wait }) : t("Recevoir le code")}
           </button>
-          <button type="button" onClick={() => go({ name: "pin", id: step.id })} className="w-full text-center text-sm text-emerald-700">
+          <button type="button" onClick={() => go({ name: "number", id: step.id })} className="w-full text-center text-sm text-emerald-700">
             {t("Retour à la connexion")}
           </button>
         </form>
@@ -218,7 +244,7 @@ export default function DriverLogin() {
             e.preventDefault();
             const code = String(new FormData(e.currentTarget).get("code") ?? "").replace(/\D/g, "");
             run(async () => {
-              const r = step.via === "phone" ? await driverPublic<Opened>("/otp/verify", { phone: step.id, code }) : await driverPublic<Opened>("/email/verify", { email: step.id, code });
+              const r = step.via === "phone" ? await driverPublic<Opened>("/otp/verify", { phone: step.id, code, channel: step.channel }) : await driverPublic<Opened>("/email/verify", { email: step.id, code });
               opened(r, true);
             });
           }}
@@ -227,7 +253,11 @@ export default function DriverLogin() {
           <div>
             <h1 className="text-2xl font-bold">{t("Code reçu")}</h1>
             <p className="text-sm text-stone-600">
-              {step.via === "phone" ? t("Envoyé au {phone}.", { phone: shownPhone(step.id) }) : t("Envoyé à {email}, s'il correspond à un compte livreur.", { email: step.id })}{" "}
+              {step.via === "phone"
+                ? step.channel === "email"
+                  ? t("Envoyé à l'e-mail de votre compte livreur.")
+                  : t("Envoyé au {phone}.", { phone: shownPhone(step.id) })
+                : t("Envoyé à {email}, s'il correspond à un compte livreur.", { email: step.id })}{" "}
               <button type="button" onClick={() => go({ name: "forgot", id: step.id })} className="text-emerald-700 underline">
                 {t("Changer")}
               </button>
@@ -290,20 +320,6 @@ export default function DriverLogin() {
         </form>
       )}
 
-      {step.name !== "newPin" && (
-        <div className="mt-auto space-y-3 pt-10">
-          {/* Conducteur de moto-taxi : inscription en libre-service, pièces vérifiées par l'équipe. */}
-          <Link href="/livreur/zed/inscription" className="flex items-center gap-3 rounded-2xl bg-ink-deep p-4 text-white">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sun font-display text-lg font-extrabold text-ink-deep">Zed</span>
-            <span className="flex-1">
-              <span className="block font-semibold">{t("Devenir conducteur Zed")}</span>
-              <span className="block text-sm text-stone-300">{t("Moto-taxi : recevez les appels des clients près de vous.")}</span>
-            </span>
-            <Icon name="chevron" className="h-5 w-5 shrink-0" />
-          </Link>
-          <p className="text-center text-sm text-stone-500">{t("Pas encore de compte ? Votre compte livreur est créé par l'équipe Zedeka.")}</p>
-        </div>
-      )}
     </div>
   );
 }

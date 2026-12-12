@@ -30,7 +30,10 @@ test("le restaurant charge la photo d'un plat depuis l'appareil", async ({ actor
   });
   const photo = { name: "plat.png", mimeType: "image/png", buffer: Buffer.from(dataUrl.split(",")[1], "base64") };
 
-  await owner.getByPlaceholder("E-mail").fill(restaurant.email);
+  // Connexion du commerce : numéro d'abord ; « Utiliser mon e-mail » pour l'e-mail et le mot de passe.
+  await owner.getByRole("button", { name: "Utiliser mon e-mail" }).click();
+  await owner.getByPlaceholder("nom@exemple.com").fill(restaurant.email);
+  await owner.getByRole("button", { name: "Continuer" }).click();
   await owner.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await owner.getByRole("button", { name: "Se connecter" }).click();
   await expect(owner).toHaveURL(/\/restaurant$/);

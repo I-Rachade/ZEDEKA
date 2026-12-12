@@ -153,4 +153,18 @@ describe("connexion des livreurs par code PIN", () => {
     await request(app).put("/api/livreur/me/pin").set("authorization", `Bearer ${ok.body.token}`).send({ pin: "7042" }).expect(200);
     await request(app).post("/api/livreur/pin/login").send({ email: "afi@example.tg", pin: "7042" }).expect(200);
   });
+
+  it("PIN oublié avec le numéro : le code part à l'e-mail du livreur, pas par SMS", async () => {
+    const { prisma, drivers } = fakePrisma();
+    const mails: { to: string; text: string }[] = [];
+    const app = appFor(prisma, { send: async (to, _subject, text) => void mails.push({ to, text }) });
+    drivers.push({ id: "d0", name: "Afi", phone: "+22890123456", email: "afi@example.tg", status: "APPROVED", active: true, pinHash: await hashPin("2580"), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date() });
+    const sent = await request(app).post("/api/livreur/otp/request").send({ phone: "90123456" }).expect(200);
+    expect(sent.body.channel).toBe("email");
+    expect(mails[0].to).toBe("afi@example.tg");
+    const code = /(\d{6})/.exec(mails[0].text)![1];
+    await request(app).post("/api/livreur/otp/verify").send({ phone: "90123456", code }).expect(400);
+    const ok = await request(app).post("/api/livreur/otp/verify").send({ phone: "90123456", code, channel: "email" }).expect(200);
+    await request(app).put("/api/livreur/me/pin").set("authorization", `Bearer ${ok.body.token}`).send({ pin: "7042" }).expect(200);
+  });
 });

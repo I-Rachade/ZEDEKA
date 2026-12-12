@@ -53,10 +53,13 @@ const SECRET = "a".repeat(64);
 const appFor = (prisma: PrismaClient, emailSender?: EmailSender) =>
   createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminSecret: SECRET, otpDevCodes: true, emailSender });
 
-// Inscription complète : code SMS, puis PIN choisi sans l'ancien.
-async function register(app: ReturnType<typeof appFor>, phone = "90 12 34 56", email?: string) {
-  const sent = await request(app).post("/api/customer/otp/request").send({ phone }).expect(200);
-  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, code: sent.body.devCode, name: "Kofi Mensah", email }).expect(200);
+// Inscription complète : code par e-mail (le numéro sert d'identifiant), puis PIN choisi sans l'ancien.
+// codeOf : lit le code dans l'e-mail envoyé quand un expéditeur est branché (sinon le code de test est renvoyé).
+async function register(app: ReturnType<typeof appFor>, phone = "90 12 34 56", email = "kofi.mensah@example.tg", codeOf?: () => string) {
+  const sent = await request(app).post("/api/customer/otp/request").send({ phone, email }).expect(200);
+  expect(sent.body.channel).toBe("email");
+  const code = codeOf ? codeOf() : sent.body.devCode;
+  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, code, name: "Kofi Mensah", email, channel: "email" }).expect(200);
   expect(verified.body.customer.hasPin).toBe(false);
   const chosen = await request(app).put("/api/customer/me/pin").set("authorization", `Bearer ${verified.body.token}`).send({ pin: "2580" }).expect(200);
   return chosen.body.token as string;
@@ -80,8 +83,8 @@ describe("code PIN", () => {
   it("refuse un PIN faible au moment de le choisir", async () => {
     const { prisma } = fakePrisma();
     const app = appFor(prisma);
-    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456" });
-    const { body } = await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode });
+    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "kofi@example.tg" });
+    const { body } = await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "kofi@example.tg", channel: "email" });
     const res = await request(app).put("/api/customer/me/pin").set("authorization", `Bearer ${body.token}`).send({ pin: "1234" }).expect(400);
     expect(res.body.error).toBe("Code PIN trop facile à deviner. Évitez 1234, 0000 ou 1212.");
   });
@@ -114,8 +117,8 @@ describe("code PIN", () => {
   it("client existant sans PIN : invité à recevoir un code SMS", async () => {
     const { prisma } = fakePrisma();
     const app = appFor(prisma);
-    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456" });
-    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode });
+    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "kofi@example.tg" });
+    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "kofi@example.tg", channel: "email" });
     const res = await request(app).post("/api/customer/pin/login").send({ phone: "90123456", pin: "2580" }).expect(400);
     expect(res.body.noPin).toBe(true);
   });
@@ -150,12 +153,12 @@ describe("code PIN", () => {
     const { prisma, customers } = fakePrisma();
     const mails: { to: string; text: string }[] = [];
     const app = appFor(prisma, { send: async (to, _subject, text) => void mails.push({ to, text }) });
-    await register(app, "90123456", "kofi@example.tg");
+    await register(app, "90123456", "kofi@example.tg", () => /(\d{6})/.exec(mails[0].text)![1]);
     customers[0].pinResetUntil = null;
     const sent = await request(app).post("/api/customer/email/request").send({ email: "KOFI@example.tg" }).expect(200);
     expect(sent.body.devCode).toBeUndefined();
-    expect(mails).toHaveLength(1);
-    const code = /(\d{6})/.exec(mails[0].text)![1];
+    expect(mails).toHaveLength(2);
+    const code = /(\d{6})/.exec(mails[1].text)![1];
     await request(app).post("/api/customer/email/verify").send({ email: "kofi@example.tg", code: "000000" === code ? "111111" : "000000" }).expect(400);
     const ok = await request(app).post("/api/customer/email/verify").send({ email: "kofi@example.tg", code }).expect(200);
     await request(app).put("/api/customer/me/pin").set("authorization", `Bearer ${ok.body.token}`).send({ pin: "7042" }).expect(200);
@@ -174,8 +177,47 @@ describe("code PIN", () => {
     const { prisma, customers } = fakePrisma();
     const app = appFor(prisma);
     customers.push({ id: "x", phone: "+22899999999", email: "kofi@example.tg", pinHash: await hashPin("2580"), deletedAt: null });
-    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456" });
-    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, email: "kofi@example.tg" }).expect(409);
+    await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "kofi@example.tg" }).expect(409);
+  });
+
+  it("code par e-mail : un compte existant le reçoit à SON adresse, jamais à une adresse tapée par un autre", async () => {
+    const { prisma, customers } = fakePrisma();
+    const mails: { to: string; text: string }[] = [];
+    const app = appFor(prisma, { send: async (to, _subject, text) => void mails.push({ to, text }) });
+    customers.push({ id: "x", phone: "+22890123456", name: "Kofi", email: "kofi@example.tg", pinHash: await hashPin("2580"), pinAttempts: 0, deletedAt: null });
+    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "pirate@example.tg" }).expect(200);
+    expect(sent.body.channel).toBe("email");
+    expect(mails.map((m) => m.to)).toEqual(["kofi@example.tg"]);
+    const code = /(\d{6})/.exec(mails[0].text)![1];
+    // L'adresse tapée ne remplace pas celle du compte.
+    const ok = await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code, channel: "email", email: "pirate@example.tg" }).expect(200);
+    expect(ok.body.customer.email).toBe("kofi@example.tg");
+  });
+
+  it("code par e-mail : un code reçu à une autre adresse ne marche pas pour l'inscription", async () => {
+    const { prisma } = fakePrisma();
+    const app = appFor(prisma);
+    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456", email: "ami@example.tg" }).expect(200);
+    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode, channel: "email", email: "autre@example.tg", name: "Kofi" }).expect(400);
+  });
+
+  it("numéro inconnu sans e-mail (PIN oublié) : même réponse, rien n'est envoyé", async () => {
+    const { prisma, codes } = fakePrisma();
+    const mails: string[] = [];
+    const app = appFor(prisma, { send: async (to) => void mails.push(to) });
+    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456" }).expect(200);
+    expect(sent.body.channel).toBe("email");
+    expect(mails).toHaveLength(0);
+    expect(codes).toHaveLength(0);
+  });
+
+  it("ancien compte sans e-mail : le code part par SMS, comme avant", async () => {
+    const { prisma, customers } = fakePrisma();
+    const app = appFor(prisma);
+    customers.push({ id: "x", phone: "+22890123456", name: "Kofi", email: null, pinHash: null, pinAttempts: 0, deletedAt: null });
+    const sent = await request(app).post("/api/customer/otp/request").send({ phone: "90123456" }).expect(200);
+    expect(sent.body.channel).toBe("sms");
+    await request(app).post("/api/customer/otp/verify").send({ phone: "90123456", code: sent.body.devCode }).expect(200);
   });
 });
 

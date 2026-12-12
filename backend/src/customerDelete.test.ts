@@ -72,8 +72,10 @@ function setup() {
 }
 
 async function signIn(app: ReturnType<typeof setup>["app"], phone: string) {
-  const sent = await request(app).post("/api/customer/otp/request").send({ phone }).expect(200);
-  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, code: sent.body.devCode, name: "Kofi Mensah" }).expect(200);
+  // Inscription avec un code par e-mail ; une adresse par numéro.
+  const email = `${phone.replace(/\D/g, "")}@example.tg`;
+  const sent = await request(app).post("/api/customer/otp/request").send({ phone, email }).expect(200);
+  const verified = await request(app).post("/api/customer/otp/verify").send({ phone, email, channel: "email", code: sent.body.devCode, name: "Kofi Mensah" }).expect(200);
   return verified.body.token as string;
 }
 
@@ -120,10 +122,10 @@ describe("suppression d'un compte client", () => {
     expect(orders[0].customerPhone).toBe("+22890123456");
   });
 
-  it("rattache toujours au nouveau compte les commandes passées sans compte avec ce numéro", async () => {
-    const { app, customers, orders } = setup();
+  it("inscription par e-mail : les commandes passées sans compte avec ce numéro ne sont pas rattachées (le numéro n'est pas prouvé)", async () => {
+    const { app, orders } = setup();
     orders.push({ id: "invite", customerId: null, customerPhone: "+22890123456" });
     await signIn(app, "90 12 34 56");
-    expect(orders[0].customerId).toBe(customers[0].id);
+    expect(orders[0].customerId).toBeNull();
   });
 });

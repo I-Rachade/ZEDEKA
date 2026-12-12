@@ -101,6 +101,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     if (cashierBlocked) router.replace("/restaurant/commandes");
   }, [cashierBlocked, router]);
 
+  // Connexion : plein écran façon appli, comme le client, le marchand et le livreur ; « mot de passe oublié » garde sa marge.
+  if (pathname === "/restaurant/connexion") return <div className="mx-auto max-w-md bg-stone-50">{children}</div>;
   if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
   if (pos)
     return (

@@ -54,13 +54,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Temps réel : commandes en cours et messages relus dès qu'ils changent (client connecté).
   const session = useSession();
   useRealtime(session ? ticketFrom(customerFetch) : null, session?.token ?? null);
+  // Connexion : plein écran, sans la barre d'onglets (même écran que les applis livreur et commerce).
+  const login = pathname.startsWith("/app/connexion");
   const zedPage = pathname.startsWith("/app/zed") || pathname.startsWith("/colis") || pathname.startsWith("/app/services");
   // Le suivi d'une commande et les messages avec les livreurs appartiennent à « Commandes ».
   const active = (href: string) =>
     href === "/app" ? pathname === "/app" : pathname.startsWith(href) || (href === "/app/commandes" && /^\/(suivi|commande|app\/messages)(\/|$)/.test(pathname));
 
   return (
-    <div className="mx-auto min-h-screen max-w-md overflow-x-clip app-bg pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+    <div className={`mx-auto min-h-screen max-w-md overflow-x-clip app-bg ${login ? "" : "pb-[calc(4.5rem+env(safe-area-inset-bottom))]"}`}>
       <main id="contenu">{children}</main>
       {count > 0 && cart && pathname.startsWith("/app") && !pathname.startsWith("/app/connexion") && !pathname.startsWith("/app/zed") && !pathname.startsWith("/app/services") && !pathname.startsWith("/app/nouveautes") && (
         <Link
@@ -126,6 +128,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </>
       )}
       {/* Barre d'onglets iOS : translucide, icône et libellé teintés pour l'onglet actif, sans pastille. */}
+      {!login && (
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className={`mx-auto grid max-w-md ${hasButton ? "grid-cols-5" : "grid-cols-4"}`}>
           {tabs.map((t) =>
@@ -170,6 +173,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </ul>
       </nav>
+      )}
     </div>
   );
 }

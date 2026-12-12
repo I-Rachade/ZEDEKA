@@ -266,7 +266,16 @@ export function createApp(prisma: PrismaClient, config: Config) {
     adminRouter(prisma, { adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
   );
 
-  app.use("/api/marchand", merchantAppRouter(prisma, { secret, notifier, frontendOrigin: config.frontendOrigin, files }));
+  app.use("/api/marchand", merchantAppRouter(prisma, {
+      secret,
+      notifier,
+      frontendOrigin: config.frontendOrigin,
+      files,
+      zedekaWhatsapp: config.zedekaWhatsapp,
+      liveInvite: config.liveInvite ?? null,
+      liveReader: config.liveReader ?? null,
+      liveAnalyzer: config.liveAnalyzer ?? null,
+    }));
 
   app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null, liveReader: config.liveReader ?? null, liveAnalyzer: config.liveAnalyzer ?? null }));
 

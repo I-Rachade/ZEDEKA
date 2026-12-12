@@ -38,6 +38,9 @@ import { acceptTerms } from "./public.js";
 import { DISPATCH_ROUTES, favoriteDispatch } from "../favorites.js";
 import { mountFavoriteRoutes } from "./favoriteRoutes.js";
 import type { FileStore } from "../storage.js";
+import { liveSaleRouter, type LiveInvite, type LiveReaderFactory } from "../liveSale.js";
+import type { LiveAnalyzer } from "../liveIntent.js";
+import { zedekaWhatsapp } from "../util.js";
 
 // Appli marchand (/marchand) : boutiques en ligne qui envoient surtout des colis. Le marchand se connecte avec
 // son compte client (numéro ou e-mail et PIN) et y ajoute un profil boutique : point de ramassage, ramassage
@@ -50,6 +53,11 @@ type Config = {
   notifier: Notifier;
   frontendOrigin: string;
   files?: FileStore;
+  // Vente en live (src/liveSale.ts), comme pour les commerces.
+  zedekaWhatsapp?: string;
+  liveInvite?: LiveInvite | null;
+  liveReader?: LiveReaderFactory | null;
+  liveAnalyzer?: LiveAnalyzer | null;
 };
 
 export const MAX_BATCH = 50;
@@ -152,6 +160,7 @@ const merchantSelect = {
   active: true,
   pickupRequestedAt: true,
   favoriteFirst: true,
+  liveEnabled: true,
   createdAt: true,
 } satisfies Prisma.MerchantSelect;
 type MerchantRow = Prisma.MerchantGetPayload<{ select: typeof merchantSelect }>;
@@ -173,6 +182,7 @@ const parcelSelect = {
   discount: true,
   total: true,
   cashCollected: true,
+  commission: true,
   weightKg: true,
   parcelSize: true,
   note: true,
@@ -777,6 +787,30 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
     });
     res.json({ ok: true, waiting, requestedAt: now });
   });
+
+  // Vente en live : module allumé par l'équipe pour ce marchand ; ses articles sont ceux de son stock avec un prix.
+  router.use(
+    "/live-sales",
+    async (_req, res, next) => {
+      const m = merchantOf(res);
+      if (!m) {
+        res.status(404).json({ error: "Créez d'abord votre boutique" });
+        return;
+      }
+      if (!m.liveEnabled || !m.active) {
+        res.status(403).json({ error: "La vente en live n'est pas activée pour votre boutique : contactez Zedeka" });
+        return;
+      }
+      next();
+    },
+    liveSaleRouter(prisma, (res) => ({ kind: "MERCHANT", id: merchantOf(res)!.id }), {
+      whatsapp: () => zedekaWhatsapp(prisma, config.zedekaWhatsapp ?? ""),
+      invite: config.liveInvite,
+      reader: config.liveReader,
+      analyzer: config.liveAnalyzer,
+      aiReady: !!config.liveAnalyzer,
+    }),
+  );
 
   // Logistique : stock à l'entrepôt, dépôts, retours et frais (src/routes/merchantLogistics.ts).
   mountLogisticsRoutes(router, prisma, config.notifier, merchantOf);

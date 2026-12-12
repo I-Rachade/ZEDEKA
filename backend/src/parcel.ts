@@ -36,6 +36,8 @@ export function orderTotal(o: { subtotal: number; discount: number; deliveryFee:
 // Destinataire qui paie la livraison : il reste le contre-remboursement. Négatif : le marchand doit les frais.
 // Vente de sa boutique en ligne : même calcul, moins la part de Zedeka. Payée en entier, il reste le prix des
 // articles moins la commission ; s'il manque des espèces à la livraison, le manque est retenu au marchand.
+// Vente en live d'un marchand (src/liveMerchant.ts) : la commission du module est retenue de la même façon. Un colis
+// ordinaire n'a pas de commission (0).
 export function merchantNet(o: {
   cashCollected: number | null;
   total: number;
@@ -47,5 +49,5 @@ export function merchantNet(o: {
   commission?: number;
 }): number {
   const net = (o.cashCollected ?? o.total) - (o.deliveryFee + o.extraFee - o.discount);
-  return o.storeSale ? net - (o.commission ?? 0) : net;
+  return net - (o.commission ?? 0);
 }

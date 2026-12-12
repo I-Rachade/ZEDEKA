@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Robot WhatsApp : quartiers dans le récapitulatif
+
+- Le récapitulatif du colis et de la course montre les quartiers au lieu des liens : « Trajet : Agoè Assiyéyé vers Adidogomé » (demande de Rachade, 12 déc. 2026).
+- Le quartier vient d'OpenStreetMap (recherche inverse), sinon de notre zone la plus proche. S'il reste inconnu, le lien Google Maps est gardé.
+- L'alerte envoyée à l'équipe garde les liens, utiles au livreur.
+
 ### Robot WhatsApp : liens share.google
 
 - Un lien share.google (bouton « Partager » de Google sur Android) mène souvent à une recherche Google sans coordonnées. Le robot ne lisait que les coordonnées et répondait « Je n'ai pas trouvé de position » (test de Rachade, 11 déc. 2026, 21 h 49).

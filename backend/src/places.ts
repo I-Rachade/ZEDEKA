@@ -72,3 +72,18 @@ export async function pointFromLink(text: string, fetcher: Fetcher = fetch): Pro
   const [first] = await searchPlaces(text, fetcher);
   return first ? { latitude: first.latitude, longitude: first.longitude } : null;
 }
+
+// Quartier d'une position (OpenStreetMap, recherche inverse) : « Agoè Assiyéyé », « Adidogomé »… null si inconnu.
+export async function quarterName(p: LatLng, fetcher: Fetcher = fetch): Promise<string | null> {
+  const url =
+    "https://nominatim.openstreetmap.org/reverse?" +
+    new URLSearchParams({ lat: p.latitude.toFixed(6), lon: p.longitude.toFixed(6), format: "jsonv2", zoom: "16", "accept-language": "fr" });
+  const res = await fetcher(url, {
+    headers: { "User-Agent": "Zedeka/1.0 (livraison a Lome; contact: zedeka.poinderecharge.com)" },
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!res.ok) return null;
+  const a = ((await res.json()) as { address?: Record<string, string> }).address ?? {};
+  const name = a.neighbourhood ?? a.quarter ?? a.suburb ?? a.city_district ?? a.village ?? a.town ?? null;
+  return name ? name.trim().slice(0, 60) || null : null;
+}

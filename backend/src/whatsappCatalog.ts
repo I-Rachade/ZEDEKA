@@ -10,7 +10,8 @@ import type { LatLng } from "./whatsappBot.js";
 import type { CatItem, CatRestaurant, FoodCatalog, PlaceInput, Placed } from "./whatsappFood.js";
 import type { DeliveryCatalog, ParcelInput, RideInput } from "./whatsappBot.js";
 import { normalizePhone } from "./customer.js";
-import { parcelDeliveryFee } from "./delivery.js";
+import { distanceKm, parcelDeliveryFee } from "./delivery.js";
+import { quarterName } from "./places.js";
 import type { Notifier } from "./notify.js";
 import { parcelRoadKm } from "./roadDistance.js";
 import { quoteTrip, type RoutingConfig } from "./routes/zedApp.js";
@@ -115,10 +116,23 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
 // Colis et courses Zed créés par le robot, sans validation de l'équipe (demande de Rachade, 11 déc. 2026, 20 h 39).
 export function whatsappDelivery(
   prisma: PrismaClient,
-  opts: { postOrder: OrderPoster; frontendOrigin: string; notifier: Notifier; routing?: RoutingConfig },
+  opts: { postOrder: OrderPoster; frontendOrigin: string; notifier: Notifier; routing?: RoutingConfig; placeFetcher?: typeof fetch },
 ): DeliveryCatalog {
   const track = (code: string) => `${opts.frontendOrigin.replace(/\/$/, "")}/commande/${code}`;
   return {
+    // Quartier d'OpenStreetMap, sinon notre zone la plus proche (« Agoè (Assiyéyé, Agoè-Nyivé) » → « Agoè »).
+    async placeName(p) {
+      const name = await quarterName(p, opts.placeFetcher).catch(() => null);
+      if (name) return name;
+      const zones = await prisma.zone.findMany({ where: { active: true, latitude: { not: null }, longitude: { not: null } }, select: { name: true, latitude: true, longitude: true } });
+      let best: { name: string; km: number } | null = null;
+      for (const z of zones) {
+        const km = distanceKm(p, { latitude: z.latitude!, longitude: z.longitude! });
+        if (!best || km < best.km) best = { name: z.name, km };
+      }
+      return best && best.km <= 8 ? best.name.split(/[(,]/)[0].trim() || null : null;
+    },
+
     async quoteParcel(pickup, drop) {
       const [km, settings] = await Promise.all([parcelRoadKm(pickup, drop), getSettings(prisma)]);
       return { km, fee: parcelDeliveryFee(settings, km) };

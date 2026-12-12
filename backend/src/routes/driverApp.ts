@@ -76,6 +76,8 @@ function plainError(error: z.ZodError): string {
 // Les codes livreur sont rangés à part de ceux des clients (même table, clé préfixée).
 export const otpKey = (phone: string) => `driver:${phone}`;
 const emailKey = (email: string) => `driver:email:${email}`;
+// Code « PIN oublié » demandé avec le numéro mais envoyé à l'e-mail du livreur.
+const mailKey = (phone: string, email: string) => `driver:mail:${phone}:${email}`;
 
 // Livreur dont le numéro (enregistré tel quel à la candidature) finit par les mêmes 8 chiffres.
 export async function driverByPhone(prisma: PrismaClient, phone: string) {
@@ -367,22 +369,45 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       res.status(404).json({ error: "Aucun livreur n'est inscrit avec ce numéro.", apply: true });
       return;
     }
+    // E-mail d'abord (pas de SMS à payer) quand le livreur en a un ; sinon SMS, comme avant.
+    if (driver.email && (config.email || config.devCodes)) {
+      const en = langOf(req) === "en";
+      const mailed = await requestEmailOtp(prisma, config, mailKey(phone, driver.email), driver.email, (code) =>
+        en
+          ? { subject: `Your Zedeka rider code: ${code}`, text: `Your Zedeka code is ${code}. It is valid for 10 minutes.\n\nIf you didn't ask for it, ignore this email: your PIN stays the same.` }
+          : { subject: `Votre code Zedeka Livreur : ${code}`, text: `Votre code Zedeka est ${code}. Il est valable 10 minutes.\n\nSi vous ne l'avez pas demandé, ignorez cet e-mail : votre code PIN ne change pas.` },
+      );
+      if (!mailed.ok) {
+        res.status(mailed.status).json(mailed.body);
+        return;
+      }
+      res.json({ phone, channel: "email", ...mailed.body });
+      return;
+    }
     const result = await requestOtp(prisma, config, otpKey(phone), phone, "L'envoi des codes n'est pas encore disponible. Appelez la répartition.");
     if (!result.ok) {
       res.status(result.status).json(result.body);
       return;
     }
-    res.json(result.body);
+    res.json({ channel: "sms", ...result.body });
   });
 
   router.post("/otp/verify", async (req, res) => {
-    const parsed = z.object({ phone: phoneInput, code: z.string().trim().regex(/^\d{6}$/, "Le code a 6 chiffres") }).safeParse(req.body);
+    const parsed = z
+      .object({ phone: phoneInput, code: z.string().trim().regex(/^\d{6}$/, "Le code a 6 chiffres") })
+      .safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
     const { phone, code } = parsed.data;
-    const checked = await verifyOtp(prisma, config, otpKey(phone), phone, code);
+    // Code par e-mail : vérifié avec l'adresse du livreur qui l'a reçu. Le serveur choisit lui-même :
+    // e-mail si un code e-mail attend pour ce livreur, sinon SMS.
+    const email = (await driverByPhone(prisma, phone))?.email;
+    const mailTo = email && (await prisma.otpCode.findFirst({ where: { phone: mailKey(phone, email), consumedAt: null }, select: { id: true } })) ? email : null;
+    const checked = mailTo
+      ? await verifyOtp(prisma, { secret: config.secret, devCodes: config.devCodes }, mailKey(phone, mailTo), phone, code)
+      : await verifyOtp(prisma, config, otpKey(phone), phone, code);
     if (!checked.ok) {
       res.status(checked.status).json(checked.body);
       return;

@@ -14,7 +14,8 @@ export default function PublicChrome({ children }: { children: React.ReactNode }
   const panel = /^\/(admin|restaurant)(\/|$)/.test(pathname) && !pathname.endsWith("/connexion");
   // L'écran du bureau (moniteur du Raspberry Pi) occupe tout l'écran, sans en-tête.
   // La page de présentation /decouvrir a son propre en-tête et ses bandes pleine largeur.
-  if (panel || /^\/(app|livreur|marchand|ecran|decouvrir)(\/|$)/.test(pathname)) return <>{children}</>;
+  // La connexion de l'espace commerce a son propre cadre plein écran, comme celles des applis client et livreur.
+  if (panel || pathname === "/restaurant/connexion" || /^\/(app|livreur|marchand|ecran|decouvrir)(\/|$)/.test(pathname)) return <>{children}</>;
   // Colis et suivi vivent dans le cadre de l'application client (barre du haut et onglets), comme l'accueil.
   if (/^\/(colis|suivi|commande)(\/|$)/.test(pathname)) return <AppShell>{children}</AppShell>;
   // Borne de commande et tablette d'avis posées dans un restaurant : aucun lien vers le reste du site (le client ne doit pas en sortir).

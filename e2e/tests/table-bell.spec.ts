@@ -11,7 +11,10 @@ test("sonnerie de table : addition demandée, J'arrive, Fait, sonnerie coupée",
 
   const panel = await actor({ desktop: true });
   await panel.goto("/restaurant/connexion");
-  await panel.getByPlaceholder("E-mail").fill(restaurant.email);
+  // Connexion du commerce : numéro d'abord ; « Utiliser mon e-mail » pour l'e-mail et le mot de passe.
+  await panel.getByRole("button", { name: "Utiliser mon e-mail" }).click();
+  await panel.getByPlaceholder("nom@exemple.com").fill(restaurant.email);
+  await panel.getByRole("button", { name: "Continuer" }).click();
   await panel.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await panel.getByRole("button", { name: "Se connecter" }).click();
   await expect(panel).toHaveURL(/\/restaurant$/);

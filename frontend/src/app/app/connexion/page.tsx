@@ -1,24 +1,25 @@
 "use client";
 
 import TermsConsent from "@/components/legal/TermsConsent";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import Logo from "@/components/Logo";
 import PinField from "@/components/PinField";
 import { Icon, type IconName } from "@/components/panel/icons";
-import { customerFetch, getSession, pinLogin, requestCode, requestEmailCode, saveSession, setPin, verifyCode, verifyEmailCode } from "@/lib/customer";
+import { type CodeChannel, customerFetch, getSession, pinLogin, requestCode, requestEmailCode, saveSession, setPin, verifyCode, verifyEmailCode } from "@/lib/customer";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
+import { NumberStep, PinStep, type Ident } from "@/components/auth/PhoneFirst";
 import { card, input, primary, TopBar } from "../ui";
 
-// Compte client : connexion par numéro ou e-mail et code PIN, inscription avec un code SMS,
-// PIN oublié par SMS ou par e-mail.
+// Compte client (et appli marchand) : le numéro seul d'abord, puis le code PIN ; inscription avec un code SMS,
+// PIN oublié par SMS ou par e-mail. Même parcours que les applis livreur et commerce (components/auth/PhoneFirst).
 
 type Via = "phone" | "email";
-type Sent = { via: Via; id: string; devCode?: string };
+type Sent = { via: Via; id: string; devCode?: string; channel?: CodeChannel };
 type View =
-  | { name: "login" }
-  | { name: "register" }
-  | { name: "code"; phone: string; devCode?: string; person: string; email?: string }
+  | { name: "number"; ident?: Ident }
+  | { name: "login"; ident: Ident }
+  | { name: "register"; phone?: string }
+  | { name: "code"; phone: string; devCode?: string; person: string; email: string; channel: CodeChannel }
   | { name: "pin" }
   | { name: "forgot"; noPin?: boolean; phone?: string }
   | { name: "profile" };
@@ -29,12 +30,15 @@ const field = (form: HTMLFormElement, name: string) => String(new FormData(form)
 function Login() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("suite")?.startsWith("/") ? params.get("suite")! : "/app";
+  const pathname = usePathname();
+  // Appli marchand : /marchand/connexion reprend cette page et revient sur /marchand.
+  const merchant = pathname.startsWith("/marchand");
+  const next = params.get("suite")?.startsWith("/") ? params.get("suite")! : merchant ? "/marchand" : "/app";
   // Depuis le profil, « Créer mon code PIN » ouvre directement l'envoi du code au numéro du compte.
   const [view, setView] = useState<View>(() =>
-    params.get("pin") === "creer" ? { name: "forgot", noPin: true, phone: prettyPhone(getSession()?.phone ?? "") || undefined } : { name: "login" },
+    params.get("pin") === "creer" ? { name: "forgot", noPin: true, phone: prettyPhone(getSession()?.phone ?? "") || undefined } : { name: "number" },
   );
-  const [via, setVia] = useState<Via>("phone");
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
@@ -64,59 +68,67 @@ function Login() {
       // Client d'avant le PIN : il crée le sien après un code SMS.
       if (err.noPin) return go({ name: "forgot", noPin: true, phone: lastPhone.current });
       setError(err.message);
+      setAttempt((a) => a + 1);
     } finally {
       setBusy(false);
     }
   }
 
   const done = (name: string | null) => (name ? router.replace(next) : go({ name: "profile" }));
-  const tabs = view.name === "login" || view.name === "register";
-  const back = tabs ? undefined : () => go({ name: "login" });
+  const phoneOf = (ident?: Ident) => (ident?.via === "phone" ? ident.id : undefined);
+  const back = () => go({ name: "number", ident: view.name === "login" ? view.ident : undefined });
+
+  // « Pas encore de compte ? » : l'inscription reprend le numéro déjà tapé.
+  const signUp = (phone?: string) => (
+    <div className="text-center">
+      <p className="text-[15px] text-stone-600">{t("Pas encore de compte ?")}</p>
+      <button type="button" onClick={() => go({ name: "register", phone })} className="hit mt-1 min-h-11 text-[16px] font-semibold text-emerald-700">
+        {t("Créer mon compte")}
+      </button>
+    </div>
+  );
+
+  if (view.name === "number")
+    return (
+      <NumberStep
+        tag={merchant ? t("Marchand") : undefined}
+        app={merchant ? t("Zedeka Marchand") : "Zedeka"}
+        sub={merchant ? t("Envoyez vos colis, suivez votre argent") : t("Repas, colis et shopping à Lomé")}
+        initial={view.ident}
+        onContinue={(ident) => go({ name: "login", ident })}
+        footer={signUp()}
+      />
+    );
+
+  if (view.name === "login")
+    return (
+      <PinStep
+        ident={view.ident}
+        busy={busy}
+        error={error}
+        attempt={attempt}
+        onBack={back}
+        onForgot={() => go({ name: "forgot", phone: phoneOf(view.ident) })}
+        onSubmit={(pin) => {
+          const { via, id } = view.ident;
+          lastPhone.current = via === "phone" ? id : undefined;
+          run(async () => {
+            const r = await pinLogin(via === "phone" ? { phone: id } : { email: id }, pin);
+            done(r.customer.name);
+          });
+        }}
+        footer={signUp(phoneOf(view.ident))}
+      />
+    );
 
   return (
     <div>
-      <TopBar title={view.name === "forgot" && !view.noPin ? t("Code PIN oublié") : t("Mon compte")} back={tabs ? true : undefined} onBack={view.name === "profile" ? undefined : back} action={<LanguageSwitch className="mr-2" />} />
+      <TopBar
+        title={view.name === "forgot" && !view.noPin ? t("Code PIN oublié") : view.name === "register" ? t("Créer mon compte") : t("Mon compte")}
+        onBack={view.name === "profile" ? undefined : back}
+        action={<LanguageSwitch className="mr-2" />}
+      />
       <div className="space-y-5 px-4 py-6">
-        {tabs && (
-          <>
-            <Logo tagline />
-            <Segmented
-              options={[t("Connexion"), t("Inscription")]}
-              active={view.name === "login" ? 0 : 1}
-              onChange={(i) => go({ name: i === 0 ? "login" : "register" })}
-            />
-          </>
-        )}
-
-        {view.name === "login" && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              const pin = field(form, "pin");
-              const id = field(form, "id");
-              lastPhone.current = via === "phone" ? id : undefined;
-              run(async () => {
-                const r = await pinLogin(via === "phone" ? { phone: id } : { email: id }, pin);
-                done(r.customer.name);
-              });
-            }}
-            className="space-y-4"
-          >
-            <ViaChoice via={via} onChange={setVia} />
-            <Identifier via={via} />
-            <PinField name="pin" label={t("Code PIN")} hint={t("4 chiffres")} />
-            <div className="text-right">
-              <button type="button" onClick={() => go({ name: "forgot" })} className="hit text-[15px] font-semibold text-emerald-700">
-                {t("Code PIN oublié ?")}
-              </button>
-            </div>
-            <ErrorNote message={error} />
-            <button disabled={busy} className={primary}>
-              {busy ? t("Connexion…") : t("Se connecter")}
-            </button>
-          </form>
-        )}
 
         {view.name === "register" && (
           <form
@@ -124,23 +136,24 @@ function Login() {
               e.preventDefault();
               const form = e.currentTarget;
               const person = field(form, "name");
-              const email = field(form, "email") || undefined;
+              const email = field(form, "email");
+              const phone = field(form, "id");
               run(async () => {
-                const r = await requestCode(field(form, "id"));
+                const r = await requestCode(phone, email);
                 setWait(60);
-                go({ name: "code", phone: r.phone, devCode: r.devCode, person, email });
+                go({ name: "code", phone: r.phone ?? phone, devCode: r.devCode, person, email, channel: r.channel ?? "sms" });
               });
             }}
             className="space-y-4"
           >
             <Labeled label={t("Prénom et nom")}>
-              <input name="name" required minLength={2} autoComplete="name" placeholder={t("Prénom et nom")} className={input} />
+              <input name="name" required minLength={2} autoComplete="name" placeholder={t("Prénom et nom")} className={input} autoFocus />
             </Labeled>
             <Labeled label={t("Numéro de téléphone")} note={t("Nous y envoyons un code de vérification. Le livreur vous appelle sur ce numéro.")}>
-              <PhoneInput />
+              <PhoneInput defaultValue={view.phone ? prettyPhone(view.phone) : undefined} />
             </Labeled>
-            <Labeled label={t("E-mail")} hint={t("facultatif")}>
-              <input name="email" type="email" autoComplete="email" placeholder={t("pour vous connecter aussi par e-mail")} className={input} />
+            <Labeled label={t("E-mail")} note={t("Nous y envoyons votre code. Il sert aussi si vous oubliez votre code PIN.")}>
+              <input name="email" type="email" required autoComplete="email" placeholder="nom@exemple.com" className={input} />
             </Labeled>
             <TermsConsent />
             <ErrorNote message={error} />
@@ -156,7 +169,7 @@ function Login() {
               e.preventDefault();
               const code = field(e.currentTarget, "code").replace(/\D/g, "");
               run(async () => {
-                const r = await verifyCode(view.phone, code, { name: view.person, email: view.email, acceptTerms: true });
+                const r = await verifyCode(view.phone, code, { name: view.person, email: view.email, acceptTerms: true, channel: view.channel });
                 // Numéro qui avait déjà un compte avec un PIN : il est simplement connecté.
                 if (r.customer.hasPin) router.replace(next);
                 else go({ name: "pin" });
@@ -168,13 +181,13 @@ function Login() {
             <div>
               <h2 className="text-xl font-bold">{t("Code reçu")}</h2>
               <p className="text-sm text-stone-600">
-                {t("Envoyé au {phone}. Valable 10 minutes.", { phone: prettyPhone(view.phone) })}{" "}
-                <button type="button" onClick={() => go({ name: "register" })} className="text-emerald-700 underline">
+                {view.channel === "email" ? t("Envoyé à {email}. Valable 10 minutes.", { email: view.email }) : t("Envoyé au {phone}. Valable 10 minutes.", { phone: prettyPhone(view.phone) })}{" "}
+                <button type="button" onClick={() => go({ name: "register", phone: view.phone })} className="text-emerald-700 underline">
                   {t("Changer")}
                 </button>
               </p>
             </div>
-            <DevCode code={view.devCode} />
+            <DevCode code={view.devCode} email={view.channel === "email"} />
             <CodeInput autoFocus />
             <ErrorNote message={error} />
             <button disabled={busy} className={primary}>
@@ -185,9 +198,9 @@ function Login() {
               disabled={busy || wait > 0}
               onClick={() =>
                 run(async () => {
-                  const r = await requestCode(view.phone);
+                  const r = await requestCode(view.phone, view.email);
                   setWait(60);
-                  setView({ ...view, devCode: r.devCode });
+                  setView({ ...view, devCode: r.devCode, channel: r.channel ?? view.channel });
                 })
               }
               className="w-full text-center text-sm text-emerald-700 disabled:text-stone-400"
@@ -285,7 +298,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
       const r = target === "phone" ? await requestCode(id) : await requestEmailCode(id);
       setWait(60);
       setVerified(false);
-      setSent({ via: target, id: "phone" in r ? r.phone : r.email, devCode: r.devCode });
+      setSent({ via: target, id: target === "phone" ? ("phone" in r && r.phone ? r.phone : id) : (r as { email: string }).email, devCode: r.devCode, channel: "channel" in r ? r.channel : undefined });
     });
 
   return (
@@ -295,7 +308,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
         <p className="text-sm text-stone-600">
           {noPin
             ? t("Zedeka passe au code PIN : recevez un code une dernière fois, puis choisissez votre PIN.")
-            : t("Recevez un code par WhatsApp, SMS ou e-mail, puis choisissez un nouveau PIN.")}
+            : t("Recevez un code sur l'e-mail de votre compte, puis choisissez un nouveau PIN.")}
         </p>
       </div>
 
@@ -311,7 +324,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
           <Identifier via={via} defaultPhone={phone} note={via === "email" ? t("L'e-mail enregistré sur votre compte.") : undefined} />
           <ErrorNote message={error} />
           <button disabled={busy || wait > 0} className={primary}>
-            {busy ? t("Envoi…") : wait > 0 ? t("Patientez {n} s", { n: wait }) : via === "phone" ? t("Recevoir le code par WhatsApp ou SMS") : t("Recevoir le code par e-mail")}
+            {busy ? t("Envoi…") : wait > 0 ? t("Patientez {n} s", { n: wait }) : t("Recevoir le code")}
           </button>
         </form>
       ) : (
@@ -324,7 +337,7 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
             run(async () => {
               if (!verified) {
                 const code = field(form, "code").replace(/\D/g, "");
-                if (sent.via === "phone") await verifyCode(sent.id, code);
+                if (sent.via === "phone") await verifyCode(sent.id, code, { channel: sent.channel });
                 else await verifyEmailCode(sent.id, code);
                 setVerified(true);
               }
@@ -334,15 +347,19 @@ function Forgot({ noPin, phone, onDone }: { noPin?: boolean; phone?: string; onD
           }
         >
           <p className="text-sm text-stone-600">
-            {sent.via === "phone" ? t("Code envoyé par WhatsApp ou SMS au {phone}.", { phone: prettyPhone(sent.id) }) : t("Code envoyé à {email}, s'il correspond à un compte.", { email: sent.id })}{" "}
+            {sent.via === "phone"
+              ? sent.channel === "email"
+                ? t("Code envoyé à l'e-mail de votre compte, s'il existe.")
+                : t("Code envoyé par WhatsApp ou SMS au {phone}.", { phone: prettyPhone(sent.id) })
+              : t("Code envoyé à {email}, s'il correspond à un compte.", { email: sent.id })}{" "}
             <button type="button" onClick={() => setSent(null)} className="text-emerald-700 underline">
               {t("Changer")}
             </button>
           </p>
-          <DevCode code={sent.devCode} email={sent.via === "email"} />
+          <DevCode code={sent.devCode} email={sent.via === "email" || sent.channel === "email"} />
           <div className={`${card} space-y-4 p-4`}>
             {!verified && (
-              <Labeled label={sent.via === "phone" ? t("Code reçu par WhatsApp ou SMS") : t("Code reçu par e-mail")}>
+              <Labeled label={sent.via === "phone" && sent.channel !== "email" ? t("Code reçu par WhatsApp ou SMS") : t("Code reçu par e-mail")}>
                 <CodeInput />
               </Labeled>
             )}
@@ -400,26 +417,6 @@ function PinPair() {
       <PinField name="pin2" label={t("Confirmez le code PIN")} />
       <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t("Évitez 1234, 0000 ou votre année de naissance.")}</p>
     </>
-  );
-}
-
-// Contrôle à deux onglets, façon iOS.
-function Segmented({ options, active, onChange }: { options: string[]; active: number; onChange: (i: number) => void }) {
-  return (
-    <div role="tablist" className="grid grid-cols-2 rounded-[11px] bg-stone-200/80 p-[3px] text-[15px] font-semibold">
-      {options.map((label, i) => (
-        <button
-          key={label}
-          type="button"
-          role="tab"
-          aria-selected={i === active}
-          onClick={() => onChange(i)}
-          className={`hit rounded-[8px] py-2 transition ${i === active ? "bg-surface text-ink shadow-[0_3px_8px_rgb(0_0_0/0.12),0_0_1px_rgb(0_0_0/0.04)]" : "text-stone-500"}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
   );
 }
 

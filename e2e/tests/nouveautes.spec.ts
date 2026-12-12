@@ -66,8 +66,10 @@ test("nouveautés : vidéo publiée par l'équipe, aimée, commentée et command
   // Compte client (code SMS affiché en mode test), session posée sur l'appareil comme après la connexion.
   const ctx = await playwrightRequest.newContext({ extraHTTPHeaders: { "cf-connecting-ip": ip } });
   const phone = uniquePhone();
-  const { devCode } = await (await ctx.post(`${API}/customer/otp/request`, { data: { phone } })).json();
-  const session = await (await ctx.post(`${API}/customer/otp/verify`, { data: { phone, code: devCode, name: "Ama Kpodar", acceptTerms: true } })).json();
+  // Inscription : le code part à l'e-mail (affiché en mode test).
+  const email = `${phone.replace(/\D/g, "")}@e2e.zedeka.test`;
+  const { devCode } = await (await ctx.post(`${API}/customer/otp/request`, { data: { phone, email } })).json();
+  const session = await (await ctx.post(`${API}/customer/otp/verify`, { data: { phone, code: devCode, email, name: "Ama Kpodar", acceptTerms: true } })).json();
   await page.evaluate((s) => localStorage.setItem("zedeka.customer", JSON.stringify(s)), { token: session.token, ...session.customer, hasPin: true });
 
   await test.step("connectée, la cliente aime et commente", async () => {

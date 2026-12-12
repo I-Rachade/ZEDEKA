@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### Connexion : le numéro d'abord, la même page pour toutes les applis
+
+- Client, marchand, livreur et commerce ont le même écran de connexion (style A choisi par Rachade, 12 déc. 2026). L'admin ne change pas.
+- Étape 1 : le numéro seul, puis « Continuer ». Étape 2 : le code PIN, envoyé tout seul au 4e chiffre. « Utiliser mon e-mail » reste en petit lien (e-mail et mot de passe des caissiers pour le commerce).
+- Le serveur ne dit toujours pas si un numéro a un compte : l'étape 2 s'affiche pour tous, avec « Créer mon compte » (client, marchand) ou WhatsApp (livreur, commerce).
+- Inscription client : l'e-mail devient obligatoire et le code part par e-mail, plus par SMS (demande de Rachade). PIN oublié avec le numéro : code envoyé à l'e-mail du compte (clients et livreurs). SMS seulement pour un ancien compte sans e-mail, ou si l'envoi d'e-mails n'est pas branché (`EMAIL_FROM`).
+- Le code par e-mail est lié au numéro et à l'adresse qui l'a reçu : un compte existant reçoit toujours le code à SON adresse, jamais à une adresse tapée par quelqu'un d'autre.
+- Le numéro n'étant plus prouvé par SMS, les commandes passées sans compte avec ce numéro ne sont plus rattachées à un nouveau compte créé par e-mail.
+
 ### Robot WhatsApp : quartiers dans le récapitulatif
 
 - Le récapitulatif du colis et de la course montre les quartiers au lieu des liens : « Trajet : Agoè Assiyéyé vers Adidogomé » (demande de Rachade, 12 déc. 2026).

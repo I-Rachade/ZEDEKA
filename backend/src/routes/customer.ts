@@ -65,7 +65,9 @@ function plainError(error: z.ZodError): string {
 
 // Clé des codes envoyés par e-mail dans OtpCode (à côté des numéros de téléphone).
 const emailKey = (email: string) => `email:${email}`;
-const NO_PIN = "Ce compte n'a pas encore de code PIN. Recevez un code par SMS pour le créer.";
+// Code envoyé par e-mail pour un numéro : lié au numéro ET à l'adresse qui l'a reçu.
+const mailKey = (phone: string, email: string) => `mail:${phone}:${email}`;
+const NO_PIN = "Ce compte n'a pas encore de code PIN. Recevez un code pour le créer.";
 
 const addressInput = z.object({
   label: z.string().trim().min(1, "Donnez un nom à l'adresse").max(40),
@@ -119,19 +121,50 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
     customer: { phone: customer.phone, name: customer.name, email: customer.email, hasPin: !!customer.pinHash },
   });
 
+  // Code de vérification : par e-mail d'abord (pas de SMS à payer). Le compte est trouvé par son numéro :
+  // - compte avec e-mail : le code part à l'e-mail du compte (jamais à une adresse tapée par quelqu'un d'autre) ;
+  // - nouveau numéro : le code part à l'e-mail donné à l'inscription ;
+  // - ancien compte sans e-mail, ou envoi d'e-mails indisponible : SMS, comme avant.
+  // Un numéro inconnu sans e-mail (PIN oublié) reçoit la même réponse qu'un envoi réussi, sans rien envoyer.
   router.post("/otp/request", async (req, res) => {
-    const parsed = z.object({ phone: phoneInput }).safeParse(req.body);
+    const parsed = z.object({ phone: phoneInput, email: emailInput.optional() }).safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
     const { phone } = parsed.data;
+    const existing = await prisma.customer.findUnique({ where: { phone }, select: { email: true, deletedAt: true } });
+    const customer = existing && !existing.deletedAt ? existing : null;
+    const email = customer ? customer.email : (parsed.data.email ?? null);
+    const mailReady = !!config.email || config.devCodes;
+    if (mailReady && !customer && !email) {
+      res.json({ channel: "email", expiresInMinutes: 10 });
+      return;
+    }
+    if (mailReady && email) {
+      if (!customer && (await emailTaken(email, phone))) {
+        res.status(409).json({ error: "Cette adresse e-mail est déjà utilisée par un autre compte" });
+        return;
+      }
+      const en = langOf(req) === "en";
+      const result = await requestEmailOtp(prisma, config, mailKey(phone, email), email, (code) =>
+        en
+          ? { subject: `Your Zedeka code: ${code}`, text: `Your Zedeka code is ${code}. It is valid for 10 minutes.\n\nIf you didn't ask for it, ignore this email.` }
+          : { subject: `Votre code Zedeka : ${code}`, text: `Votre code Zedeka est ${code}. Il est valable 10 minutes.\n\nSi vous ne l'avez pas demandé, ignorez cet e-mail.` },
+      );
+      if (!result.ok) {
+        res.status(result.status).json(result.body);
+        return;
+      }
+      res.json({ channel: "email", ...result.body });
+      return;
+    }
     const result = await requestOtp(prisma, config, phone, phone, "L'envoi des codes n'est pas encore disponible. Commandez sans compte en attendant.");
     if (!result.ok) {
       res.status(result.status).json(result.body);
       return;
     }
-    res.json(result.body);
+    res.json({ channel: "sms", ...result.body });
   });
 
   router.post("/otp/verify", async (req, res) => {
@@ -145,7 +178,15 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
       res.status(409).json({ error: "Cette adresse e-mail est déjà utilisée par un autre compte" });
       return;
     }
-    const checked = await verifyOtp(prisma, config, phone, phone, code);
+    // Code par e-mail : vérifié avec l'adresse qui l'a reçu (celle du compte, ou celle de l'inscription).
+    // Le serveur choisit lui-même : e-mail si un code e-mail attend pour ce numéro et cette adresse, sinon SMS.
+    const known = await prisma.customer.findUnique({ where: { phone }, select: { email: true, deletedAt: true } });
+    const mailTo = known && !known.deletedAt ? known.email : email;
+    const pendingMail = mailTo ? await prisma.otpCode.findFirst({ where: { phone: mailKey(phone, mailTo), consumedAt: null }, select: { id: true } }) : null;
+    const byMail = !!pendingMail;
+    const checked = byMail
+      ? await verifyOtp(prisma, { secret: config.secret, devCodes: config.devCodes }, mailKey(phone, mailTo!), phone, code)
+      : await verifyOtp(prisma, config, phone, phone, code);
     if (!checked.ok) {
       res.status(checked.status).json(checked.body);
       return;
@@ -159,7 +200,9 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
       update: { lastLoginAt: new Date(), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: resetUntil, ...(name ? { name } : {}), ...(email && !current?.email ? { email } : {}), ...terms },
       create: { phone, name: name ?? null, email: email ?? null, lastLoginAt: new Date(), pinResetUntil: resetUntil, ...terms },
     });
-    await linkHistory(customer.id, phone);
+    // Commandes passées sans compte : rattachées seulement quand le numéro est prouvé (code SMS) ou que le compte
+    // existait déjà ; un code par e-mail prouve l'adresse, pas le numéro.
+    if (!byMail || (known && !known.deletedAt)) await linkHistory(customer.id, phone);
     if (!customer.name) {
       // Reprend le nom de la dernière commande passée sans compte.
       const last = await prisma.order.findFirst({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, select: { customerName: true } });

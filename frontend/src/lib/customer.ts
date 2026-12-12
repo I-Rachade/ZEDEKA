@@ -104,8 +104,11 @@ export async function customerFetch<T>(path: string, init: { method?: string; bo
   return body as T;
 }
 
-export const requestCode = (phone: string) =>
-  customerFetch<{ phone: string; expiresInMinutes: number; devCode?: string }>("/otp/request", { method: "POST", body: { phone } });
+// Code de vérification : par e-mail (celui du compte, ou celui donné à l'inscription) ; par SMS seulement pour
+// un ancien compte sans e-mail. « channel » dit par où il est parti.
+export type CodeChannel = "email" | "sms";
+export const requestCode = (phone: string, email?: string) =>
+  customerFetch<{ channel?: CodeChannel; phone?: string; expiresInMinutes: number; devCode?: string }>("/otp/request", { method: "POST", body: { phone, ...(email ? { email } : {}) } });
 
 type SessionReply = { token: string; customer: { phone: string; name: string | null; email: string | null; hasPin: boolean } };
 
@@ -114,8 +117,8 @@ function startSession(r: SessionReply) {
   return r;
 }
 
-// Code SMS : inscription, PIN oublié, et clients qui n'ont pas encore de PIN.
-export async function verifyCode(phone: string, code: string, extra: { name?: string; email?: string; acceptTerms?: boolean } = {}) {
+// Code reçu (e-mail ou SMS) : inscription, PIN oublié, et clients qui n'ont pas encore de PIN.
+export async function verifyCode(phone: string, code: string, extra: { name?: string; email?: string; acceptTerms?: boolean; channel?: CodeChannel } = {}) {
   return startSession(await customerFetch<SessionReply>("/otp/verify", { method: "POST", body: { phone, code, ...extra } }));
 }
 

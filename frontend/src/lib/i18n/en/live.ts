@@ -71,6 +71,20 @@ const en: Record<string, string> = {
   "La vente en live n'est pas activée pour votre boutique. Contactez Zedeka pour l'activer.": "Live selling isn't enabled for your shop. Contact Zedeka to enable it.",
   "Pendant votre live TikTok, notez chaque acheteur et ses articles. Lisez-lui son code : il l'écrit au WhatsApp de Zedeka, qui lui demande sa position. Un livreur Zedeka ramasse le colis chez vous et encaisse à la livraison.": "During your TikTok live, note each buyer and their items. Read them their code: they send it to Zedeka's WhatsApp, which asks for their location. A Zedeka rider picks up the parcel from you and collects payment on delivery.",
   "Aucun article vendable : ajoutez des articles avec un prix dans votre stock.": "No items to sell: add items with a price to your stock.",
+  // Acheteurs des lives à contacter (/admin/live-interesses).
+  "Acheteurs des lives": "Live buyers",
+  "Acheteurs des lives TikTok des 7 derniers jours sans numéro : à contacter un à un en message privé TikTok. Ceux qui laissent leur numéro reçoivent l'achat du robot WhatsApp.": "TikTok live buyers from the last 7 days without a number: contact them one by one by TikTok direct message. Those who leave their number get the purchase from the WhatsApp bot.",
+  "Contacté": "Contacted",
+  "À recontacter": "Contact again",
+  "Profil TikTok": "TikTok profile",
+  "Aucun acheteur à contacter pour le moment.": "No buyers to contact for now.",
+  "Paniers sans numéro : envoyer le code en message privé TikTok": "Carts without a number: send the code by TikTok direct message",
+  "Numéro laissé, message WhatsApp pas envoyé : à appeler": "Number left, WhatsApp message not sent: call them",
+  "Intéressés sans panier : leur proposer le produit en message privé TikTok": "Interested without a cart: offer them the product by TikTok direct message",
+  "veut acheter": "wants to buy",
+  "a posé une question": "asked a question",
+  "Avec un numéro, le robot WhatsApp de Zedeka lance l'achat. Sans numéro, Zedeka envoie le code en message privé TikTok.": "With a number, Zedeka's WhatsApp bot starts the purchase. Without one, Zedeka sends the code by TikTok direct message.",
+  "J'annonce dans le live : « Laisse ton numéro en commentaire pour acheter directement sur WhatsApp. »": "I announce in the live: \"Leave your number in the comments to buy directly on WhatsApp.\"",
 };
 
 export default en;

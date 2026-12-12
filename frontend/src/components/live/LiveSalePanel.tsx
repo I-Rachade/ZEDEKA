@@ -275,7 +275,8 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
                 <span>
                   {t("Lire les commentaires du live automatiquement")}
                   <span className="block text-stone-500">
-                    {data.aiReady ? t("L'IA repère les « je prends » et crée les paniers.") : t("Les « je prends » sur un article reconnu créent les paniers tout seuls.")} {t("Compte TikTok obligatoire.")}
+                    {data.aiReady ? t("L'IA repère les « je prends » et crée les paniers.") : t("Les « je prends » sur un article reconnu créent les paniers tout seuls.")}{" "}
+                    {t("Avec un numéro, le robot WhatsApp de Zedeka lance l'achat. Sans numéro, Zedeka envoie le code en message privé TikTok.")} {t("Compte TikTok obligatoire.")}
                   </span>
                 </span>
               </label>
@@ -283,7 +284,7 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" checked={setup.phoneConsent} onChange={(e) => setSetup((s) => ({ ...s, phoneConsent: e.target.checked }))} className="mt-1" />
                   <span>
-                    {t("J'annonce dans le live : « Laisse ton numéro en commentaire pour recevoir ton code sur WhatsApp. »")}
+                    {t("J'annonce dans le live : « Laisse ton numéro en commentaire pour acheter directement sur WhatsApp. »")}
                     <span className="block text-stone-500">{t("Sans cette annonce, les numéros écrits en commentaire ne sont ni gardés ni utilisés.")}</span>
                   </span>
                 </label>

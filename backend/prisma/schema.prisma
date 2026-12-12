@@ -2850,6 +2850,9 @@ model LiveCart {
   orderId      String?
   orderCode    String?
   source       String      @default("MANUAL") // MANUAL (saisi par le vendeur) ou AUTO (lu dans les commentaires)
+  // Acheteur sans numéro contacté par Zedeka (message privé TikTok avec son code) : quand et par qui.
+  contactedAt  DateTime?
+  contactedBy  String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -2878,6 +2881,9 @@ model LiveComment {
   analyzer     String      @default("KEYWORDS")
   cartId       String?
   action       String?
+  // Intéressé contacté par Zedeka (message privé TikTok, appel) : quand et par qui.
+  contactedAt  DateTime?
+  contactedBy  String?
   createdAt    DateTime    @default(now())
 
   @@index([sessionId, createdAt])

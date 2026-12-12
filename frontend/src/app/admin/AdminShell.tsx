@@ -156,6 +156,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         { href: "/admin/dispatch", label: "Répartition", icon: "dispatch", count: counts?.toDispatch, badges: badges.dispatch },
         { href: "/admin/commandes", label: "Commandes", icon: "orders", count: counts?.newOrders, badges: badges.orders },
         { href: "/admin/colis", label: "Colis", icon: "box", badges: badges.parcels },
+        { href: "/admin/live-interesses", label: "Acheteurs des lives", icon: "reel" },
         { href: "/admin/repas-planifies", label: "Repas planifiés", icon: "clock", show: notDispatcher },
         { href: "/admin/bilan", label: "Bilan du jour", icon: "shield", show: director },
       ]),

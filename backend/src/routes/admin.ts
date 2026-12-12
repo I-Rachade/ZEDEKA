@@ -44,7 +44,6 @@ import { adminNotificationsRouter } from "./adminNotifications.js";
 import { adminAdsRouter } from "./ads.js";
 import { adminReelsRouter } from "./reels.js";
 import { adminMerchantsRouter } from "./adminMerchants.js";
-import { adminLiveRouter } from "./adminLive.js";
 import { adminFleetRouter } from "./adminFleet.js";
 import { adminFavoritesRouter } from "./adminFavorites.js";
 import { adminMdmRouter, type MdmConfig, notifyMemberLeft } from "./adminMdm.js";
@@ -485,7 +484,6 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(adminPaymentsRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }));
   router.use(adminVendorsRouter(prisma, { files: config.files }));
   router.use(adminMerchantsRouter(prisma));
-  router.use(adminLiveRouter(prisma));
   router.use(adminFavoritesRouter(prisma));
   router.use(adminMdmRouter(prisma, config.mdm));
   router.use(adminFleetRouter(prisma, { files: config.files, notifier: config.notifier }));

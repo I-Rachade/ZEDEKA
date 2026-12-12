@@ -2,7 +2,7 @@ import express from "express";
 import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { liveCommission, liveProspects, liveSaleRouter, liveSellable, newLiveCode, priceLiveLines, type LiveReaderClient, type LiveReaderComment } from "./liveSale.js";
+import { liveCommission, liveProspects, liveSaleRouter, syncOpenLives, liveSellable, newLiveCode, priceLiveLines, type LiveReaderClient, type LiveReaderComment } from "./liveSale.js";
 import { NEW_SESSION, step, type BotSession, type Inbound } from "./whatsappBot.js";
 import { liveCodeOf, type FoodCatalog, type PlaceInput } from "./whatsappFood.js";
 
@@ -123,6 +123,17 @@ describe("robot WhatsApp : panier du live", () => {
     expect(placed[0].items).toEqual([{ menuItemId: "sac", quantity: 2 }]);
   });
 
+  it("numéro laissé : la réponse de l'acheteur reprend son panier sans code, sa position sert d'adresse", async () => {
+    const { catalog, placed } = fakeCatalog(null);
+    catalog.liveCartByPhone = async (phone) => (phone === "+22890000001" ? { code: "ZK4821", restaurant, lines } : null);
+    const hello = await talk(catalog, [text("Bonjour")]);
+    expect(hello.session.step).toBe("FOOD_DROP");
+    expect(hello.replies[0].text).toContain("2 × Sac rouge");
+    const done = await talk(catalog, [{ type: "location", point: { latitude: 6.17, longitude: 1.23 } }, text("Akos"), { type: "choice", slug: "confirm:yes", text: "Confirmer" }]);
+    expect(done.session.step).toBe("DONE");
+    expect(placed[0]).toMatchObject({ liveCode: "ZK4821", customerName: "Akos" });
+  });
+
   it("code inconnu ou déjà commandé : le robot le dit", async () => {
     const unknown = await talk(fakeCatalog(null).catalog, [text("ZK9999")]);
     expect(unknown.replies[0].text).toContain("Je ne trouve pas le panier ZK9999");
@@ -164,8 +175,18 @@ describe("onglet Live de l'espace commerce", () => {
           return c;
         },
         update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => Object.assign(carts.find((c) => c.id === where.id)!, data),
+        updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          const hit = carts.filter((c) => matches(c, where));
+          hit.forEach((c) => Object.assign(c, data));
+          return { count: hit.length };
+        },
       },
       liveComment: {
+        updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          const hit = comments.filter((c) => matches(c, where));
+          hit.forEach((c) => Object.assign(c, data));
+          return { count: hit.length };
+        },
         findMany: async ({ where }: { where: Record<string, unknown> }) => comments.filter((c) => matches(c, where)),
         findFirst: async ({ where }: { where: Record<string, unknown> }) => comments.filter((c) => matches(c, where) && c.phone).at(-1) ?? null,
         createMany: async ({ data }: { data: Record<string, unknown>[] }) => {
@@ -178,7 +199,7 @@ describe("onglet Live de l'espace commerce", () => {
     const app = express();
     app.use(express.json());
     app.use("/live-sales", liveSaleRouter(prisma, () => "r1", { whatsapp: async () => "22878278744", invite, reader }));
-    return { app, carts, sessions, comments };
+    return { app, carts, sessions, comments, prisma };
   }
 
   it("lancer le live, noter un acheteur, corriger puis annuler son panier", async () => {
@@ -352,6 +373,31 @@ describe("onglet Live de l'espace commerce", () => {
     expect(carts[0]).toMatchObject({ buyer: "ama", amount: 7000, buyerPhone: null });
     expect(comments[0].phone).toBeNull();
     expect(sent).toEqual([]);
+  });
+
+  it("rapport : le vendeur note un acheteur sans numéro comme contacté en message privé", async () => {
+    const { app, carts } = setup();
+    const s = await request(app).post("/live-sales/sessions").send({});
+    await request(app).post("/live-sales/carts").send({ buyer: "ama", items: [{ menuItemId: "sac", quantity: 1 }] });
+    const before = await request(app).get(`/live-sales/sessions/${s.body.id}/report`);
+    expect(before.body.toFollowUp.map((c: { buyer: string }) => c.buyer)).toEqual(["ama"]);
+    expect((await request(app).post(`/live-sales/sessions/${s.body.id}/contacted`).send({ buyer: "@ama" })).body).toEqual({ ok: true });
+    expect(carts[0].contactedAt).toBeInstanceOf(Date);
+    await request(app).post(`/live-sales/sessions/${s.body.id}/contacted`).send({ buyer: "ama", done: false });
+    expect(carts[0].contactedAt).toBeNull();
+    expect((await request(app).post(`/live-sales/sessions/${s.body.id}/contacted`).send({ buyer: "personne" })).status).toBe(404);
+  });
+
+  it("arrière-plan : la tâche planifiée lit le live même onglet fermé", async () => {
+    const r = fakeReader();
+    const { app, carts, prisma } = setup(undefined, r.factory);
+    await request(app).post("/live-sales/sessions").send({ tiktokHandle: "mela", itemIds: ["sac"], autoRead: true });
+    r.say("ama", "je prends le sac rouge");
+    expect(await syncOpenLives(prisma, { reader: r.factory })).toBe(1);
+    expect(carts.map((c) => c.buyer)).toEqual(["ama"]);
+    // Déjà lu : rien en double.
+    expect(await syncOpenLives(prisma, { reader: r.factory })).toBe(0);
+    expect(carts).toHaveLength(1);
   });
 
   it("live pas encore commencé : nouvel essai de connexion après 30 secondes", async () => {

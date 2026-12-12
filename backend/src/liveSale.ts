@@ -271,6 +271,21 @@ export async function liveCartForBot(prisma: PrismaClient, code: string, now: Da
   return { code, restaurant, lines: priced.lines };
 }
 
+// Acheteur qui a laissé son numéro et reçu le message du robot : sa réponse (position ou autre) reprend son panier,
+// sans code à écrire (demande de Rachade, 12 déc. 2026). Le panier invité le plus récent, encore ouvert.
+export async function liveCartByPhoneForBot(prisma: PrismaClient, phone: string, now: Date): Promise<LiveCartFound | null> {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  const cart = await prisma.liveCart.findFirst({
+    where: { buyerPhone: { in: [`+${digits}`, digits] }, status: "OPEN", invitedAt: { not: null }, createdAt: { gt: new Date(now.getTime() - LIVE_CART_TTL_MS) } },
+    orderBy: { createdAt: "desc" },
+    select: { code: true },
+  });
+  if (!cart) return null;
+  const found = await liveCartForBot(prisma, cart.code, now);
+  return found && !("error" in found) ? found : null;
+}
+
 // Panier d'un marchand de colis : le robot le reprend comme un panier de commerce ; l'identifiant « merchant:… »
 // dit au catalogue du robot de chiffrer et de créer un colis du marchand vers l'acheteur (src/liveMerchant.ts).
 export const MERCHANT_PREFIX = "merchant:";
@@ -362,22 +377,10 @@ export function liveProspects(comments: ProspectComment[], carts: { buyer: strin
 // ---------------------------------------------------------------------------------------------------------------
 // Onglet « Live » de l'espace commerce (gérant et manageuse).
 
-export function liveSaleRouter(
-  prisma: PrismaClient,
-  ownerOf: (res: Response) => string | LiveOwner,
-  opts: { whatsapp: () => Promise<string>; invite?: LiveInvite | null; reader?: LiveReaderFactory | null; analyzer?: LiveAnalyzer | null; aiReady?: boolean },
-) {
-  const router = Router();
-  const own = (res: Response): LiveOwner => {
-    const o = ownerOf(res);
-    return typeof o === "string" ? { kind: "RESTAURANT", id: o } : o;
-  };
-  const key = (res: Response) => ownerKey(own(res));
-  const fail = (res: Response, e: unknown) => {
-    if (e instanceof LiveError) res.status(e.status).json({ error: e.message });
-    else throw e;
-  };
-  const view = <C extends { items: string }>(c: C) => ({ ...c, items: parseLines(c.items) });
+// Moteur du live, sans requête HTTP : envoi du code par WhatsApp, lecteur des commentaires et leur analyse. Utilisé
+// par l'onglet Live du vendeur et par la tâche planifiée qui lit les lives en arrière-plan (syncOpenLives).
+type LiveEngineOpts = { invite?: LiveInvite | null; reader?: LiveReaderFactory | null; analyzer?: LiveAnalyzer | null };
+export function liveEngine(prisma: PrismaClient, opts: LiveEngineOpts) {
   // Envoi du code par WhatsApp, une fois par panier, s'il a un numéro et qu'un modèle est configuré.
   const invite = async <C extends { id: string; code: string; buyerPhone: string | null; invitedAt: Date | null; status: string }>(cart: C): Promise<C> => {
     if (!opts.invite || !cart.buyerPhone || cart.invitedAt || cart.status !== "OPEN") return cart;
@@ -434,6 +437,13 @@ export function liveSaleRouter(
       await prisma.liveSession.update({ where: { id: s.id }, data: { readerStartedAt: now } });
     }
     const fresh = poll.comments.filter((c) => poll.restarted || c.seq > s.lastSeq);
+    // Le panneau du vendeur et la tâche planifiée peuvent lire en même temps : seul celui qui avance le curseur
+    // traite ces commentaires (pas de panier en double).
+    const claimed = await prisma.liveSession.updateMany({
+      where: { id: s.id, lastSeq: s.lastSeq },
+      data: { lastSeq: poll.lastSeq, readerStatus: poll.status, readerError: poll.error },
+    });
+    if (!claimed.count) return { status: poll.status, error: poll.error, read: 0, actions: 0 };
     let actions = 0;
     if (fresh.length) {
       const menu = await liveMenu(prisma, ownerOfRow(s));
@@ -448,10 +458,6 @@ export function liveSaleRouter(
         actions += await applyAnalyses(s, batch, analyses, by, menu);
       }
     }
-    await prisma.liveSession.update({
-      where: { id: s.id },
-      data: { lastSeq: poll.lastSeq, readerStatus: poll.status, readerError: poll.error },
-    });
     return { status: poll.status, error: poll.error, read: fresh.length, actions };
   };
 
@@ -532,6 +538,43 @@ export function liveSaleRouter(
     return actions;
   };
 
+  return { invite, startReader, stopReader, syncSession };
+}
+
+// Tâche planifiée (chaque minute) : les lives en lecture automatique continuent d'être lus en arrière-plan, même
+// quand le vendeur a fermé l'onglet Live (demande de Rachade, 12 déc. 2026). Un live ouvert depuis plus de
+// LIVE_BACKGROUND_HOURS n'est plus lu (oublié ouvert).
+const LIVE_BACKGROUND_HOURS = 12;
+export async function syncOpenLives(prisma: PrismaClient, opts: LiveEngineOpts, now = new Date()) {
+  if (!opts.reader) return 0;
+  const { syncSession } = liveEngine(prisma, opts);
+  const sessions = await prisma.liveSession.findMany({
+    where: { status: "OPEN", autoRead: true, tiktokHandle: { not: null }, startedAt: { gt: new Date(now.getTime() - LIVE_BACKGROUND_HOURS * 3_600_000) } },
+    take: 20,
+  });
+  let actions = 0;
+  for (const s of sessions) actions += (await syncSession(s)).actions;
+  return actions;
+}
+
+export function liveSaleRouter(
+  prisma: PrismaClient,
+  ownerOf: (res: Response) => string | LiveOwner,
+  opts: { whatsapp: () => Promise<string>; invite?: LiveInvite | null; reader?: LiveReaderFactory | null; analyzer?: LiveAnalyzer | null; aiReady?: boolean },
+) {
+  const router = Router();
+  const own = (res: Response): LiveOwner => {
+    const o = ownerOf(res);
+    return typeof o === "string" ? { kind: "RESTAURANT", id: o } : o;
+  };
+  const key = (res: Response) => ownerKey(own(res));
+  const fail = (res: Response, e: unknown) => {
+    if (e instanceof LiveError) res.status(e.status).json({ error: e.message });
+    else throw e;
+  };
+  const view = <C extends { items: string }>(c: C) => ({ ...c, items: parseLines(c.items) });
+  const { invite, startReader, stopReader, syncSession } = liveEngine(prisma, opts);
+
   // Live en cours, ses paniers, les articles vendables et le tarif du module.
   router.get("/", async (_req, res) => {
     const now = new Date();
@@ -548,6 +591,7 @@ export function liveSaleRouter(
       take: 200,
     });
     res.json({
+      shop: r.name,
       terms: liveTermsOf(r),
       whatsapp,
       inviteReady: !!opts.invite,
@@ -725,7 +769,34 @@ export function liveSaleRouter(
     }
     const carts = (await prisma.liveCart.findMany({ where: { sessionId: s.id }, orderBy: { createdAt: "asc" } })).map(view);
     const comments = await prisma.liveComment.findMany({ where: { sessionId: s.id }, orderBy: { seq: "asc" }, take: 2000 });
-    res.json({ session: { ...s, itemIds: parseIds(s.itemIds) }, ...liveReport(carts), prospects: liveProspects(comments, carts) });
+    const prospects = liveProspects(comments, carts).map((p) => {
+      const done = comments.filter((c) => c.buyer === p.buyer && c.contactedAt).at(-1);
+      return { ...p, contactedAt: done?.contactedAt ?? null };
+    });
+    res.json({ session: { ...s, itemIds: parseIds(s.itemIds) }, ...liveReport(carts), prospects });
+  });
+
+  // Acheteur contacté en message privé TikTok (ou remis à contacter), depuis le rapport du vendeur : noté sur ses
+  // paniers et ses commentaires du live (décision de Rachade, 12 déc. 2026).
+  router.post("/sessions/:id/contacted", async (req, res) => {
+    const parsed = z.object({ buyer: z.string().trim().min(1).max(60), done: z.boolean().default(true) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, ...key(res) }, select: { id: true } });
+    if (!s) {
+      res.status(404).json({ error: "Live introuvable" });
+      return;
+    }
+    const where = { sessionId: s.id, buyer: parsed.data.buyer.replace(/^@/, "") };
+    const data = parsed.data.done ? { contactedAt: new Date(), contactedBy: "vendeur" } : { contactedAt: null, contactedBy: null };
+    const [carts, comments] = await Promise.all([prisma.liveCart.updateMany({ where, data }), prisma.liveComment.updateMany({ where, data })]);
+    if (!carts.count && !comments.count) {
+      res.status(404).json({ error: "Acheteur introuvable" });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   return router;

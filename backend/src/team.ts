@@ -20,8 +20,6 @@ const DISPATCHER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["GET", /^\/fleet$/],
   // Livreurs favoris des restaurants et boutiques : la répartition voit qui est favori de qui.
   ["GET", /^\/favorites$/],
-  // Acheteurs des lives TikTok sans numéro : la répartition les contacte en message privé et le note.
-  ["ANY", /^\/live-leads(\/|$)/],
   ["POST", /^\/fleet\/[^/]+\/(assign|release)$/],
   ["ANY", /^\/push(\/|$)/],
   ["ANY", /^\/notifications(\/|$)/],

@@ -6,6 +6,11 @@
 // Étape 1 (décision de Rachade, 12 déc. 2026, 6 h 56) : saisie à la main, sans lecture automatique du live. Le robot
 // répond sur le numéro de Zedeka. Tarif du module réglable par commerce : commission sur les ventes du live (10 % par
 // défaut) ou forfait mensuel.
+//
+// Étape 2 (« continue avec les autres étapes », 12 déc. 2026, 7 h 33) : lecture automatique des commentaires du live
+// (src/liveReader.ts, Cloudflare Containers) et détection d'intention (src/liveIntent.ts). Un « je prends » sur un
+// article reconnu crée le panier tout seul ; un numéro laissé en commentaire, si le vendeur a annoncé dans le live
+// qu'il sert à recevoir le code, déclenche le message WhatsApp ; les autres acheteurs probables vont dans le rapport.
 
 import { Router, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
@@ -14,6 +19,7 @@ import { firstError } from "./util.js";
 import { normalizePhone } from "./customer.js";
 import { optionGroups, requiredGroupsOf } from "./pricing.js";
 import type { CatRestaurant, FoodLine, LiveCartFound } from "./whatsappFood.js";
+import { keywordAnalyzer, type LiveAnalysis, type LiveAnalyzer, type LiveProduct } from "./liveIntent.js";
 
 export const LIVE_CART_TTL_MS = 48 * 3_600_000; // un panier vaut 48 heures après le live
 export const LIVE_FEE_MODES = ["COMMISSION", "FIXED"] as const;
@@ -73,7 +79,18 @@ const sessionInput = z.object({
   title: z.string().trim().max(80).optional(),
   tiktokHandle: z.string().trim().max(40).optional(),
   itemIds: z.array(z.string().min(1)).max(100).default([]),
+  autoRead: z.boolean().optional(),
+  phoneConsent: z.boolean().optional(),
 });
+
+// Lecteur des commentaires d'un live (conteneur, src/liveReader.ts).
+export type LiveReaderComment = { seq: number; user: string; nickname: string; text: string; at?: number };
+export type LiveReaderPoll = { status: string; error: string | null; lastSeq: number; restarted: boolean; comments: LiveReaderComment[] };
+export type LiveReaderClient = { start(handle: string): Promise<void>; poll(after: number): Promise<LiveReaderPoll>; stop(): Promise<void> };
+export type LiveReaderFactory = (sessionId: string) => LiveReaderClient;
+const READER_RETRY_MS = 30_000; // nouvel essai de connexion au live (compte pas encore en direct, coupure)
+const ANALYZE_BATCH = 100;
+const COMMENT_ROWS_PER_INSERT = 6; // D1 : 100 valeurs au plus par requête (14 colonnes par commentaire)
 
 type MenuRow = {
   id: string;
@@ -257,10 +274,33 @@ export function liveReport<C extends ReportCart>(carts: C[]) {
   };
 }
 
+// Acheteurs probables sans panier : ils ont écrit pour acheter (article pas reconnu) ou posé une question pendant le
+// live. Le vendeur les relance (avec leur numéro s'ils l'ont laissé).
+type ProspectComment = { buyer: string; nickname: string | null; text: string; intent: string; phone: string | null; action: string | null };
+export function liveProspects(comments: ProspectComment[], carts: { buyer: string }[]) {
+  const withCart = new Set(carts.map((c) => c.buyer));
+  const by = new Map<string, { buyer: string; nickname: string; phone: string | null; buy: number; questions: number; lastText: string }>();
+  for (const c of comments) {
+    if (withCart.has(c.buyer) || (c.intent !== "BUY" && c.intent !== "QUESTION" && !c.phone)) continue;
+    const p = by.get(c.buyer) ?? { buyer: c.buyer, nickname: c.nickname || c.buyer, phone: null, buy: 0, questions: 0, lastText: "" };
+    if (c.intent === "BUY") p.buy++;
+    if (c.intent === "QUESTION") p.questions++;
+    if (c.phone) p.phone = c.phone;
+    p.lastText = c.text;
+    by.set(c.buyer, p);
+  }
+  // Les plus décidés d'abord : intention d'achat, puis numéro laissé, puis nombre de questions.
+  return [...by.values()].sort((a, b) => b.buy - a.buy || Number(!!b.phone) - Number(!!a.phone) || b.questions - a.questions);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Onglet « Live » de l'espace commerce (gérant et manageuse).
 
-export function liveSaleRouter(prisma: PrismaClient, me: (res: Response) => string, opts: { whatsapp: () => Promise<string>; invite?: LiveInvite | null }) {
+export function liveSaleRouter(
+  prisma: PrismaClient,
+  me: (res: Response) => string,
+  opts: { whatsapp: () => Promise<string>; invite?: LiveInvite | null; reader?: LiveReaderFactory | null; analyzer?: LiveAnalyzer | null; aiReady?: boolean },
+) {
   const router = Router();
   const fail = (res: Response, e: unknown) => {
     if (e instanceof LiveError) res.status(e.status).json({ error: e.message });
@@ -277,6 +317,148 @@ export function liveSaleRouter(prisma: PrismaClient, me: (res: Response) => stri
     } catch (e) {
       return (await prisma.liveCart.update({ where: { id: cart.id }, data: { inviteError: (e as Error).message.slice(0, 300) } })) as unknown as C;
     }
+  };
+
+  type SessionRow = Awaited<ReturnType<typeof prisma.liveSession.create>>;
+  const startReader = async (s: SessionRow): Promise<SessionRow> => {
+    if (!opts.reader || !s.tiktokHandle) return s;
+    try {
+      await opts.reader(s.id).start(s.tiktokHandle);
+      return await prisma.liveSession.update({ where: { id: s.id }, data: { readerStatus: "connecting", readerError: null, readerStartedAt: new Date() } });
+    } catch (e) {
+      return await prisma.liveSession.update({ where: { id: s.id }, data: { readerStatus: "error", readerError: (e as Error).message.slice(0, 300), readerStartedAt: new Date() } });
+    }
+  };
+  const stopReader = async (s: SessionRow): Promise<SessionRow> => {
+    if (!opts.reader || !s.autoRead) return s;
+    await opts
+      .reader(s.id)
+      .stop()
+      .catch((e) => console.error("vente en live : arrêt du lecteur", e));
+    return await prisma.liveSession.update({ where: { id: s.id }, data: { readerStatus: "stopped" } });
+  };
+
+  // Articles que l'analyse peut reconnaître : ceux du jour s'il y en a, sinon tous les articles vendables.
+  const liveProducts = (menu: MenuRow[], itemIds: string[]): LiveProduct[] => {
+    const sellable = menu.filter(liveSellable);
+    const chosen = itemIds.length ? sellable.filter((i) => itemIds.includes(i.id)) : [];
+    return (chosen.length ? chosen : sellable).map((i) => ({ id: i.id, name: i.name, price: i.price, variants: i.variants, options: optionGroups(i.options) }));
+  };
+
+  const syncSession = async (s: SessionRow) => {
+    const reader = opts.reader!(s.id);
+    const now = new Date();
+    let poll: LiveReaderPoll;
+    try {
+      poll = await reader.poll(s.lastSeq);
+    } catch (e) {
+      const error = (e as Error).message.slice(0, 300);
+      await prisma.liveSession.update({ where: { id: s.id }, data: { readerStatus: "error", readerError: error } });
+      return { status: "error", error, read: 0, actions: 0 };
+    }
+    // Pas (encore) connecté : nouvel essai toutes les 30 secondes, sauf si le live est terminé.
+    const down = ["idle", "stopped", "disconnected", "error", "offline"].includes(poll.status);
+    if (down && (!s.readerStartedAt || now.getTime() - s.readerStartedAt.getTime() > READER_RETRY_MS)) {
+      await reader.start(s.tiktokHandle!).catch(() => {});
+      await prisma.liveSession.update({ where: { id: s.id }, data: { readerStartedAt: now } });
+    }
+    const fresh = poll.comments.filter((c) => poll.restarted || c.seq > s.lastSeq);
+    let actions = 0;
+    if (fresh.length) {
+      const menu = await liveMenu(prisma, s.restaurantId);
+      const products = liveProducts(menu, parseIds(s.itemIds));
+      const analyzer = opts.analyzer ?? keywordAnalyzer;
+      for (let i = 0; i < fresh.length; i += ANALYZE_BATCH) {
+        const batch = fresh.slice(i, i + ANALYZE_BATCH);
+        const { analyses, by } = await analyzer(
+          batch.map((c) => ({ seq: c.seq, user: c.user, nickname: c.nickname, text: c.text })),
+          products,
+        );
+        actions += await applyAnalyses(s, batch, analyses, by, menu);
+      }
+    }
+    await prisma.liveSession.update({
+      where: { id: s.id },
+      data: { lastSeq: poll.lastSeq, readerStatus: poll.status, readerError: poll.error },
+    });
+    return { status: poll.status, error: poll.error, read: fresh.length, actions };
+  };
+
+  // Ce que chaque commentaire déclenche, dans l'ordre du live. Seuls les commentaires utiles sont gardés.
+  const applyAnalyses = async (s: SessionRow, comments: LiveReaderComment[], analyses: LiveAnalysis[], by: string, menu: MenuRow[]) => {
+    const rows: { seq: number; buyer: string; nickname: string; text: string; intent: string; items: string; phone: string | null; cartId: string | null; action: string | null }[] = [];
+    let actions = 0;
+    const openCart = (buyer: string) =>
+      prisma.liveCart.findFirst({ where: { sessionId: s.id, buyer, status: "OPEN" }, orderBy: { createdAt: "desc" } });
+    const knownPhone = async (buyer: string): Promise<string | null> => {
+      if (!s.phoneConsent) return null;
+      const pending = rows.filter((r) => r.buyer === buyer && r.phone).at(-1)?.phone;
+      if (pending) return pending;
+      const c = await prisma.liveComment.findFirst({ where: { sessionId: s.id, buyer, phone: { not: null } }, orderBy: { seq: "desc" }, select: { phone: true } });
+      return c?.phone ?? null;
+    };
+    for (const c of comments) {
+      const a = analyses.find((x) => x.seq === c.seq);
+      const buyer = (c.user || c.nickname || "inconnu").replace(/^@/, "").slice(0, 60);
+      if (!a || (a.intent === "OTHER" && !a.phone)) continue;
+      let action: string | null = null;
+      let cartId: string | null = null;
+      const phone = s.phoneConsent ? a.phone : null;
+      if (a.intent === "CANCEL") {
+        const cart = await openCart(buyer);
+        if (cart) {
+          await prisma.liveCart.update({ where: { id: cart.id }, data: { status: "CANCELLED" } });
+          action = "CANCELLED";
+          cartId = cart.id;
+        }
+      } else if (a.intent === "BUY") {
+        let priced: { amount: number } | null = null;
+        try {
+          priced = a.items.length ? priceLiveLines(a.items, menu) : null;
+        } catch {
+          priced = null;
+        }
+        const cart = await openCart(buyer);
+        if (priced && cart) {
+          const lines = [...parseLines(cart.items), ...a.items].slice(0, MAX_LINES);
+          const total = priceLiveLines(lines, menu).amount;
+          await prisma.liveCart.update({ where: { id: cart.id }, data: { items: JSON.stringify(lines), amount: total } });
+          action = "ADDED";
+          cartId = cart.id;
+        } else if (priced) {
+          const created = await prisma.liveCart.create({
+            data: {
+              sessionId: s.id,
+              restaurantId: s.restaurantId,
+              code: await newLiveCode(prisma),
+              buyer,
+              buyerPhone: phone ?? (await knownPhone(buyer)),
+              items: JSON.stringify(a.items),
+              amount: priced.amount,
+              source: "AUTO",
+            },
+          });
+          await invite(created);
+          action = "CART";
+          cartId = created.id;
+        } else action = "TODO";
+      }
+      // Numéro laissé (et annoncé par le vendeur) : rattaché au panier ouvert de l'acheteur, puis message WhatsApp.
+      if (phone && action !== "CART" && action !== "CANCELLED") {
+        const cart = await openCart(buyer);
+        if (cart && !cart.buyerPhone) {
+          await invite(await prisma.liveCart.update({ where: { id: cart.id }, data: { buyerPhone: phone, invitedAt: null, inviteError: null } }));
+          cartId = cart.id;
+          action ??= "PHONE";
+        }
+      }
+      if (action && action !== "TODO") actions++;
+      rows.push({ seq: c.seq, buyer, nickname: c.nickname.slice(0, 60) || buyer, text: c.text.slice(0, 500), intent: a.intent, items: JSON.stringify(a.items), phone, cartId, action });
+    }
+    for (let i = 0; i < rows.length; i += COMMENT_ROWS_PER_INSERT) {
+      await prisma.liveComment.createMany({ data: rows.slice(i, i + COMMENT_ROWS_PER_INSERT).map((r) => ({ ...r, sessionId: s.id, restaurantId: s.restaurantId, analyzer: by })) });
+    }
+    return actions;
   };
 
   // Live en cours, ses paniers, les articles vendables et le tarif du module.
@@ -299,8 +481,12 @@ export function liveSaleRouter(prisma: PrismaClient, me: (res: Response) => stri
       terms: liveTermsOf(r),
       whatsapp,
       inviteReady: !!opts.invite,
+      readerReady: !!opts.reader,
+      aiReady: !!opts.aiReady,
       session: session ? { ...session, itemIds: parseIds(session.itemIds) } : null,
       carts: carts.map(view),
+      // Commentaires utiles lus dans le live (achats, annulations, questions, numéros), du plus récent au plus ancien.
+      comments: session ? (await prisma.liveComment.findMany({ where: { sessionId: session.id }, orderBy: [{ createdAt: "desc" }, { seq: "desc" }], take: 150 })).map(view) : [],
       products: menu
         .filter(liveSellable)
         .map((i) => ({ id: i.id, name: i.name, price: i.price, category: i.category, imageUrl: i.imageUrl, stock: i.stock, variants: i.variants, options: optionGroups(i.options) })),
@@ -314,12 +500,24 @@ export function liveSaleRouter(prisma: PrismaClient, me: (res: Response) => stri
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
+    const d = parsed.data;
+    const handle = d.tiktokHandle?.replace(/^@/, "") || null;
+    if (d.autoRead && !handle) {
+      res.status(400).json({ error: "Indiquez le compte TikTok du live pour la lecture automatique" });
+      return;
+    }
+    if (d.autoRead && !opts.reader) {
+      res.status(409).json({ error: "La lecture automatique du live n'est pas encore disponible" });
+      return;
+    }
     const now = new Date();
+    for (const old of await prisma.liveSession.findMany({ where: { restaurantId: me(res), status: "OPEN" } })) await stopReader(old);
     await prisma.liveSession.updateMany({ where: { restaurantId: me(res), status: "OPEN" }, data: { status: "CLOSED", endedAt: now } });
-    const s = await prisma.liveSession.create({
-      data: { restaurantId: me(res), title: parsed.data.title || null, tiktokHandle: parsed.data.tiktokHandle?.replace(/^@/, "") || null, itemIds: JSON.stringify(parsed.data.itemIds) },
+    let s = await prisma.liveSession.create({
+      data: { restaurantId: me(res), title: d.title || null, tiktokHandle: handle, itemIds: JSON.stringify(d.itemIds), autoRead: !!d.autoRead, phoneConsent: !!d.phoneConsent },
     });
-    res.status(201).json({ ...s, itemIds: parsed.data.itemIds });
+    if (s.autoRead) s = await startReader(s);
+    res.status(201).json({ ...s, itemIds: d.itemIds });
   });
 
   // Articles du jour, titre : modifiables pendant le live.
@@ -335,14 +533,24 @@ export function liveSaleRouter(prisma: PrismaClient, me: (res: Response) => stri
       return;
     }
     const d = parsed.data;
-    const updated = await prisma.liveSession.update({
+    const handle = d.tiktokHandle !== undefined ? d.tiktokHandle.replace(/^@/, "") || null : s.tiktokHandle;
+    if (d.autoRead && (!handle || !opts.reader)) {
+      res.status(handle ? 409 : 400).json({ error: handle ? "La lecture automatique du live n'est pas encore disponible" : "Indiquez le compte TikTok du live pour la lecture automatique" });
+      return;
+    }
+    let updated = await prisma.liveSession.update({
       where: { id: s.id },
       data: {
         ...(d.title !== undefined ? { title: d.title || null } : {}),
-        ...(d.tiktokHandle !== undefined ? { tiktokHandle: d.tiktokHandle.replace(/^@/, "") || null } : {}),
+        ...(d.tiktokHandle !== undefined ? { tiktokHandle: handle } : {}),
         ...(d.itemIds !== undefined ? { itemIds: JSON.stringify(d.itemIds) } : {}),
+        ...(d.autoRead !== undefined ? { autoRead: d.autoRead } : {}),
+        ...(d.phoneConsent !== undefined ? { phoneConsent: d.phoneConsent } : {}),
       },
     });
+    // Lecture allumée, ou compte changé : (re)connexion au live. Lecture éteinte : on libère le lecteur.
+    if (updated.status === "OPEN" && updated.autoRead && (!s.autoRead || handle !== s.tiktokHandle)) updated = await startReader(updated);
+    if (s.autoRead && !updated.autoRead) updated = await stopReader(updated);
     res.json({ ...updated, itemIds: parseIds(updated.itemIds) });
   });
 
@@ -353,8 +561,24 @@ export function liveSaleRouter(prisma: PrismaClient, me: (res: Response) => stri
       res.status(404).json({ error: "Live introuvable" });
       return;
     }
+    await stopReader(s);
     const updated = await prisma.liveSession.update({ where: { id: s.id }, data: { status: "CLOSED", endedAt: s.endedAt ?? new Date() } });
     res.json({ ...updated, itemIds: parseIds(updated.itemIds) });
+  });
+
+  // Lecture du live : le panneau du vendeur appelle cette adresse toutes les quelques secondes. Nouveaux commentaires
+  // lus, analysés, et paniers créés, complétés ou annulés.
+  router.post("/sessions/:id/sync", async (req, res) => {
+    const s = await prisma.liveSession.findFirst({ where: { id: req.params.id, restaurantId: me(res) } });
+    if (!s) {
+      res.status(404).json({ error: "Live introuvable" });
+      return;
+    }
+    if (s.status !== "OPEN" || !s.autoRead || !opts.reader || !s.tiktokHandle) {
+      res.json({ status: s.readerStatus, error: s.readerError, read: 0, actions: 0 });
+      return;
+    }
+    res.json(await syncSession(s));
   });
 
   // Nouveau panier pour un acheteur du live : code ZK à lire à l'antenne.
@@ -430,7 +654,8 @@ export function liveSaleRouter(prisma: PrismaClient, me: (res: Response) => stri
       return;
     }
     const carts = (await prisma.liveCart.findMany({ where: { sessionId: s.id }, orderBy: { createdAt: "asc" } })).map(view);
-    res.json({ session: { ...s, itemIds: parseIds(s.itemIds) }, ...liveReport(carts) });
+    const comments = await prisma.liveComment.findMany({ where: { sessionId: s.id }, orderBy: { seq: "asc" }, take: 2000 });
+    res.json({ session: { ...s, itemIds: parseIds(s.itemIds) }, ...liveReport(carts), prospects: liveProspects(comments, carts) });
   });
 
   return router;

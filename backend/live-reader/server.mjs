@@ -19,6 +19,12 @@ const state = { handle: null, status: "idle", error: null, roomId: null, started
 let seq = 0;
 let comments = [];
 
+// Erreurs : le détail va dans les journaux du conteneur ; le panneau du vendeur ne reçoit qu'un message court.
+const fail = (where, e, message) => {
+  console.error(`lecteur de live, ${where} :`, e);
+  return message;
+};
+
 const push = (user, nickname, text) => {
   if (!text) return;
   seq += 1;
@@ -63,7 +69,7 @@ async function start(handle) {
   });
   c.on(ControlEvent.ERROR, (e) => {
     if (conn !== c) return;
-    state.error = String(e?.info ?? e?.message ?? e).slice(0, 300);
+    state.error = fail("erreur", e, "Erreur de connexion à TikTok");
   });
   try {
     const s = await c.connect();
@@ -74,7 +80,7 @@ async function start(handle) {
     if (conn !== c) return;
     const name = e?.constructor?.name ?? "";
     state.status = name === "UserOfflineError" ? "offline" : "error";
-    state.error = String(e?.message ?? e).slice(0, 300);
+    state.error = fail("connexion", e, name === "UserOfflineError" ? "Le compte n'est pas en direct" : "Connexion au live TikTok impossible");
     conn = null;
   }
 }
@@ -116,7 +122,7 @@ http
         // La connexion peut prendre plusieurs secondes : on répond tout de suite, l'état suit dans /comments.
         start(body.handle).catch((e) => {
           state.status = "error";
-          state.error = String(e?.message ?? e).slice(0, 300);
+          state.error = fail("démarrage", e, e?.status === 400 ? "Compte TikTok invalide" : "Connexion au live TikTok impossible");
         });
         return json(res, 202, { ...state, lastSeq: seq });
       }
@@ -127,7 +133,7 @@ http
       }
       json(res, 404, { error: "introuvable" });
     } catch (e) {
-      json(res, e?.status ?? 500, { error: String(e?.message ?? e) });
+      json(res, 500, { error: fail("requête", e, "Erreur du lecteur de live") });
     }
   })
   .listen(PORT, () => console.log(`lecteur de live prêt sur ${PORT}`));

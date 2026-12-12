@@ -21,7 +21,7 @@ let comments = [];
 
 // Erreurs : le détail va dans les journaux du conteneur ; le panneau du vendeur ne reçoit qu'un message court.
 const fail = (where, e, message) => {
-  console.error(`lecteur de live, ${where} :`, e);
+  console.error("lecteur de live, %s :", where, e);
   return message;
 };
 

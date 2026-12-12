@@ -133,6 +133,7 @@ export type Me = {
   counterEnabled?: boolean;
   reservationsEnabled?: boolean;
   feedbackEnabled?: boolean;
+  liveEnabled?: boolean; // vente en live (onglet Live)
   deliveryTimeMin: number;
   deliveryTimeMax: number;
   zone: { name: string } | null;

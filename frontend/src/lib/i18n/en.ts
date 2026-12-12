@@ -25,6 +25,7 @@ import pilot from "./en/pilot";
 import zed from "./en/zed";
 import payments from "./en/payments";
 import kiosk from "./en/kiosk";
+import live from "./en/live";
 
 // Dictionnaire français → anglais, par espace (commun, site public, application client, admin, partenaires, livreurs).
-export const EN: Record<string, string> = { ...pilot, ...merchant, ...zed, ...common, ...site, ...app, ...admin, ...partner, ...driver, ...legal, ...services, ...favorites, ...store, ...chat, ...crm, ...lease, ...courses, ...school, ...hr, ...screen, ...logistics, ...charging, ...riderFinance, ...loyalty, ...simple, ...payments, ...kiosk };
+export const EN: Record<string, string> = { ...pilot, ...merchant, ...zed, ...common, ...site, ...app, ...admin, ...partner, ...driver, ...legal, ...services, ...favorites, ...store, ...chat, ...crm, ...lease, ...courses, ...school, ...hr, ...screen, ...logistics, ...charging, ...riderFinance, ...loyalty, ...simple, ...payments, ...kiosk, ...live };

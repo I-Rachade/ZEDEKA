@@ -15,7 +15,8 @@ type ModuleKey =
   | "counterEnabled"
   | "reservationsEnabled"
   | "feedbackEnabled"
-  | "whatsappEnabled";
+  | "whatsappEnabled"
+  | "liveEnabled";
 const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
   {
     key: "counterEnabled",
@@ -42,6 +43,11 @@ const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
     label: "Commande WhatsApp",
     hint: "Le robot WhatsApp propose ce commerce, ses plats et leurs photos. Seulement avec l'accord écrit du commerce.",
   },
+  {
+    key: "liveEnabled",
+    label: "Vente en live",
+    hint: "Pendant un live TikTok, le commerce note les acheteurs ; chacun reçoit un code à écrire au WhatsApp de Zedeka, qui livre.",
+  },
 ];
 
 // Type de commerce dans les formulaires de l'admin : restaurant ou boutique (avec sa catégorie), et la
@@ -52,7 +58,14 @@ export function CommerceKindFields({
 }: {
   initial?: Pick<
     AdminRestaurant,
-    "kind" | "shopCategory" | "reviewNewItems" | "reelsEnabled" | ModuleKey
+    | "kind"
+    | "shopCategory"
+    | "reviewNewItems"
+    | "reelsEnabled"
+    | "liveFeeMode"
+    | "liveCommissionRate"
+    | "liveMonthlyFee"
+    | ModuleKey
   >;
 }) {
   const [kind, setKind] = useState<CommerceKind>(initial?.kind ?? "RESTAURANT");
@@ -135,6 +148,40 @@ export function CommerceKindFields({
           </span>
         </label>
       ))}
+      <p className="pt-1 font-medium sm:col-span-2">{t("Tarif de la vente en live")}</p>
+      <select
+        name="liveFeeMode"
+        defaultValue={initial?.liveFeeMode ?? "COMMISSION"}
+        className={input}
+        aria-label={t("Tarif de la vente en live")}
+      >
+        <option value="COMMISSION">{t("Commission sur les ventes du live")}</option>
+        <option value="FIXED">{t("Forfait mensuel")}</option>
+      </select>
+      <div className="grid grid-cols-2 gap-2">
+        <label>
+          {t("Commission (%)")}
+          <input
+            name="liveCommissionRate"
+            type="number"
+            min={0}
+            max={50}
+            defaultValue={initial?.liveCommissionRate ?? 10}
+            className={input}
+          />
+        </label>
+        <label>
+          {t("Forfait (F / mois)")}
+          <input
+            name="liveMonthlyFee"
+            type="number"
+            min={0}
+            max={1000000}
+            defaultValue={initial?.liveMonthlyFee ?? ""}
+            className={input}
+          />
+        </label>
+      </div>
     </fieldset>
   );
 }
@@ -148,6 +195,9 @@ export function commerceBody(f: FormData) {
     reviewNewItems: f.get("reviewNewItems") === "on",
     reelsEnabled: f.get("reelsEnabled") === "on",
     ...Object.fromEntries(MODULES.map((m) => [m.key, f.get(m.key) === "on"])),
+    liveFeeMode: f.get("liveFeeMode") === "FIXED" ? "FIXED" : "COMMISSION",
+    liveCommissionRate: Number(f.get("liveCommissionRate") ?? 10) || 0,
+    liveMonthlyFee: String(f.get("liveMonthlyFee") ?? "").trim() ? Number(f.get("liveMonthlyFee")) : null,
   };
 }
 

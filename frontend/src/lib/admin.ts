@@ -375,6 +375,10 @@ export type AdminRestaurant = {
   reservationsEnabled?: boolean;
   feedbackEnabled?: boolean;
   whatsappEnabled?: boolean;
+  liveEnabled?: boolean;
+  liveFeeMode?: "COMMISSION" | "FIXED";
+  liveCommissionRate?: number;
+  liveMonthlyFee?: number | null;
   banners?: AdminBanner[];
   categories?: { key: string; label: string; emoji: string }[];
 };

@@ -41,7 +41,10 @@ import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
 import { runPartnerApi } from "./partnerApi.js";
 import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
-import { birdSender } from "./bird.js";
+import { birdSender, birdTemplateSender } from "./bird.js";
+import type { LiveInvite } from "./liveSale.js";
+import { TiktokLive, tiktokReader } from "./liveReader.js";
+import { claudeAnalyzer } from "./liveIntent.js";
 import { parseBotMode } from "./routes/birdWebhook.js";
 import { pointFromLink } from "./places.js";
 
@@ -49,6 +52,8 @@ import { pointFromLink } from "./places.js";
 export { Osrm };
 // Temps réel des écrans (WebSocket), déclaré dans wrangler.jsonc.
 export { Live };
+// Lecteur des commentaires d'un live TikTok (Vente en live, Cloudflare Containers), déclaré dans wrangler.jsonc.
+export { TiktokLive };
 
 // API Zedeka sur Cloudflare Workers : l'application Express tourne telle quelle grâce à nodejs_compat.
 // Pas d'adresse publique : le site (zedeka.poinderecharge.com) lui passe /api/* par une liaison de service.
@@ -77,6 +82,12 @@ export type Env = {
   // Serveur d'itinéraires de Zedeka (OSRM du Togo dans Cloudflare Containers, src/osrm.ts).
   OSRM?: DurableObjectNamespace<Osrm>;
   LIVE?: DurableObjectNamespace<Live>;
+  // Vente en live, étape 2 : lecteur des commentaires du live (src/liveReader.ts). EULER_API_KEY (secret, facultatif) :
+  // clé Euler Stream pour la signature des connexions TikTok, si la limite gratuite ne suffit plus.
+  TIKTOK_LIVE?: DurableObjectNamespace<TiktokLive>;
+  EULER_API_KEY?: string;
+  // Clé de l'API Claude (secret) : analyse des commentaires du live par l'IA. Absente : analyse par mots clés.
+  ANTHROPIC_API_KEY?: string;
   // Autre serveur compatible OSRM, prioritaire sur le nôtre s'il est défini (ex. pour un essai).
   ROUTING_URL?: string;
   ACCESS_TEAM_DOMAIN?: string;
@@ -118,6 +129,8 @@ export type Env = {
   BIRD_REGION?: string;
   BIRD_BOT?: string;
   BIRD_BOT_TEST_NUMBERS?: string;
+  // Vente en live : modèle WhatsApp approuvé par Meta (slug Bird, variables « boutique » et « code »). Vide : pas d'envoi.
+  BIRD_LIVE_TEMPLATE?: string;
 };
 
 const config = env as unknown as Env;
@@ -235,8 +248,23 @@ const payments =
     : null;
 
 const PORT = 8080;
+// Vente en live : code envoyé à l'acheteur qui a laissé son numéro, avec le modèle Meta, selon le réglage du robot.
+const liveInvite: LiveInvite | null = (() => {
+  const mode = parseBotMode(config.BIRD_BOT);
+  if (!config.BIRD_LIVE_TEMPLATE || !config.BIRD_API_KEY || !config.BIRD_WHATSAPP_FROM || mode === "off") return null;
+  const send = birdTemplateSender({ apiKey: config.BIRD_API_KEY, from: config.BIRD_WHATSAPP_FROM, region: config.BIRD_REGION });
+  const tests = (config.BIRD_BOT_TEST_NUMBERS ?? "").split(",").map((n) => n.replace(/\D/g, "")).filter(Boolean);
+  const slug = config.BIRD_LIVE_TEMPLATE;
+  return async (phone, vars) => {
+    if (mode === "test" && !tests.includes(phone.replace(/\D/g, ""))) throw new Error("Robot en mode test : numéro hors de la liste d'essai");
+    await send(phone, slug, vars);
+  };
+})();
 createApp(prisma, {
   payments,
+  liveInvite,
+  liveReader: config.TIKTOK_LIVE ? tiktokReader(config.TIKTOK_LIVE) : null,
+  liveAnalyzer: config.ANTHROPIC_API_KEY ? claudeAnalyzer(config.ANTHROPIC_API_KEY) : null,
   ...(config.BIRD_WEBHOOK_SECRET
     ? {
         whatsappBot: {

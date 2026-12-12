@@ -30,6 +30,13 @@ model Restaurant {
   // Commande WhatsApp (robot Bird, src/whatsappFood.ts) : le commerce, ses plats et leurs photos sont proposés dans la
   // conversation. À allumer seulement après l'accord écrit du commerce.
   whatsappEnabled     Boolean                @default(false)
+  // Vente en live (src/liveSale.ts) : paniers notés pendant un live TikTok, repris par le robot WhatsApp avec leur code.
+  // Tarif : COMMISSION (pourcentage des ventes du live, 10 % par défaut) ou FIXED (forfait mensuel liveMonthlyFee).
+  liveEnabled         Boolean                @default(false)
+  liveFeeMode         String                 @default("COMMISSION")
+  liveCommissionRate  Int                    @default(10)
+  liveMonthlyFee      Int?
+  liveSessions        LiveSession[]
   reels               Reel[]
   banners             RestaurantBanner[]
   menuEditLinks       MenuEditLink[]
@@ -1313,6 +1320,12 @@ model Merchant {
   storeReviewedAt      DateTime?
   storeReviewedBy      String?
   storeNote            String? // motif du refus ou de la suspension, montré au marchand
+  // Vente en live (src/liveSale.ts), comme les commerces : module à allumer et tarif (commission ou forfait).
+  liveEnabled          Boolean           @default(false)
+  liveFeeMode          String            @default("COMMISSION")
+  liveCommissionRate   Int               @default(10)
+  liveMonthlyFee       Int?
+  liveSessions         LiveSession[]
 
   @@index([storeStatus])
 }
@@ -2786,4 +2799,87 @@ model WhatsappBotEvent {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// Live d'un commerce (module « Vente en live », src/liveSale.ts) : un seul ouvert à la fois. itemIds : articles du
+// jour (JSON). status : OPEN ou CLOSED.
+model LiveSession {
+  id              String        @id @default(cuid())
+  // Un commerce (restaurant ou boutique) OU un marchand de colis de l'appli marchand.
+  restaurant      Restaurant?   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId    String?
+  merchant        Merchant?     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchantId      String?
+  title           String?
+  tiktokHandle    String?
+  itemIds         String        @default("[]")
+  status          String        @default("OPEN")
+  startedAt       DateTime      @default(now())
+  endedAt         DateTime?
+  // Étape 2 : lecture automatique des commentaires (src/liveReader.ts). phoneConsent : le vendeur a annoncé dans le
+  // live qu'un numéro laissé en commentaire sert à recevoir son code sur WhatsApp. lastSeq : dernier commentaire lu.
+  autoRead        Boolean       @default(false)
+  phoneConsent    Boolean       @default(false)
+  readerStatus    String?
+  readerError     String?
+  readerStartedAt DateTime?
+  lastSeq         Int           @default(0)
+  carts           LiveCart[]
+  comments        LiveComment[]
+
+  @@index([restaurantId, status])
+  @@index([merchantId, status])
+}
+
+// Panier d'un acheteur pendant un live. code : ZK + 4 chiffres, unique parmi les paniers ouverts des 48 dernières
+// heures. items : lignes (JSON : menuItemId, quantity, variantId, choices, note). status : OPEN, ORDERED, CANCELLED.
+model LiveCart {
+  id           String      @id @default(cuid())
+  session      LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId    String
+  restaurantId String?
+  merchantId   String?
+  code         String
+  buyer        String
+  buyerPhone   String? // numéro laissé par l'acheteur, qui a accepté d'être contacté sur WhatsApp (+228…)
+  invitedAt    DateTime? // message WhatsApp (modèle Meta) envoyé avec le code
+  inviteError  String?
+  items        String      @default("[]")
+  amount       Int         @default(0)
+  status       String      @default("OPEN")
+  orderId      String?
+  orderCode    String?
+  source       String      @default("MANUAL") // MANUAL (saisi par le vendeur) ou AUTO (lu dans les commentaires)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([code, status])
+  @@index([restaurantId, createdAt])
+  @@index([merchantId, createdAt])
+  @@index([sessionId])
+}
+
+// Commentaire lu dans un live TikTok (Vente en live, étape 2). intent : BUY, CANCEL, QUESTION, OTHER. items : articles
+// reconnus (JSON). analyzer : AI (Claude) ou KEYWORDS. action : ce qui a été fait (CART, ADDED, CANCELLED, PHONE,
+// TODO = à traiter par le vendeur).
+model LiveComment {
+  id           String      @id @default(cuid())
+  session      LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId    String
+  restaurantId String?
+  merchantId   String?
+  seq          Int
+  buyer        String
+  nickname     String?
+  text         String
+  intent       String      @default("OTHER")
+  items        String      @default("[]")
+  phone        String?
+  analyzer     String      @default("KEYWORDS")
+  cartId       String?
+  action       String?
+  createdAt    DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
+  @@index([sessionId, buyer])
 }

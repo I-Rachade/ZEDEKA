@@ -1,0 +1,15 @@
+{
+  "name": "zedeka-live-reader",
+  "private": true,
+  "type": "module",
+  "description": "Lecteur des commentaires d'un live TikTok (Vente en live), lancé dans Cloudflare Containers par zedeka-api (src/liveReader.ts).",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "tiktok-live-connector": "2.6.0"
+  }
+}

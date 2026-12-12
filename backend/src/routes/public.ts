@@ -1,3 +1,4 @@
+import { liveCommission, liveOrderTerms, markLiveOrdered } from "../liveSale.js";
 import { popularItemIds } from "../popularItems.js";
 import { issueLiveTicket } from "../live.js";
 import { OPEN, statusUpdate } from "../orderFlow.js";
@@ -70,6 +71,8 @@ export const orderInput = z.object({
   kioskMode: z.enum(KIOSK_MODES).default("A_EMPORTER"),
   customerName: z.string().trim().max(80),
   customerPhone: z.union([phone, z.literal("")]).optional(),
+  // Panier d'une vente en live (src/liveSale.ts), repris par le robot WhatsApp : commission du module, panier commandé.
+  liveCode: z.string().regex(/^ZK\d{4}$/).optional(),
   // Code promo saisi à la caisse (ou activé sur l'accueil) : la remise est recalculée ici.
   promoCode: z.string().trim().max(30).optional(),
   // Livraison offerte gagnée par le parrainage (client connecté) : la remise vaut les frais de livraison.
@@ -529,6 +532,12 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(409).json({ error: open.reason });
       return;
     }
+    // Vente en live : le panier doit être ouvert et de ce commerce ; sa commission remplace celle du commerce.
+    const live = input.liveCode && !onSite ? await liveOrderTerms(prisma, restaurant, input.liveCode, now) : null;
+    if (live && "error" in live) {
+      res.status(400).json({ error: live.error });
+      return;
+    }
 
     const menuItems = await prisma.menuItem.findMany({
       where: { restaurantId: restaurant.id, available: true, id: { in: input.items.map((i) => i.menuItemId) } },
@@ -687,7 +696,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       plusApplied,
       loyaltyRedeemed,
       // Sur place : pas de commission, le restaurant paie déjà son abonnement mensuel.
-      commission: onSite ? 0 : Math.round((priced.subtotal * restaurant.commissionRate) / 100),
+      commission: onSite ? 0 : live ? liveCommission(live.terms, priced.subtotal) : Math.round((priced.subtotal * restaurant.commissionRate) / 100),
       items: { create: priced.lines },
     }).catch(async (e) => {
       await restoreStock();
@@ -696,6 +705,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
     // La demande de position suit la commande (coordonnées effacées 30 jours après la livraison, comme pour les colis).
     if (request) await prisma.locationRequest.update({ where: { id: request.id }, data: { orderId: order.id } });
+    if (live) await markLiveOrdered(prisma, live.cartId, order);
 
     // Alarme chez le restaurant (et pour la répartition), même si son panneau est fermé.
     void config.notifier.push("restaurant", restaurant.id, {

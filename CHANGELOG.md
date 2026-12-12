@@ -8,6 +8,34 @@
 - Premier lancement : coller le lien créé dans l'espace restaurant. La tablette le garde et se rouvre ensuite directement sur la borne ou la tablette d'avis ; un lien changé ou arrêté ramène à l'écran de départ.
 - Les APK sont construits avec les autres (7 applications).
 
+### Vente en live pour les marchands de colis
+
+- Le module « Vente en live » est aussi proposé aux boutiques de l'appli marchand (choix de Rachade, 12 déc. 2026). Zedeka l'allume par boutique dans le backoffice (Marchands, bouton « Live »), avec son tarif : commission sur les ventes du live (10 % par défaut) ou forfait mensuel.
+- Raccourci « Vente en live » sur l'accueil de l'appli marchand (`/marchand/live`), seulement si le module est allumé. Même écran que les commerces (`components/live/LiveSalePanel.tsx`) : les articles sont ceux du stock qui ont un prix.
+- Le client écrit son code ZK au WhatsApp de Zedeka, envoie sa position et son prénom. Le robot crée un colis du point de ramassage du marchand vers lui, payé à la livraison en espèces (articles et livraison) (`src/liveMerchant.ts`).
+- La commission du live est retenue sur le reversement du marchand (`merchantNet`). Pas de paiement avant la livraison (refusé par Rachade).
+- Migration `0119_vente_en_live_marchands.sql` : colonnes du module sur `Merchant` ; tables `LiveSession`, `LiveCart` et `LiveComment` reconstruites pour accepter un marchand (`merchantId`) à la place d'un commerce. Les lignes existantes sont recopiées.
+
+### Vente en live, étape 2 : lecture automatique du live
+
+- Case « Lire les commentaires du live automatiquement » au lancement d'un live (compte TikTok obligatoire). Un lecteur tourne dans Cloudflare Containers, un par live (`live-reader/`, classe `TiktokLive` dans `src/liveReader.ts`), et s'arrête 10 min après la dernière demande.
+- Le panneau du vendeur lit les nouveaux commentaires toutes les 5 secondes. Un « je prends » sur un article reconnu crée le panier tout seul avec son code ; un nouvel achat du même acheteur s'ajoute à son panier ; « j'annule » annule son panier. Un achat dont l'article n'est pas reconnu est marqué « à noter à la main ».
+- Numéro écrit en commentaire : gardé et utilisé (message WhatsApp avec le code) seulement si le vendeur a coché « J'annonce dans le live : laisse ton numéro en commentaire pour recevoir ton code sur WhatsApp ». Sinon il n'est pas gardé.
+- Analyse par mots clés, sans frais. Avec la clé `ANTHROPIC_API_KEY` (secret), l'IA Claude lit les commentaires ; en cas d'erreur, retour aux mots clés.
+- Rapport de fin de live : nouvelle liste « acheteurs probables sans panier » (achats non reconnus, questions, numéros).
+- Si le compte n'est pas encore en direct ou si la connexion coupe : nouvel essai toutes les 30 secondes.
+- Migration additive `0118_lecture_du_live.sql` (colonnes du live et du panier, table `LiveComment`).
+
+### Vente en live (module en option, étape 1)
+
+- Nouveau module « Vente en live » (idée reprise de TackTack), à allumer par commerce dans le backoffice, restaurant ou boutique (décisions de Rachade, 12 déc. 2026, 6 h 56).
+- Onglet « Vente en live » de l'espace commerce (gérant et manageuse) : lancer un live, choisir les articles du jour, noter chaque acheteur (pseudo TikTok, articles, variante, choix), recevoir un code ZK1234 à lire à l'antenne, annuler ou rétablir un panier, terminer le live.
+- Le client écrit le code au WhatsApp de Zedeka : le robot reprend le panier, demande la position et le prénom, puis crée une commande Zedeka livrée, payée à la livraison (`liveStart` dans `whatsappFood.ts`). Un panier vaut 48 heures.
+- Numéro de l'acheteur facultatif, seulement avec son accord (case à cocher). Avec un modèle WhatsApp approuvé par Meta (`BIRD_LIVE_TEMPLATE`, variables `boutique` et `code`), le code lui est envoyé automatiquement. Sans modèle : rien n'est envoyé.
+- Rapport de fin de live : paniers commandés, en attente avec numéro, à relancer sans numéro, annulés.
+- Tarif par commerce : commission sur les ventes du live (10 % par défaut) ou forfait mensuel. La commission est enregistrée sur la commande.
+- Migration additive `0117_vente_en_live.sql` (colonnes du commerce, tables `LiveSession` et `LiveCart`).
+
 ### Robot WhatsApp : quartiers dans le récapitulatif
 
 - Le récapitulatif du colis et de la course montre les quartiers au lieu des liens : « Trajet : Agoè Assiyéyé vers Adidogomé » (demande de Rachade, 12 déc. 2026).

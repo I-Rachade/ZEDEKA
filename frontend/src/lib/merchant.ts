@@ -18,6 +18,8 @@ export type Merchant = {
   pickupTime: string | null;
   payoutPhone: string | null;
   active: boolean;
+  // Vente en live (TikTok) activée par Zedeka pour cette boutique.
+  liveEnabled?: boolean;
   pickupRequestedAt: string | null;
   createdAt: string;
 };

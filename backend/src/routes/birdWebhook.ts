@@ -117,7 +117,7 @@ export function birdWebhookRouter(
   routing: RoutingConfig = {},
 ) {
   const router = Router();
-  const food = config.food ?? (config.postOrder ? whatsappCatalog(prisma, { postOrder: config.postOrder, frontendOrigin }) : undefined);
+  const food = config.food ?? (config.postOrder ? whatsappCatalog(prisma, { postOrder: config.postOrder, frontendOrigin, notifier }) : undefined);
   const delivery = config.delivery ?? (config.postOrder ? whatsappDelivery(prisma, { postOrder: config.postOrder, frontendOrigin, notifier, routing }) : undefined);
 
   router.post("/whatsapp/bird", async (req, res) => {

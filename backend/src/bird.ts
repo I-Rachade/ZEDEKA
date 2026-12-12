@@ -137,3 +137,22 @@ export function birdSender(opts: { apiKey: string; from: string; region?: string
     if (!res.ok) throw new Error(`Bird ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
   };
 }
+
+// Premier message à un client (hors des 24 h) : seulement avec un modèle approuvé par Meta, créé dans Bird. Envoi
+// payant. Sert à la vente en live (src/liveSale.ts) : le client a laissé son numéro et accepté d'être contacté.
+// Doc : https://bird.com/docs/guides/whatsapp/sending-whatsapp#template-parameters
+export type BirdTemplateSender = (to: string, slug: string, parameters: Record<string, string>) => Promise<void>;
+
+export function birdTemplateSender(opts: { apiKey: string; from: string; region?: string; language?: string; fetcher?: typeof fetch }): BirdTemplateSender {
+  const region = opts.region || (opts.apiKey.startsWith("bk_eu1_") ? "eu1" : "us1");
+  const url = `https://${region}.platform.bird.com/v1/whatsapp/messages`;
+  const doFetch = opts.fetcher ?? fetch;
+  return async (to, slug, parameters) => {
+    const res = await doFetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ to, from: opts.from, metadata: { source: BOT_MARK }, template: { slug, language: opts.language ?? "fr", parameters } }),
+    });
+    if (!res.ok) throw new Error(`Bird ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+  };
+}

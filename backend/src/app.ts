@@ -1,3 +1,5 @@
+import type { LiveInvite, LiveReaderFactory } from "./liveSale.js";
+import type { LiveAnalyzer } from "./liveIntent.js";
 import { configureRoadDistance } from "./roadDistance.js";
 import { catalogCache, invalidateCatalog } from "./catalogCache.js";
 import { screenRouter } from "./routes/screen.js";
@@ -85,6 +87,12 @@ type Config = {
   payments?: PaymentProvider | null;
   // Robot WhatsApp (Bird) : notifications reçues sur /api/whatsapp/bird. Absent : la route n'existe pas.
   whatsappBot?: BirdBotConfig;
+  // Vente en live : code envoyé sur WhatsApp à l'acheteur qui a laissé son numéro (modèle Meta). Absent : rien.
+  liveInvite?: LiveInvite | null;
+  // Vente en live, étape 2 : lecteur des commentaires du live (conteneur) et analyse par Claude. Absents : saisie à
+  // la main seulement, et analyse par mots clés.
+  liveReader?: LiveReaderFactory | null;
+  liveAnalyzer?: LiveAnalyzer | null;
 };
 
 export function createApp(prisma: PrismaClient, config: Config) {
@@ -258,9 +266,18 @@ export function createApp(prisma: PrismaClient, config: Config) {
     adminRouter(prisma, { adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
   );
 
-  app.use("/api/marchand", merchantAppRouter(prisma, { secret, notifier, frontendOrigin: config.frontendOrigin, files }));
+  app.use("/api/marchand", merchantAppRouter(prisma, {
+      secret,
+      notifier,
+      frontendOrigin: config.frontendOrigin,
+      files,
+      zedekaWhatsapp: config.zedekaWhatsapp,
+      liveInvite: config.liveInvite ?? null,
+      liveReader: config.liveReader ?? null,
+      liveAnalyzer: config.liveAnalyzer ?? null,
+    }));
 
-  app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender }));
+  app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null, liveReader: config.liveReader ?? null, liveAnalyzer: config.liveAnalyzer ?? null }));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     // Envoi refusé avant la route (JSON illisible, corps trop gros) : réponse 4xx sans détail, ce n'est pas une panne.

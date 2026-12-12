@@ -36,7 +36,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   // Vidéos Nouveautés : la page n'apparaît que si l'équipe l'a activée pour ce commerce.
   const [reels, setReels] = useState(false);
   // Modules en option : visibles seulement quand l'équipe les a allumés dans le backoffice.
-  const [mods, setMods] = useState({ kiosk: false, counter: false, reservations: false, feedback: false });
+  const [mods, setMods] = useState({ kiosk: false, counter: false, reservations: false, feedback: false, live: false });
   const t = useT();
   const loadStatus = () =>
     restaurantFetch<Me>("/me").then((me) => {
@@ -45,7 +45,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       setMemberName(me.account.role === "OWNER" ? null : me.account.name);
       setKind(me.kind === "SHOP" ? "SHOP" : "RESTAURANT");
       setReels(!!me.reelsEnabled);
-      setMods({ kiosk: !!me.kioskEnabled, counter: !!me.counterEnabled, reservations: !!me.reservationsEnabled, feedback: !!me.feedbackEnabled });
+      setMods({ kiosk: !!me.kioskEnabled, counter: !!me.counterEnabled, reservations: !!me.reservationsEnabled, feedback: !!me.feedbackEnabled, live: !!me.liveEnabled });
     }, () => {});
   useWakeLock(ready);
   // Temps réel : le pouls est relu dès qu'une commande du restaurant change (nouvelle, annulée, livreur…).
@@ -124,6 +124,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       // Client présent au comptoir : la commande est saisie ici et part en cuisine.
       ...(mods.counter ? [{ href: "/restaurant/caisse/nouvelle", label: shop ? "Vente comptoir" : "Commande comptoir", icon: "plus" as const }] : []),
       ...(mods.reservations ? [{ href: "/restaurant/reservations", label: "Réservations", icon: "clock" as const }] : []),
+      // Vente en live (gérant et manageuse) : paniers notés pendant un live TikTok, avec un code par acheteur.
+      ...(mods.live && !cashier ? [{ href: "/restaurant/live", label: "Vente en live", icon: "reel" as const }] : []),
       { href: "/restaurant/commandes", label: "Commandes", icon: "orders", count: counts?.PENDING },
       { href: "/restaurant/commandes?statut=PREPARING", label: shop ? "En préparation" : "En cuisine", icon: "fire", count: active },
       // Client venu par téléphone ou WhatsApp : la livraison est enregistrée ici.

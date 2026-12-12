@@ -1178,6 +1178,24 @@ const en: Record<string, string> = {
   "Tout est reversé.": "Everything has been paid back.",
   "Versé": "Paid",
   "Derniers reversements": "Latest remittances",
+  // Partenaires API (admin/partenaires-api)
+  "Partenaires API": "API partners",
+  "Applications qui confient leurs livraisons à Zedeka (Viewzo, Asigame Live). La clé et le secret ne s'affichent qu'une fois.": "Apps that hand their deliveries to Zedeka (Viewzo, Asigame Live). The key and secret are shown only once.",
+  "Nouveau partenaire": "New partner",
+  "Créer une nouvelle clé pour {name} ? L'ancienne clé et l'ancien secret cessent de marcher.": "Create a new key for {name}? The old key and secret stop working.",
+  "Clé de {name}": "Key for {name}",
+  "Copiez ces deux valeurs maintenant dans les réglages du serveur du partenaire. Elles ne seront plus affichées.": "Copy these values now into the partner's server settings. They won't be shown again.",
+  "C'est copié, masquer": "Copied, hide",
+  "Nom (par exemple Viewzo)": "Name (for example Viewzo)",
+  "Adresse webhook des statuts (https://…)": "Status webhook address (https://…)",
+  "Adresse des courses proposées (facultatif)": "Offered jobs address (optional)",
+  "Créer et afficher la clé": "Create and show the key",
+  "Aucun partenaire API.": "No API partners.",
+  "(suspendu)": "(suspended)",
+  "créé le {date}": "created {date}",
+  "Webhook : {url}": "Webhook: {url}",
+  "Courses proposées : {url}": "Offered jobs: {url}",
+  "Nouvelle clé": "New key",
 };
 
 export default en;

@@ -1,0 +1,31 @@
+{
+  "name": "zedeka-mobile-avis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Application Zedeka Avis pour Android et iOS : coque Capacitor autour de la tablette d’avis zedeka.poinderecharge.com/avis, en plein écran, écran toujours allumé",
+  "scripts": {
+    "sync": "cap sync",
+    "assets": "capacitor-assets generate --iconBackgroundColor '#0E7C4A' --splashBackgroundColor '#0E7C4A' --splashBackgroundColorDark '#0E7C4A'",
+    "android": "cap open android",
+    "ios": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor-firebase/messaging": "^8.5.2",
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/ios": "^8.6.0",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "tar": "~8.0.5",
+    "css-what": "^8.1.0",
+    "minimatch": "11.0.10"
+  }
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
 import RestaurantView from "@/app/r/[slug]/RestaurantView";
+import { RememberTablet } from "@/components/TabletSetup";
 import { loadKiosk } from "./loadKiosk";
 
 type Props = { params: Promise<{ token: string }> };
@@ -19,5 +20,10 @@ export default async function KioskPage({ params }: Props) {
   const { token } = await params;
   const found = await loadKiosk(token);
   if (!found) notFound();
-  return <RestaurantView restaurant={found.restaurant} table={{ number: 0, token, calls: false, kiosk: true }} />;
+  return (
+    <>
+      <RememberTablet kind="borne" token={token} />
+      <RestaurantView restaurant={found.restaurant} table={{ number: 0, token, calls: false, kiosk: true }} />
+    </>
+  );
 }

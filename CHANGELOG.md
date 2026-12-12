@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Applications tablette : Zedeka Borne et Zedeka Avis
+
+- Deux nouvelles applications Android (et iOS) : **Zedeka Borne** (`com.zedeka.borne`) et **Zedeka Avis** (`com.zedeka.avis`), pour les tablettes posées dans le restaurant. Écran toujours allumé.
+- Premier lancement : coller le lien créé dans l'espace restaurant. La tablette le garde et se rouvre ensuite directement sur la borne ou la tablette d'avis ; un lien changé ou arrêté ramène à l'écran de départ.
+- Les APK sont construits avec les autres (7 applications).
+
 ### Robot WhatsApp : quartiers dans le récapitulatif
 
 - Le récapitulatif du colis et de la course montre les quartiers au lieu des liens : « Trajet : Agoè Assiyéyé vers Adidogomé » (demande de Rachade, 12 déc. 2026).

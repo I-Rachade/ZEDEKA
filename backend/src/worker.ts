@@ -41,7 +41,8 @@ import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
 import { runPartnerApi } from "./partnerApi.js";
 import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
-import { birdSender } from "./bird.js";
+import { birdSender, birdTemplateSender } from "./bird.js";
+import type { LiveInvite } from "./liveSale.js";
 import { parseBotMode } from "./routes/birdWebhook.js";
 import { pointFromLink } from "./places.js";
 
@@ -118,6 +119,8 @@ export type Env = {
   BIRD_REGION?: string;
   BIRD_BOT?: string;
   BIRD_BOT_TEST_NUMBERS?: string;
+  // Vente en live : modèle WhatsApp approuvé par Meta (slug Bird, variables « boutique » et « code »). Vide : pas d'envoi.
+  BIRD_LIVE_TEMPLATE?: string;
 };
 
 const config = env as unknown as Env;
@@ -235,8 +238,21 @@ const payments =
     : null;
 
 const PORT = 8080;
+// Vente en live : code envoyé à l'acheteur qui a laissé son numéro, avec le modèle Meta, selon le réglage du robot.
+const liveInvite: LiveInvite | null = (() => {
+  const mode = parseBotMode(config.BIRD_BOT);
+  if (!config.BIRD_LIVE_TEMPLATE || !config.BIRD_API_KEY || !config.BIRD_WHATSAPP_FROM || mode === "off") return null;
+  const send = birdTemplateSender({ apiKey: config.BIRD_API_KEY, from: config.BIRD_WHATSAPP_FROM, region: config.BIRD_REGION });
+  const tests = (config.BIRD_BOT_TEST_NUMBERS ?? "").split(",").map((n) => n.replace(/\D/g, "")).filter(Boolean);
+  const slug = config.BIRD_LIVE_TEMPLATE;
+  return async (phone, vars) => {
+    if (mode === "test" && !tests.includes(phone.replace(/\D/g, ""))) throw new Error("Robot en mode test : numéro hors de la liste d'essai");
+    await send(phone, slug, vars);
+  };
+})();
 createApp(prisma, {
   payments,
+  liveInvite,
   ...(config.BIRD_WEBHOOK_SECRET
     ? {
         whatsappBot: {

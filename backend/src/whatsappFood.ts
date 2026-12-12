@@ -32,6 +32,7 @@ export type PlaceInput = {
   drop: LatLng;
   note: string;
   items: { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[] }[];
+  liveCode?: string; // panier d'une vente en live (src/liveSale.ts) : la commande lui est rattachée
 };
 export type Placed = { code: string; total: number; trackUrl: string } | { error: string };
 
@@ -40,7 +41,10 @@ export type FoodCatalog = {
   menu: (restaurantId: string) => Promise<CatItem[]>; // plats disponibles à la livraison
   quote: (restaurantId: string, drop: LatLng) => Promise<{ km: number | null; fee: number }>;
   place: (input: PlaceInput) => Promise<Placed>;
+  // Vente en live : panier préparé par le commerce pendant son live, retrouvé par son code (ZK1234).
+  liveCart?: (code: string, now: Date) => Promise<LiveCartFound | { error: string } | null>;
 };
+export type LiveCartFound = { code: string; restaurant: CatRestaurant; lines: FoodLine[] };
 
 // Plat en cours de choix, et ses questions restantes.
 type Question = { kind: "variant" } | { kind: "group"; group: string } | { kind: "option"; index: number } | { kind: "extras"; asked: number };
@@ -64,8 +68,9 @@ export type FoodState = {
   name: string | null;
   quote: { km: number | null; fee: number } | null;
   viewing: string | null; // plat montré (fiche avec photo)
+  liveCode?: string | null; // panier d'une vente en live (code ZK…), repris dans la conversation
 };
-export const NEW_FOOD: FoodState = { restaurant: null, category: null, page: 0, draft: null, cart: [], name: null, quote: null, viewing: null };
+export const NEW_FOOD: FoodState = { restaurant: null, category: null, page: 0, draft: null, cart: [], name: null, quote: null, viewing: null, liveCode: null };
 
 export type FoodStep = "FOOD_RESTO" | "FOOD_CAT" | "FOOD_ITEM" | "FOOD_VIEW" | "FOOD_ASK" | "FOOD_QTY" | "FOOD_CART" | "FOOD_DROP" | "FOOD_NAME" | "FOOD_CONFIRM";
 export const FOOD_STEPS: readonly string[] = ["FOOD_RESTO", "FOOD_CAT", "FOOD_ITEM", "FOOD_VIEW", "FOOD_ASK", "FOOD_QTY", "FOOD_CART", "FOOD_DROP", "FOOD_NAME", "FOOD_CONFIRM"];
@@ -344,6 +349,33 @@ export async function foodStart(catalog: FoodCatalog, now: Date, before: Reply[]
   return showRestaurants(food, { ...catalog, restaurants: async () => all }, now, before);
 }
 
+// Code d'un panier de vente en live dans le message du client (« ZK4821 », « zk 4821 »), ou null.
+export function liveCodeOf(text: string): string | null {
+  const m = /(?:^|[^A-Za-z0-9])ZK\s?-?(\d{4})(?![0-9])/i.exec(text);
+  return m ? `ZK${m[1]}` : null;
+}
+
+export const LIVE_TEXTS = {
+  unknown: (code: string) => `Je ne trouve pas le panier ${code}. Vérifie le code donné pendant le live, ou écris REPAS pour commander autrement.`,
+  found: (name: string) => `Bonjour ! Voici ton panier du live de *${name}* :`,
+};
+
+// Panier d'une vente en live : le client écrit le code donné pendant le live, le robot reprend le panier et demande
+// tout de suite la position de livraison. Sans le module (catalogue sans liveCart), null : le parcours normal continue.
+export async function liveStart(catalog: FoodCatalog, code: string, now: Date): Promise<FoodOutcome | null> {
+  if (!catalog.liveCart) return null;
+  const found = await catalog.liveCart(code, now).catch(() => null);
+  if (!found) return { step: "DONE", food: { ...NEW_FOOD, cart: [] }, replies: [{ text: LIVE_TEXTS.unknown(code) }] };
+  if ("error" in found) return { step: "DONE", food: { ...NEW_FOOD, cart: [] }, replies: [{ text: found.error }] };
+  const food: FoodState = { ...NEW_FOOD, restaurant: found.restaurant, cart: found.lines, liveCode: found.code };
+  const lines = found.lines.map((l) => `• ${l.quantity} × ${l.name}${l.label ? ` (${l.label})` : ""} : ${fmt(l.unit * l.quantity)}`);
+  return {
+    step: "FOOD_DROP",
+    food,
+    replies: [{ text: [LIVE_TEXTS.found(found.restaurant.name), ...lines, `Articles : ${fmt(subtotalOf(found.lines))} (livraison en plus)`, "", `${FOOD_TEXTS.askDrop} ${HOW_TO_SEND}`].join("\n") }],
+  };
+}
+
 export type FoodContext = { phone: string; keyword: string | null; drop: LatLng | null; profileName?: string | null };
 
 // Étape suivante d'une commande de repas.
@@ -508,7 +540,8 @@ export async function foodStep(step: FoodStep, prev: FoodState, msg: FoodInbound
           customerName: food.name ?? "Client WhatsApp",
           customerPhone: ctx.phone,
           drop: ctx.drop,
-          note: ["Commande WhatsApp", ctx.keyword ? `mot clé ${ctx.keyword}` : ""].filter(Boolean).join(" · "),
+          note: [food.liveCode ? `Vente en live ${food.liveCode}` : "Commande WhatsApp", ctx.keyword ? `mot clé ${ctx.keyword}` : ""].filter(Boolean).join(" · "),
+          ...(food.liveCode ? { liveCode: food.liveCode } : {}),
           items: food.cart.map((l) => ({
             menuItemId: l.menuItemId,
             quantity: l.quantity,

@@ -2,6 +2,16 @@
 
 ## 2.0.0 (en cours)
 
+### Vente en live (module en option, étape 1)
+
+- Nouveau module « Vente en live » (idée reprise de TackTack), à allumer par commerce dans le backoffice, restaurant ou boutique (décisions de Rachade, 12 déc. 2026, 6 h 56).
+- Onglet « Vente en live » de l'espace commerce (gérant et manageuse) : lancer un live, choisir les articles du jour, noter chaque acheteur (pseudo TikTok, articles, variante, choix), recevoir un code ZK1234 à lire à l'antenne, annuler ou rétablir un panier, terminer le live.
+- Le client écrit le code au WhatsApp de Zedeka : le robot reprend le panier, demande la position et le prénom, puis crée une commande Zedeka livrée, payée à la livraison (`liveStart` dans `whatsappFood.ts`). Un panier vaut 48 heures.
+- Numéro de l'acheteur facultatif, seulement avec son accord (case à cocher). Avec un modèle WhatsApp approuvé par Meta (`BIRD_LIVE_TEMPLATE`, variables `boutique` et `code`), le code lui est envoyé automatiquement. Sans modèle : rien n'est envoyé.
+- Rapport de fin de live : paniers commandés, en attente avec numéro, à relancer sans numéro, annulés.
+- Tarif par commerce : commission sur les ventes du live (10 % par défaut) ou forfait mensuel. La commission est enregistrée sur la commande.
+- Migration additive `0117_vente_en_live.sql` (colonnes du commerce, tables `LiveSession` et `LiveCart`).
+
 ### Robot WhatsApp : quartiers dans le récapitulatif
 
 - Le récapitulatif du colis et de la course montre les quartiers au lieu des liens : « Trajet : Agoè Assiyéyé vers Adidogomé » (demande de Rachade, 12 déc. 2026).

@@ -30,6 +30,13 @@ model Restaurant {
   // Commande WhatsApp (robot Bird, src/whatsappFood.ts) : le commerce, ses plats et leurs photos sont proposés dans la
   // conversation. À allumer seulement après l'accord écrit du commerce.
   whatsappEnabled     Boolean                @default(false)
+  // Vente en live (src/liveSale.ts) : paniers notés pendant un live TikTok, repris par le robot WhatsApp avec leur code.
+  // Tarif : COMMISSION (pourcentage des ventes du live, 10 % par défaut) ou FIXED (forfait mensuel liveMonthlyFee).
+  liveEnabled         Boolean                @default(false)
+  liveFeeMode         String                 @default("COMMISSION")
+  liveCommissionRate  Int                    @default(10)
+  liveMonthlyFee      Int?
+  liveSessions        LiveSession[]
   reels               Reel[]
   banners             RestaurantBanner[]
   menuEditLinks       MenuEditLink[]
@@ -2786,4 +2793,46 @@ model WhatsappBotEvent {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// Live d'un commerce (module « Vente en live », src/liveSale.ts) : un seul ouvert à la fois. itemIds : articles du
+// jour (JSON). status : OPEN ou CLOSED.
+model LiveSession {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  title        String?
+  tiktokHandle String?
+  itemIds      String     @default("[]")
+  status       String     @default("OPEN")
+  startedAt    DateTime   @default(now())
+  endedAt      DateTime?
+  carts        LiveCart[]
+
+  @@index([restaurantId, status])
+}
+
+// Panier d'un acheteur pendant un live. code : ZK + 4 chiffres, unique parmi les paniers ouverts des 48 dernières
+// heures. items : lignes (JSON : menuItemId, quantity, variantId, choices, note). status : OPEN, ORDERED, CANCELLED.
+model LiveCart {
+  id           String      @id @default(cuid())
+  session      LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId    String
+  restaurantId String
+  code         String
+  buyer        String
+  buyerPhone   String? // numéro laissé par l'acheteur, qui a accepté d'être contacté sur WhatsApp (+228…)
+  invitedAt    DateTime? // message WhatsApp (modèle Meta) envoyé avec le code
+  inviteError  String?
+  items        String      @default("[]")
+  amount       Int         @default(0)
+  status       String      @default("OPEN")
+  orderId      String?
+  orderCode    String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([code, status])
+  @@index([restaurantId, createdAt])
+  @@index([sessionId])
 }

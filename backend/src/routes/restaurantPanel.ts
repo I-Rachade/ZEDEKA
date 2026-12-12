@@ -19,11 +19,12 @@ import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
 import { counterRouter } from "../counter.js";
 import { requireModule } from "../modules.js";
+import { liveSaleRouter, type LiveInvite } from "../liveSale.js";
 import { reservationsRouter } from "../reservations.js";
 import { feedbackPanelRouter } from "../feedback.js";
 import { activeTableCalls, tableCallPanelRouter } from "../tableCalls.js";
 import { alertLowDeposit, depositBalance, depositMovements } from "../deposit.js";
-import { createOrderWithCode, getSettings, phone, webUrl } from "../util.js";
+import { createOrderWithCode, getSettings, phone, webUrl, zedekaWhatsapp } from "../util.js";
 import { addonInput, bannerInput, itemAddonsInput, MAX_BANNERS, menuItemInput, variantsInput } from "./adminCatalog.js";
 import { listInclude, listWhere } from "./adminOrders.js";
 import { HttpError, write } from "./adminWrite.js";
@@ -106,7 +107,7 @@ const editInput = z.object({
     .max(30),
 });
 
-type Config = { secret: string; notifier: Notifier; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender };
+type Config = { secret: string; notifier: Notifier; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender; zedekaWhatsapp?: string; liveInvite?: LiveInvite | null };
 
 // Étapes du restaurant annoncées à l'équipe (refus et commande prête : alarme pour la répartition).
 const RESTAURANT_STEP: Partial<Record<string, { title: string; alarm: boolean }>> = {
@@ -953,6 +954,10 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   // --- Avis clients de la tablette d'avis (src/feedback.ts), gérant et manageuse ---
 
   router.use("/feedback", requireModule(prisma, me, "feedbackEnabled"), feedbackPanelRouter(prisma, me));
+
+  // --- Vente en live (src/liveSale.ts) : paniers notés pendant un live TikTok, gérant et manageuse ---
+
+  router.use("/live-sales", requireModule(prisma, me, "liveEnabled"), liveSaleRouter(prisma, me, { whatsapp: () => zedekaWhatsapp(prisma, config.zedekaWhatsapp ?? ""), invite: config.liveInvite }));
 
   // --- Borne de commande (kiosque) : lien de la tablette posée dans le restaurant ---
 

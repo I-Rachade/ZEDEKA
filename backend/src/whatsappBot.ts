@@ -10,7 +10,7 @@
 // Ce fichier ne fait que la logique (sans base ni réseau) : src/routes/birdWebhook.ts lit et écrit la session,
 // envoie les réponses par Bird et l'alerte à l'équipe.
 
-import { FOOD_STEPS, foodStart, foodStep, foodSummary, type FoodCatalog, type FoodInbound, type FoodState, type FoodStep, type Placed } from "./whatsappFood.js";
+import { FOOD_STEPS, foodStart, foodStep, foodSummary, liveCodeOf, liveStart, type FoodCatalog, type FoodInbound, type FoodState, type FoodStep, type Placed } from "./whatsappFood.js";
 
 export type BotKind = "FOOD" | "PARCEL" | "RIDE";
 export type BotStep = "START" | "KIND" | "FOOD_DETAILS" | "PICKUP" | "DROP" | "PARCEL_DETAILS" | "ASK_NAME" | "ASK_PAYER" | "CONFIRM" | "DONE" | FoodStep;
@@ -249,6 +249,16 @@ export async function step(
   }
 
   if (msg.type === "text" && HUMAN_WORDS.test(text)) return handOff(s, now, "Le client demande un humain", [{ text: TEXTS.toHuman }]);
+
+  // Code d'un panier de vente en live (ZK1234) : le panier est repris, même au milieu d'une autre conversation.
+  const live = msg.type === "text" && foodOpts?.catalog ? liveCodeOf(text) : null;
+  if (live && foodOpts?.catalog) {
+    const out = await liveStart(foodOpts.catalog, live, now);
+    if (out) {
+      s = { ...NEW_SESSION, updatedAt: now, absenceSentAt: s.absenceSentAt, keyword: "LIVE", kind: "FOOD", step: out.step as BotStep, food: out.food };
+      return { session: s, replies: out.replies, handoff: null };
+    }
+  }
 
   // Mot clé de suivi : il démarre la conversation (même au milieu d'une autre).
   const kw = msg.type === "text" ? keywordOf(text) : null;

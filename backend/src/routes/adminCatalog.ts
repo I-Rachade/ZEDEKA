@@ -65,6 +65,11 @@ const restaurantInput = z.object({
   feedbackEnabled: z.boolean().default(false),
   // Commande WhatsApp : le robot propose ce commerce, ses plats et leurs photos (après l'accord écrit du commerce).
   whatsappEnabled: z.boolean().default(false),
+  // Vente en live (src/liveSale.ts) : module et tarif (commission sur les ventes du live, ou forfait mensuel).
+  liveEnabled: z.boolean().default(false),
+  liveFeeMode: z.enum(["COMMISSION", "FIXED"]).default("COMMISSION"),
+  liveCommissionRate: z.number().int().min(0).max(50).default(10),
+  liveMonthlyFee: z.number().int().min(0).max(1_000_000).nullable().default(null),
 });
 
 // Bannière en haut de la page d'un commerce (image, ou vidéo avec son image d'attente).

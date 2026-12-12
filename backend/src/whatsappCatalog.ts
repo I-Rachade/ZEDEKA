@@ -16,6 +16,7 @@ import type { Notifier } from "./notify.js";
 import { parcelRoadKm } from "./roadDistance.js";
 import { quoteTrip, type RoutingConfig } from "./routes/zedApp.js";
 import { advanceRide, RIDE_OPEN, rideCode } from "./zed.js";
+import { liveCartForBot } from "./liveSale.js";
 
 // Création de la commande : une route publique du même Worker (POST /api/orders pour un repas, /api/parcels pour un
 // colis), avec les mêmes contrôles que l'appli. Renvoie le corps JSON de la réponse et son statut.
@@ -82,6 +83,9 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
       return { km, fee: foodDeliveryFee(settings, km) };
     },
 
+    // Vente en live : panier retrouvé par son code (src/liveSale.ts).
+    liveCart: (code, now) => liveCartForBot(prisma, code, now),
+
     async place(input: PlaceInput): Promise<Placed> {
       const zoneId = (await zoneForPoint(prisma, input.drop).catch(() => null)) ?? undefined;
       const { status, json } = await opts.postOrder(
@@ -99,6 +103,7 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
           note: input.note,
           clientKey: `wa${input.customerPhone.replace(/\D/g, "")}${Date.now().toString(36)}`.slice(0, 64),
           items: input.items,
+          ...(input.liveCode ? { liveCode: input.liveCode } : {}),
         },
         input.customerPhone,
         "/api/orders",

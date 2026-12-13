@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Robot WhatsApp : repas envoyés vers l'appli
+
+- Plus de commande de repas sur WhatsApp (décision de Rachade, 13 déc. 2026). Le bouton « Un repas » disparaît de l'accueil. À « repas », « menu » ou « commander », le robot donne le lien de l'appli, sans alerte à l'équipe.
+- Le mot clé (REPAS, REPAS AFFICHE…) reste enregistré pour savoir d'où vient le client.
+- Le parcours de commande dans la conversation est gardé dans le code (`FOOD_IN_CHAT = false`) et reste testé.
+
 ### Vente en live : achat direct avec numéro, message privé TikTok sans numéro, lecture en arrière-plan
 
 - Fonctionnement précisé par Rachade (12 déc. 2026). Un « je prends » crée toujours le panier et son code ZK. Avec un numéro laissé, le robot WhatsApp de Zedeka lance l'achat. Sans numéro, le vendeur envoie le code en message privé TikTok.

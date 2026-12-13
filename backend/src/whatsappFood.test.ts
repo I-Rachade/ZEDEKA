@@ -1,10 +1,10 @@
 import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { birdContent, birdSender, signBird } from "./bird.js";
 import { silentNotifier } from "./notify.js";
-import { NEW_SESSION, step, type BotSession, type Inbound, type Reply } from "./whatsappBot.js";
+import { NEW_SESSION, setFoodInChat, step, type BotSession, type Inbound, type Reply } from "./whatsappBot.js";
 import type { CatItem, CatRestaurant, FoodCatalog, PlaceInput } from "./whatsappFood.js";
 
 // Commande de repas dans la conversation WhatsApp : restaurant, plat avec photo, choix, quantité, position, prénom,
@@ -78,6 +78,10 @@ async function talk(catalog: FoodCatalog, msgs: Inbound[], start: BotSession = N
   }
   return last!;
 }
+
+// Commande dans la conversation arrêtée le 13 déc. 2026 ; le parcours reste testé pour pouvoir la rallumer.
+beforeAll(() => setFoodInChat(true));
+afterAll(() => setFoodInChat(false));
 
 describe("robot WhatsApp : commande de repas", () => {
   it("REPAS montre la liste des restaurants ouverts", async () => {

@@ -63,7 +63,9 @@
   // Relances et expirations, chaque minute.
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
-    "FRONTEND_ORIGIN": "https://zedeka.poinderecharge.com"
+    "FRONTEND_ORIGIN": "https://zedeka.poinderecharge.com",
+    // Vente en live : modèle Meta « Ta commande … est confirmée » (service, accepté le 13 déc. 2026, choisi par Rachade).
+    "BIRD_LIVE_TEMPLATE": "live_commande_confirmee"
   },
   // ZEDEKA_WHATSAPP, ADMIN_PASSWORD, ADMIN_SECRET, VAPID_*, ACCESS_*, ADMIN_EMAILS : dans le tableau de bord
   // (Settings > Variables and Secrets) ou avec `npx wrangler secret put`, jamais dans ce fichier.

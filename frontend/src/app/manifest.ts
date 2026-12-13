@@ -15,7 +15,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#F4F7F4",
+    // Fond de l'écran de démarrage sur Android (icône au centre) : vert Zedeka, comme sur iPhone, au lieu d'un fond presque blanc.
+    background_color: "#0E7C4A",
     theme_color: "#0E7C4A",
     lang,
     // Permet au site de savoir (getInstalledRelatedApps) que Zedeka est déjà sur l'écran d'accueil.

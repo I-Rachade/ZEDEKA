@@ -14,7 +14,7 @@ export async function GET() {
       start_url: "/restaurant",
       scope: "/restaurant",
       display: "standalone",
-      background_color: "#F4F7F4",
+      background_color: "#0E7C4A",
       theme_color: "#0E7C4A",
       lang,
       icons: [

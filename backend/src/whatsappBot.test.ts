@@ -55,13 +55,17 @@ describe("conversation", () => {
     expect(r[3].handoff?.summary).toContain("Course Zed");
   });
 
-  it("repas : pas de prix exact sans le restaurant, la grille et le plat à rembourser", async () => {
-    const r = await run([text("REPAS AFFICHE"), text("Akif, 2 chawarma"), { type: "location", point: TOKOIN }]);
-    expect(r[0].session.keyword).toBe("REPAS AFFICHE");
-    const msg = r[2].replies[0].text;
-    expect(msg).toContain("1 500 F");
-    expect(msg).toContain("prix du plat");
-    expect(r[2].handoff?.summary).toContain("Akif, 2 chawarma");
+  it("repas : le robot envoie vers l'appli, sans bouton « Un repas » ni alerte à l'équipe (13 déc. 2026)", async () => {
+    const [welcome] = await run([text("bonjour")]);
+    expect(welcome.replies[0].buttons?.map((b) => b.slug)).toEqual(["kind:PARCEL", "kind:RIDE"]);
+    for (const word of ["REPAS AFFICHE", "repas", "MENU"]) {
+      const [r] = await run([text(word)]);
+      expect(r.replies.at(-1)!.text).toContain("zedeka.poinderecharge.com");
+      expect(r.handoff).toBeNull();
+      expect(r.session.step).toBe("DONE");
+    }
+    const [k] = await run([text("REPAS AFFICHE")]);
+    expect(k.session.keyword).toBe("REPAS AFFICHE"); // le mot clé reste compté
   });
 
   it("note vocale ou demande d'un humain : main à l'équipe, puis silence", async () => {

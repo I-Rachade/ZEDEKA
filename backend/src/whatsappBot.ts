@@ -105,6 +105,9 @@ export const NIGHT_START_HOUR = 0;
 export const NIGHT_END_HOUR = 6;
 const MAX_MISSES = 2;
 const MAX_FOOD_MISSES = 3;
+// Commande de repas dans WhatsApp arrêtée le 13 déc. 2026 : mettre à true pour la rallumer (code gardé, src/whatsappFood.ts).
+export let FOOD_IN_CHAT = false;
+export const setFoodInChat = (on: boolean) => void (FOOD_IN_CHAT = on); // pour les tests du parcours repas
 
 // Mots clés de suivi validés par Rachade (28 nov. 2026, 9 déc. 2026). Le mot clé dit d'où vient le client.
 const KEYWORDS: Record<string, BotKind | "RESTO" | "LIVREUR"> = {
@@ -132,13 +135,14 @@ const RESTART_WORDS = /^(recommencer|stop robot|0)$/i;
 // ---------------------------------------------------------------------------------------------------------------
 export const TEXTS = {
   welcome:
-    "Bonjour et bienvenue chez Zedeka ! On livre repas, colis et courses en moto électrique à Lomé, dès 500 F. Pour commander ici sur WhatsApp : dis-nous si c'est un repas, un colis ou une course.",
+    "Bonjour et bienvenue chez Zedeka ! On livre repas, colis et courses en moto électrique à Lomé, dès 500 F. Ici sur WhatsApp : dis-nous si c'est un colis ou une course. Pour un repas, commande dans l'appli : zedeka.poinderecharge.com",
+  // Plus de bouton « Un repas » : les repas se commandent dans l'appli (décision de Rachade, 13 déc. 2026).
   kindButtons: [
-    { slug: "kind:FOOD", text: "Un repas" },
     { slug: "kind:PARCEL", text: "Un colis" },
     { slug: "kind:RIDE", text: "Une course" },
   ],
-  askKindAgain: "Réponds avec un des boutons : repas, colis ou course.",
+  askKindAgain: "Réponds avec un des boutons : colis ou course. Pour un repas : zedeka.poinderecharge.com",
+  foodInApp: "Pour un repas, commande dans l'appli Zedeka : zedeka.poinderecharge.com. Tu choisis ton restaurant et ton plat, et tu suis ton livreur en direct. Pour un colis ou une course, écris COLIS ou COURSE.",
   foodDetails: "Pour un repas, dis-nous le restaurant et le plat. Ton livreur paie le plat au restaurant et tu le lui rembourses à la livraison, avec le prix de la livraison.",
   howToSendPosition: "Appuie sur le trombone 📎, puis « Position », puis « Envoyer ma position actuelle ». Un lien Google Maps marche aussi.",
   askDropFood: "Où faut-il livrer ? Envoie ta position.",
@@ -484,6 +488,12 @@ function kindFromSlug(slug: string): BotKind | null {
 async function startKind(s: BotSession, kind: BotKind, before: Reply[], now: Date, foodOpts?: FoodOptions): Promise<BotResult> {
   s.kind = kind;
   s.misses = 0;
+  // Repas : envoyés vers l'appli, sans commande dans la conversation ni équipe (décision de Rachade, 13 déc. 2026).
+  // Le mot clé (REPAS…) reste enregistré pour savoir d'où vient le client.
+  if (kind === "FOOD" && !FOOD_IN_CHAT) {
+    s.step = "DONE";
+    return { session: s, replies: [...before, { text: TEXTS.foodInApp }], handoff: null };
+  }
   if (kind === "FOOD" && foodOpts?.catalog) {
     // Liste des restaurants ; aucun restaurant allumé : l'ancien parcours (l'équipe prend la commande).
     const out = await foodStart(foodOpts.catalog, now, before).catch(() => null);

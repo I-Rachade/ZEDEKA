@@ -302,7 +302,7 @@ export type AdminZone = {
   active: boolean;
 };
 
-export type AdminOption = { id: string; name: string; price: number; group?: string | null; allItems?: boolean; available?: boolean };
+export type AdminOption = { id: string; name: string; price: number; group?: string | null; imageUrl?: string | null; allItems?: boolean; available?: boolean };
 
 export type AdminMenuItem = {
   id: string;

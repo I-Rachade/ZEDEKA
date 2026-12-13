@@ -225,6 +225,11 @@ export default function ItemDialog({
                         >
                           {on ? <Icon name="check" className="h-4 w-4" /> : "+"}
                         </span>
+                        {a.imageUrl && (
+                          // Petite photo du supplément (boisson, accompagnement, épice), si le restaurant en a mis une.
+                          // eslint-disable-next-line @next/next/no-img-element -- photos fournies par les restaurants
+                          <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                        )}
                         <span className="flex-1">{a.name}</span>
                         <span className="text-[15px] text-stone-500">{a.price ? `+ ${fcfa(a.price)}` : t("gratuit")}</span>
                       </label>

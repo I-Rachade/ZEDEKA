@@ -20,7 +20,7 @@ describe("variantes et suppléments d'une grande carte", () => {
       findMany: async (args: unknown) => {
         calls.push(args);
         return [
-          { id: "a1", name: "Fromage", price: 500, available: true, menuItems: [{ id: "m1" }, { id: "m2" }] },
+          { id: "a1", name: "Fromage", price: 500, imageUrl: "https://zedeka.test/photos/fromage.webp", available: true, menuItems: [{ id: "m1" }, { id: "m2" }] },
           { id: "a2", name: "Sauce", price: 200, available: false, menuItems: [{ id: "m1" }] },
         ];
       },
@@ -38,8 +38,9 @@ describe("variantes et suppléments d'une grande carte", () => {
         { id: "v1", name: "Grand", price: 7000 },
         { id: "v2", name: "Petit", price: 5000 },
       ],
-      addons: [{ id: "a1", name: "Fromage", price: 500 }],
+      addons: [{ id: "a1", name: "Fromage", price: 500, imageUrl: "https://zedeka.test/photos/fromage.webp" }],
     });
-    expect(rel.publicOf("m2").addons).toEqual([{ id: "a1", name: "Fromage", price: 500 }]);
+    // La photo du supplément suit jusqu'à la fiche du plat du client.
+    expect(rel.publicOf("m2").addons).toEqual([{ id: "a1", name: "Fromage", price: 500, imageUrl: "https://zedeka.test/photos/fromage.webp" }]);
   });
 });

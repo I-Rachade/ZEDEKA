@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 
 type Variant = { id: string; menuItemId: string; name: string; price: number; sortOrder: number };
-type Addon = { id: string; name: string; price: number; group: string | null; allItems: boolean; available: boolean };
+type Addon = { id: string; name: string; price: number; group: string | null; imageUrl: string | null; allItems: boolean; available: boolean };
 
 // D1 refuse plus de 100 valeurs dans une requête. Or Prisma lit les variantes et les suppléments d'une carte avec
 // « menuItemId IN (…) », une valeur par plat : au-delà d'environ 100 plats, la page du restaurant plantait
@@ -12,7 +12,7 @@ export async function menuRelations(prisma: PrismaClient, restaurantId: string) 
     prisma.addon.findMany({
       where: { restaurantId },
       orderBy: [{ group: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, price: true, group: true, allItems: true, available: true, menuItems: { select: { id: true } } },
+      select: { id: true, name: true, price: true, group: true, imageUrl: true, allItems: true, available: true, menuItems: { select: { id: true } } },
     }),
   ]);
   const variantsOf = new Map<string, Variant[]>();
@@ -28,13 +28,13 @@ export async function menuRelations(prisma: PrismaClient, restaurantId: string) 
   return {
     variants: (menuItemId: string): Variant[] => variantsOf.get(menuItemId) ?? [],
     addons: (menuItemId: string): Addon[] => withEverywhere(menuItemId),
-    // Forme publique (carte client, commande manuelle) : id, nom, prix ; suppléments disponibles seulement.
+    // Forme publique (carte client, commande manuelle) : id, nom, prix, photo ; suppléments disponibles seulement.
     publicOf(menuItemId: string) {
       return {
         variants: this.variants(menuItemId).map(({ id, name, price }) => ({ id, name, price })),
         addons: this.addons(menuItemId)
           .filter((a) => a.available)
-          .map(({ id, name, price, group }) => ({ id, name, price, group })),
+          .map(({ id, name, price, group, imageUrl }) => ({ id, name, price, group, imageUrl })),
       };
     },
   };

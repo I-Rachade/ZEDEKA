@@ -148,6 +148,8 @@ export const addonInput = z.object({
   // Proposé sur tous les plats du restaurant (ex. boissons), sans le cocher plat par plat.
   allItems: z.boolean().default(false),
   available: z.boolean().default(true),
+  // Petite photo montrée à côté du supplément dans la fiche du plat (boisson, accompagnement, épice). Vide : sans photo.
+  imageUrl: url.default(null),
 });
 
 

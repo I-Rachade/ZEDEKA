@@ -176,6 +176,47 @@ export function PhotoField({
   );
 }
 
+// Petite photo d'un supplément (boisson, accompagnement, épice) : un carré à toucher pour en envoyer une, enregistrée
+// tout de suite. Pas de vignette à part : la photo est déjà réduite à l'envoi et s'affiche petite.
+function AddonPhoto({ addon, upload, save }: { addon: AdminOption; upload: Upload; save: (imageUrl: string | null) => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const t = useT();
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await save(await upload(await shrink(file, THUMB_SIDE * 2)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("Envoi impossible"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="flex items-center gap-1">
+      <label className={`cursor-pointer ${busy ? "pointer-events-none opacity-60" : ""}`} title={addon.imageUrl ? t("Changer la photo") : t("Ajouter une photo")}>
+        {addon.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- photo fournie par le restaurant
+          <img src={addon.imageUrl} alt={t("Photo : {name}", { name: addon.name })} className="h-10 w-10 rounded-lg object-cover" />
+        ) : (
+          <span className="grid h-10 w-10 place-items-center rounded-lg border border-dashed border-stone-300 bg-stone-50 text-[10px] text-stone-400">
+            {busy ? "…" : t("Photo")}
+          </span>
+        )}
+        <input type="file" accept="image/*" className="sr-only" aria-label={t("Photo de « {name} »", { name: addon.name })} disabled={busy} onChange={(e) => pick(e.target.files?.[0])} />
+      </label>
+      {addon.imageUrl && !busy && (
+        <button type="button" onClick={() => save(null)} className="text-xs text-red-700" aria-label={t("Retirer la photo de « {name} »", { name: addon.name })}>
+          ×
+        </button>
+      )}
+      {error && <span className="text-xs text-red-700">{error}</span>}
+    </span>
+  );
+}
+
 function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuItem; addons: AdminOption[]; run: Run; reload: () => Promise<void>; fetcher: Fetcher }) {
   const [variants, setVariants] = useState(item.variants.map((v) => ({ name: v.name, price: String(v.price) })));
   // Les suppléments « tous les plats » ne sont pas liés au plat : on ne les renvoie pas avec la liste cochée.
@@ -623,11 +664,21 @@ export default function MenuEditor({
 
       <Card title="Suppléments">
         <p className="text-sm text-stone-500">
-          {t("Rangez les suppléments par rubrique (ex. Boissons, Accompagnement, Fromage) : le client les voit groupés dans la fiche du plat. « Tous les plats » : proposé sur toute la carte (ex. les boissons). Sinon, cochez-le plat par plat dans « Options ».")}
+          {t("Rangez les suppléments par rubrique (ex. Boissons, Accompagnement, Fromage) : le client les voit groupés dans la fiche du plat. « Tous les plats » : proposé sur toute la carte (ex. les boissons). Sinon, cochez-le plat par plat dans « Options ». Touchez le carré à gauche pour ajouter une photo : elle s'affiche en petit à côté du supplément.")}
         </p>
         <ul className="divide-y divide-stone-100">
           {[...addons].sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "") || a.name.localeCompare(b.name)).map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <AddonPhoto
+                addon={a}
+                upload={uploadImage}
+                save={(imageUrl) =>
+                  run(async () => {
+                    await fetcher(`/addons/${a.id}`, { method: "PATCH", body: { imageUrl } });
+                    await reload();
+                  })
+                }
+              />
               <span className={`flex-1 ${a.available ? "" : "opacity-50"}`}>
                 {a.name} · {fcfa(a.price)}
               </span>

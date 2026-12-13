@@ -262,6 +262,7 @@ model Addon {
   price        Int
   allItems     Boolean    @default(false) // proposé sur tous les plats du restaurant (ex. boissons), sans les cocher un à un
   group        String? // rubrique dans la fiche du plat (ex. « Boissons », « Accompagnement ») ; vide : « Suppléments »
+  imageUrl     String? // petite photo dans la fiche du plat (boisson, accompagnement, épice) ; vide : sans photo
   available    Boolean    @default(true)
   menuItems    MenuItem[]
 

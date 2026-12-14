@@ -106,6 +106,10 @@ export type ZedRide = {
   accuracy: number | null;
   landmark: string | null;
   destination?: string | null;
+  // Arrêts dans l'ordre (JSON), pour une course enregistrée par le livreur ; le dernier est la destination.
+  stops?: string | null;
+  // APP, PHONE… ; DRIVER : enregistrée par le livreur lui-même.
+  source?: string;
   mode?: "CALL" | "REQUEST";
   distanceM?: number | null;
   quotedPrice?: number | null;
@@ -365,3 +369,14 @@ export const mapsUrl = (lat: number | null, lng: number | null, address: string)
 export const tel = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
 
 export const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(dateLocale(currentLang()), { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lome" }) : null);
+
+// Arrêts d'une course (JSON en base) ; liste vide pour une course sans arrêts notés.
+export function rideStops(r: Pick<ZedRide, "stops">): string[] {
+  if (!r.stops) return [];
+  try {
+    const v = JSON.parse(r.stops);
+    return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
+  } catch {
+    return [];
+  }
+}

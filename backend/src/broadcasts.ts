@@ -92,13 +92,16 @@ export function parseList(raw: string): { recipients: Recipient[]; invalid: stri
   for (const line of raw.split(/\r?\n/)) {
     const l = line.trim();
     if (!l) continue;
-    const m = l.match(/^([+\d][\d\s().-]{6,})[\s,;:\t-]*(.*)$/);
-    const phone = m ? normalizePhone(m[1]) : null;
+    // Partie numéro (chiffres, +, espaces, points, tirets, parenthèses), puis le nom après un séparateur.
+    // Deux expressions simples, sans retour arrière coûteux sur une longue ligne.
+    const head = l.match(/^[+\d][\d\s().-]*/)?.[0] ?? "";
+    const phone = head ? normalizePhone(head) : null;
     if (!phone) {
       invalid.push(l.slice(0, 60));
       continue;
     }
-    recipients.push({ phone, name: m![2].trim() || null });
+    const name = l.slice(head.length).replace(/^[,;:\t -]+/, "").trim();
+    recipients.push({ phone, name: name || null });
   }
   return { recipients, invalid };
 }

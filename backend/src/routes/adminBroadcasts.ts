@@ -146,7 +146,7 @@ export function adminBroadcastsRouter(prisma: PrismaClient, config: BroadcastCon
       return;
     }
     await prisma.whatsappOptOut.upsert({ where: { phone }, update: {}, create: { phone, reason: `Ajouté par ${staffName(res.locals.staff as Staff)}` } });
-    res.json({ phone });
+    res.json({ ok: true });
   });
 
   router.delete("/broadcasts/optouts/:phone", async (req, res) => {
@@ -212,7 +212,7 @@ export function adminBroadcastsRouter(prisma: PrismaClient, config: BroadcastCon
     }
     try {
       await config.send(phone, b.templateSlug, b.language, renderParams(parseParams(b.params), { name: typeof req.body?.name === "string" ? req.body.name : null }));
-      res.json({ ok: true, phone });
+      res.json({ ok: true });
     } catch (e) {
       res.status(502).json({ error: e instanceof Error ? e.message : String(e) });
     }

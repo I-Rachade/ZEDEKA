@@ -7,6 +7,8 @@ import {
   type CommerceKind,
 } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
+import type { T } from "@/lib/i18n";
+import { fcfa } from "@/lib/api";
 import { input } from "../ui";
 
 // Modules en option du commerce, éteints par défaut : l'équipe les allume ici (src/modules.ts côté serveur).
@@ -55,7 +57,10 @@ const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
 // formulaire (kind, shopCategory, reviewNewItems, reelsEnabled) ; commerceBody les lit.
 export function CommerceKindFields({
   initial,
+  fixedKind,
 }: {
+  // Fixé : le type ne se choisit pas (page Restaurants ou page Boutiques). Un commerce est l'un ou l'autre.
+  fixedKind?: CommerceKind;
   initial?: Pick<
     AdminRestaurant,
     | "kind"
@@ -68,11 +73,14 @@ export function CommerceKindFields({
     | ModuleKey
   >;
 }) {
-  const [kind, setKind] = useState<CommerceKind>(initial?.kind ?? "RESTAURANT");
+  const [kind, setKind] = useState<CommerceKind>(fixedKind ?? initial?.kind ?? "RESTAURANT");
   const t = useT();
   return (
     <fieldset className="grid gap-2 rounded-lg border border-stone-200 p-3 text-sm sm:col-span-2 sm:grid-cols-2">
-      <legend className="px-1 font-medium">{t("Type de commerce")}</legend>
+      <legend className="px-1 font-medium">{fixedKind ? t("Réglages du commerce") : t("Type de commerce")}</legend>
+      {fixedKind ? (
+        <input type="hidden" name="kind" value={fixedKind} />
+      ) : (
       <select
         name="kind"
         value={kind}
@@ -83,6 +91,7 @@ export function CommerceKindFields({
         <option value="RESTAURANT">{t("Restaurant")}</option>
         <option value="SHOP">{t("Boutique")}</option>
       </select>
+      )}
       {kind === "SHOP" && (
         <select
           name="shopCategory"
@@ -209,3 +218,16 @@ export function kindLabel(
   const c = SHOP_CATEGORIES.find((x) => x.key === r.shopCategory);
   return c ? `${t("Boutique")} · ${c.emoji} ${t(c.label)}` : t("Boutique");
 }
+
+// Ce que paie le restaurant : abonnement fixe, commission (anciens restaurants), ou les deux.
+export function pricing(r: AdminRestaurant, t: T) {
+  const parts = [
+    r.plan === "PRO" && "Pro",
+    r.plan === "FREE" && t("Free, livraisons à la course"),
+    r.subscriptionFee !== null && t("abonnement {amount}/mois", { amount: fcfa(r.subscriptionFee) }),
+    r.proAdvised && t("Pro conseillé"),
+    (r.commissionRate > 0 || r.subscriptionFee === null) && t("commission {rate} %", { rate: r.commissionRate }),
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+

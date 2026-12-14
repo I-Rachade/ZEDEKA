@@ -2,14 +2,17 @@
 
 import FavoriteLinks from "../FavoriteLinks";
 import { askConfirm } from "@/components/AlertDialog";
+import Link from "next/link";
 import { useState } from "react";
 import DataTable from "@/components/panel/DataTable";
 import { fcfa } from "@/lib/api";
-import { adminFetch, formatTime, roleOf, telLink, useStaff, whatsappLink } from "@/lib/admin";
+import { adminFetch, type AdminRestaurant, formatTime, roleOf, telLink, useStaff, whatsappLink } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { input } from "@/components/panel/ui";
 import { button, buttonGhost, Card, ErrorNote, Loading, PageHeader, StatTile, Tabs } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
+import { kindLabel, pricing } from "../restaurants/CommerceKind";
+import { NewCommerce } from "../restaurants/NewCommerce";
 
 type MerchantRow = {
   id: string;
@@ -39,12 +42,17 @@ type Payout = { id: string; amount: number; orderCount: number; note: string | n
 
 const DAYS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 
-// Boutiques e-commerce de l'appli marchand : envois, ramassage habituel, contre-remboursements à reverser.
+// Boutiques : un partenaire est soit un restaurant (page Restaurants), soit une boutique (ici).
+// Onglet Catalogue : boutiques dont les clients commandent les articles dans l'appli Zedeka.
+// Onglet Envois de colis : boutiques en ligne de l'appli marchand (ramassage, contre-remboursements à reverser).
 export default function MerchantsAdminPage() {
   const t = useT();
   const staff = useStaff();
   const director = roleOf(staff) === "DIRECTOR";
-  const [tab, setTab] = useState<"boutiques" | "reversements">("boutiques");
+  const [tab, setTab] = useState<"catalogue" | "boutiques" | "reversements">("catalogue");
+  const shops = useAdmin<AdminRestaurant[]>("/restaurants");
+  const catalogue = shops.data?.filter((r) => r.kind === "SHOP");
+  const [adding, setAdding] = useState(false);
   const { data, error, reload } = useAdmin<MerchantRow[]>("/merchants");
   const { error: actionError, run } = useAction();
   const [liveEdit, setLiveEdit] = useState<MerchantRow | null>(null);
@@ -81,12 +89,30 @@ export default function MerchantsAdminPage() {
     <div>
       <PageHeader
         icon="bag"
-        title="Marchands"
-        count={data?.length}
-        description="Boutiques en ligne qui envoient leurs colis avec l'appli marchand : contre-remboursement encaissé par le livreur, reversé ici."
+        title="Boutiques (marchands)"
+        count={catalogue && data ? catalogue.length + data.length : undefined}
+        description="Les boutiques partenaires : leur catalogue dans l'appli Zedeka, et leurs envois de colis avec l'appli marchand (contre-remboursement encaissé par le livreur, reversé ici). Les restaurants sont sur la page Restaurants."
+        actions={
+          !adding && (
+            <button
+              onClick={() => {
+                setAdding(true);
+                setTab("catalogue");
+              }}
+              className={button}
+            >
+              {t("Ajouter une boutique")}
+            </button>
+          )
+        }
       />
+      {adding && (
+        <div className="mb-4">
+          <NewCommerce kind="SHOP" onClose={() => setAdding(false)} />
+        </div>
+      )}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Boutiques actives" value={data ? data.filter((m) => m.active).length : "–"} icon="store" />
+        <StatTile label="Boutiques actives" value={data && catalogue ? data.filter((m) => m.active).length + catalogue.filter((r) => r.active).length : "–"} icon="store" />
         <StatTile label="Colis en cours" value={data ? data.reduce((s, m) => s + m.open, 0) : "–"} icon="box" />
         <StatTile label="Ramassages demandés" value={data ? recentPickups.length : "–"} hint="ces 6 dernières heures" icon="rider" />
         <StatTile label="À reverser" value={data ? fcfa(toPay.reduce((s, m) => s + m.balance, 0)) : "–"} hint={`${toPay.length} ${t("boutique(s)")}`} icon="wallet" />
@@ -135,12 +161,43 @@ export default function MerchantsAdminPage() {
       <Card>
         <Tabs
           tabs={[
-            { value: "boutiques" as const, label: "Boutiques", count: data?.length },
+            { value: "catalogue" as const, label: "Catalogue", count: catalogue?.length },
+            { value: "boutiques" as const, label: "Envois de colis", count: data?.length },
             { value: "reversements" as const, label: "Reversements" },
           ]}
           value={tab}
           onChange={setTab}
         />
+        {tab === "catalogue" &&
+          (!catalogue ? (
+            shops.error ? <ErrorNote message={shops.error} /> : <Loading />
+          ) : catalogue.length === 0 ? (
+            <p className="py-6 text-center text-sm text-stone-500">{t("Aucune boutique avec catalogue pour l'instant.")}</p>
+          ) : (
+            <ul className="space-y-2">
+              {catalogue.map((r) => (
+                <li key={r.id}>
+                  <Link href={`/admin/restaurants/${r.id}`} className="flex items-center justify-between rounded-xl bg-surface p-4 shadow-sm">
+                    <div>
+                      <p className="font-semibold">
+                        {r.name} {!r.active && <span className="text-sm font-normal text-stone-500">{t("(inactif)")}</span>}{" "}
+                        {r.locationState && r.locationState !== "SET" && (
+                          <span className={`ml-1 rounded-full px-2 py-1 text-xs font-medium ${r.locationState === "REQUESTED" ? "bg-amber-100 text-amber-900" : "bg-red-100 text-red-800"}`}>
+                            {r.locationState === "REQUESTED" ? t("Position demandée") : t("Position manquante")}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-sm text-stone-500">
+                        {kindLabel(r, t)} · {r.address}
+                        {r.zone ? ` · ${r.zone.name.split(" – ")[0]}` : ""} · {t("{n} articles", { n: r._count?.menuItems ?? 0 })} · {pricing(r, t)}
+                      </p>
+                    </div>
+                    <span className="text-sm text-stone-600">{t("{n} commandes", { n: r._count?.orders ?? 0 })}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ))}
         {tab === "boutiques" &&
           (!data ? (
             <Loading />

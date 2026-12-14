@@ -4,7 +4,7 @@ import { useState } from "react";
 import { type AdminRestaurant, type SupportRequest } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { ContactButtons } from "../ContactButtons";
-import { Empty, ErrorNote, input, Loading, PageHeader } from "../ui";
+import { Empty, ErrorNote, input, Loading, PageHeader, Tabs } from "../ui";
 import { useAdmin } from "../useAdmin";
 
 // Restaurants et boutiques pour la managerin : coordonnées, appel ou WhatsApp en un geste, demandes en cours.
@@ -13,9 +13,12 @@ export default function PartnersPage() {
   const { data, error } = useAdmin<AdminRestaurant[]>("/restaurants");
   const requests = useAdmin<SupportRequest[]>("/requests?status=ACTIVE&source=RESTAURANT");
   const [q, setQ] = useState("");
+  // Un partenaire est soit un restaurant, soit une boutique.
+  const [kind, setKind] = useState<"RESTAURANT" | "SHOP">("RESTAURANT");
   const t = useT();
   const needle = q.trim().toLowerCase();
-  const rows = data?.filter((r) => !needle || r.name.toLowerCase().includes(needle) || r.phone.replace(/\s/g, "").includes(needle.replace(/\s/g, "")));
+  const ofKind = data?.filter((r) => (kind === "SHOP") === (r.kind === "SHOP"));
+  const rows = ofKind?.filter((r) => !needle || r.name.toLowerCase().includes(needle) || r.phone.replace(/\s/g, "").includes(needle.replace(/\s/g, "")));
   const openFor = (id: string) => requests.data?.filter((r) => r.restaurantId === id).length ?? 0;
 
   return (
@@ -24,6 +27,14 @@ export default function PartnersPage() {
         icon="store"
         title="Restaurants et boutiques"
         description="Appelez un partenaire depuis votre téléphone ou par WhatsApp, et notez sa demande pour la suivre avec l'équipe."
+      />
+      <Tabs
+        tabs={[
+          { value: "RESTAURANT" as const, label: "Restaurants", count: data?.filter((r) => r.kind !== "SHOP").length },
+          { value: "SHOP" as const, label: "Boutiques", count: data?.filter((r) => r.kind === "SHOP").length },
+        ]}
+        value={kind}
+        onChange={setKind}
       />
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Rechercher (nom, téléphone)")} className={input} />
       <ErrorNote message={error} />

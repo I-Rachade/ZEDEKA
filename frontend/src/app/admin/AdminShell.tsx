@@ -174,9 +174,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       ]),
       group("Partenaires", [
         { href: "/admin/candidatures", label: "Candidatures", icon: "bell", count: counts?.pendingVendors, badges: badges.vendors, show: director },
-        { href: "/admin/restaurants", label: "Commerces", icon: "store", badges: badges.restaurants, show: director },
+        { href: "/admin/restaurants", label: "Restaurants", icon: "store", badges: badges.restaurants, show: director },
         { href: "/admin/partenaires", label: "Restaurants et boutiques", icon: "store", badges: badges.restaurants, show: manager },
-        { href: "/admin/marchands", label: "Marchands", icon: "bag", show: director },
+        { href: "/admin/marchands", label: "Boutiques (marchands)", icon: "bag", show: director },
         { href: "/admin/partenaires-api", label: "Partenaires API", icon: "globe", show: director },
       ]),
       group("Livreurs et motos", [

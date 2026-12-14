@@ -168,7 +168,7 @@ function TablesBlock({ id, name }: { id: string; name: string }) {
 // Supprimer le restaurant (directeur et administrateur adjoint). Avec des commandes passées, il reste dans
 // l'historique et les finances sous son nom, mais il disparaît de l'admin, du site et de l'appli, et ses accès
 // (gérant, équipe, tables) sont effacés. Il faut taper « supprimer » pour confirmer.
-function DeleteBlock({ id, name, run, error }: { id: string; name: string; run: Run; error: string | null }) {
+function DeleteBlock({ id, name, shop, run, error }: { id: string; name: string; shop: boolean; run: Run; error: string | null }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const t = useT();
@@ -187,7 +187,7 @@ function DeleteBlock({ id, name, run, error }: { id: string; name: string; run: 
           onClose={() => setOpen(false)}
           onConfirm={async () => {
             const ok = await run(() => adminFetch(`/restaurants/${id}`, { method: "DELETE" }));
-            if (ok) router.replace("/admin/restaurants");
+            if (ok) router.replace(shop ? "/admin/marchands" : "/admin/restaurants");
             return ok;
           }}
         >
@@ -364,7 +364,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
         reload={reload}
       />
 
-      {manages && <DeleteBlock id={data.id} name={data.name} run={action.run} error={action.error ?? null} />}
+      {manages && <DeleteBlock id={data.id} name={data.name} shop={data.kind === "SHOP"} run={action.run} error={action.error ?? null} />}
     </div>
   );
 }

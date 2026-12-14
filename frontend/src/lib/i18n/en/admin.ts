@@ -1196,6 +1196,19 @@ const en: Record<string, string> = {
   "Webhook : {url}": "Webhook: {url}",
   "Courses proposées : {url}": "Offered jobs: {url}",
   "Nouvelle clé": "New key",
+  "Ajouter une boutique": "Add a shop",
+  "Aucune boutique avec catalogue pour l'instant.": "No shop with a catalogue yet.",
+  "{n} articles": "{n} items",
+  "Réglages du commerce": "Business settings",
+  "Ouvrir la fiche de la boutique": "Open the shop's page",
+  "Placez la boutique sur la carte, ou demandez sa position au gérant.": "Place the shop on the map, or ask the manager for its location.",
+  "Boutiques (marchands)": "Shops (merchants)",
+  "Catalogue": "Catalogue",
+  "Envois de colis": "Parcel shipments",
+  "Nouvelle boutique": "New shop",
+  "Boutique créée": "Shop created",
+  "Les restaurants partenaires, leur carte, leur QR code et leur accès à l'espace commerce. Les boutiques sont sur la page Boutiques.": "Partner restaurants, their menu, their QR code and their access to the business space. Shops are on the Shops page.",
+  "Les boutiques partenaires : leur catalogue dans l'appli Zedeka, et leurs envois de colis avec l'appli marchand (contre-remboursement encaissé par le livreur, reversé ici). Les restaurants sont sur la page Restaurants.": "Partner shops: their catalogue in the Zedeka app, and their parcel shipments with the merchant app (cash on delivery collected by the rider, paid out here). Restaurants are on the Restaurants page.",
 };
 
 export default en;

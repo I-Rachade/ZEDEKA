@@ -196,6 +196,7 @@ export function adminBroadcastsRouter(prisma: PrismaClient, config: BroadcastCon
 
   // Essai : un seul message, seulement vers un numéro d'essai de l'équipe.
   router.post("/broadcasts/:id/test", async (req, res) => {
+    // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- réponses JSON à textes fixes, rien de la requête n'y revient.
     const b = await prisma.whatsappBroadcast.findUnique({ where: { id: String(req.params.id) } });
     if (!b) {
       res.status(404).json({ error: "Envoi introuvable" });

@@ -12,6 +12,7 @@ import { readDriverPhotoToken } from "./driverDocuments.js";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { adminRouter } from "./routes/admin.js";
+import type { BroadcastConfig } from "./routes/adminBroadcasts.js";
 import { customerRouter } from "./routes/customer.js";
 import { groupOrderPublicRouter } from "./routes/companyRoutes.js";
 import type { EmailSender } from "./email.js";
@@ -89,6 +90,8 @@ type Config = {
   whatsappBot?: BirdBotConfig;
   // Vente en live : code envoyé sur WhatsApp à l'acheteur qui a laissé son numéro (modèle Meta). Absent : rien.
   liveInvite?: LiveInvite | null;
+  // Envois groupés WhatsApp par Bird (page « Envois groupés » de l'admin, src/broadcasts.ts).
+  broadcasts?: BroadcastConfig | null;
   // Vente en live, étape 2 : lecteur des commentaires du live (conteneur) et analyse par Claude. Absents : saisie à
   // la main seulement, et analyse par mots clés.
   liveReader?: LiveReaderFactory | null;
@@ -263,7 +266,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", mdmHooksRouter(notifier, config.mdm));
   app.use(
     "/api/admin",
-    adminRouter(prisma, { adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
+    adminRouter(prisma, { adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, broadcasts: config.broadcasts ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
   );
 
   app.use("/api/marchand", merchantAppRouter(prisma, {

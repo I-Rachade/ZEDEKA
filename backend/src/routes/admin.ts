@@ -58,8 +58,9 @@ import { leasingPerDay } from "../lease.js";
 import { adminScreensRouter } from "./screen.js";
 import { adminHrRouter } from "./adminHr.js";
 import { adminAccountingRouter } from "./adminAccounting.js";
+import { adminBroadcastsRouter, type BroadcastConfig } from "./adminBroadcasts.js";
 
-type AdminConfig = { adminPassword: string; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig; payments?: PaymentProvider | null };
+type AdminConfig = { adminPassword: string; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig; payments?: PaymentProvider | null; broadcasts?: BroadcastConfig | null };
 
 
 export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
@@ -473,6 +474,7 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(adminRequestsRouter(prisma));
   router.use(adminCrmRouter(prisma));
   router.use(adminNotificationsRouter(prisma));
+  router.use(adminBroadcastsRouter(prisma, config.broadcasts ?? null));
   router.use(adminServicesRouter(prisma));
   router.use(adminServiceRequestsRouter(prisma, config.notifier));
   router.use(adminCatalogRouter(prisma, { frontendOrigin: config.frontendOrigin ?? "", files: config.files }));

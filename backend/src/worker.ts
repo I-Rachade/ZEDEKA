@@ -42,6 +42,8 @@ import { runPartnerApi } from "./partnerApi.js";
 import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
 import { birdSender, birdTemplateSender } from "./bird.js";
+import { birdTemplates, DEFAULT_DAILY_LIMIT, runBroadcasts } from "./broadcasts.js";
+import type { BroadcastConfig } from "./routes/adminBroadcasts.js";
 import { syncOpenLives, type LiveInvite } from "./liveSale.js";
 import { TiktokLive, tiktokReader } from "./liveReader.js";
 import { claudeAnalyzer } from "./liveIntent.js";
@@ -131,6 +133,8 @@ export type Env = {
   BIRD_BOT_TEST_NUMBERS?: string;
   // Vente en live : modèle WhatsApp approuvé par Meta (slug Bird, variables « boutique » et « code »). Vide : pas d'envoi.
   BIRD_LIVE_TEMPLATE?: string;
+  // Envois groupés : personnes jointes au plus par 24 h (limite WhatsApp du numéro, 250 au départ).
+  BIRD_DAILY_LIMIT?: string;
 };
 
 const config = env as unknown as Env;
@@ -260,6 +264,18 @@ const liveInvite: LiveInvite | null = (() => {
     await send(phone, slug, vars);
   };
 })();
+// Envois groupés WhatsApp (src/broadcasts.ts) : modèles lus dans Bird, envoi par le cron après validation du directeur.
+const broadcasts: BroadcastConfig | null = config.BIRD_API_KEY
+  ? {
+      templates: birdTemplates({ apiKey: config.BIRD_API_KEY, region: config.BIRD_REGION }),
+      send: config.BIRD_WHATSAPP_FROM
+        ? (to, slug, language, params) => birdTemplateSender({ apiKey: config.BIRD_API_KEY!, from: config.BIRD_WHATSAPP_FROM!, region: config.BIRD_REGION, language })(to, slug, params)
+        : null,
+      mode: parseBotMode(config.BIRD_BOT),
+      testNumbers: (config.BIRD_BOT_TEST_NUMBERS ?? "").split(",").map((n) => n.trim()).filter(Boolean),
+      dailyLimit: Number(config.BIRD_DAILY_LIMIT) > 0 ? Number(config.BIRD_DAILY_LIMIT) : DEFAULT_DAILY_LIMIT,
+    }
+  : null;
 const liveOpts = {
   invite: liveInvite,
   reader: config.TIKTOK_LIVE ? tiktokReader(config.TIKTOK_LIVE) : null,
@@ -268,6 +284,7 @@ const liveOpts = {
 createApp(prisma, {
   payments,
   liveInvite,
+  broadcasts,
   liveReader: liveOpts.reader,
   liveAnalyzer: liveOpts.analyzer,
   ...(config.BIRD_WEBHOOK_SECRET
@@ -404,6 +421,8 @@ export default {
       new Date(controller.scheduledTime).getUTCMinutes() % 5 === 2 ? runSchoolTrips(prisma, notifier).catch(cronFailed("transport scolaire")) : null,
       // Chaque minute : lives TikTok en lecture automatique lus en arrière-plan (onglet Live fermé ou non).
       syncOpenLives(prisma, liveOpts).catch(cronFailed("vente en live")),
+      // Chaque minute : envois groupés WhatsApp validés par le directeur, par paquets (src/broadcasts.ts).
+      broadcasts ? runBroadcasts(prisma, broadcasts).catch(cronFailed("envois groupés")) : null,
       new Date(controller.scheduledTime).getUTCMinutes() === 10 ? remindLeases(prisma, notifier).catch(cronFailed("leasing")) : null,
       new Date(controller.scheduledTime).getUTCMinutes() === 20 ? remindCashRemit(prisma, notifier).catch(cronFailed("remise des espèces")) : null,
       // Le 1er du mois, une fois par heure (sans double facture) : frais de stockage du mois écoulé à l'entrepôt.

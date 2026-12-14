@@ -188,6 +188,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         { href: "/admin/defis", label: "Défis livreurs", icon: "chart", show: director },
       ]),
       group("Marketing", [
+        { href: "/admin/envois-groupes", label: "Envois groupés WhatsApp", icon: "send", show: notDispatcher },
         { href: "/admin/promotions", label: "Promotions", icon: "tag", show: director },
         { href: "/admin/zedeka-plus", label: "Zedeka+", icon: "tag", show: director },
         { href: "/admin/publicites", label: "Publicités", icon: "globe", show: director },

@@ -10,8 +10,9 @@ export default function ZedHomeCard() {
   const { current } = useDriver();
   const t = useT();
   const zed = current?.zed;
-  if (!zed || (!zed.status && !zed.canApply)) return null;
+  if (!zed) return null;
 
+  // Course en cours, y compris celle enregistrée par un livreur qui n'est pas inscrit au mode Zed.
   if (zed.ride)
     return (
       <Link href={`/livreur/zed/course/${zed.ride.id}`} className="flex items-center gap-3 rounded-2xl bg-sun p-4 text-ink-deep shadow">
@@ -19,7 +20,7 @@ export default function ZedHomeCard() {
         <span className="flex-1">
           <span className="block text-lg font-bold">{zed.ride.status === "ONBOARD" ? t("Client à bord") : t("Client à chercher")}</span>
           <span className="block text-sm">
-            {t("Course libre {code} · touchez pour l'ouvrir", {
+            {t(zed.ride.source === "DRIVER" ? "Course {code} · touchez pour l'ouvrir" : "Course libre {code} · touchez pour l'ouvrir", {
               code: zed.ride.code,
             })}
           </span>
@@ -29,7 +30,7 @@ export default function ZedHomeCard() {
     );
 
   // Conducteur Zed actif : l'accueil montre lui-même le plan, l'interrupteur et les compteurs.
-  if (zed.status === "ACTIVE") return null;
+  if (zed.status === "ACTIVE" || (!zed.status && !zed.canApply)) return null;
   const text =
     zed.status === "PENDING"
       ? t("Dossier Zed en cours de vérification")

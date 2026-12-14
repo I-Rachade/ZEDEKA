@@ -929,8 +929,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
           const due = due0;
           const problem = checkCash(due, data.cashCollected, data.cashNote);
           if (problem) throw new HttpError(400, problem);
-          // nosemgrep: express-data-exfiltration -- champs fixes, déjà validés par le schéma zod.
           if (due) {
+            // nosemgrep: express-data-exfiltration -- champs fixes, déjà validés par le schéma zod.
             Object.assign(cash, { cashCollected: data.cashCollected, cashNote: data.cashCollected !== due ? data.cashNote : null });
             // Mobile money pas confirmé à la remise : payé en espèces au livreur, la commande passe en espèces.
             if (current.paymentMethod === "MOBILE_MONEY") cash.paymentMethod = "CASH";

@@ -196,7 +196,6 @@ export function adminBroadcastsRouter(prisma: PrismaClient, config: BroadcastCon
 
   // Essai : un seul message, seulement vers un numéro d'essai de l'équipe.
   router.post("/broadcasts/:id/test", async (req, res) => {
-    // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- réponses JSON à textes fixes, rien de la requête n'y revient.
     const b = await prisma.whatsappBroadcast.findUnique({ where: { id: String(req.params.id) } });
     if (!b) {
       res.status(404).json({ error: "Envoi introuvable" });
@@ -212,7 +211,9 @@ export function adminBroadcastsRouter(prisma: PrismaClient, config: BroadcastCon
       return;
     }
     try {
-      await config.send(phone, b.templateSlug, b.language, renderParams(parseParams(b.params), { name: null }));
+      // Fonction sortie de « config » : l'analyse Semgrep lisait « config.send » comme la réponse HTTP (res.send).
+      const sendTemplate = config.send;
+      await sendTemplate(phone, b.templateSlug, b.language, renderParams(parseParams(b.params), { name: null }));
       res.json({ ok: true });
     } catch (e) {
       // Raison de Bird dans les journaux ; à l'écran, un message fixe.

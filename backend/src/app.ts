@@ -227,7 +227,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/screen", screenRouter(prisma, { secret, online: config.online }));
   app.use("/api", chargingPublicRouter(prisma, { notifier }));
   app.use("/api", feedbackPublicRouter(prisma));
-  app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog }));
+  app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog, mobileMoneyReady: config.payments === undefined ? undefined : !!config.payments }));
   app.use("/api", paymentsRouter(prisma, { secret, notifier, provider: config.payments ?? null }));
   if (config.whatsappBot) {
     // Limité par adresse IP (Cloudflare) : toutes les notifications viennent des serveurs de Bird, d'où le plafond

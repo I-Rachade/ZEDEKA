@@ -27,6 +27,8 @@ describe("espèces", () => {
   it("ne demande les espèces que pour un paiement à la livraison", () => {
     expect(cashDue({ paymentMethod: "CASH", paymentStatus: "UNPAID", total: 3500 })).toBe(3500);
     expect(cashDue({ paymentMethod: "MOBILE_MONEY", paymentStatus: "PAID", total: 3500 })).toBe(0);
+    // Mobile money pas confirmé à la remise : le livreur encaisse en espèces.
+    expect(cashDue({ paymentMethod: "MOBILE_MONEY", paymentStatus: "UNPAID", total: 3500 })).toBe(3500);
   });
   it("exige un motif en cas d'écart", () => {
     expect(checkCash(3500, 3500, undefined)).toBeNull();

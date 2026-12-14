@@ -30,7 +30,9 @@ import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, nextKioskNu
 import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
 
-type Config = { zedekaWhatsapp: string; secret: string; notifier: Notifier; frontendOrigin: string; catalog?: CatalogCache };
+// mobileMoneyReady : fournisseur de paiement configuré (FedaPay). Absent (tests) : seul le réglage compte. Sans
+// fournisseur, la commande mobile money ne pouvait ni être payée ni repasser en espèces (audit du 14 décembre 2026).
+type Config = { zedekaWhatsapp: string; secret: string; notifier: Notifier; frontendOrigin: string; catalog?: CatalogCache; mobileMoneyReady?: boolean };
 
 const coords = {
   latitude: z.number().min(-90).max(90).optional(),
@@ -136,6 +138,7 @@ const PARCEL_SIZE = { SMALL: "petit", MEDIUM: "moyen", LARGE: "grand" } as const
 const PUBLIC_SHORT = "public, max-age=60, stale-while-revalidate=300";
 
 export function publicRouter(prisma: PrismaClient, config: Config) {
+  const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
   const router = Router();
   const cached: CatalogCache = config.catalog ?? ((_key, load) => load());
 
@@ -157,7 +160,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     res.json({
       freeCancellationMinutes: settings.freeCancellationMinutes,
       cancellationFeePercent: settings.cancellationFeePercent,
-      mobileMoneyEnabled: settings.mobileMoneyEnabled,
+      mobileMoneyEnabled: mobileMoneyOn(settings),
       // Repas : tarif au km entre le restaurant et le client (centre de sa zone si sa position est inconnue),
       // ou prix de la zone de livraison (mode ZONE).
       foodPricing: { mode: pricingMode(settings.foodPricingMode), minFee: settings.foodMinFee, perKmFee: settings.foodPerKmFee, maxFee: settings.foodMaxFee || null, grid: { ...priceGrid(settings), surcharge: timeSurcharge(settings, new Date()) } },
@@ -509,7 +512,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
 
     const [restaurant, settings] = await Promise.all([prisma.restaurant.findFirst({ where: { slug: input.restaurantSlug, active: true } }), getSettings(prisma)]);
-    if (input.paymentMethod === "MOBILE_MONEY" && !settings.mobileMoneyEnabled) {
+    if (input.paymentMethod === "MOBILE_MONEY" && !mobileMoneyOn(settings)) {
       res.status(400).json({ error: MOBILE_MONEY_OFF });
       return;
     }
@@ -825,7 +828,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
     // Le destinataire paie en espèces, au livreur, à la livraison.
     const paymentMethod = input.payer === "RECIPIENT" ? "CASH" : input.paymentMethod;
-    if (paymentMethod === "MOBILE_MONEY" && !settings.mobileMoneyEnabled) {
+    if (paymentMethod === "MOBILE_MONEY" && !mobileMoneyOn(settings)) {
       res.status(400).json({ error: MOBILE_MONEY_OFF });
       return;
     }

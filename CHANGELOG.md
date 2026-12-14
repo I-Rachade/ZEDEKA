@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Audit du 14 décembre 2026 : trois fuites d'argent corrigées
+
+- Mobile money : une commande livrée n'est plus marquée « payée » sans paiement confirmé par le fournisseur. Pas confirmé à la remise : le livreur encaisse en espèces, et la commande passe en espèces.
+- Mobile money refusé à la caisse (client et admin) quand aucun fournisseur de paiement n'est configuré, même si le réglage est ouvert.
+- Commande facturée à une entreprise et clôturée par l'équipe : le livreur n'a plus à remettre des espèces qu'il n'a pas reçues (0 F encaissé à la clôture).
+
 ### Robot WhatsApp : repas envoyés vers l'appli
 
 - Plus de commande de repas sur WhatsApp (décision de Rachade, 13 déc. 2026). Le bouton « Un repas » disparaît de l'accueil. À « repas », « menu » ou « commander », le robot donne le lien de l'appli, sans alerte à l'équipe.

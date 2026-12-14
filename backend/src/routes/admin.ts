@@ -463,7 +463,7 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   });
 
   // Saisie manuelle (téléphone, WhatsApp…) : avant /orders/:id, qui prendrait « manual » pour un numéro de commande.
-  router.use(adminManualRouter(prisma, { notifier: config.notifier, frontendOrigin: config.frontendOrigin, routing: config.routing }));
+  router.use(adminManualRouter(prisma, { notifier: config.notifier, frontendOrigin: config.frontendOrigin, routing: config.routing, mobileMoneyReady: config.payments === undefined ? undefined : !!config.payments }));
   router.use(adminOrdersRouter(prisma, config.notifier));
   router.use(adminApiPartnersRouter(prisma));
   router.use(adminTeamRouter(prisma, { onMemberLeft: (m) => notifyMemberLeft(config.mdm, m) }));

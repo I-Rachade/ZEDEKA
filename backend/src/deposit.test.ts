@@ -52,6 +52,27 @@ describe("dépôt de Zedeka chez les restaurants", () => {
     expect((await statusUpdate(prisma(1), counter, "DELIVERED")).paidFromDeposit).toBeUndefined();
   });
 
+  it("audit du 14/12/2026 : mobile money non confirmé repasse en espèces, entreprise à 0 F encaissé", async () => {
+    const prisma = ({
+      settings: { findFirst: async () => ({ foodDriverCommission: 0, parcelDriverCommission: 0 }) },
+      restaurantDeposit: { count: async () => 0 },
+      driver: { findUnique: async () => ({ employment: "STAFF" }) },
+      order: { count: async () => 0 },
+    }) as unknown as PrismaClient;
+    const base = { ...food, status: "PICKED_UP", deliveryFee: 500, extraFee: 0, driverId: "d1", cashCollected: null, companyId: null } as unknown as Order;
+    // Mobile money jamais payé : plus marqué payé, passe en espèces (réclamées au livreur s'il ne les a pas déclarées).
+    const unpaid = await statusUpdate(prisma, { ...base, paymentMethod: "MOBILE_MONEY", paymentStatus: "UNPAID" } as Order, "DELIVERED");
+    expect(unpaid.paymentStatus).toBeUndefined();
+    expect(unpaid.paymentMethod).toBe("CASH");
+    // Payé par le fournisseur : rien ne change.
+    const paid = await statusUpdate(prisma, { ...base, paymentMethod: "MOBILE_MONEY", paymentStatus: "PAID" } as Order, "DELIVERED");
+    expect(paid.paymentMethod).toBeUndefined();
+    // Facturée à l'entreprise, clôturée par l'équipe : rien encaissé par le livreur.
+    const company = await statusUpdate(prisma, { ...base, paymentMethod: "CASH", paymentStatus: "UNPAID", companyId: "co1" } as Order, "DELIVERED");
+    expect(company.cashCollected).toBe(0);
+    expect((await statusUpdate(prisma, { ...base, paymentMethod: "CASH", paymentStatus: "UNPAID" } as Order, "DELIVERED")).cashCollected).toBeUndefined();
+  });
+
   it("livreur indépendant chez un restaurant avec dépôt : il paie les plats sur place, avance retenue sur ses espèces", () => {
     expect(paidByDriverOnSite(food, true, "FREELANCE")).toBe(true);
     expect(paidByDriverOnSite(food, true, "STAFF")).toBe(false);

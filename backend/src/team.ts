@@ -38,6 +38,8 @@ export function managerMay(method: string, path: string): boolean {
   if (/^\/requests(\/|$)/.test(path)) return true;
   // Suivi CRM : notes, rappels et étiquettes sur les livreurs, clients, commerces et marchands.
   if (/^\/crm(\/|$)/.test(path)) return true;
+  // Envois groupés WhatsApp : la managerin prépare et fait les essais ; seul le directeur valide (voir la route).
+  if (/^\/broadcasts(\/|$)/.test(path)) return true;
   return dispatcherMay(method, path);
 }
 

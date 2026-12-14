@@ -2892,3 +2892,50 @@ model LiveComment {
   @@index([sessionId, createdAt])
   @@index([sessionId, buyer])
 }
+
+// Envois groupés WhatsApp (src/broadcasts.ts, page « Envois groupés » de l'admin) : un modèle approuvé par Meta,
+// envoyé par Bird depuis le numéro Zedeka à une liste figée au moment de la préparation. Rien ne part sans la
+// validation du directeur (bouton « Valider et envoyer », OK écrit).
+model WhatsappBroadcast {
+  id           String                       @id @default(cuid())
+  name         String
+  templateSlug String
+  language     String                       @default("fr")
+  category     String? // marketing, utility… (catégorie Meta, sert à l'estimation du coût)
+  preview      String? // texte du modèle, pour l'aperçu
+  params       String                       @default("{}") // JSON : variable → { kind: "fixed" | "name", value }
+  audience     String // groupe : CUSTOMERS, WHATSAPP, RESTAURANTS, MERCHANTS, DRIVERS_FREELANCE, DRIVERS_STAFF, PROSPECTS, LIST
+  status       String                       @default("DRAFT") // DRAFT, APPROVED, SENDING, SENT, CANCELED
+  scheduledAt  DateTime? // vide : dès la validation
+  createdBy    String
+  approvedBy   String?
+  approvedAt   DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime                     @default(now())
+  updatedAt    DateTime                     @updatedAt
+  recipients   WhatsappBroadcastRecipient[]
+
+  @@index([status, scheduledAt])
+}
+
+model WhatsappBroadcastRecipient {
+  id          String            @id @default(cuid())
+  broadcastId String
+  broadcast   WhatsappBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  phone       String // +228XXXXXXXX
+  name        String?
+  status      String            @default("PENDING") // PENDING, SENDING, SENT, FAILED, SKIPPED
+  error       String?
+  sentAt      DateTime?
+
+  @@unique([broadcastId, phone])
+  @@index([broadcastId, status])
+  @@index([status, sentAt])
+}
+
+// Numéros qui ont demandé à ne plus recevoir d'envois groupés (STOP, bouton « Ne plus recevoir », ou ajout à la main).
+model WhatsappOptOut {
+  phone     String   @id
+  reason    String?
+  createdAt DateTime @default(now())
+}

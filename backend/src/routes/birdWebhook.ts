@@ -7,6 +7,7 @@
 import { Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { parseBirdEvent, verifyBird, type BirdSender } from "../bird.js";
+import { isOptOut } from "../broadcasts.js";
 import { gridFee } from "../delivery.js";
 import { parseMapsLink } from "../mapsLink.js";
 import type { Notifier } from "../notify.js";
@@ -147,6 +148,16 @@ export function birdWebhookRouter(
 
     const event = parseBirdEvent(json, parseMapsLink);
     const now = clock();
+
+    // « STOP » ou bouton « Ne plus recevoir » : plus d'envois groupés vers ce numéro (même robot coupé).
+    if (event.kind === "inbound") {
+      const said = event.message.type === "text" ? event.message.text : event.message.type === "choice" ? event.message.text || event.message.slug : "";
+      if (said && isOptOut(said)) {
+        await prisma.whatsappOptOut
+          .upsert({ where: { phone: event.from }, update: {}, create: { phone: event.from, reason: `A écrit « ${said.slice(0, 40)} »` } })
+          .catch((e) => console.error("envois groupés : STOP", e));
+      }
+    }
 
     if (event.kind === "human") {
       // Quelqu'un de l'équipe a répondu depuis l'appli : le robot se tait pour ce client.

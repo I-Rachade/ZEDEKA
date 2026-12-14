@@ -922,13 +922,19 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         void notifier.staff("DRIVERS", { title: `Récupérée : ${view.code}`, body: `${who} a récupéré la commande.`, url: `/admin/commandes/${view.id}`, tag: `step-${view.id}` });
       } else {
         // Espèces : déclarées à la remise, une seule fois.
-        const cash: { cashCollected?: number; cashNote?: string | null } = {};
+        const cash: { cashCollected?: number; cashNote?: string | null; paymentMethod?: "CASH" } = {};
+        // Encaissement demandé : écrit seulement si le client n'a pas payé en ligne entre-temps (sinon payé deux fois).
+        const due0 = handedOver ? 0 : cashDue(current);
         if (!handedOver) {
-          const due = cashDue(current);
+          const due = due0;
           const problem = checkCash(due, data.cashCollected, data.cashNote);
           if (problem) throw new HttpError(400, problem);
-          // nosemgrep: express-data-exfiltration -- champs fixes, déjà validés par le schéma zod.
-          if (due) Object.assign(cash, { cashCollected: data.cashCollected, cashNote: data.cashCollected !== due ? data.cashNote : null });
+          if (due) {
+            // nosemgrep: express-data-exfiltration -- champs fixes, déjà validés par le schéma zod.
+            Object.assign(cash, { cashCollected: data.cashCollected, cashNote: data.cashCollected !== due ? data.cashNote : null });
+            // Mobile money pas confirmé à la remise : payé en espèces au livreur, la commande passe en espèces.
+            if (current.paymentMethod === "MOBILE_MONEY") cash.paymentMethod = "CASH";
+          }
           // Commande en espèces déjà payée (case « payé » cochée avant la remise) : le livreur n'a rien reçu, et
           // l'écran Finances ne doit pas lui réclamer le total.
           else if (current.paymentMethod === "CASH") Object.assign(cash, { cashCollected: 0, cashNote: null });
@@ -936,7 +942,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         if (data.code && !codeMatches(current.deliveryCode, data.code)) throw new HttpError(400, "Code incorrect : demandez au client le code affiché dans son suivi");
         const handedOverAt = current.handedOverAt ?? at;
         // Écrite seulement si la commande est toujours en route (pas annulée ni clôturée entre-temps).
-        const { count } = await prisma.order.updateMany({ where: { id: view.id, status: "PICKED_UP" }, data: { ...cash, handedOverAt, pickedUpAt: current.pickedUpAt ?? at } });
+        const { count } = await prisma.order.updateMany({ where: { id: view.id, status: "PICKED_UP", ...(due0 ? { paymentStatus: "UNPAID" as const } : {}) }, data: { ...cash, handedOverAt, pickedUpAt: current.pickedUpAt ?? at } });
         if (!count) throw new HttpError(409, "La commande vient de changer : rechargez la course");
         const after = await prisma.order.findUniqueOrThrow({ where: { id: view.id } });
         // Bon code, ou ancienne commande sans code : clôturée tout de suite. Sinon le client confirme.

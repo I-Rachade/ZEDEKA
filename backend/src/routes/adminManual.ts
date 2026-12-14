@@ -120,7 +120,9 @@ async function accountFor(prisma: PrismaClient, raw: string) {
 
 const hhmm = (d: Date) => `${d.toISOString().slice(8, 10)}/${d.toISOString().slice(5, 7)} à ${d.toISOString().slice(11, 16)}`;
 
-export function adminManualRouter(prisma: PrismaClient, config: { notifier: Notifier; frontendOrigin?: string; routing?: RoutingConfig }) {
+// mobileMoneyReady : fournisseur de paiement configuré ; absent (tests) : seul le réglage compte.
+export function adminManualRouter(prisma: PrismaClient, config: { notifier: Notifier; frontendOrigin?: string; routing?: RoutingConfig; mobileMoneyReady?: boolean }) {
+  const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
   const router = Router();
   const { notifier } = config;
   const origin = (config.frontendOrigin ?? "").replace(/\/$/, "");
@@ -155,7 +157,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       restaurants,
       zedEnabled: !!settings.zedEnabled,
       parcelEnabled: parcelOn,
-      mobileMoneyEnabled: !!settings.mobileMoneyEnabled,
+      mobileMoneyEnabled: !!mobileMoneyOn(settings),
     });
   });
 
@@ -197,7 +199,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       const [category, settings] = await Promise.all([prisma.parcelCategory.findFirst({ where: { id: input.parcelCategoryId, active: true } }), getSettings(prisma)]);
       if (!category) throw new HttpError(400, "Catégorie de colis inconnue");
       const paymentMethod = input.payer === "RECIPIENT" ? "CASH" : input.paymentMethod;
-      if (paymentMethod === "MOBILE_MONEY" && !settings.mobileMoneyEnabled) throw new HttpError(400, MOBILE_MONEY_OFF);
+      if (paymentMethod === "MOBILE_MONEY" && !mobileMoneyOn(settings)) throw new HttpError(400, MOBILE_MONEY_OFF);
       const pickupAt = input.pickupAt ? new Date(input.pickupAt) : null;
       const wrongTime = pickupAt && scheduleError(pickupAt, now);
       if (wrongTime) throw new HttpError(400, wrongTime);
@@ -266,7 +268,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
       const input = parse(foodInput, body);
       const [restaurant, settings] = await Promise.all([prisma.restaurant.findFirst({ where: { id: input.restaurantId, active: true } }), getSettings(prisma)]);
       if (!restaurant) throw new HttpError(404, "Restaurant introuvable");
-      if (input.paymentMethod === "MOBILE_MONEY" && !settings.mobileMoneyEnabled) throw new HttpError(400, MOBILE_MONEY_OFF);
+      if (input.paymentMethod === "MOBILE_MONEY" && !mobileMoneyOn(settings)) throw new HttpError(400, MOBILE_MONEY_OFF);
       const open = availability(restaurant);
       if (!open.open) throw new HttpError(409, `${restaurant.name} : ${open.reason}`);
       const drop = { latitude: input.latitude!, longitude: input.longitude! };

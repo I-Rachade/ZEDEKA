@@ -39,11 +39,13 @@ export function eventTime(at: string | undefined, now = new Date()): Date {
   return t > now ? now : t;
 }
 
-// Espèces à encaisser : le total, moins ce qui a déjà été payé en mobile money. Commande facturée à une entreprise
+// Espèces à encaisser : le total, sauf si la commande est déjà payée. Commande facturée à une entreprise
 // (src/companies.ts) : rien à encaisser, elle va sur la facture du mois.
+// Mobile money choisi mais pas confirmé par le fournisseur à la remise : le livreur encaisse en espèces, sinon la
+// commande était livrée sans que personne ne l'ait payée (audit du 14 décembre 2026).
 export function cashDue(order: { paymentMethod: "CASH" | "MOBILE_MONEY"; paymentStatus: "PAID" | "UNPAID"; total: number; companyId?: string | null }): number {
   if (order.companyId) return 0;
-  return order.paymentMethod === "CASH" && order.paymentStatus !== "PAID" ? order.total : 0;
+  return order.paymentStatus !== "PAID" ? order.total : 0;
 }
 
 // Montant reçu à la remise : un écart doit être expliqué.

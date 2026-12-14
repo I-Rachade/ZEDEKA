@@ -25,7 +25,7 @@ const restaurant = {
   openingHours: [],
 };
 
-function db(settings: Record<string, unknown> = {}, restaurantOverrides: Record<string, unknown> = {}, zones = zoneList) {
+function db(settings: Record<string, unknown> = {}, restaurantOverrides: Record<string, unknown> = {}, zones = zoneList, appOptions: Record<string, unknown> = {}) {
   const resto = { ...restaurant, ...restaurantOverrides };
   const state = { orders: [] as Record<string, unknown>[], requests: [] as Record<string, unknown>[] };
   const match = (r: Record<string, unknown>, where: Record<string, unknown>) =>
@@ -57,12 +57,20 @@ function db(settings: Record<string, unknown> = {}, restaurantOverrides: Record<
       },
     },
   } as unknown as PrismaClient;
-  return { app: createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "" }), state };
+  return { app: createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", ...appOptions }), state };
 }
 
 const order = { acceptTerms: true, restaurantSlug: "chez-ama", customerName: "Koffi Mensah", customerPhone: "90112233", paymentMethod: "CASH", items: [{ menuItemId: "m1", quantity: 1 }] };
 
 describe("adresse de livraison des repas", () => {
+  it("mobile money refusé à la caisse sans fournisseur de paiement, même si le réglage est ouvert (audit 14/12/2026)", async () => {
+    const off = db({ mobileMoneyEnabled: true, zedekaWhatsapp: "" }, {}, zoneList, { payments: null });
+    const res = await request(off.app).post("/api/orders").send({ ...order, paymentMethod: "MOBILE_MONEY", latitude: 6.1475, longitude: 1.2125 }).expect(400);
+    expect(res.body.error).toMatch(/mobile money/);
+    expect(off.state.orders).toHaveLength(0);
+    expect((await request(off.app).get("/api/policies").expect(200)).body.mobileMoneyEnabled).toBe(false);
+  });
+
   it("prend le point de livraison, en déduit la zone et le prix au km depuis le restaurant", async () => {
     const { app, state } = db();
     const res = await request(app).post("/api/orders").send({ ...order, latitude: 6.1475, longitude: 1.2125 }).expect(201);

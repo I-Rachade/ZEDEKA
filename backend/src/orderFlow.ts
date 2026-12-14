@@ -121,14 +121,21 @@ export async function statusUpdate(
       const taken = await retainDailySubscription(prisma, current.driverId, update.driverEarning as number, settings.driverSubDayPrice, now);
       update.driverEarning = (update.driverEarning as number) - taken;
     }
-    if (current.paymentMethod === "MOBILE_MONEY") update.paymentStatus = "PAID";
+    // Mobile money : la commande n'est payée que si le fournisseur l'a confirmé (src/payments/service.ts, applyCollect).
+    // Sans confirmation, elle passe en espèces : le livreur les a reçues à la remise (src/driver.ts, cashDue), ou
+    // l'écran Finances les lui réclame. Avant l'audit du 14 décembre 2026, elle était marquée payée sans paiement.
+    if (current.paymentMethod === "MOBILE_MONEY" && current.paymentStatus !== "PAID") update.paymentMethod = "CASH";
+    // Facturée à l'entreprise : le livreur n'a rien encaissé, quelle que soit la personne qui clôture (livreur, client,
+    // équipe). Sans ce zéro, une clôture par l'admin faisait réclamer le total au livreur (src/deposit.ts, cashToRemit).
+    if (current.companyId && current.cashCollected === null) update.cashCollected = 0;
     // Retrait remis au client : payé au comptoir s'il ne l'était pas déjà.
     if (current.fulfillment === "PICKUP") update.paymentStatus = "PAID";
     // Restaurant avec un dépôt Zedeka : livreur salarié, il se paie les plats sur le dépôt ; livreur indépendant,
     // celui-ci lui a payé les plats sur place. Dans les deux cas, la commande ne passera pas par un relevé.
     if (current.restaurantId) {
       const deposit = await hasDeposit(prisma, current.restaurantId);
-      if (settlesOnDeposit(current, deposit, staffDriver)) update.paidFromDeposit = true;
+      const paymentMethod = (update.paymentMethod as Order["paymentMethod"] | undefined) ?? current.paymentMethod;
+      if (settlesOnDeposit({ ...current, paymentMethod }, deposit, staffDriver)) update.paidFromDeposit = true;
       else if (paidByDriverOnSite(current, deposit, driver?.employment === "FREELANCE" ? "FREELANCE" : null)) update.paidByDriver = true;
     }
     update.closedBy = "ADMIN"; // remplacé par CUSTOMER, CODE ou AUTO selon qui clôture

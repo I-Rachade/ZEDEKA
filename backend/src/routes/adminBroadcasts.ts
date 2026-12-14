@@ -211,10 +211,12 @@ export function adminBroadcastsRouter(prisma: PrismaClient, config: BroadcastCon
       return;
     }
     try {
-      await config.send(phone, b.templateSlug, b.language, renderParams(parseParams(b.params), { name: typeof req.body?.name === "string" ? req.body.name : null }));
+      await config.send(phone, b.templateSlug, b.language, renderParams(parseParams(b.params), { name: null }));
       res.json({ ok: true });
     } catch (e) {
-      res.status(502).json({ error: e instanceof Error ? e.message : String(e) });
+      // Raison de Bird dans les journaux ; à l'écran, un message fixe.
+      console.error("envois groupés : essai", e);
+      res.status(502).json({ error: "Bird a refusé l'essai (modèle pas encore approuvé par Meta, ou numéro injoignable)" });
     }
   });
 

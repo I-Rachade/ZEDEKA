@@ -211,6 +211,17 @@ export default function DriverHome() {
       )}
       <div className="space-y-4 px-4 py-4">
         <PushBanner api={driverClient} what="course proposée" />
+        {current && !zed?.ride && (
+          // Client pris dans la rue ou qui appelle directement : le livreur note la course (un ou plusieurs arrêts).
+          <Link href="/livreur/zed/nouvelle" className="flex items-center gap-3 rounded-[12px] bg-sun-soft p-4 text-ink-deep">
+            <Icon name="plus" className="h-6 w-6 shrink-0" />
+            <span className="min-w-0 flex-1 text-[14px]">
+              <span className="block font-bold">{t("Enregistrer une course")}</span>
+              {t("Un client vous arrête ou vous appelle : notez la course et ses arrêts.")}
+            </span>
+            <span className="font-bold">›</span>
+          </Link>
+        )}
         {!!current?.missingDocuments?.length && (
           <Link href="/livreur/profil" className="flex items-center gap-3 rounded-[12px] bg-amber-50 p-4 text-amber-950">
             <Icon name="user" className="h-6 w-6 shrink-0" />

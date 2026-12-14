@@ -35,6 +35,7 @@ import { HttpError } from "./adminWrite.js";
 import { idStatus } from "../idExpiry.js";
 import { driverPhotoUrl, plateInput } from "../driverDocuments.js";
 import { driverByPhone, otpKey } from "./driverApp.js";
+import { driverRideInput, recordDriverRide } from "../driverRide.js";
 
 // Mode Zed côté conducteur (/api/livreur/zed), côté client (/api/customer/zed) et côté admin (/api/admin/zed).
 
@@ -138,6 +139,8 @@ const rideForDriver = {
   accuracy: true,
   landmark: true,
   destination: true,
+  stops: true,
+  source: true,
   mode: true,
   distanceM: true,
   quotedPrice: true,
@@ -408,6 +411,29 @@ export function zedDriverRoutes(router: Router, prisma: PrismaClient, config: Dr
       // L'appel part tout de suite au conducteur suivant.
       await advanceRide(prisma, notifier, offer.rideId, now);
       res.json({ ok: true });
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
+  // Course enregistrée par le livreur lui-même (client pris dans la rue ou qui l'appelle) : un ou plusieurs arrêts.
+  router.post("/zed/rides", async (req, res) => {
+    const parsed = driverRideInput.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    try {
+      const { ride, driverName, stops } = await recordDriverRide(prisma, res.locals.driverId, parsed.data);
+      void notifier
+        .staff("ORDERS", {
+          title: `Course ${ride.code} enregistrée par ${driverName}`,
+          body: `${stops.length > 1 ? `${stops.length} arrêts · ` : ""}${stops.join(" → ")}${parsed.data.price ? ` · ${parsed.data.price} FCFA` : ""}`.slice(0, 180),
+          url: "/admin/zed",
+          tag: `zed-${ride.id}`,
+        })
+        .catch(() => {});
+      res.status(201).json(await prisma.zedRide.findUniqueOrThrow({ where: { id: ride.id }, select: rideForDriver }));
     } catch (e) {
       sendError(res, e);
     }

@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { card, input, primary, Skeleton, TopBar } from "@/app/app/ui";
-import { driverFetch, mapsUrl, tel, type ZedRide } from "@/lib/driver";
+import { driverFetch, mapsUrl, rideStops, tel, type ZedRide } from "@/lib/driver";
 import { useT } from "@/lib/i18n/client";
 import { useDriver } from "../../../DriverShell";
 import SwipeButton from "../../../SwipeButton";
@@ -105,6 +105,7 @@ export default function ZedCourse() {
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   };
   const priceValue = Number(price || 0);
+  const stops = rideStops(ride);
 
   return (
     <div>
@@ -140,7 +141,7 @@ export default function ZedCourse() {
                 </span>
               )}
               <h1 className="mt-2 text-[24px] font-bold leading-tight">
-                {ride.status === "ONBOARD" ? (ride.destination ? t("Vers {place}", { place: ride.destination }) : t("Client à bord")) : ride.landmark ? t("Vers {place}", { place: ride.landmark }) : t("Vers le client")}
+                {ride.status === "ONBOARD" ? (stops.length > 1 ? t("Course à {n} arrêts", { n: stops.length }) : ride.destination ? t("Vers {place}", { place: ride.destination }) : t("Client à bord")) : ride.landmark ? t("Vers {place}", { place: ride.landmark }) : t("Vers le client")}
               </h1>
               <p className="text-[14px] text-stone-600">
                 {client}
@@ -174,6 +175,23 @@ export default function ZedCourse() {
           </button>
         )}
 
+        {stops.length > 1 && (
+          // Course à plusieurs arrêts (enregistrée par le livreur) : l'itinéraire dans l'ordre.
+          <section aria-label={t("Itinéraire")} className="rounded-[10px] bg-surface px-4 py-3 ring-1 ring-stone-200">
+            <p className="text-[13px] font-semibold text-stone-500">{t("Itinéraire · {n} arrêts", { n: stops.length })}</p>
+            <ol className="mt-2 space-y-2">
+              {stops.map((s, i) => (
+                <li key={i} className="flex items-center gap-3 text-[15px]">
+                  <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-bold ${i === stops.length - 1 ? "bg-ink-deep text-white" : "bg-sun text-ink-deep"}`} aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">{s}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
         {ride.status === "ACCEPTED" && ride.destination && (
           <p className="rounded-[10px] bg-surface px-4 py-3 text-[14px] ring-1 ring-stone-200">
             🏁 {t("Destination du client")} : <strong>{ride.destination}</strong>
@@ -183,7 +201,7 @@ export default function ZedCourse() {
         {ride.quotedPrice ? (
           // Course demandée : le prix de l'itinéraire a été annoncé au client avant l'arrivée.
           <p className="rounded-[10px] bg-sun-soft px-4 py-3 text-[15px] text-ink-deep">
-            {t("Prix annoncé au client")} : <strong>{ride.quotedPrice.toLocaleString("fr-FR")} FCFA</strong>
+            {ride.source === "DRIVER" ? t("Prix convenu") : t("Prix annoncé au client")} : <strong>{ride.quotedPrice.toLocaleString("fr-FR")} FCFA</strong>
           </p>
         ) : null}
 

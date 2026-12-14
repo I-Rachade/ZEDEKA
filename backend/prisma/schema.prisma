@@ -1202,6 +1202,7 @@ model ZedRide {
   accuracy             Float?
   landmark             String?
   destination          String? // facultative, écrite par le client
+  stops                String? // arrêts de la course (JSON, liste de textes), dans l'ordre ; le dernier = destination
   // CALL : « Appeler un Zed » (Zed proche, prix sur place) ; REQUEST : « Demander une course » (destination
   // obligatoire, rayon élargi, prix de l'itinéraire donné avant l'arrivée du Zed).
   mode                 String     @default("CALL")
@@ -1210,7 +1211,8 @@ model ZedRide {
   distanceM            Int? // longueur de l'itinéraire départ → destination
   quotedPrice          Int? // prix annoncé au client avant l'arrivée du Zed (FCFA)
   scheduledFor         DateTime? // course réservée à l'avance (statut SCHEDULED jusqu'à 15 min avant)
-  // APP : demandée dans l'appli ; PHONE, WHATSAPP, WALK_IN ou OTHER : saisie au back-office par l'équipe.
+  // APP : demandée dans l'appli ; PHONE, WHATSAPP, WALK_IN ou OTHER : saisie au back-office par l'équipe ;
+  // DRIVER : enregistrée par le livreur lui-même (client pris dans la rue ou qui l'appelle directement).
   source               String     @default("APP")
   createdBy            String? // membre de l'équipe qui a saisi la course
   status               String     @default("SEARCHING")

@@ -408,6 +408,7 @@ export const CHANNEL_LABEL: Record<ManualChannel, string> = { PHONE: "Téléphon
 // Origine d'une commande, pour la liste et le détail : null pour une commande passée dans l'appli.
 export function orderOrigin(o: { source?: string; createdBy?: string | null }): string | null {
   if (o.source === "RESTAURANT") return "Saisie par le restaurant";
+  if (o.source === "DRIVER") return "Enregistrée par le livreur";
   const channel = CHANNEL_LABEL[o.source as ManualChannel];
   return channel ? channel : null;
 }

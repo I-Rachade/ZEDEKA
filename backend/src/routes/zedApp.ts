@@ -48,7 +48,7 @@ const phoneInput = z.string().transform((v, ctx) => {
   return phone;
 });
 
-function sendError(res: Response, e: unknown) {
+export function sendError(res: Response, e: unknown) {
   if (e instanceof HttpError) {
     res.status(e.status).json({ error: e.message });
     return;
@@ -60,7 +60,7 @@ const fmtDistance = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(
 
 // --- Conducteur : inscription (sans compte) ---
 
-type DriverConfig = { secret: string; devCodes: boolean; verifier?: PhoneVerifier; notifier: Notifier; files?: FileStore };
+export type DriverConfig = { secret: string; devCodes: boolean; verifier?: PhoneVerifier; notifier: Notifier; files?: FileStore };
 
 export function zedSignupRoutes(router: Router, prisma: PrismaClient, config: DriverConfig) {
   // Code SMS pour un numéro qui n'a pas encore de compte.

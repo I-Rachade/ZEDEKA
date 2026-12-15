@@ -45,6 +45,16 @@ function ServiceCodes({ driver, editable, onChange }: { driver: Driver; editable
   );
 }
 
+// Pièces notées à l'inscription en ligne (selon l'engin), à vérifier au bureau avant de valider.
+function signupDocuments(d: Driver): string[] {
+  try {
+    const list = JSON.parse(d.signupDocuments ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function DriversPage() {
   const { data, error, reload } = useAdmin<Driver[]>("/drivers");
   const zones = useAdmin<AdminZone[]>("/zones");
@@ -79,7 +89,8 @@ export default function DriversPage() {
       await reload();
     });
 
-  const pending = data?.filter((d) => d.status === "PENDING") ?? [];
+  // Candidatures livraison seulement : un conducteur Zed inscrit seul (sans livraisons) se valide dans Zed.
+  const pending = data?.filter((d) => d.status === "PENDING" && !(d.deliveries === false && d.zedStatus)) ?? [];
   const team = data?.filter((d) => d.status === "APPROVED") ?? [];
   const rejected = data?.filter((d) => d.status === "REJECTED") ?? [];
   const staff = team.filter((d) => d.active && d.employment === "STAFF");
@@ -111,8 +122,14 @@ export default function DriversPage() {
                       <p className="font-medium">{d.name}</p>
                       <p className="text-sm text-stone-500">
                         <a href={`tel:${d.phone.replace(/ /g, "")}`}>{d.phone}</a> · {t(VEHICLE_LABEL[d.vehicle])}
+                        {d.plate ? ` · ${d.plate}` : ""}
                         {d.zone ? ` · ${d.zone.name}` : ""}
                       </p>
+                      {signupDocuments(d).length > 0 && (
+                        <p className="text-sm text-stone-500">
+                          {t("Pièces à vérifier")} : {signupDocuments(d).join(", ")}
+                        </p>
+                      )}
                     </div>
                     <div className="flex gap-1">
                       <button onClick={() => patch(d.id, { status: "APPROVED" })} className={button}>

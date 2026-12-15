@@ -55,6 +55,16 @@ export default function ApplicationStatus() {
           <p className="font-medium">{app.name}</p>
           <p className="text-sm text-stone-500">{t("Envoyée le {date}", { date: new Date(app.createdAt).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) })}</p>
           <p className="text-sm text-stone-700">{t(state.text)}</p>
+          {app.status === "PENDING" && !!app.documents?.length && (
+            <div className="rounded-xl bg-stone-50 p-3 text-sm text-stone-700">
+              <p className="font-medium">{t("Pièces à présenter au bureau Zedeka :")}</p>
+              <ul className="mt-1 list-disc pl-5">
+                {app.documents.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       ) : (
         <div className={`${card} space-y-3 p-5`}>

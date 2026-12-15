@@ -20,7 +20,7 @@ const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/livreur/profil", label: "Profil", icon: "user" },
 ];
 
-const PUBLIC = ["/livreur/connexion", "/livreur/candidature", "/livreur/zed/inscription"];
+const PUBLIC = ["/livreur/connexion", "/livreur/candidature", "/livreur/inscription", "/livreur/zed/inscription"];
 const POLL_MS = 10_000;
 // Disponible pour les Zed : un appel n'a que 15 s, on regarde toutes les 3 s.
 const ZED_POLL_MS = 3_000;

@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Livreurs indépendants : inscription en ligne, à part du Zed
+
+- Nouveau lien « Devenir livreur indépendant » : /livreur/inscription (livraison de repas et de colis). L'inscription Zed (moto-taxi) reste sur /livreur/zed/inscription. Décision de Rachade, 15 déc. 2026.
+- Moto, vélo et voiture acceptés. Plaque pour la moto et la voiture. Permis de conduire demandé pour la voiture.
+- Réglages > « Inscription des livreurs indépendants » : engins acceptés et pièces à présenter au bureau, par engin.
+- Le candidat voit les pièces à apporter. L'équipe les vérifie au bureau et valide dans Livreurs. Les candidatures Zed restent dans Zed.
+- Migration additive 0127 (Settings.driverSignupRules, Driver.signupDocuments).
+
 ### Audit approfondi du 15 décembre 2026 : toutes les fautes corrigées
 
 - Livreurs : heure de remise limitée (pas d'antidatage), code de livraison bloqué après 5 erreurs, « mauvais point » vérifié contre la position du livreur, primes et retenues comptées une seule fois, propositions sans adresse ni commission, acceptation refusée après annulation, stock rendu à l'annulation.

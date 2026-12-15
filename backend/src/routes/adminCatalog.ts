@@ -161,8 +161,6 @@ export const addonInput = z.object({
     .transform((g) => g || null),
   // Proposé sur tous les plats du restaurant (ex. boissons), sans le cocher plat par plat.
   allItems: z.boolean().default(false),
-  // Rubrique montrée en un seul bouton (ex. « Jus naturel ») qui ouvre le choix : réglé pour tous les suppléments de la rubrique.
-  folded: z.boolean().optional(),
   available: z.boolean().default(true),
   // Petite photo montrée à côté du supplément dans la fiche du plat (boisson, accompagnement, épice). Vide : sans photo.
   imageUrl: url.default(null),

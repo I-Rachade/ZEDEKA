@@ -8,7 +8,7 @@ export const API_URL = "";
 export type Zone = { id: string; name: string; latitude?: number | null; longitude?: number | null; deliveryFee?: number };
 
 // group : rubrique du supplément dans la fiche du plat (« Boissons », « Accompagnement »…) ; vide : « Suppléments ».
-export type Option = { id: string; name: string; price: number; group?: string | null; imageUrl?: string | null; folded?: boolean };
+export type Option = { id: string; name: string; price: number; group?: string | null; imageUrl?: string | null };
 
 // Nombre de choix permis dans une rubrique de suppléments d'un plat ; max vide : sans limite.
 export type ChoiceLimit = { group: string; min: number; max: number | null };

@@ -12,7 +12,7 @@ export async function menuRelations(prisma: PrismaClient, restaurantId: string) 
     prisma.addon.findMany({
       where: { restaurantId },
       orderBy: [{ group: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, price: true, group: true, imageUrl: true, folded: true, allItems: true, available: true, menuItems: { select: { id: true } } },
+      select: { id: true, name: true, price: true, group: true, imageUrl: true, allItems: true, available: true, menuItems: { select: { id: true } } },
     }),
   ]);
   const variantsOf = new Map<string, Variant[]>();

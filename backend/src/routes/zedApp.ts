@@ -429,7 +429,7 @@ export function zedDriverRoutes(router: Router, prisma: PrismaClient, config: Dr
         .staff("ORDERS", {
           title: `Course ${ride.code} enregistrée par ${driverName}`,
           body: `${stops.length > 1 ? `${stops.length} arrêts · ` : ""}${stops.join(" → ")}${parsed.data.price ? ` · ${parsed.data.price} FCFA` : ""}`.slice(0, 180),
-          url: "/admin/zed",
+          url: "/admin/commandes",
           tag: `zed-${ride.id}`,
         })
         .catch(() => {});

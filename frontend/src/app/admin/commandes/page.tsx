@@ -197,6 +197,83 @@ function Orders() {
           )}
         </div>
       </Card>
+
+      <DriverRides />
     </div>
+  );
+}
+
+type DriverRide = {
+  id: string;
+  code: string;
+  status: string;
+  landmark: string | null;
+  destination: string | null;
+  stops: string | null;
+  quotedPrice: number | null;
+  price: number | null;
+  createdAt: string;
+  completedAt: string | null;
+  customer: { name: string | null; phone: string };
+  driver: { name: string; phone: string } | null;
+};
+
+const RIDE_LABEL: Record<string, string> = { ONBOARD: "En cours", ACCEPTED: "En cours", COMPLETED: "Terminée", CANCELLED: "Annulée" };
+
+function stopsOf(r: DriverRide): string[] {
+  try {
+    const v = r.stops ? JSON.parse(r.stops) : null;
+    if (Array.isArray(v) && v.length) return v.filter((x): x is string => typeof x === "string");
+  } catch {}
+  return r.destination ? [r.destination] : [];
+}
+
+// Courses enregistrées par les livreurs eux-mêmes (client pris dans la rue ou qui les appelle), 7 derniers jours.
+function DriverRides() {
+  const t = useT();
+  const rides = useAdmin<DriverRide[]>("/orders/driver-rides");
+  useLiveRefresh(() => void rides.reload(), { every: 30_000 });
+  return (
+    <Card className="mt-4" title="Courses enregistrées par les livreurs" icon="car">
+      <p className="mb-3 text-sm text-stone-500">{t("Clients pris dans la rue ou qui appellent le livreur directement. 7 derniers jours.")}</p>
+      <ErrorNote message={rides.error} />
+      {!rides.data ? (
+        <Loading />
+      ) : (
+        <DataTable
+          rows={rides.data}
+          rowKey={(r) => r.id}
+          empty="Aucune course enregistrée par un livreur ces 7 derniers jours."
+          columns={[
+            { header: "Course", mobile: "title", cell: (r) => <span className="font-semibold">{r.code}</span> },
+            {
+              header: "Statut",
+              mobile: "badge",
+              cell: (r) => (
+                <span className={`rounded-full px-2 py-1 text-xs font-semibold ${r.status === "COMPLETED" ? "bg-emerald-50 text-emerald-700" : r.status === "CANCELLED" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
+                  {t(RIDE_LABEL[r.status] ?? r.status)}
+                </span>
+              ),
+            },
+            { header: "Date", cell: (r) => formatTime(r.createdAt) },
+            { header: "Livreur", cell: (r) => r.driver?.name ?? "–" },
+            { header: "Client", cell: (r) => `${r.customer.name ?? t("Client")} · ${r.customer.phone}` },
+            {
+              header: "Itinéraire",
+              cell: (r) => {
+                const stops = stopsOf(r);
+                return (
+                  <span className="text-sm">
+                    {[r.landmark, ...stops].filter(Boolean).join(" → ")}
+                    {stops.length > 1 && <span className="block text-xs text-stone-500">{t("{n} arrêts", { n: stops.length })}</span>}
+                  </span>
+                );
+              },
+            },
+            { header: "Prix", align: "right", cell: (r) => (r.price ?? r.quotedPrice) != null ? fcfa((r.price ?? r.quotedPrice)!) : "–" },
+          ]}
+        />
+      )}
+    </Card>
   );
 }

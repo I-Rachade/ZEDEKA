@@ -47,16 +47,20 @@ test("inscription par SMS puis connexion par code PIN", async ({ page }) => {
   await expect(page.getByText("Afi Mensah")).toBeVisible();
 });
 
-// Livreur : plus d'inscription en ligne, son compte (avec code PIN) est créé dans l'admin. L'ancien lien
-// /devenir-livreur mène à la connexion ; un compte encore en attente montre où il en est.
-test("livreur : compte créé par l'admin, l'ancien lien d'inscription mène à la connexion", async ({ page, admin }) => {
+// Livreur : inscription en ligne des indépendants (/livreur/inscription), à part de celle des conducteurs Zed ;
+// l'ancien lien /devenir-livreur y mène. Un compte encore en attente montre où il en est.
+test("livreur : l'ancien lien mène à l'inscription, la connexion propose livreur et Zed", async ({ page, admin }) => {
   const phone = uniquePhone();
   const email = `livreur${phone.replace(/\D/g, "")}@exemple.tg`;
   await admin.post("/admin/drivers", { name: "Kossi Agbeko", phone: `+228${phone.replace(/\s/g, "")}`, email, pin: "4826", status: "PENDING", active: false });
 
   await page.goto("/devenir-livreur");
-  await expect(page).toHaveURL(/\/livreur\/connexion$/);
-  await expect(page.getByText("Votre compte livreur est créé par l'équipe Zedeka.", { exact: false })).toBeVisible();
+  await expect(page).toHaveURL(/\/livreur\/inscription$/);
+  await expect(page.getByText("Devenir livreur indépendant")).toBeVisible();
+
+  await page.goto("/livreur/connexion");
+  await expect(page.getByRole("link", { name: /Devenir livreur indépendant/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Devenir conducteur Zed/ })).toBeVisible();
 
   await page.getByLabel("Numéro de téléphone").fill(phone);
   await page.getByLabel("Code PIN").fill("1111");

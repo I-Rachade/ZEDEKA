@@ -254,6 +254,11 @@ export type Driver = {
   serviceCodes?: string;
   // Plaque vue par le client (la sienne, ou celle de la moto du parc prise par un salarié), pièces fournies et moto du parc.
   plate?: string | null;
+  // Fait des livraisons (faux : conducteur Zed seulement) et dossier Zed (null : pas inscrit).
+  deliveries?: boolean;
+  zedStatus?: string | null;
+  // Inscription en ligne d'un livreur indépendant : pièces à présenter au bureau (liste JSON).
+  signupDocuments?: string | null;
   zedDocuments?: { kind: "SELFIE" | "ID_CARD" | "LICENCE" | "MOTO"; createdAt: string; issuedAt?: string | null; expiresAt?: string | null }[];
   motorbike?: { id: string; plate: string; label: string | null } | null;
   // Rayon de livraison en km autour de sa position (null : pas de limite personnelle). Salarié : réglé par l'équipe ;

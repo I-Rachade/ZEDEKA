@@ -292,7 +292,17 @@ export default function DriverLogin() {
 
       {step.name !== "newPin" && (
         <div className="mt-auto space-y-3 pt-10">
-          {/* Conducteur de moto-taxi : inscription en libre-service, pièces vérifiées par l'équipe. */}
+          {/* Deux candidatures séparées : livraison (repas et colis) et Zed (moto-taxi). Pièces vérifiées par l'équipe. */}
+          <Link href="/livreur/inscription" className="flex items-center gap-3 rounded-2xl bg-emerald-700 p-4 text-white">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/15">
+              <Icon name="rider" className="h-6 w-6" />
+            </span>
+            <span className="flex-1">
+              <span className="block font-semibold">{t("Devenir livreur indépendant")}</span>
+              <span className="block text-sm text-emerald-100">{t("Livraison de repas et de colis à Lomé, à moto, à vélo ou en voiture.")}</span>
+            </span>
+            <Icon name="chevron" className="h-5 w-5 shrink-0" />
+          </Link>
           <Link href="/livreur/zed/inscription" className="flex items-center gap-3 rounded-2xl bg-ink-deep p-4 text-white">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sun font-display text-lg font-extrabold text-ink-deep">Zed</span>
             <span className="flex-1">
@@ -301,7 +311,6 @@ export default function DriverLogin() {
             </span>
             <Icon name="chevron" className="h-5 w-5 shrink-0" />
           </Link>
-          <p className="text-center text-sm text-stone-500">{t("Pas encore de compte ? Votre compte livreur est créé par l'équipe Zedeka.")}</p>
         </div>
       )}
     </div>

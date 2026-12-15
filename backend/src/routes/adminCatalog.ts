@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { hashPin, newPinInput, RESTAURANT_SECRETS, withoutPin } from "../pin.js";
 import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, isDeputy, isDirector, lockedFieldsChanged } from "../team.js";
 import { z } from "zod";
+import { parseSignupRules, signupRulesInput } from "../driverSignup.js";
 import type { FileStore } from "../storage.js";
 import { rawImage, storeMenuImage } from "./menuImages.js";
 import { PARCEL_ZONE_ID } from "../delivery.js";
@@ -239,6 +240,8 @@ const settingsInput = z.object({
   zedPaymentNumber: z.string().trim().max(30),
   zedekaWhatsapp: z.string().trim().max(30),
   zedButtonColor: z.enum(["SUN", "GREEN", "CORAL", "INK"]),
+  // Inscription des livreurs indépendants : engins acceptés et pièces par engin (src/driverSignup.ts).
+  driverSignupRules: signupRulesInput.transform((r) => JSON.stringify(r)),
   leaseHomeRate: z.number().int().min(0).max(100_000),
   leaseZedekaRate: z.number().int().min(0).max(100_000),
   leaseBlockDays: z.number().int().min(0).max(60),
@@ -738,7 +741,10 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
   // --- Réglages ---
 
   // L'empreinte de la clé de synchronisation des photos ne sort pas (src/photoLibrary.ts).
-  const shownSettings = <T extends { photoSyncKeyHash?: string | null }>({ photoSyncKeyHash: _hash, ...rest }: T) => rest;
+  const shownSettings = <T extends { photoSyncKeyHash?: string | null; driverSignupRules: string | null }>({ photoSyncKeyHash: _hash, ...rest }: T) => ({
+    ...rest,
+    driverSignupRules: parseSignupRules(rest.driverSignupRules),
+  });
   router.get("/settings", async (_req, res) => {
     res.json(shownSettings(await getSettings(prisma)));
   });

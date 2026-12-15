@@ -7,7 +7,11 @@ import { readStored, useStored, writeStored } from "./device";
 // Application livreur : session, appels à l'API, file des étapes validées sans réseau.
 
 export type DriverSession = { token: string; name: string; phone: string };
-export type Application = { name: string; status: "PENDING" | "REJECTED" | "SUSPENDED"; createdAt: string; zed?: boolean };
+// documents : pièces à présenter au bureau (inscription d'un livreur indépendant, selon son engin).
+export type Application = { name: string; status: "PENDING" | "REJECTED" | "SUSPENDED"; createdAt: string; zed?: boolean; documents?: string[] };
+
+// Engins acceptés à l'inscription des livreurs indépendants et pièces à présenter (GET /api/livreur/signup/rules).
+export type SignupVehicle = { vehicle: "MOTO" | "VELO" | "VOITURE"; documents: string[] };
 
 const SESSION_KEY = "zedeka.driver";
 const QUEUE_KEY = "zedeka.driver.queue";
@@ -300,6 +304,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
 }
 
 export const driverPublic = <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body });
+export const driverPublicGet = <T>(path: string) => request<T>(path);
 
 // Défi des livreurs (GET /api/livreur/challenges) : progression et prime.
 export type DriverChallenge = { id: string; title: string; target: number; reward: number; startsAt: string; endsAt: string; live: boolean; done: number; reached: boolean; paidAt: string | null };

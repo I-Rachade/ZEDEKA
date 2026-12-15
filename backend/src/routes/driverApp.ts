@@ -22,6 +22,8 @@ import { emailInput, firstError, getSettings, zedekaWhatsapp, isMissing } from "
 import { notifyCustomer } from "../customerNotify.js";
 import type { FileStore } from "../storage.js";
 import { zedCurrent, zedDriverRoutes, zedSignupRoutes } from "./zedApp.js";
+import { driverSignupRoutes } from "./driverSignupApp.js";
+import { parseDocuments } from "../driverSignup.js";
 import { missionsSummary, serviceProviderRoutes } from "./serviceApp.js";
 import { deleteDriverAccount } from "../accountDeletion.js";
 import { confirmSlot, DEFAULT_SLOT_OFFER_SECONDS, hhmm, isSlotOffer, offerTimeoutMs, onSlotReserved, PICKUP_LEAD_MS, releaseSlot, SLOT_GAP_MS } from "../scheduledPickup.js";
@@ -343,13 +345,15 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   // on montre où elle en est, sans ouvrir l'application.
   async function open(
     res: Response,
-    driver: { id: string; name: string; phone: string; status: string; active: boolean; createdAt: Date; pinHash: string | null; deliveries?: boolean; zedStatus?: string | null },
+    driver: { id: string; name: string; phone: string; status: string; active: boolean; createdAt: Date; pinHash: string | null; deliveries?: boolean; zedStatus?: string | null; signupDocuments?: string | null },
   ) {
     if (driver.status !== "APPROVED" || !driver.active) {
       const status = driver.status === "APPROVED" ? "SUSPENDED" : driver.status;
       // Conducteur Zed inscrit seul : l'écran de candidature parle de son dossier Zed.
       const zed = driver.deliveries === false && Boolean(driver.zedStatus);
-      res.json({ application: { name: driver.name, status, createdAt: driver.createdAt, ...(zed ? { zed: true } : {}) } });
+      // Livreur inscrit seul : les pièces à apporter au bureau, rappelées tant que le dossier attend.
+      const documents = !zed && status === "PENDING" ? parseDocuments(driver.signupDocuments) : [];
+      res.json({ application: { name: driver.name, status, createdAt: driver.createdAt, ...(zed ? { zed: true } : {}), ...(documents.length ? { documents } : {}) } });
       return;
     }
     await prisma.driver.update({ where: { id: driver.id }, data: { lastSeenAt: new Date() } });
@@ -496,6 +500,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   });
 
   zedSignupRoutes(router, prisma, config);
+  driverSignupRoutes(router, prisma, config);
 
   // Toutes les routes suivantes exigent un livreur validé et actif ; chaque appel vaut signe de vie.
   router.use(requireDriver(config.secret), async (req, res, next) => {

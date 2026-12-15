@@ -7,6 +7,7 @@ import { useAction, useAdmin } from "../useAdmin";
 import { Icon } from "@/components/panel/icons";
 import { ZED_COLORS, type ZedColor } from "@/lib/zed";
 import { useT } from "@/lib/i18n/client";
+import { DriverSignupRules, type SignupRules } from "./DriverSignupRules";
 
 type Settings = {
   parcelDriverCommission: number;
@@ -54,6 +55,7 @@ type Settings = {
   zedPaymentNumber: string;
   zedekaWhatsapp: string;
   zedButtonColor: ZedColor;
+  driverSignupRules: SignupRules;
   leaseHomeRate: number;
   leaseZedekaRate: number;
   leaseBlockDays: number;
@@ -248,7 +250,7 @@ const GRID_FIELDS: typeof FIELDS = [
   { key: "dayStartHour", label: "Début du tarif de jour (h)", help: "Contrat : 8 h. Avant cette heure, c'est la nuit.", max: 23 },
   { key: "nightStartHour", label: "Début du tarif de nuit (h)", help: "Contrat : 20 h.", max: 24 },
 ];
-type NumberKey = Exclude<keyof Settings, "plusEnabled" | "staffRainStreak" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | ModeKey>;
+type NumberKey = Exclude<keyof Settings, "plusEnabled" | "staffRainStreak" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | "driverSignupRules" | ModeKey>;
 
 const PARCEL_FIELDS: typeof FIELDS = [
   {
@@ -511,6 +513,9 @@ export default function SettingsPage() {
       </Card>
       {section("Plan et appels Zed", ZED_FIELDS, "zedPricingMode")}
       {section("Livreurs et annulations", FIELDS)}
+      <div id="inscription-livreurs">
+        <DriverSignupRules rules={data.driverSignupRules} onSaved={reload} />
+      </div>
       {section("Commandes bloquées", STUCK_FIELDS)}
       {section("Paie", PAYROLL_FIELDS)}
       {section("Commerces partenaires", VENDOR_FIELDS)}

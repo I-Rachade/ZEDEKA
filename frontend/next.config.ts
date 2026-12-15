@@ -57,7 +57,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/devenir-partenaire", destination: "/restaurant/connexion", permanent: false },
-      { source: "/devenir-livreur", destination: "/livreur/connexion", permanent: false },
+      { source: "/devenir-livreur", destination: "/livreur/inscription", permanent: false },
     ];
   },
   async rewrites() {

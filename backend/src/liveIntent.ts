@@ -8,6 +8,7 @@
 // posée). Si Claude échoue, on repasse aux mots clés pour ce lot.
 import Anthropic from "@anthropic-ai/sdk";
 import { normalizePhone } from "./customer.js";
+import { checkChoice, joinChoice, type OptionGroup } from "./pricing.js";
 
 export const LIVE_INTENTS = ["BUY", "CANCEL", "QUESTION", "OTHER"] as const;
 export type LiveIntent = (typeof LIVE_INTENTS)[number];
@@ -17,7 +18,7 @@ export type LiveProduct = {
   name: string;
   price: number;
   variants: { id: string; name: string; price: number }[];
-  options: { name: string; values: string[] }[];
+  options: OptionGroup[];
 };
 export type LiveCommentIn = { seq: number; user: string; nickname: string; text: string };
 export type LiveItemGuess = { menuItemId: string; quantity: number; variantId?: string; choices?: string[] };
@@ -95,8 +96,10 @@ function detailsFor(text: string, p: LiveProduct): { variantId?: string; choices
   const choices: string[] = [];
   for (const g of p.options) {
     const v = g.values.filter((x) => norm(x) && t.includes(` ${norm(x)} `));
-    if (v.length !== 1) return null;
-    choices.push(v[0]);
+    // Question facultative sans réponse dans le commentaire : laissée vide. Plusieurs réponses permises : toutes gardées.
+    const picked = checkChoice(g, joinChoice(v));
+    if (!picked) return null;
+    choices.push(joinChoice(picked));
   }
   return { ...(variantId ? { variantId } : {}), ...(choices.length ? { choices } : {}) };
 }
@@ -133,7 +136,7 @@ const MODEL = "claude-opus-5-5";
 const SYSTEM = `Tu lis les commentaires d'un live TikTok de vente d'un commerce de Lomé (Togo). Les clients écrivent en français, parfois avec des fautes, de l'argot togolais, de l'éwé ou de l'anglais.
 Pour chaque commentaire, donne :
 - intent : BUY si la personne veut acheter ou réserver un article (« je prends », « moi », « +1 », « 2 pour moi », un nom d'article seul), CANCEL si elle annule ou ne veut plus, QUESTION si elle pose une question (prix, taille, livraison) sans acheter, OTHER sinon (salutations, émojis, discussions).
-- items : seulement pour BUY, les articles de la liste fournie qu'elle veut, avec productId exact, variantId exact si une variante est claire (sinon null), choices (valeurs exactes des options dans l'ordre des options, vide si aucune ou pas claire) et quantity (1 par défaut). N'invente jamais un article absent de la liste. S'il n'y a qu'un article dans la liste, un « je prends » vise cet article.
+- items : seulement pour BUY, les articles de la liste fournie qu'elle veut, avec productId exact, variantId exact si une variante est claire (sinon null), choices (valeurs exactes des options dans l'ordre des options, vide si aucune ou pas claire ; option facultative sans réponse : chaîne vide ; option « plusieurs » : valeurs séparées par « , ») et quantity (1 par défaut). N'invente jamais un article absent de la liste. S'il n'y a qu'un article dans la liste, un « je prends » vise cet article.
 - phone : le numéro de téléphone du Togo écrit dans le commentaire (8 chiffres, avec ou sans +228), sinon null.
 Réponds pour chaque commentaire reçu, avec son seq.`;
 
@@ -184,7 +187,7 @@ export function checkAiRows(rows: AiRow[], comments: LiveCommentIn[], products: 
       const p = products.find((x) => x.id === it.productId);
       if (!p) continue;
       const variantId = it.variantId && p.variants.some((v) => v.id === it.variantId) ? it.variantId : p.variants.length === 1 ? p.variants[0].id : undefined;
-      const choices = p.options.length && it.choices.length === p.options.length && p.options.every((g, i) => g.values.includes(it.choices[i])) ? it.choices : undefined;
+      const choices = p.options.length && it.choices.length === p.options.length && p.options.every((g, i) => checkChoice(g, it.choices[i])) ? it.choices : undefined;
       items.push({ menuItemId: p.id, quantity: Math.min(50, Math.max(1, Math.round(it.quantity) || 1)), ...(variantId ? { variantId } : {}), ...(choices ? { choices } : {}) });
     }
     return { seq: c.seq, intent: r.intent, items, phone: (r.phone && normalizePhone(r.phone)) || phoneIn(c.text) };
@@ -199,7 +202,7 @@ export function claudeAnalyzer(apiKey: string, client: Anthropic = new Anthropic
       nom: p.name,
       prix: p.price,
       variantes: p.variants.map((v) => ({ variantId: v.id, nom: v.name })),
-      options: p.options.map((g) => ({ nom: g.name, valeurs: g.values })),
+      options: p.options.map((g) => ({ nom: g.name, valeurs: g.values, ...(g.optional ? { facultatif: true } : {}), ...(g.multiple ? { plusieurs: true } : {}) })),
     }));
     const text = `Articles du live :\n${JSON.stringify(list)}\n\nCommentaires :\n${JSON.stringify(comments.map((c) => ({ seq: c.seq, pseudo: c.user, texte: c.text })))}`;
     try {

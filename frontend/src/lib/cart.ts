@@ -1,6 +1,6 @@
 "use client";
 
-import type { MenuItem } from "./api";
+import { choiceMissing, splitChoice, type MenuItem } from "./api";
 import type { HistoryItem } from "./customer";
 import { readStored, useStored, writeStored } from "./device";
 
@@ -38,13 +38,18 @@ export function reorderLines(items: HistoryItem[], menu: MenuItem[]): { lines: S
     const variantName = item?.variants.length ? parts.shift() : undefined;
     const variant = variantName ? item?.variants.find((v) => v.name === variantName) : undefined;
     const answers = new Map(parts.map((p) => p.split(" : ") as [string, string]));
-    const choices = (item?.options ?? []).map((g) => answers.get(g.name));
-    const choicesOk = choices.every((c, i) => !!c && item!.options![i].values.includes(c));
+    // Question facultative sans réponse : absente du libellé, gardée vide. Plusieurs réponses : « Oignon, Piment ».
+    const choices = (item?.options ?? []).map((g) => answers.get(g.name) ?? "");
+    const choicesOk = choices.every((c, i) => {
+      const g = item!.options![i];
+      const vals = splitChoice(c);
+      return vals.every((v) => g.values.includes(v)) && !choiceMissing(g, c) && (g.multiple || vals.length <= 1);
+    });
     if (!item || item.stock === 0 || (item.variants.length > 0 && !variant) || !choicesOk) {
       missing.push(it.name);
       continue;
     }
-    const picked = choices as string[];
+    const picked = choices;
     const addonIds = it.addons.map((name) => item.addons.find((a) => a.name === name)?.id).filter((id): id is string => Boolean(id));
     const key = lineKey(item.id, variant?.id, addonIds, picked);
     const existing = lines.find((l) => l.key === key);

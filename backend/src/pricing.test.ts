@@ -120,6 +120,28 @@ describe("priceOrder", () => {
     expect(() => priceOrder([{ menuItemId: "f", quantity: 1, variantId: "g", choices: ["Gombo", "Fort"] }], [fufu], 0)).toThrow("Choisissez « Sauce »");
   });
 
+  it("accepte une question facultative laissée vide, et plusieurs réponses quand le restaurant le permet", () => {
+    const burger = {
+      id: "b",
+      name: "Burger",
+      price: 2500,
+      variants: [],
+      addons: [],
+      options: [
+        { name: "Cuisson", values: ["Saignant", "À point"] },
+        { name: "Garniture", values: ["Oignon", "Piment", "Tomate"], optional: true, multiple: true, max: 2 },
+        { name: "Sauce", values: ["Mayo", "Ketchup"], optional: true },
+      ],
+    };
+    const one = (choices: string[]) => priceOrder([{ menuItemId: "b", quantity: 1, choices }], [burger], 0);
+    expect(one(["À point", "", ""]).lines[0].variantName).toBe("Cuisson : À point");
+    expect(one(["À point", "Oignon, Piment", "Mayo"]).lines[0].variantName).toBe("Cuisson : À point · Garniture : Oignon, Piment · Sauce : Mayo");
+    expect(() => one(["", "", ""])).toThrow("Choisissez « Cuisson »");
+    expect(() => one(["À point", "Oignon, Piment, Tomate", ""])).toThrow("Au plus 2 « Garniture »");
+    expect(() => one(["À point", "", "Mayo, Ketchup"])).toThrow("Un seul choix « Sauce »");
+    expect(() => one(["À point", "Gombo", ""])).toThrow("Choisissez « Garniture »");
+  });
+
   it("respecte le stock, toutes variantes confondues", () => {
     const pagne = { id: "p", name: "Pagne", price: 5000, variants: [], addons: [], stock: 2 };
     expect(priceOrder([{ menuItemId: "p", quantity: 2 }], [pagne], 0).subtotal).toBe(10000);

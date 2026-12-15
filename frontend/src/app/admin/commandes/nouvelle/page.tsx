@@ -38,7 +38,7 @@ type MenuItem = {
   name: string;
   category: string;
   price: number;
-  options: { name: string; values: string[] }[];
+  options: { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number }[];
   variants: { id: string; name: string; price: number }[];
   addons: { id: string; name: string; price: number }[];
 };
@@ -521,7 +521,7 @@ function MenuLines({ restaurantId, lines, setLines }: { restaurantId: string; li
   const add = () => {
     const item = byId.get(pick);
     if (!item) return;
-    setLines([...lines, { key: Date.now(), menuItemId: item.id, quantity: 1, variantId: item.variants[0]?.id, choices: item.options.map((g) => g.values[0] ?? ""), addonIds: [] }]);
+    setLines([...lines, { key: Date.now(), menuItemId: item.id, quantity: 1, variantId: item.variants[0]?.id, choices: item.options.map((g) => (g.optional ? "" : (g.values[0] ?? ""))), addonIds: [] }]);
     setPick("");
   };
   const update = (key: number, patch: Partial<Line>) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -587,6 +587,7 @@ function MenuLines({ restaurantId, lines, setLines }: { restaurantId: string; li
                         className={`${input} w-auto!`}
                         aria-label={g.name}
                       >
+                        {g.optional && <option value="">{g.name} : —</option>}
                         {g.values.map((v) => (
                           <option key={v} value={v}>
                             {g.name} : {v}

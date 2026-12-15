@@ -3,7 +3,7 @@
 import { DialogBox } from "@/components/DialogBox";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
-import { fcfa, limitFor, soldOut, type MenuItem } from "@/lib/api";
+import { choiceMissing, fcfa, joinChoice, limitFor, soldOut, splitChoice, type MenuItem } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
 import { fromPrice, unitPrice } from "./useRestaurantCart";
 
@@ -28,7 +28,20 @@ export default function ItemDialog({
   );
   const [addonIds, setAddonIds] = useState<string[]>([]);
   const groups = item.options ?? [];
-  const [choices, setChoices] = useState<(string | undefined)[]>(groups.map((g) => (g.values.length === 1 ? g.values[0] : undefined)));
+  // Réponses par question ; plusieurs réponses : séparées par des virgules. Une seule réponse possible et obligatoire :
+  // cochée d'office.
+  const [choices, setChoices] = useState<string[]>(groups.map((g) => (g.values.length === 1 && !g.optional ? g.values[0] : "")));
+  const toggleChoice = (gi: number, v: string) =>
+    setChoices((cs) =>
+      cs.map((c, j) => {
+        if (j !== gi) return c;
+        const g = groups[gi];
+        const now = splitChoice(c);
+        if (now.includes(v)) return g.optional || g.multiple ? joinChoice(now.filter((x) => x !== v)) : c; // obligatoire à un choix : on ne décoche pas
+        if (!g.multiple) return v;
+        return g.max && now.length >= g.max ? c : joinChoice([...now, v]);
+      }),
+    );
   // La quantité se change ensuite dans le panier : la fiche ajoute un plat à la fois.
   const quantity = 1;
   // Plat à composer (ex. khom) : le client choisit le nombre de pièces, au moins le minimum du restaurant.
@@ -56,14 +69,24 @@ export default function ItemDialog({
   const taken = (g: (typeof addonGroups)[number]) => g.addons.filter((a) => addonIds.includes(a.id)).length;
   const shortGroup = addonGroups.find((g) => !g.required && g.min > 0 && taken(g) < g.min);
   const limitLabel = (g: (typeof addonGroups)[number]) =>
-    g.min && g.max ? t("{min} à {max} choix", { min: g.min, max: g.max }) : g.min ? t("Au moins {n} choix", { n: g.min }) : g.max ? t("Jusqu'à {n} choix", { n: g.max }) : null;
+    !g.min && g.max === 1
+      ? t("Facultatif · un seul choix")
+      : g.min && g.max
+        ? t("{min} à {max} choix", { min: g.min, max: g.max })
+        : g.min
+          ? t("Au moins {n} choix", { n: g.min })
+          : g.max
+            ? t("Jusqu'à {n} choix", { n: g.max })
+            : null;
   const pick = (g: (typeof addonGroups)[number], id: string, on: boolean) =>
     setAddonIds((ids) => {
-      const rest = g.required ? ids.filter((x) => !g.addons.some((a) => a.id === x)) : ids.filter((x) => x !== id);
+      // Un seul choix (obligatoire, ou facultatif limité à 1) : le nouveau remplace l'ancien.
+      const single = g.required || g.max === 1;
+      const rest = single ? ids.filter((x) => !g.addons.some((a) => a.id === x)) : ids.filter((x) => x !== id);
       return on || g.required ? [...rest, id] : rest;
     });
   const needsVariant = item.variants.length > 0 && !variantId;
-  const missingChoice = groups.find((_, i) => !choices[i]);
+  const missingChoice = groups.find((g, i) => choiceMissing(g, choices[i]));
   const gone = soldOut(item);
   const photos = [item.imageUrl, ...(item.imageUrls ?? [])].filter((u): u is string => !!u);
   const base = fromPrice(item);
@@ -145,18 +168,26 @@ export default function ItemDialog({
               <fieldset key={g.name}>
                 <legend className="mb-2 flex w-full items-center justify-between px-4 text-[13px] uppercase tracking-wide text-stone-500">
                   {g.name}
-                  <span className={`normal-case tracking-normal ${choices[gi] ? "" : "font-medium text-amber-700"}`}>{t("Obligatoire")}</span>
+                  <span className={`normal-case tracking-normal ${choiceMissing(g, choices[gi]) ? "font-medium text-amber-700" : ""}`}>
+                    {[g.optional ? t("Facultatif") : t("Obligatoire"), g.multiple ? (g.max ? t("Jusqu'à {n} choix", { n: g.max }) : t("Plusieurs choix")) : null].filter(Boolean).join(" · ")}
+                  </span>
                 </legend>
                 <div className="ios-list overflow-hidden rounded-[10px] bg-surface">
-                  {g.values.map((v) => (
-                    <label key={v} className="flex min-h-11 cursor-pointer items-center justify-between gap-2 px-4 py-3 text-[17px] active:bg-stone-100">
-                      <input type="radio" name={`choice-${gi}`} className="sr-only" checked={choices[gi] === v} onChange={() => setChoices((cs) => cs.map((c, j) => (j === gi ? v : c)))} />
-                      <span className="flex-1">{v}</span>
-                      <span className={`w-5 text-emerald-600 ${choices[gi] === v ? "" : "invisible"}`}>
-                        <Icon name="check" className="h-5 w-5" />
-                      </span>
-                    </label>
-                  ))}
+                  {g.values.map((v) => {
+                    const on = splitChoice(choices[gi]).includes(v);
+                    // Maximum atteint : les autres réponses attendent qu'on en retire une.
+                    const full = !on && !!g.multiple && !!g.max && splitChoice(choices[gi]).length >= g.max;
+                    const radio = !g.multiple && !g.optional;
+                    return (
+                      <label key={v} className={`flex min-h-11 items-center justify-between gap-2 px-4 py-3 text-[17px] ${full ? "opacity-40" : "cursor-pointer active:bg-stone-100"}`}>
+                        <input type={radio ? "radio" : "checkbox"} name={radio ? `choice-${gi}` : undefined} className="sr-only" checked={on} disabled={full} onChange={() => toggleChoice(gi, v)} />
+                        <span className="flex-1">{v}</span>
+                        <span className={`w-5 text-emerald-600 ${on ? "" : "invisible"}`}>
+                          <Icon name="check" className="h-5 w-5" />
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
               </fieldset>
             ))}
@@ -258,7 +289,7 @@ export default function ItemDialog({
         <div className="glass hairline-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
             disabled={!open || gone || needsVariant || !!missingChoice || !!missingGroup || !!shortGroup}
-            onClick={() => onAdd(variantId, addonIds, quantity, choices as string[], note.trim() || undefined, item.unitName ? units : undefined)}
+            onClick={() => onAdd(variantId, addonIds, quantity, choices, note.trim() || undefined, item.unitName ? units : undefined)}
             className="flex h-12 w-full items-center justify-between gap-3 whitespace-nowrap rounded-full bg-emerald-600 px-5 text-[16px] font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-300"
           >
             <span className="truncate">

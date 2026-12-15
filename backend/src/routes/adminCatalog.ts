@@ -100,13 +100,27 @@ export const menuItemInput = z.object({
   imageUrl: url.default(null),
   // Photos en plus, montrées dans la fiche du plat.
   imageUrls: z.array(webUrl).max(4, "4 photos en plus au maximum").default([]),
-  // Choix sans prix, un par groupe (ex. Sauce : Arachide ou Tomate). Les choix qui changent le prix sont des variantes.
+  // Choix sans prix (ex. Sauce : Arachide ou Tomate). Les choix qui changent le prix sont des variantes.
+  // optional : le client peut ne rien choisir. multiple : plusieurs réponses permises, au plus max (vide : sans limite).
   options: z
     .array(
-      z.object({
-        name: z.string().trim().min(1, "Nommez le choix (ex. Sauce)").max(40),
-        values: z.array(z.string().trim().min(1).max(40)).min(2, "Un choix propose au moins 2 réponses").max(12),
-      }),
+      z
+        .object({
+          name: z.string().trim().min(1, "Nommez le choix (ex. Sauce)").max(40),
+          values: z.array(z.string().trim().min(1).max(40).refine((v) => !v.includes(","), "Une réponse ne contient pas de virgule")).min(1).max(12),
+          optional: z.boolean().optional(),
+          multiple: z.boolean().optional(),
+          max: z.number().int().min(1).max(12).nullish(),
+        })
+        // Une question obligatoire à un seul choix et une seule réponse ne demande rien au client.
+        .refine((g) => g.values.length >= 2 || g.optional || g.multiple, "Un choix obligatoire propose au moins 2 réponses")
+        .transform((g) => ({
+          name: g.name,
+          values: g.values,
+          ...(g.optional ? { optional: true } : {}),
+          ...(g.multiple ? { multiple: true } : {}),
+          ...(g.multiple && g.max && g.max < g.values.length ? { max: g.max } : {}),
+        })),
     )
     .max(5, "5 choix au maximum")
     .default([]),

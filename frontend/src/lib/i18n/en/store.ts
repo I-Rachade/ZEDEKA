@@ -205,6 +205,16 @@ const en: Record<string, string> = {
   "Rubrique": "Section",
   "Rubrique (ex. Boissons)": "Section (e.g. Drinks)",
   "Supplément (ex. Coca Cola, Fromage peulh)": "Add-on (e.g. Coca Cola, Fulani cheese)",
+  "Facultatif · un seul choix": "Optional · one choice",
+  "Plusieurs choix": "Several choices",
+  "Un seul choix": "One choice only",
+  "Règles des rubriques": "Section rules",
+  "(pour chaque rubrique : obligatoire ou facultative, un seul choix ou plusieurs)": "(for each section: required or optional, one choice or several)",
+  "{name} : obligatoire ou facultatif": "{name}: required or optional",
+  "{name} : un seul choix ou plusieurs": "{name}: one choice or several",
+  "Obligatoire ou facultatif": "Required or optional",
+  "Un seul choix ou plusieurs": "One choice or several",
+  "Enregistrer les règles": "Save rules",
 };
 
 export default en;

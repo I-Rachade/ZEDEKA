@@ -217,22 +217,48 @@ function AddonPhoto({ addon, upload, save }: { addon: AdminOption; upload: Uploa
   );
 }
 
+// Règle d'une rubrique de suppléments pour un plat, telle que montrée dans le back-office.
+type Rule = { required: boolean; multiple: boolean; min: string; max: string };
+function rulesOf(item: AdminMenuItem): Record<string, Rule> {
+  const out: Record<string, Rule> = {};
+  for (const l of item.choiceLimits ?? []) {
+    // Au plus 1 : un seul choix (obligatoire si au moins 1) ; sinon plusieurs, obligatoire dès qu'il en faut au moins 1.
+    if (l.max === 1) out[l.group] = { required: l.min >= 1, multiple: false, min: "", max: "" };
+    else out[l.group] = { required: l.min >= 1, multiple: true, min: l.min > 1 ? String(l.min) : "", max: l.max ? String(l.max) : "" };
+  }
+  for (const g of item.requiredGroups ?? []) out[g] = { required: true, multiple: false, min: "", max: "" };
+  return out;
+}
+
 function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuItem; addons: AdminOption[]; run: Run; reload: () => Promise<void>; fetcher: Fetcher }) {
   const [variants, setVariants] = useState(item.variants.map((v) => ({ name: v.name, price: String(v.price) })));
   // Les suppléments « tous les plats » ne sont pas liés au plat : on ne les renvoie pas avec la liste cochée.
   const [addonIds, setAddonIds] = useState(item.addons.map((a) => a.id).filter((id) => !addons.find((x) => x.id === id)?.allItems));
-  const [groups, setGroups] = useState((item.options ?? []).map((g) => ({ name: g.name, values: g.values.join(", ") })));
-  const [required, setRequired] = useState(item.requiredGroups ?? []);
-  // Nombre de choix par rubrique (ex. Accompagnements : au moins 2, au plus 6), gardé en texte pendant la saisie.
-  const [limits, setLimits] = useState<Record<string, { min: string; max: string }>>(
-    Object.fromEntries((item.choiceLimits ?? []).map((l) => [l.group, { min: l.min ? String(l.min) : "", max: l.max ? String(l.max) : "" }])),
+  // Questions sans prix : obligatoire ou facultative, une seule réponse ou plusieurs (au plus max, vide : sans limite).
+  const [groups, setGroups] = useState(
+    (item.options ?? []).map((g) => ({ name: g.name, values: g.values.join(", "), optional: !!g.optional, multiple: !!g.multiple, max: g.max ? String(g.max) : "" })),
   );
-  const saveLimits = () =>
+  // Règles de chaque rubrique de suppléments, gardées en texte pendant la saisie. Rangées en base comme avant :
+  // obligatoire et un seul choix → requiredGroups ; le reste → choiceLimits (au moins, au plus).
+  const [rules, setRules] = useState<Record<string, Rule>>(() => rulesOf(item));
+  const ruleOf = (g: string): Rule => rules[g] ?? { required: false, multiple: true, min: "", max: "" };
+  const setRule = (g: string, patch: Partial<Rule>) => setRules((rs) => ({ ...rs, [g]: { ...ruleOf(g), ...patch } }));
+  const saveRules = () =>
     run(async () => {
-      const choiceLimits = Object.entries(limits)
-        .map(([group, l]) => ({ group, min: Number(l.min) || 0, max: Number(l.max) || null }))
-        .filter((l) => offered.includes(l.group) && (l.min > 0 || l.max !== null));
-      await fetcher(`/items/${item.id}`, { method: "PATCH", body: { choiceLimits } });
+      const requiredGroups: string[] = [];
+      const choiceLimits: { group: string; min: number; max: number | null }[] = [];
+      for (const g of offered) {
+        const r = ruleOf(g);
+        const max = Number(r.max) || null;
+        if (!r.multiple) {
+          if (r.required) requiredGroups.push(g);
+          else choiceLimits.push({ group: g, min: 0, max: 1 });
+        } else {
+          const min = r.required ? Math.max(1, Number(r.min) || 1) : 0;
+          if (min || max) choiceLimits.push({ group: g, min, max: max !== null && max < min ? min : max });
+        }
+      }
+      await fetcher(`/items/${item.id}`, { method: "PATCH", body: { requiredGroups, choiceLimits } });
       await reload();
     });
   // Rubriques des suppléments proposés sur ce plat : chacune peut devenir obligatoire.
@@ -268,6 +294,38 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
               aria-label={t("Réponses")}
               className={`${input} min-w-0 flex-1`}
             />
+            <select
+              value={g.optional ? "optional" : "required"}
+              onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === i ? { ...x, optional: e.target.value === "optional" } : x)))}
+              aria-label={t("Obligatoire ou facultatif")}
+              className={`${input} w-auto`}
+            >
+              <option value="required">{t("Obligatoire")}</option>
+              <option value="optional">{t("Facultatif")}</option>
+            </select>
+            <select
+              value={g.multiple ? "multiple" : "single"}
+              onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === i ? { ...x, multiple: e.target.value === "multiple" } : x)))}
+              aria-label={t("Un seul choix ou plusieurs")}
+              className={`${input} w-auto`}
+            >
+              <option value="single">{t("Un seul choix")}</option>
+              <option value="multiple">{t("Plusieurs choix")}</option>
+            </select>
+            {g.multiple && (
+              <label className="flex items-center gap-1">
+                {t("au plus")}
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={g.max}
+                  onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === i ? { ...x, max: e.target.value } : x)))}
+                  placeholder="—"
+                  className={`${input} w-16`}
+                />
+              </label>
+            )}
             <button type="button" onClick={() => setGroups((gs) => gs.filter((_, j) => j !== i))} className="px-2 text-red-700" aria-label={t("Supprimer le choix")}>
               ×
             </button>
@@ -275,7 +333,7 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
         ))}
         <div className="flex gap-2">
           {groups.length < 5 && (
-            <button type="button" onClick={() => setGroups((gs) => [...gs, { name: "", values: "" }])} className={buttonGhost}>
+            <button type="button" onClick={() => setGroups((gs) => [...gs, { name: "", values: "", optional: false, multiple: false, max: "" }])} className={buttonGhost}>
               {t("+ Choix")}
             </button>
           )}
@@ -285,7 +343,13 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
               run(async () => {
                 const options = groups
                   .filter((g) => g.name.trim())
-                  .map((g) => ({ name: g.name.trim(), values: [...new Set(g.values.split(",").map((v) => v.trim()).filter(Boolean))] }));
+                  .map((g) => ({
+                    name: g.name.trim(),
+                    values: [...new Set(g.values.split(",").map((v) => v.trim()).filter(Boolean))],
+                    optional: g.optional,
+                    multiple: g.multiple,
+                    max: g.multiple && Number(g.max) > 0 ? Number(g.max) : null,
+                  }));
                 await fetcher(`/items/${item.id}`, { method: "PATCH", body: { options } });
                 await reload();
               })
@@ -373,64 +437,50 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
       </div>
 
       {offered.length > 0 && (
-        <div className="space-y-1 border-t border-stone-200 pt-3">
-          <p className="font-medium">
-            {t("Rubriques obligatoires")} <span className="font-normal text-stone-500">{t("(le client doit choisir un supplément de la rubrique, ex. Accompagnement)")}</span>
-          </p>
-          {offered.map((g) => (
-            <label key={g} className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={required.includes(g)}
-                onChange={(e) => {
-                  const next = e.target.checked ? [...required, g] : required.filter((x) => x !== g);
-                  setRequired(next);
-                  run(async () => {
-                    await fetcher(`/items/${item.id}`, { method: "PATCH", body: { requiredGroups: next } });
-                    await reload();
-                  });
-                }}
-              />
-              {t("{name} : choix obligatoire", { name: g })}
-            </label>
-          ))}
-        </div>
-      )}
-
-      {offered.length > 0 && (
         <div className="space-y-2 border-t border-stone-200 pt-3">
           <p className="font-medium">
-            {t("Nombre de choix")} <span className="font-normal text-stone-500">{t("(ex. au moins 2 et au plus 6 accompagnements ; vide : sans limite)")}</span>
+            {t("Règles des rubriques")} <span className="font-normal text-stone-500">{t("(pour chaque rubrique : obligatoire ou facultative, un seul choix ou plusieurs)")}</span>
           </p>
-          {offered.map((g) => (
-            <div key={g} className="flex flex-wrap items-center gap-2">
-              <span className="min-w-32 flex-1">{g}</span>
-              <label className="flex items-center gap-1">
-                {t("au moins")}
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={limits[g]?.min ?? ""}
-                  onChange={(e) => setLimits((ls) => ({ ...ls, [g]: { min: e.target.value, max: ls[g]?.max ?? "" } }))}
-                  className={`${input} w-20`}
-                />
-              </label>
-              <label className="flex items-center gap-1">
-                {t("au plus")}
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={limits[g]?.max ?? ""}
-                  onChange={(e) => setLimits((ls) => ({ ...ls, [g]: { min: ls[g]?.min ?? "", max: e.target.value } }))}
-                  className={`${input} w-20`}
-                />
-              </label>
-            </div>
-          ))}
-          <button type="button" onClick={saveLimits} className={button}>
-            {t("Enregistrer le nombre de choix")}
+          {offered.map((g) => {
+            const r = ruleOf(g);
+            return (
+              <div key={g} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-32 flex-1 font-medium">{g}</span>
+                <select
+                  value={r.required ? "required" : "optional"}
+                  onChange={(e) => setRule(g, { required: e.target.value === "required" })}
+                  aria-label={t("{name} : obligatoire ou facultatif", { name: g })}
+                  className={`${input} w-auto`}
+                >
+                  <option value="required">{t("Obligatoire")}</option>
+                  <option value="optional">{t("Facultatif")}</option>
+                </select>
+                <select
+                  value={r.multiple ? "multiple" : "single"}
+                  onChange={(e) => setRule(g, { multiple: e.target.value === "multiple" })}
+                  aria-label={t("{name} : un seul choix ou plusieurs", { name: g })}
+                  className={`${input} w-auto`}
+                >
+                  <option value="single">{t("Un seul choix")}</option>
+                  <option value="multiple">{t("Plusieurs choix")}</option>
+                </select>
+                {r.multiple && r.required && (
+                  <label className="flex items-center gap-1">
+                    {t("au moins")}
+                    <input type="number" min={1} max={30} value={r.min} onChange={(e) => setRule(g, { min: e.target.value })} placeholder="1" className={`${input} w-16`} />
+                  </label>
+                )}
+                {r.multiple && (
+                  <label className="flex items-center gap-1">
+                    {t("au plus")}
+                    <input type="number" min={1} max={30} value={r.max} onChange={(e) => setRule(g, { max: e.target.value })} placeholder="—" className={`${input} w-16`} />
+                  </label>
+                )}
+              </div>
+            );
+          })}
+          <button type="button" onClick={saveRules} className={button}>
+            {t("Enregistrer les règles")}
           </button>
         </div>
       )}

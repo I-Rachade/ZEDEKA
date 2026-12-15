@@ -72,7 +72,7 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
           requiredGroups: requiredGroupsOf(i.requiredGroups),
           // Nombre de choix permis par rubrique (au moins 2 accompagnements…) : le robot le fait respecter, comme la caisse.
           choiceLimits: choiceLimitsOf(i.choiceLimits),
-          options: optionGroups(i.options).map((o) => ({ name: o.name, values: o.values.slice(0, 10) })),
+          options: optionGroups(i.options).map((o) => ({ ...o, values: o.values.slice(0, 10) })),
         };
       });
     },

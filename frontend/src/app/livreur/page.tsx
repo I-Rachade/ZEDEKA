@@ -171,7 +171,7 @@ export default function DriverHome() {
         {deliveries && !zedActive && (
           <div className="mt-4 grid grid-cols-3 gap-2">
             {[
-              [t("Aujourd'hui"), today ? t("{n} course(s)", { n: today.count }) : "…"],
+              [t("Aujourd'hui"), today ? t("{n} course(s)", { n: today.count + today.zed.count }) : "…"],
               [t("Gains"), today ? fcfa(today.earnings) : "…"],
               [t("Espèces"), today ? fcfa(today.cash) : "…"],
             ].map(([label, value]) => (
@@ -388,9 +388,9 @@ export default function DriverHome() {
           </>
         )}
 
-        {zedActive && today && today.zed.recent.length > 0 && (
+        {today && today.zed.recent.length > 0 && (
           <section>
-            <h2 className="text-[17px] font-bold">{t("Dernières courses libres")}</h2>
+            <h2 className="text-[17px] font-bold">{zedActive ? t("Dernières courses libres") : t("Mes dernières courses")}</h2>
             <ul className="divide-y divide-stone-200/70">
               {today.zed.recent.map((r) => (
                 <li key={r.id} className="flex items-center gap-3 py-3">

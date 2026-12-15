@@ -307,6 +307,11 @@ const en: Record<string, string> = {
   "Démarrer la course": "Start the ride",
   "Course {code} · touchez pour l'ouvrir": "Ride {code} · tap to open",
   "Enregistrée par le livreur": "Recorded by the rider",
+  "Clients pris dans la rue ou qui appellent le livreur directement. 7 derniers jours.": "Customers picked up in the street or who call the rider directly. Last 7 days.",
+  "{n} arrêts": "{n} stops",
+  "Mes dernières courses": "My latest rides",
+  "Courses enregistrées par les livreurs": "Rides recorded by riders",
+  "Aucune course enregistrée par un livreur ces 7 derniers jours.": "No ride recorded by a rider in the last 7 days.",
 };
 
 export default en;

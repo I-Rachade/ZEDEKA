@@ -475,5 +475,30 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
     res.json(rides);
   });
 
+  // Courses enregistrées par les livreurs eux-mêmes (client pris dans la rue) : 7 derniers jours, sur la page Commandes.
+  router.get("/orders/driver-rides", async (_req, res) => {
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    const rides = await prisma.zedRide.findMany({
+      where: { source: "DRIVER", createdAt: { gte: since } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        landmark: true,
+        destination: true,
+        stops: true,
+        quotedPrice: true,
+        price: true,
+        createdAt: true,
+        completedAt: true,
+        customer: { select: { name: true, phone: true } },
+        driver: { select: { name: true, phone: true } },
+      },
+    });
+    res.json(rides);
+  });
+
   return router;
 }

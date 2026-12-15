@@ -97,8 +97,13 @@ test("le gérant range ses suppléments et rend l'accompagnement obligatoire", a
   await row.getByLabel(/Accompagnement · Alloco/).click();
   await expect(row.getByLabel(/Accompagnement · Alloco/)).toBeChecked();
   await expect(row.getByLabel(/Boissons · Coca Cola/)).toBeDisabled();
-  await row.getByLabel("Accompagnement : choix obligatoire").click();
-  await expect(row.getByLabel("Accompagnement : choix obligatoire")).toBeChecked();
+  // Règles de la rubrique : obligatoire, un seul choix.
+  await row.getByLabel("Accompagnement : obligatoire ou facultatif").selectOption("required");
+  await row.getByLabel("Accompagnement : un seul choix ou plusieurs").selectOption("single");
+  const saved = owner.waitForResponse((r) => r.request().method() === "PATCH" && /\/items\//.test(r.url()) && r.ok());
+  await row.getByRole("button", { name: "Enregistrer les règles" }).click();
+  await saved;
+  await expect(row.getByLabel("Accompagnement : obligatoire ou facultatif")).toHaveValue("required");
   await owner.screenshot({ path: shots("2-back-office"), fullPage: true });
 
   const customer = await actor();

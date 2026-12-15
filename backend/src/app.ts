@@ -134,6 +134,9 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use([...loginRoutes, ...otpRoutes], limitFor(["POST"], limits.ipBurst));
   app.use(loginRoutes, limitFor(["POST"], limits.login, ipAndAccount));
   app.use(otpRoutes, limitFor(["POST"], limits.otp, ipAndAccount));
+  // Inscriptions en ligne des livreurs indépendants et des conducteurs Zed : code SMS puis dossier, mêmes limites.
+  const signupRoutes = ["/api/livreur/signup", "/api/livreur/zed/signup"];
+  app.use(signupRoutes, limitFor(["POST"], limits.ipBurst), limitFor(["POST"], limits.otp, ipAndAccount));
   // Suivi par code : empêche de parcourir les codes de commande.
   // Écran du bureau : un code d'appairage demandé par une adresse, en rafale au plus.
   app.use("/api/screen/pair", limitFor(["POST"], limits.ipBurst));
@@ -144,8 +147,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/places", limitFor(["GET"], limits.lookup));
   // Liens de position envoyés aux destinataires de colis.
   app.use(["/api/position", "/api/location-requests"], limitFor(["GET", "POST"], limits.lookup));
-  // Formulaires publics : commandes et colis. Restaurants et livreurs ne s'inscrivent plus en ligne :
-  // leurs comptes sont créés dans l'admin.
+  // Formulaires publics : commandes et colis. Les restaurants ne s'inscrivent plus en ligne : leurs comptes sont
+  // créés dans l'admin. Les livreurs s'inscrivent en ligne (limites ci-dessus).
   app.use(["/api/orders", "/api/parcels", "/api/maps-link"], limitFor(["POST"], limits.forms));
   app.use("/api/shops", limitFor(["POST"], limits.forms));
   // Liens de prospection (/terrain/<jeton>) : fiches et comptes créés sur le terrain.

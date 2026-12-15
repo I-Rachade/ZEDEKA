@@ -17,12 +17,14 @@ export async function priceParcel(
   drop: Point | null,
   _category: { surcharge: number; perKgFee: number },
   _weightKg: number,
+  // Retrait programmé : le supplément de nuit ou de week-end est celui de l'heure du retrait.
+  pickupAt?: Date | null,
 ) {
   const zoneId = (drop && (await zoneForPoint(prisma, drop))) || PARCEL_ZONE_ID;
   if (zoneId === PARCEL_ZONE_ID) await prisma.zone.upsert({ where: { id: PARCEL_ZONE_ID }, update: {}, create: { id: PARCEL_ZONE_ID, name: "Zone à déterminer", pricing: "DISTANCE", deliveryFee: 0, active: false } });
   const km = await parcelRoadKm(pickup, { latitude: drop?.latitude ?? null, longitude: drop?.longitude ?? null });
   const priceZone = zoneId === PARCEL_ZONE_ID ? null : await prisma.zone.findUnique({ where: { id: zoneId }, select: { id: true, name: true, deliveryFee: true } });
-  return { zoneId, zoneName: priceZone?.name ?? "", km, byZone: false, fee: parcelDeliveryFee(settings, km), extraFee: 0 };
+  return { zoneId, zoneName: priceZone?.name ?? "", km, byZone: false, fee: parcelDeliveryFee(settings, km, pickupAt ?? new Date()), extraFee: 0 };
 }
 
 // Total d'une commande, ce que le livreur encaisse en espèces à la livraison. Colis d'un marchand dont il paie

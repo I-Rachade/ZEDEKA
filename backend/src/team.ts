@@ -40,6 +40,8 @@ export function managerMay(method: string, path: string): boolean {
   if (/^\/crm(\/|$)/.test(path)) return true;
   // Envois groupés WhatsApp : la managerin prépare et fait les essais ; seul le directeur valide (voir la route).
   if (/^\/broadcasts(\/|$)/.test(path)) return true;
+  // Remboursements dus aux clients : la managerin les fait et les marque (audit du 15 décembre 2026).
+  if (/^\/refunds(\/|$)/.test(path)) return true;
   return dispatcherMay(method, path);
 }
 
@@ -48,9 +50,25 @@ export function managerMay(method: string, path: string): boolean {
 // crée des comptes, attribue les rôles et change le back-office : réglages, zones, catégories de colis
 // (tarifs) et finances (encaissements, versements).
 // Ressources humaines et comptabilité : l'adjoint les consulte, sans les modifier (salaires et argent).
-const DIRECTOR_WRITE_ONLY = /^\/(team|settings|zones|parcel-categories|finance|promos|services|hr|accounting|screens)(\/|$)/;
+// Audit du 15 décembre 2026 : l'argent des livreurs et des clients aussi (Zedeka+, sponsors, défis, leasing,
+// financement, frais et abonnements d'un livreur, factures payées des entreprises). Les champs d'argent d'un
+// restaurant ou d'un marchand (numéro de reversement, commission, abonnement) sont gardés dans leurs routes.
+const DIRECTOR_WRITE_ONLY = /^\/(team|settings|zones|parcel-categories|finance|promos|services|hr|accounting|screens|plus|sponsors|challenges|leases|lease-payments|rider-finance)(\/|$)/;
+const DIRECTOR_WRITE_ONLY_PATHS = [/^\/drivers\/[^/]+\/(fee|subscriptions)(\/|$)/, /^\/companies\/[^/]+\/invoices\/[^/]+\/paid$/];
 export function deputyMay(method: string, path: string): boolean {
-  return method === "GET" || !DIRECTOR_WRITE_ONLY.test(path);
+  if (method === "GET") return true;
+  return !DIRECTOR_WRITE_ONLY.test(path) && !DIRECTOR_WRITE_ONLY_PATHS.some((re) => re.test(path));
+}
+
+// Champs d'argent d'un restaurant ou d'un marchand que seul le directeur change (audit du 15 décembre 2026).
+export const DIRECTOR_RESTAURANT_FIELDS = ["payoutPhone", "commissionRate", "subscriptionFee"] as const;
+// Le palier change le prix de l'abonnement : il reste aussi au directeur.
+export const DIRECTOR_RESTAURANT_MONEY_FIELDS = [...DIRECTOR_RESTAURANT_FIELDS, "plan"] as const;
+// Marchand : l'admin ne change pas son numéro de reversement (il le saisit dans son appli) ; le tarif du live, oui.
+export const DIRECTOR_MERCHANT_FIELDS = ["payoutPhone", "liveFeeMode", "liveCommissionRate", "liveMonthlyFee"] as const;
+// Noms des champs réservés présents dans le corps et différents de la valeur actuelle.
+export function lockedFieldsChanged(body: Record<string, unknown>, current: Record<string, unknown>, fields: readonly string[]): string[] {
+  return fields.filter((f) => body[f] !== undefined && body[f] !== current[f]);
 }
 
 // Écrans communs à tous les comptes : qui je suis, compteurs du menu (réduits au rôle, voir /nav),
@@ -75,6 +93,8 @@ export function hrMay(method: string, path: string): boolean {
 // ni équipe, ni fiches des employés (seulement les bulletins de paie à payer).
 const ACCOUNTANT_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["ANY", /^\/(accounting|finance)(\/|$)/],
+  // Remboursements dus aux clients : en lecture (la route réserve le marquage à la direction et aux managerins).
+  ["GET", /^\/refunds$/],
   ["GET", /^\/report$/],
   // Indicateurs (KPI) : revenus, abonnements et volume, en lecture.
   ["GET", /^\/kpi$/],

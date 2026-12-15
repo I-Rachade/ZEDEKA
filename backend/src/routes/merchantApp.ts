@@ -1,4 +1,5 @@
 import { type Response, Router } from "express";
+import { afterCancelled } from "../orderFlow.js";
 import { issueLiveTicket } from "../live.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -740,6 +741,8 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
         });
       return;
     }
+    // Propositions faites aux livreurs retirées (et stock rendu s'il y en a).
+    await afterCancelled(prisma, o.id, now);
     await prisma.driverAssignment.updateMany({
       where: { orderId: o.id, status: { in: ["SENT", "ACCEPTED"] } },
       data: { status: "WITHDRAWN", respondedAt: now },

@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
+import { issueToken } from "./auth.js";
 import { locationLink } from "./locationRequest.js";
 
 // Repas livré à un point (position, carte, lien Google Maps, ou position partagée par la personne livrée),
@@ -49,6 +50,7 @@ function db(settings: Record<string, unknown> = {}, restaurantOverrides: Record<
       findFirst: async ({ where }: { where: Record<string, unknown> }) => state.requests.find((r) => match(r, where)) ?? null,
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => Object.assign(state.requests.find((x) => x.id === where.id)!, data),
     },
+    customer: { findUnique: async () => ({ deletedAt: null, sessionsValidFrom: null }) },
     order: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const o = { id: `o${state.orders.length + 1}`, ...data };
@@ -88,10 +90,35 @@ describe("adresse de livraison des repas", () => {
     expect(state.orders[0]).toMatchObject({ zoneId: "z-adidogome", distanceKm: 3.4, deliveryFee: 500 });
   });
 
+  it("livraison offerte refusée sur une commande facturée à l'entreprise (audit du 15 décembre 2026)", async () => {
+    const secret = "b".repeat(64);
+    const { app, state } = db({}, {}, zoneList, { adminPassword: "un-mot-de-passe-solide", adminSecret: secret });
+    const token = issueToken(secret, Date.now(), "customer", "c1", 60_000);
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...order, latitude: 6.1475, longitude: 1.2125, useFreeDelivery: true, companyId: "co1" })
+      .expect(400);
+    expect(res.body.error).toBe("La livraison offerte ne vaut pas pour une commande facturée à l'entreprise");
+    expect(state.orders).toHaveLength(0);
+  });
+
+  // Audit du 15 décembre 2026 : distance maximale des Réglages (foodMaxKm).
+  it("refuse la livraison d'un repas au-delà de la distance maximale, avec un message clair", async () => {
+    const { app, state } = db({ foodMaxKm: 3 });
+    const res = await request(app).post("/api/orders").send({ ...order, latitude: 6.1475, longitude: 1.2125 }).expect(400);
+    expect(res.body.error).toMatch(/^Trop loin pour la livraison : ce restaurant livre jusqu'à 3 km, vous êtes à 3,4 km/);
+    expect(state.orders).toHaveLength(0);
+    const fee = await request(app).get("/api/restaurants/chez-ama/delivery-fee?latitude=6.1475&longitude=1.2125").expect(200);
+    expect(fee.body).toMatchObject({ tooFar: true, maxKm: 3 });
+    // Assez proche : acceptée.
+    await request(db({ foodMaxKm: 5 }).app).post("/api/orders").send({ ...order, latitude: 6.1475, longitude: 1.2125 }).expect(201);
+  });
+
   it("donne à l'avance les frais exacts jusqu'à la position du client (page du restaurant, caisse)", async () => {
     const { app } = db();
     const res = await request(app).get("/api/restaurants/chez-ama/delivery-fee?latitude=6.1475&longitude=1.2125").expect(200);
-    expect(res.body).toEqual({ distanceKm: 3.4, deliveryFee: 550 });
+    expect(res.body).toEqual({ distanceKm: 3.4, deliveryFee: 550, tooFar: false, maxKm: null });
     await request(app).get("/api/restaurants/chez-ama/delivery-fee").expect(400);
   });
 

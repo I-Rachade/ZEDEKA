@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { Notifier, PushPayload } from "./notify.js";
 import { OPEN } from "./orderFlow.js";
 import { normalizeCode } from "./pricing.js";
-import { RECEIPT_KEY_HEADER, receiptAllowed } from "./receipt.js";
+import { RECEIPT_KEY_HEADER } from "./receipt.js";
+import { ownsOrder } from "./receiptAccess.js";
 import { linkedCustomerId } from "./routes/customer.js";
 import { firstError } from "./util.js";
 
@@ -136,7 +137,7 @@ export function customerChatRouter(prisma: PrismaClient, config: { secret: strin
     });
     if (!order) throw new ChatError(404, "Conversation introuvable");
     const customerId = order.customerId ? await linkedCustomerId(prisma, req, config.secret) : null;
-    if (!receiptAllowed(order, customerId, req.get(RECEIPT_KEY_HEADER))) throw new ChatError(404, "Conversation introuvable");
+    if (!ownsOrder(order, customerId, req.get(RECEIPT_KEY_HEADER))) throw new ChatError(404, "Conversation introuvable");
     // Sur place ou à emporter : pas de livreur, pas de conversation.
     if (order.fulfillment === "PICKUP" || order.tableNumber != null) throw new ChatError(404, "Conversation introuvable");
     return order;

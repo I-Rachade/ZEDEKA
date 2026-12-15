@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
 import { fedapayProvider, signFedapay } from "./fedapay.js";
 import { type CollectStatus, type PaymentProvider, ProviderError, type TransferStatus } from "./provider.js";
-import { applyCollect, PAYMENT_WINDOW_MS, startPayment, startTransfer, sweepPayments } from "./service.js";
+import { abandonTransfer, applyCollect, markRefundDue, PAYMENT_WINDOW_MS, startPayment, startTransfer, sweepPayments } from "./service.js";
+import { newReceiptKey } from "../receipt.js";
 
 type Row = Record<string, unknown> & { id: string };
 
@@ -26,13 +27,13 @@ function match(row: Row, where: Record<string, unknown> = {}, db?: Db): boolean 
     return v === cond;
   });
 }
-type Db = Record<"order" | "mobilePayment" | "mobileTransfer" | "restaurantSettlement" | "settings", Row[]>;
+type Db = Record<"order" | "mobilePayment" | "mobileTransfer" | "restaurantSettlement" | "settings" | "orderRefund", Row[]>;
 
 function fakePrisma(db: Db) {
   let n = 0;
   const table = (name: keyof Db) => ({
     findUnique: async ({ where, include }: { where: Row; include?: Record<string, unknown> }) => {
-      const row = db[name].find((r) => r.id === where.id || (where.code && r.code === where.code));
+      const row = db[name].find((r) => (where.id !== undefined && r.id === where.id) || (where.code && r.code === where.code) || (where.orderId !== undefined && r.orderId === where.orderId));
       if (!row) return null;
       const out: Row = { ...row };
       if (include?.order) out.order = db.order.find((o) => o.id === row.orderId);
@@ -49,7 +50,11 @@ function fakePrisma(db: Db) {
       db[name].push(row);
       return row;
     },
-    update: async ({ where, data }: { where: Row; data: Record<string, unknown> }) => Object.assign(db[name].find((r) => r.id === where.id)!, data),
+    update: async ({ where, data }: { where: Row; data: Record<string, unknown> }) => {
+      const row = db[name].find((r) => (where.id !== undefined ? r.id === where.id : r.orderId === where.orderId))!;
+      for (const [k, v] of Object.entries(data)) row[k] = v && typeof v === "object" && "increment" in (v as object) ? Number(row[k]) + (v as { increment: number }).increment : v;
+      return row;
+    },
     updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
       const rows = db[name].filter((r) => match(r, where, db));
       rows.forEach((r) => Object.assign(r, data));
@@ -61,12 +66,13 @@ function fakePrisma(db: Db) {
     mobilePayment: table("mobilePayment"),
     mobileTransfer: table("mobileTransfer"),
     restaurantSettlement: table("restaurantSettlement"),
+    orderRefund: table("orderRefund"),
     settings: { findUnique: async () => db.settings[0], upsert: async () => db.settings[0], findFirst: async () => db.settings[0] },
     customer: { findUnique: async () => null },
   } as unknown as PrismaClient;
 }
 
-function fakeProvider(state: { collect: CollectStatus; transfer: TransferStatus; fail?: boolean }) {
+function fakeProvider(state: { collect: CollectStatus; transfer: TransferStatus; fail?: boolean; startFails?: "timeout" | "refused" }) {
   const sent: string[] = [];
   const p: PaymentProvider = {
     name: "fedapay",
@@ -79,7 +85,11 @@ function fakeProvider(state: { collect: CollectStatus; transfer: TransferStatus;
     collectStatus: async () => state.collect,
     transfer: async (i) => {
       sent.push(`payout:${i.phone}:${i.amount}`);
-      return { providerRef: `P${sent.length}`, status: "PENDING" };
+      const ref = `P${sent.length}`;
+      await i.onCreated?.(ref);
+      if (state.startFails === "timeout") throw new ProviderError("FedaPay injoignable", { definite: false, providerRef: ref });
+      if (state.startFails === "refused") throw new ProviderError("Solde insuffisant", { definite: true, providerRef: ref });
+      return { providerRef: ref, status: "PENDING" };
     },
     transferStatus: async (ref) => ({ providerRef: ref, status: state.transfer }),
     parseWebhook: fedapayProvider({ secretKey: "k", webhookSecret: "wh", live: false }).parseWebhook,
@@ -91,7 +101,7 @@ const order = (over: Partial<Row> = {}): Row => ({
   id: "o1", code: "ZD-AAAA", total: 4500, status: "PENDING", paymentMethod: "MOBILE_MONEY", paymentStatus: "UNPAID", customerName: "Ama", customerPhone: "+22890112233",
   customerId: null, receiptKeyHash: null, restaurantId: "r1", createdAt: new Date(), ...over,
 });
-const emptyDb = (): Db => ({ order: [], mobilePayment: [], mobileTransfer: [], restaurantSettlement: [], settings: [{ id: "default", mobileMoneyEnabled: true }] });
+const emptyDb = (): Db => ({ order: [], mobilePayment: [], mobileTransfer: [], restaurantSettlement: [], orderRefund: [], settings: [{ id: "default", mobileMoneyEnabled: true }] });
 
 describe("paiement d'une commande", () => {
   it("demande envoyée, puis payée à la confirmation", async () => {
@@ -149,7 +159,7 @@ describe("paiement d'une commande", () => {
 describe("versements", () => {
   it("relevé versé : réglé seulement quand le versement est envoyé", async () => {
     const db = emptyDb();
-    db.restaurantSettlement.push({ id: "s1", amountDue: 52000, paidAt: null });
+    db.restaurantSettlement.push({ id: "s1", amountDue: 52000, paidAt: null, transferLockedAt: null });
     const prisma = fakePrisma(db);
     const state = { collect: "PENDING" as CollectStatus, transfer: "PENDING" as TransferStatus };
     const { p, sent } = fakeProvider(state);
@@ -164,18 +174,103 @@ describe("versements", () => {
   });
 });
 
+describe("versements : un seul à la fois, état inconnu (audit du 15 décembre 2026)", () => {
+  const input = { kind: "RESTAURANT" as const, settlementId: "s1", phone: "+22890112233", name: "Chez Ama", amount: 52000, network: "MIXX" as const, createdBy: "Rachade" };
+  const withSettlement = () => {
+    const db = emptyDb();
+    db.restaurantSettlement.push({ id: "s1", amountDue: 52000, paidAt: null, transferLockedAt: null });
+    return db;
+  };
+
+  it("deux demandes en même temps : un seul versement part", async () => {
+    const db = withSettlement();
+    const prisma = fakePrisma(db);
+    const { p, sent } = fakeProvider({ collect: "PENDING", transfer: "PENDING" });
+    const results = await Promise.allSettled([startTransfer(prisma, p, input), startTransfer(prisma, p, input)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+    expect(db.restaurantSettlement[0].transferLockedAt).toBeInstanceOf(Date);
+    await expect(startTransfer(prisma, p, input)).rejects.toThrow("déjà en cours");
+  });
+
+  it("envoi sans réponse après la création : état inconnu, référence gardée, relevé bloqué ; la vérification tranche", async () => {
+    const db = withSettlement();
+    const prisma = fakePrisma(db);
+    const state = { collect: "PENDING" as CollectStatus, transfer: "PENDING" as TransferStatus, startFails: "timeout" as "timeout" | undefined };
+    const { p, sent } = fakeProvider(state);
+    await expect(startTransfer(prisma, p, input)).rejects.toThrow("peut-être envoyé");
+    expect(db.mobileTransfer[0]).toMatchObject({ status: "UNKNOWN", providerRef: "P1" });
+    state.startFails = undefined;
+    await expect(startTransfer(prisma, p, input)).rejects.toThrow("déjà en cours");
+    expect(sent).toHaveLength(1);
+    state.transfer = "SENT";
+    await sweepPayments(prisma, p, null);
+    expect(db.mobileTransfer[0].status).toBe("SENT");
+    expect(db.restaurantSettlement[0].paidAt).toBeInstanceOf(Date);
+  });
+
+  it("refus net du fournisseur : échec, relevé libéré pour un nouveau versement", async () => {
+    const db = withSettlement();
+    const prisma = fakePrisma(db);
+    const state = { collect: "PENDING" as CollectStatus, transfer: "PENDING" as TransferStatus, startFails: "refused" as "refused" | undefined };
+    const { p } = fakeProvider(state);
+    await expect(startTransfer(prisma, p, input)).rejects.toThrow("Solde insuffisant");
+    expect(db.mobileTransfer[0]).toMatchObject({ status: "FAILED", providerRef: "P1" });
+    expect(db.restaurantSettlement[0].transferLockedAt).toBeNull();
+    state.startFails = undefined;
+    await startTransfer(prisma, p, input);
+    expect(db.mobileTransfer[1].status).toBe("PENDING");
+  });
+
+  it("le directeur clôt un versement inconnu vérifié pas parti : relevé libéré", async () => {
+    const db = withSettlement();
+    const prisma = fakePrisma(db);
+    const { p } = fakeProvider({ collect: "PENDING", transfer: "PENDING", startFails: "timeout" });
+    await expect(startTransfer(prisma, p, input)).rejects.toThrow();
+    await abandonTransfer(prisma, db.mobileTransfer[0].id, "Rachade", "absent du compte FedaPay");
+    expect(db.mobileTransfer[0].status).toBe("FAILED");
+    expect(db.restaurantSettlement[0].transferLockedAt).toBeNull();
+    await expect(abandonTransfer(prisma, db.mobileTransfer[0].id, "Rachade", "encore")).rejects.toThrow("état inconnu");
+  });
+
+  it("verrou laissé par une demande interrompue : repris après 10 minutes", async () => {
+    const db = withSettlement();
+    db.restaurantSettlement[0].transferLockedAt = new Date(Date.now() - 11 * 60_000);
+    const { p, sent } = fakeProvider({ collect: "PENDING", transfer: "PENDING" });
+    await startTransfer(fakePrisma(db), p, input);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe("remboursements dus (audit du 15 décembre 2026)", () => {
+  it("commande annulée puis payée : remboursement noté, une seule fois par paiement", async () => {
+    const db = emptyDb();
+    db.order.push(order({ status: "CANCELLED" }));
+    db.mobilePayment.push({ id: "p1", orderId: "o1", status: "PENDING", amount: 4500, network: "MIXX", createdAt: new Date() });
+    await applyCollect(fakePrisma(db), null, "p1", "APPROVED");
+    expect(db.orderRefund).toHaveLength(1);
+    expect(db.orderRefund[0]).toMatchObject({ orderId: "o1", amount: 4500 });
+    expect(db.orderRefund[0].dueAt).toBeInstanceOf(Date);
+    await markRefundDue(fakePrisma(db), "o1", 500, "Commande modifiée");
+    expect(db.orderRefund[0].amount).toBe(5000);
+  });
+});
+
 describe("routes", () => {
   it("le client paie depuis le suivi ; la notification signée marque la commande payée", async () => {
     const db = emptyDb();
-    db.order.push(order());
+    // Commande sans compte : payée depuis le téléphone qui a la clé du reçu (audit du 15 décembre 2026).
+    const receipt = newReceiptKey();
+    db.order.push(order({ receiptKeyHash: receipt.hash }));
     const prisma = fakePrisma(db);
     const state = { collect: "PENDING" as CollectStatus, transfer: "PENDING" as TransferStatus };
     const { p } = fakeProvider(state);
     const app = createApp(prisma, { frontendOrigin: "https://zedeka.example", zedekaWhatsapp: "", payments: p });
 
     expect((await request(app).get("/api/payments/options").expect(200)).body).toMatchObject({ enabled: true, test: true });
-    await request(app).post("/api/orders/ZD-AAAA/pay").send({ phone: "123", network: "MIXX" }).expect(400);
-    const r = await request(app).post("/api/orders/ZD-AAAA/pay").send({ phone: "90 11 22 33", network: "MIXX" }).expect(201);
+    await request(app).post("/api/orders/ZD-AAAA/pay").send({ phone: "90 11 22 33", network: "MIXX" }).expect(403);
+    await request(app).post("/api/orders/ZD-AAAA/pay").set("x-receipt-key", receipt.key).send({ phone: "123", network: "MIXX" }).expect(400);
+    const r = await request(app).post("/api/orders/ZD-AAAA/pay").set("x-receipt-key", receipt.key).send({ phone: "90 11 22 33", network: "MIXX" }).expect(201);
     expect(r.body).toMatchObject({ status: "PENDING", phone: "+22890112233", amount: 4500 });
 
     const body = JSON.stringify({ name: "transaction.approved", entity: { id: "T1" } });
@@ -188,7 +283,7 @@ describe("routes", () => {
       .send(body)
       .expect(200);
     expect(db.order[0].paymentStatus).toBe("PAID");
-    const status = await request(app).get("/api/orders/ZD-AAAA/payment").expect(200);
+    const status = await request(app).get("/api/orders/ZD-AAAA/payment").set("x-receipt-key", receipt.key).expect(200);
     expect(status.body).toMatchObject({ paid: true, last: { status: "APPROVED" } });
   });
 

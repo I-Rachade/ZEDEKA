@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { askConfirm } from "@/components/AlertDialog";
 import { fcfa } from "@/lib/api";
-import { adminFetch, formatTime } from "@/lib/admin";
+import { adminFetch, formatTime, roleOf, useStaff } from "@/lib/admin";
 import { button, buttonGhost, Card, input, Loading } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
 import { useT } from "@/lib/i18n/client";
 
 type Network = "MIXX" | "FLOOZ";
-type Transfer = { id: string; kind: "RESTAURANT" | "DRIVER"; name: string; phone: string; network: Network; amount: number; status: "PENDING" | "SENT" | "FAILED"; failure: string | null; note: string | null; createdBy: string; createdAt: string };
+type Transfer = { id: string; kind: "RESTAURANT" | "DRIVER"; name: string; phone: string; network: Network; amount: number; status: "PENDING" | "SENT" | "FAILED" | "UNKNOWN"; failure: string | null; note: string | null; createdBy: string; createdAt: string };
 type Payment = { id: string; orderCode: string; phone: string; network: Network; amount: number; status: string; createdAt: string };
 type MobileState = { configured: boolean; live: boolean; transfers: Transfer[]; payments: Payment[] };
 type Driver = { id: string; name: string; phone: string };
@@ -22,6 +23,9 @@ export function MobileMoneyCard({ drivers }: { drivers: Driver[] }) {
   const action = useAction();
   const t = useT();
   const [form, setForm] = useState({ driverId: "", amount: "", network: "" as Network | "", note: "" });
+  // Clé du versement en préparation (audit du 15 décembre 2026) : un double clic ou un renvoi ne verse pas deux fois.
+  const [payKey, setPayKey] = useState(() => crypto.randomUUID());
+  const director = roleOf(useStaff()) === "DIRECTOR";
 
   if (!data.data) return <Card title="Mobile money">{data.error ? <p className="text-sm text-red-700">{data.error}</p> : <Loading />}</Card>;
   const { configured, live, transfers, payments } = data.data;
@@ -29,11 +33,18 @@ export function MobileMoneyCard({ drivers }: { drivers: Driver[] }) {
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     action.run(async () => {
-      await adminFetch(`/finance/mobile/drivers/${form.driverId}/transfer`, {
-        method: "POST",
-        body: { amount: Number(form.amount), note: form.note, ...(form.network ? { network: form.network } : {}) },
-      });
+      const body = { amount: Number(form.amount), note: form.note, idempotencyKey: payKey, ...(form.network ? { network: form.network } : {}) };
+      const url = `/finance/mobile/drivers/${form.driverId}/transfer`;
+      try {
+        await adminFetch(url, { method: "POST", body });
+      } catch (err) {
+        // Même livreur, même montant il y a moins de 10 minutes : on demande avant de verser encore.
+        if (!(err instanceof Error) || !err.message.includes("confirmez")) throw err;
+        if (!(await askConfirm(err.message, t("Verser encore")))) return;
+        await adminFetch(url, { method: "POST", body: { ...body, confirm: true } });
+      }
       setForm({ driverId: "", amount: "", network: "", note: "" });
+      setPayKey(crypto.randomUUID());
       await data.reload();
     });
   };
@@ -43,7 +54,16 @@ export function MobileMoneyCard({ drivers }: { drivers: Driver[] }) {
       await data.reload();
     });
 
-  const statusLabel = (s: Transfer["status"]) => (s === "SENT" ? t("Envoyé") : s === "FAILED" ? t("Échoué") : t("En cours"));
+  // Versement à l'état inconnu, vérifié sur le compte FedaPay : pas parti. Le relevé peut être versé à nouveau.
+  const abandon = (id: string) =>
+    action.run(async () => {
+      const reason = window.prompt(t("Qu'avez-vous vérifié sur le compte FedaPay ? (le versement n'est pas parti)"));
+      if (!reason) return;
+      await adminFetch(`/finance/mobile/transfers/${id}/abandon`, { method: "POST", body: { reason } });
+      await data.reload();
+    });
+
+  const statusLabel = (s: Transfer["status"]) => (s === "SENT" ? t("Envoyé") : s === "FAILED" ? t("Échoué") : s === "UNKNOWN" ? t("État inconnu") : t("En cours"));
 
   return (
     <Card title="Mobile money">
@@ -95,10 +115,15 @@ export function MobileMoneyCard({ drivers }: { drivers: Driver[] }) {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <span className={tr.status === "SENT" ? "text-emerald-700" : tr.status === "FAILED" ? "text-red-700" : "text-amber-700"}>{statusLabel(tr.status)}</span>
-                {tr.status === "PENDING" && (
+                <span className={tr.status === "SENT" ? "text-emerald-700" : tr.status === "FAILED" || tr.status === "UNKNOWN" ? "text-red-700" : "text-amber-700"}>{statusLabel(tr.status)}</span>
+                {(tr.status === "PENDING" || tr.status === "UNKNOWN") && (
                   <button onClick={() => refresh(tr.id)} className={buttonGhost}>
                     {t("Vérifier")}
+                  </button>
+                )}
+                {tr.status === "UNKNOWN" && director && (
+                  <button onClick={() => abandon(tr.id)} className={buttonGhost}>
+                    {t("Pas parti")}
                   </button>
                 )}
               </div>

@@ -2,16 +2,21 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { issueToken, requireAdmin, requireUser } from "../lib/auth";
-import { hashPassword, passwordProblems, randomToken, verifyJwt, verifyPassword } from "../lib/crypto";
+import { hashPassword, passwordProblems, randomToken, safeEqual, verifyJwt, verifyPassword } from "../lib/crypto";
 import { createCommand, lastLocations } from "../lib/services";
 import { agoIso, audit, clientIp, HttpError, openAlert } from "../lib/util";
 
 export const authRoutes = new Hono<AppEnv>();
 
+const LOCKOUT_WINDOW_MS = 15 * 60_000;
+const MAX_FAILS_PER_IP = 5;
+const MAX_FAILS_PER_ACCOUNT = 50;
+
 /** Première installation : crée le compte administrateur initial (une seule fois). */
 authRoutes.post("/setup", async (c) => {
   const body = await c.req.json<{ setup_token: string; email: string; name: string; password: string }>();
-  if (!c.env.SETUP_TOKEN || body.setup_token !== c.env.SETUP_TOKEN) throw new HttpError(403, "Jeton d'installation invalide");
+  // Comparaison en temps constant (audit du 15 décembre 2026).
+  if (!c.env.SETUP_TOKEN || typeof body.setup_token !== "string" || !(await safeEqual(body.setup_token, c.env.SETUP_TOKEN))) throw new HttpError(403, "Jeton d'installation invalide");
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
   if (count!.n > 0) throw new HttpError(409, "La plateforme est déjà initialisée");
   const problems = passwordProblems(body.password);
@@ -25,13 +30,19 @@ authRoutes.post("/setup", async (c) => {
 authRoutes.post("/auth/login", async (c) => {
   const { email, password } = await c.req.json<{ email: string; password: string }>();
   const mail = (email ?? "").toLowerCase();
-  // Anti force brute : 5 échecs en 15 minutes bloquent le compte temporairement
-  const fails = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE actor = ? AND action = 'connexion_echouee' AND at > ?")
-    .bind(mail, agoIso(15 * 60_000)).first<{ n: number }>();
-  if (fails!.n >= 5) throw new HttpError(429, "Trop de tentatives, réessayez dans 15 minutes");
+  // Anti force brute (audit du 15 décembre 2026) : 5 échecs en 15 minutes pour ce compte depuis cette adresse IP
+  // bloquent cette adresse ; un tiers ne peut plus bloquer le compte depuis ailleurs. Au-delà de 50 échecs toutes
+  // adresses confondues (attaque répartie), le compte est bloqué 15 minutes.
+  const ip = clientIp(c);
+  const since = agoIso(LOCKOUT_WINDOW_MS);
+  const [fromHere, everywhere] = await Promise.all([
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE actor = ? AND ip = ? AND action = 'connexion_echouee' AND at > ?").bind(mail, ip, since).first<{ n: number }>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE actor = ? AND action = 'connexion_echouee' AND at > ?").bind(mail, since).first<{ n: number }>(),
+  ]);
+  if (fromHere!.n >= MAX_FAILS_PER_IP || everywhere!.n >= MAX_FAILS_PER_ACCOUNT) throw new HttpError(429, "Trop de tentatives, réessayez dans 15 minutes");
   const user = await c.env.DB.prepare("SELECT * FROM users WHERE email = ? AND active = 1").bind(mail).first<any>();
   if (!user || !(await verifyPassword(password ?? "", user.password_hash))) {
-    await audit(c.env, mail, "connexion_echouee", "", "", clientIp(c));
+    await audit(c.env, mail, "connexion_echouee", "", "", ip);
     throw new HttpError(401, "Identifiants incorrects");
   }
   await audit(c.env, mail, "connexion", "", "", clientIp(c));

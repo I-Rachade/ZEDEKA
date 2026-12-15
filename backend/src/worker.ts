@@ -3,7 +3,7 @@ import { env, waitUntil } from "cloudflare:workers";
 import { httpServerHandler } from "cloudflare:node";
 import { internalRequest } from "./internalRequest.js";
 import { adminAccess } from "./access.js";
-import { escalateUnanswered } from "./alerts.js";
+import { escalateUnanswered, watchStuckOrders } from "./alerts.js";
 import { remindTableCalls } from "./tableCalls.js";
 import { createApp } from "./app.js";
 import { createPrisma } from "./db.js";
@@ -18,6 +18,7 @@ import { autoDispatch } from "./autoDispatch.js";
 import { favoriteDispatch } from "./favorites.js";
 import { runScheduledPickups } from "./scheduledPickup.js";
 import { runPlannedMeals } from "./plannedMeals.js";
+import { closeExpiredGroups } from "./routes/companyRoutes.js";
 import { remindLeases } from "./lease.js";
 import { remindCashRemit } from "./cashRemit.js";
 import { chargeStorage } from "./logistics.js";
@@ -391,6 +392,8 @@ export default {
       new Date(controller.scheduledTime).getUTCHours() === 7 && minute === 0 ? retryAuditWithoutReport().catch(cronFailed("bilan quotidien")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 5 && minute === 30 ? dispatchReport().catch(cronFailed("rapport du dépôt")) : null,
       escalateUnanswered(prisma, notifier).catch(cronFailed("alertes")),
+      // Commandes bloquées (cuisine, sans livreur, pas remise) et repas jamais acceptés annulés (src/alerts.ts).
+      watchStuckOrders(prisma, notifier).catch(cronFailed("commandes bloquées")),
       // Paiements mobile money en attente vérifiés ; commandes non payées après 15 min repassées en espèces.
       payments ? sweepPayments(prisma, payments, notifier).catch(cronFailed("paiements mobile money")) : null,
       remindTableCalls(prisma, notifier).catch(cronFailed("sonnerie de table")),
@@ -409,6 +412,7 @@ export default {
       retryTransient(() => autoOffline(prisma)).catch(cronFailed("hors ligne")),
       // Repas planifiés et formule cantine : commandes créées 60 min avant l'heure (src/plannedMeals.ts).
       runPlannedMeals(prisma, notifier).catch(cronFailed("repas planifiés")),
+      closeExpiredGroups(prisma, notifier).catch(cronFailed("commandes groupées")),
       advanceAllRides(prisma, notifier).catch(cronFailed("zed")),
       retryTransient(() => sweepLocationRequests(prisma)).catch(cronFailed("positions")),
       autoCloseDeliveries(prisma, notifier).catch(cronFailed("clôtures")),

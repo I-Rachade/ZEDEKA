@@ -3,7 +3,7 @@
 // (articles et livraison, en espèces au livreur). Décision de Rachade (12 déc. 2026, 9 h 05) : « Live pour les
 // marchands ». Le colis part du point de ramassage du marchand ; il prépare lui-même les articles.
 import type { PrismaClient } from "@prisma/client";
-import { liveCommission, liveTermsOf, markLiveOrdered, merchantLiveCart, MERCHANT_PREFIX } from "./liveSale.js";
+import { liveBuyerMatches, liveCommission, liveTermsOf, markLiveOrdered, merchantLiveCart, MERCHANT_PREFIX } from "./liveSale.js";
 import { merchantFee, merchantParcelsThisMonth } from "./offers.js";
 import { orderTotal, priceParcel } from "./parcel.js";
 import { formatFcfa } from "./pricing.js";
@@ -53,6 +53,8 @@ export async function placeMerchantLive(
     return { error: (e as Error).message };
   }
   if (!found) return { error: `Panier ${input.code} introuvable ou déjà commandé` };
+  // Panier avec le numéro de l'acheteur : seul ce numéro le commande (audit du 15 décembre 2026).
+  if (!liveBuyerMatches(found.cart.buyerPhone ?? null, input.customerPhone)) return { error: `Le panier ${input.code} est réservé au numéro laissé pendant le live` };
   const categories = await prisma.parcelCategory.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const category = categories.find((c) => /petit/i.test(c.name)) ?? categories[0];
   if (!category) return { error: "Aucune catégorie de colis active" };

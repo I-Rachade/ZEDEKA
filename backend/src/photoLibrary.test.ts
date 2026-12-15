@@ -21,7 +21,12 @@ function fake() {
       if (v && typeof v === "object" && "not" in (v as Row)) return r[k] !== null && r[k] !== undefined;
       return r[k] === v;
     });
+  const settings: { photoSyncKeyHash: string | null } = { photoSyncKeyHash: null };
   const prisma = {
+    settings: {
+      findFirst: async () => settings,
+      upsert: async ({ update }: { update: { photoSyncKeyHash: string } }) => Object.assign(settings, update),
+    },
     photoLibraryItem: {
       findUnique: async ({ where, select }: { where: Row; select?: Row }) => {
         const r = find(where);
@@ -42,13 +47,13 @@ function fake() {
   return { prisma: prisma as unknown as PrismaClient, rows };
 }
 
-function app() {
+function app(role = "DIRECTOR") {
   const { prisma, rows } = fake();
   const files = memoryStore();
   const a = express();
   a.use(express.json());
   a.use((_req, res, next) => {
-    res.locals.staff = { id: "s1", name: "Emefa", role: "DIRECTOR" };
+    res.locals.staff = { id: "s1", name: "Emefa", role };
     next();
   });
   a.use("/api", photoLibrarySyncRouter(prisma, { files, adminSecret: SECRET }));
@@ -137,5 +142,25 @@ describe("bibliothèque photos", () => {
     await request(a).get("/api/plats-edition/autre/bibliotheque?q=poulet").expect(404);
     const media = await request(a).get(`/api/media/photo-library/${rows[0].id}.jpg`).expect(200);
     expect(media.headers["x-robots-tag"]).toContain("noindex");
+  });
+});
+
+describe("bibliothèque photos : clé de synchronisation (audit du 15 décembre 2026)", () => {
+  it("l'ancienne clé marche jusqu'à ce que le directeur en tire une nouvelle, montrée une seule fois", async () => {
+    const { a } = app();
+    await request(a).get("/api/photo-library-sync").set("X-Library-Key", KEY).expect(200);
+    expect((await request(a).get("/api/admin/photo-library/sync-key").expect(200)).body).toMatchObject({ key: KEY, rotated: false });
+    const fresh = (await request(a).post("/api/admin/photo-library/sync-key").expect(200)).body.key as string;
+    expect(fresh).toHaveLength(32);
+    expect(fresh).not.toBe(KEY);
+    await request(a).get("/api/photo-library-sync").set("X-Library-Key", KEY).expect(401);
+    await request(a).get("/api/photo-library-sync").set("X-Library-Key", fresh).expect(200);
+    expect((await request(a).get("/api/admin/photo-library/sync-key").expect(200)).body).toMatchObject({ key: null, rotated: true });
+  });
+
+  it("réservée au directeur", async () => {
+    const { a } = app("DEPUTY");
+    await request(a).get("/api/admin/photo-library/sync-key").expect(403);
+    await request(a).post("/api/admin/photo-library/sync-key").expect(403);
   });
 });

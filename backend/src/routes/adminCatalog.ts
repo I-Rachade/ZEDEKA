@@ -3,7 +3,7 @@ import { Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { hashPin, newPinInput, RESTAURANT_SECRETS, withoutPin } from "../pin.js";
-import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, isDeputy, isDirector } from "../team.js";
+import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, isDeputy, isDirector, lockedFieldsChanged } from "../team.js";
 import { z } from "zod";
 import type { FileStore } from "../storage.js";
 import { rawImage, storeMenuImage } from "./menuImages.js";
@@ -210,6 +210,7 @@ const settingsInput = z.object({
   foodMinFee: z.number().int().min(0).max(1_000_000),
   foodPerKmFee: z.number().int().min(0).max(100_000),
   foodMaxFee: z.number().int().min(0).max(1_000_000),
+  foodMaxKm: z.number().int().min(0).max(200),
   foodPricingMode: z.enum(["GRID", "KM"]),
   parcelPricingMode: z.enum(["GRID", "KM"]),
   zedPricingMode: z.enum(["GRID", "KM"]),
@@ -277,6 +278,13 @@ const settingsInput = z.object({
   driverSubDayPrice: z.number().int().min(0).max(100_000),
   driverSubMonthPrice: z.number().int().min(0).max(1_000_000),
   bagValue: z.number().int().min(0).max(1_000_000),
+  // Commandes bloquées (src/alerts.ts), en minutes. 0 : alerte coupée.
+  stuckPrepGraceMinutes: z.number().int().min(0).max(240),
+  stuckReadyMinutes: z.number().int().min(0).max(240),
+  stuckHandoverMinutes: z.number().int().min(0).max(600),
+  pendingAutoCancelMinutes: z.number().int().min(0).max(240),
+  // Paie : net au-delà duquel le directeur approuve le bulletin (0 : toujours), audit du 15 décembre 2026.
+  payrollApprovalThreshold: z.number().int().min(0).max(100_000_000),
 });
 
 export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigin: string; files?: FileStore } = { frontendOrigin: "" }) {
@@ -409,10 +417,18 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
     "/restaurants/:id",
     write(
       restaurantInput,
-      async (data, id) => {
-        const found = await prisma.restaurant.findUnique({ where: { id }, select: { active: true, latitude: true, longitude: true, deletedAt: true, plan: true, subscriptionFee: true } });
+      async (data, id, res) => {
+        const found = await prisma.restaurant.findUnique({
+          where: { id },
+          select: { active: true, latitude: true, longitude: true, deletedAt: true, plan: true, subscriptionFee: true, payoutPhone: true, commissionRate: true },
+        });
         if (!found || found.deletedAt) throw new HttpError(404, "Restaurant introuvable");
-        const { deletedAt: _deleted, plan: currentPlan, subscriptionFee: currentFee, ...current } = found;
+        // Numéro de reversement, commission, abonnement et palier : directeur seul (audit du 15 décembre 2026).
+        if (!isDirector(res)) {
+          const locked = lockedFieldsChanged(data, found, DIRECTOR_RESTAURANT_MONEY_FIELDS);
+          if (locked.length) throw new HttpError(403, "Numéro de reversement, commission et abonnement : seul le directeur les change");
+        }
+        const { deletedAt: _deleted, plan: currentPlan, subscriptionFee: currentFee, payoutPhone: _phone, commissionRate: _rate, ...current } = found;
         // Nouveau palier : son prix des réglages, sauf si l'équipe a saisi un autre prix dans la même demande.
         if (data.plan && data.plan !== currentPlan && (data.subscriptionFee === undefined || data.subscriptionFee === currentFee)) {
           data.subscriptionFee = planFee(data.plan, await getSettings(prisma));
@@ -721,8 +737,10 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
 
   // --- Réglages ---
 
+  // L'empreinte de la clé de synchronisation des photos ne sort pas (src/photoLibrary.ts).
+  const shownSettings = <T extends { photoSyncKeyHash?: string | null }>({ photoSyncKeyHash: _hash, ...rest }: T) => rest;
   router.get("/settings", async (_req, res) => {
-    res.json(await getSettings(prisma));
+    res.json(shownSettings(await getSettings(prisma)));
   });
   router.patch(
     "/settings",
@@ -732,7 +750,7 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
         await getSettings(prisma);
         const saved = await prisma.settings.update({ where: { id: 1 }, data });
         invalidateServices(); // « Mode Zed » et couleur du bouton : la feuille Services les reprend tout de suite
-        return saved;
+        return shownSettings(saved);
       },
       { partial: true },
     ),

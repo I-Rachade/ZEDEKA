@@ -5,8 +5,8 @@
 // - API 2 (Zedeka → partenaire) : une course Zedeka toujours sans livreur après offerAfterSec est proposée au
 //   partenaire (offerUrl). Un de ses livreurs (qui a coché « Recevoir aussi les commandes Zedeka ») l'accepte et
 //   envoie position et statuts ; Zedeka les montre sur le suivi de son client. Zedeka garde le support client.
-// Le partage de la part prélevée sur la livraison (sharePercent, 50/50) est noté sur le partenaire ; il n'est pas
-// encore calculé ici (relevé à faire avec la comptabilité).
+// Le partage de la part prélevée sur la livraison (sharePercent, 50/50) est noté sur le partenaire ; il concerne
+// l'API 2 et n'est pas calculé ici. Relevé mensuel de l'API 1 : partnerStatement (audit du 15 décembre 2026).
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Order, PartnerOrder, PrismaClient } from "@prisma/client";
 import { cashDue } from "./driver.js";
@@ -202,4 +202,47 @@ export async function runPartnerApi(prisma: PrismaClient, notifier: Notifier, fe
   await releaseExpiredPartnerOrders(prisma, notifier, now);
   await pushPartnerStatuses(prisma, fetcher, now);
   await offerToPartners(prisma, fetcher, now);
+}
+
+// ----- Relevé mensuel d'un partenaire, API 1 (audit du 15 décembre 2026) -----
+// Commandes du partenaire livrées par Zedeka dans le mois : l'argent des articles encaissé par nos livreurs (ou payé
+// en ligne à Zedeka) est dû au partenaire ; les livraisons payées par le marchand (payer SENDER) lui sont facturées.
+// Solde positif : Zedeka doit verser au partenaire ; négatif : le partenaire doit à Zedeka. Aucun versement
+// automatique : la direction règle à la main.
+export type StatementOrder = Pick<Order, "code" | "deliveredAt" | "codAmount" | "cashCollected" | "total" | "deliveryFee" | "extraFee" | "discount" | "payer" | "paymentMethod" | "paymentStatus">;
+
+export function statementLine(o: StatementOrder & { ref?: string | null }) {
+  const delivery = Math.max(0, o.deliveryFee + o.extraFee - o.discount);
+  const recipientPays = o.payer === "RECIPIENT";
+  // Espèces reçues par le livreur (montant déclaré, sinon le total) ; payé en ligne : le total, reçu par Zedeka.
+  const collected = o.paymentMethod === "CASH" ? (o.cashCollected ?? o.total) : o.paymentStatus === "PAID" ? o.total : 0;
+  // Part des articles : ce qui a été encaissé moins la livraison payée par le destinataire.
+  const codOwed = Math.max(0, Math.min(o.codAmount ?? 0, collected - (recipientPays ? delivery : 0)));
+  const feesBilled = recipientPays ? 0 : delivery;
+  return { code: o.code, ref: o.ref ?? null, deliveredAt: o.deliveredAt, codAmount: o.codAmount ?? 0, collected, codOwed, feesBilled, net: codOwed - feesBilled };
+}
+
+export function statementTotals(lines: ReturnType<typeof statementLine>[]) {
+  const sum = (k: "codAmount" | "collected" | "codOwed" | "feesBilled" | "net") => lines.reduce((s, l) => s + l[k], 0);
+  return { orders: lines.length, codAmount: sum("codAmount"), collected: sum("collected"), codOwed: sum("codOwed"), feesBilled: sum("feesBilled"), net: sum("net") };
+}
+
+// month : « AAAA-MM » (mois calendaire, heure de Lomé = UTC).
+export async function partnerStatement(prisma: PrismaClient, partnerId: string, month: string) {
+  const partner = await prisma.apiPartner.findUnique({ where: { id: partnerId }, select: { id: true, name: true, sharePercent: true } });
+  if (!partner) return null;
+  const [y, m] = month.split("-").map(Number);
+  const start = new Date(Date.UTC(y, m - 1, 1));
+  const end = new Date(Date.UTC(y, m, 1));
+  const links = await prisma.partnerOrder.findMany({
+    where: { partnerId, direction: "INBOUND", order: { status: "DELIVERED", deliveredAt: { gte: start, lt: end } } },
+    select: {
+      ref: true,
+      order: { select: { code: true, deliveredAt: true, codAmount: true, cashCollected: true, total: true, deliveryFee: true, extraFee: true, discount: true, payer: true, paymentMethod: true, paymentStatus: true } },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 5000,
+  });
+  const lines = links.map((l) => statementLine({ ...l.order, ref: l.ref }));
+  return { partner, month, lines, totals: statementTotals(lines) };
 }

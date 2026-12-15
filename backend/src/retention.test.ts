@@ -66,6 +66,8 @@ describe("conservation des données", () => {
     const driversWhere = (calls.drivers[0] as { where: { status: string; createdAt: { lt: Date } } }).where;
     expect(now.getTime() - driversWhere.createdAt.lt.getTime()).toBe(365 * DAY);
     expect(driversWhere.status).toBe("REJECTED");
+    // Audit du 15 décembre 2026 : leasing, crédit, sac, abonnement ou prime : jamais purgé.
+    expect(driversWhere).toMatchObject({ leaseContracts: { none: {} }, financeRequests: { none: {} }, bags: { none: {} }, subscriptions: { none: {} }, challengeRewards: { none: {} }, leasePayments: { none: {} } });
     expect((calls.applications[0] as { where: { status: string; restaurantId: null } }).where).toMatchObject({ status: "REJECTED", restaurantId: null });
     // Candidature de commerce, deux livreurs refusés ; le livreur au dossier Zed refusé garde son compte.
     expect(deleted).toEqual(["a1", "d1", "d2"]);

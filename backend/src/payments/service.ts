@@ -88,12 +88,36 @@ export async function applyCollect(prisma: PrismaClient, notifier: Notifier | nu
     await prisma.order.updateMany({ where: { id: order.id, paymentStatus: "UNPAID" }, data: { paymentStatus: "PAID", paymentMethod: "MOBILE_MONEY" } });
     void notifier?.staff("FINANCE", { title: `Payée par ${NETWORK_LABEL[payment.network as Network] ?? "mobile money"} : ${order.code}`, body: formatFcfa(payment.amount), url: `/admin/commandes/${order.id}`, tag: `pay-${order.id}` });
     if (order.status === "CANCELLED") {
+      await markRefundDue(prisma, order.id, payment.amount, "Commande annulée mais payée en mobile money", now);
       void notifier?.staff("FINANCE", { title: `À rembourser : ${order.code}`, body: `Commande annulée mais payée ${formatFcfa(payment.amount)}`, url: `/admin/commandes/${order.id}`, tag: `refund-${order.id}` });
     }
   } else {
     void notifier?.staff("FINANCE", { title: `Paiement incomplet : ${order.code}`, body: `${formatFcfa(payment.amount)} reçus pour ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `pay-${order.id}` });
   }
   return updated;
+}
+
+// Remboursement dû au client (audit du 15 décembre 2026) : noté pour la liste « À rembourser » des finances, en
+// plus de l'alerte. Un second motif sur la même commande s'ajoute au montant tant qu'elle n'est pas remboursée.
+export async function markRefundDue(prisma: PrismaClient, orderId: string, amount: number, reason: string, now = new Date()) {
+  if (amount <= 0) return;
+  const existing = await prisma.orderRefund.findUnique({ where: { orderId } });
+  if (!existing) {
+    await prisma.orderRefund.create({ data: { orderId, amount, reason, dueAt: now } }).catch(async (e) => {
+      if ((e as { code?: string }).code !== "P2002") throw e;
+      await prisma.orderRefund.updateMany({ where: { orderId, refundedAt: null }, data: { amount: { increment: amount } } });
+    });
+    return;
+  }
+  if (existing.refundedAt) {
+    // Déjà remboursée une fois : nouveau montant dû, l'ancien remboursement reste noté dans le motif.
+    await prisma.orderRefund.update({
+      where: { orderId },
+      data: { amount, reason: `${reason} (déjà remboursé ${existing.amount} F le ${existing.refundedAt.toISOString().slice(0, 10)})`.slice(0, 300), dueAt: now, refundedAt: null, refundRef: null, refundedBy: null },
+    });
+    return;
+  }
+  await prisma.orderRefund.update({ where: { orderId }, data: { amount: { increment: amount }, reason: `${existing.reason} · ${reason}`.slice(0, 300) } });
 }
 
 // Vérifie auprès du fournisseur un paiement encore en attente.
@@ -131,48 +155,125 @@ export async function sweepPayments(prisma: PrismaClient, provider: PaymentProvi
     if (!count) continue;
     void notifier?.staff("ORDERS", { title: `Paiement mobile non reçu : ${o.code}`, body: "Passée en espèces à la livraison", url: `/admin/commandes/${o.id}`, tag: `pay-${o.id}` });
   }
-  const transfers = await prisma.mobileTransfer.findMany({ where: { status: "PENDING", provider: provider.name, providerRef: { not: null } }, select: { id: true }, take: 30 });
+  const transfers = await prisma.mobileTransfer.findMany({ where: { status: { in: OPEN_TRANSFER }, provider: provider.name, providerRef: { not: null } }, select: { id: true }, take: 30 });
   for (const t of transfers) await refreshTransfer(prisma, provider, notifier, t.id);
 }
 
 // ——— Versements ———
 
+// Statuts qui bloquent un nouveau versement pour le même relevé (UNKNOWN : peut-être parti).
+export const ACTIVE_TRANSFER_STATUSES = ["PENDING", "SENT", "UNKNOWN"];
+// Verrou d'un relevé laissé par une demande interrompue avant la création du versement : repris après ce délai.
+export const TRANSFER_LOCK_STALE_MS = 10 * 60_000;
+
+// Réserve le relevé pour un seul versement (audit du 15 décembre 2026) : deux clics ou deux comptes en même temps
+// ne versent pas deux fois. Prise atomique : updateMany sur un relevé non réglé et non verrouillé.
+export async function claimSettlement(prisma: PrismaClient, settlementId: string, now = new Date()) {
+  if (await prisma.mobileTransfer.count({ where: { settlementId, status: { in: ACTIVE_TRANSFER_STATUSES } } })) {
+    throw new PaymentRuleError(409, "Un versement est déjà en cours pour ce relevé");
+  }
+  const s = await prisma.restaurantSettlement.findUnique({ where: { id: settlementId }, select: { transferLockedAt: true } });
+  const lock = s?.transferLockedAt ?? null;
+  if (lock && now.getTime() - lock.getTime() > TRANSFER_LOCK_STALE_MS) {
+    await prisma.restaurantSettlement.updateMany({ where: { id: settlementId, transferLockedAt: lock }, data: { transferLockedAt: null } });
+  }
+  const { count } = await prisma.restaurantSettlement.updateMany({ where: { id: settlementId, paidAt: null, transferLockedAt: null }, data: { transferLockedAt: now } });
+  if (!count) throw new PaymentRuleError(409, "Un versement est déjà en cours pour ce relevé");
+}
+
+const releaseSettlement = (prisma: PrismaClient, settlementId: string | null) =>
+  settlementId ? prisma.restaurantSettlement.updateMany({ where: { id: settlementId, paidAt: null }, data: { transferLockedAt: null } }) : null;
+
 export async function startTransfer(
   prisma: PrismaClient,
   provider: PaymentProvider,
-  input: { kind: "RESTAURANT" | "DRIVER"; settlementId?: string; driverId?: string; phone: string; name: string; amount: number; network: Network; note?: string; createdBy: string },
+  input: {
+    kind: "RESTAURANT" | "DRIVER";
+    settlementId?: string;
+    driverId?: string;
+    phone: string;
+    name: string;
+    amount: number;
+    network: Network;
+    note?: string;
+    createdBy: string;
+    idempotencyKey?: string;
+  },
 ) {
   if (input.amount < 100) throw new PaymentRuleError(400, "Montant trop faible pour un versement");
-  const transfer = await prisma.mobileTransfer.create({
-    data: {
-      kind: input.kind,
-      settlementId: input.settlementId ?? null,
-      driverId: input.driverId ?? null,
-      provider: provider.name,
-      network: input.network,
-      phone: input.phone,
-      name: input.name,
-      amount: input.amount,
-      note: input.note ?? null,
-      createdBy: input.createdBy,
-    },
-  });
+  if (input.settlementId) await claimSettlement(prisma, input.settlementId);
+  let transfer;
   try {
-    const r = await provider.transfer({ reference: transfer.id, amount: input.amount, phone: input.phone, network: input.network, name: input.name, description: input.note || `Zedeka ${input.kind === "RESTAURANT" ? "reversement" : "livreur"}` });
-    await prisma.mobileTransfer.update({ where: { id: transfer.id }, data: { providerRef: r.providerRef } });
+    transfer = await prisma.mobileTransfer.create({
+      data: {
+        kind: input.kind,
+        settlementId: input.settlementId ?? null,
+        driverId: input.driverId ?? null,
+        provider: provider.name,
+        network: input.network,
+        phone: input.phone,
+        name: input.name,
+        amount: input.amount,
+        note: input.note ?? null,
+        createdBy: input.createdBy,
+        idempotencyKey: input.idempotencyKey ?? null,
+      },
+    });
+  } catch (e) {
+    await releaseSettlement(prisma, input.settlementId ?? null);
+    throw e;
+  }
+  let createdRef: string | null = null;
+  try {
+    const r = await provider.transfer({
+      reference: transfer.id,
+      amount: input.amount,
+      phone: input.phone,
+      network: input.network,
+      name: input.name,
+      description: input.note || `Zedeka ${input.kind === "RESTAURANT" ? "reversement" : "livreur"}`,
+      onCreated: async (ref) => {
+        createdRef = ref;
+        await prisma.mobileTransfer.update({ where: { id: transfer.id }, data: { providerRef: ref } });
+      },
+    });
+    if (r.providerRef !== createdRef) await prisma.mobileTransfer.update({ where: { id: transfer.id }, data: { providerRef: r.providerRef } });
     return applyTransfer(prisma, null, transfer.id, r.status);
   } catch (e) {
     const message = e instanceof ProviderError ? e.message : "Service de paiement injoignable";
-    await prisma.mobileTransfer.update({ where: { id: transfer.id }, data: { status: "FAILED", failure: message.slice(0, 200) } });
+    const ref = createdRef ?? (e instanceof ProviderError ? (e.providerRef ?? null) : null);
+    // Versement créé chez le fournisseur sans réponse nette sur l'envoi : peut-être parti. État inconnu, relevé
+    // toujours réservé ; la vérification ou la notification du fournisseur tranchera.
+    if (ref && !(e instanceof ProviderError && e.definite)) {
+      await prisma.mobileTransfer.update({ where: { id: transfer.id }, data: { status: "UNKNOWN", providerRef: ref, failure: message.slice(0, 200) } });
+      throw new PaymentRuleError(502, `Versement peut-être envoyé (${message}) : revérifiez-le avant d'en refaire un`);
+    }
+    await prisma.mobileTransfer.update({ where: { id: transfer.id }, data: { status: "FAILED", failure: message.slice(0, 200), ...(ref ? { providerRef: ref } : {}) } });
+    await releaseSettlement(prisma, input.settlementId ?? null);
     throw new PaymentRuleError(502, `Versement refusé : ${message}`);
   }
 }
 
+// Versements pas encore tranchés : en attente, ou état inconnu après une coupure.
+const OPEN_TRANSFER = ["PENDING", "UNKNOWN"];
+
+// La direction tranche un versement à l'état inconnu après contrôle sur le compte du fournisseur : pas parti.
+// Le relevé est libéré pour un nouveau versement.
+export async function abandonTransfer(prisma: PrismaClient, transferId: string, by: string, reason: string) {
+  const t = await prisma.mobileTransfer.findUnique({ where: { id: transferId } });
+  if (!t) return null;
+  if (t.status !== "UNKNOWN") throw new PaymentRuleError(409, "Seul un versement à l'état inconnu se clôt à la main");
+  const failed = await prisma.mobileTransfer.update({ where: { id: t.id }, data: { status: "FAILED", failure: `Non parti (vérifié par ${by}) : ${reason}`.slice(0, 200) } });
+  await releaseSettlement(prisma, t.settlementId);
+  return failed;
+}
+
 export async function applyTransfer(prisma: PrismaClient, notifier: Notifier | null, transferId: string, status: TransferStatus, detail?: string, now = new Date()) {
   const t = await prisma.mobileTransfer.findUnique({ where: { id: transferId } });
-  if (!t || t.status !== "PENDING" || status === "PENDING") return t;
+  if (!t || !OPEN_TRANSFER.includes(t.status) || status === "PENDING") return t;
   if (status === "FAILED") {
     const failed = await prisma.mobileTransfer.update({ where: { id: t.id }, data: { status: "FAILED", failure: (detail ?? "Échec chez l'opérateur").slice(0, 200) } });
+    await releaseSettlement(prisma, t.settlementId);
     void notifier?.staff("FINANCE", { title: `Versement échoué : ${t.name}`, body: `${formatFcfa(t.amount)} · ${detail ?? "à refaire"}`, url: "/admin/finances", tag: `transfer-${t.id}` });
     return failed;
   }
@@ -188,7 +289,7 @@ export async function applyTransfer(prisma: PrismaClient, notifier: Notifier | n
 
 export async function refreshTransfer(prisma: PrismaClient, provider: PaymentProvider, notifier: Notifier | null, transferId: string) {
   const t = await prisma.mobileTransfer.findUnique({ where: { id: transferId } });
-  if (!t || t.status !== "PENDING" || !t.providerRef || t.provider !== provider.name) return t;
+  if (!t || !OPEN_TRANSFER.includes(t.status) || !t.providerRef || t.provider !== provider.name) return t;
   const r = await provider.transferStatus(t.providerRef).catch(() => null);
   return r ? applyTransfer(prisma, notifier, t.id, r.status, r.detail) : t;
 }

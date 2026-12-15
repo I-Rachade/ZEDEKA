@@ -83,6 +83,8 @@ export type AppRestaurant = {
   sameZone: boolean;
   deliveryFee: number | null;
   feeFrom: boolean;
+  // Au-delà de la distance maximale de livraison des Réglages (position du client connue).
+  tooFar?: boolean;
   dishes: { id: string; name: string; price: number; imageUrl: string | null }[];
 };
 

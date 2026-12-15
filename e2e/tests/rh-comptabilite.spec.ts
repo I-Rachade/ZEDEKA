@@ -66,6 +66,11 @@ test("RH : fiche, absence et paie ; comptable : paiement du salaire au journal",
     await page.screenshot({ path: shots("3-rh-paie"), fullPage: true });
   });
 
+  // Nouveau salaire : le directeur approuve la paie avant le paiement (audit du 15 décembre 2026).
+  await test.step("directeur : approbation de la paie du mois", async () => {
+    await admin.post("/admin/hr/payroll/approve", { month });
+  });
+
   await test.step("comptable : caisse, paiement du salaire, écriture au journal", async () => {
     const page = await actor({ desktop: true });
     await staffLogin(page, accountant.email, accountant.password);

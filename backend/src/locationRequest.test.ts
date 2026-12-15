@@ -13,6 +13,7 @@ import {
   newLocationToken,
 } from "./locationRequest.js";
 import { followMapsLink, parseMapsLink, resolveMapsLink } from "./mapsLink.js";
+import { newReceiptKey } from "./receipt.js";
 
 const now = new Date("2026-10-29T12:00:00Z");
 const later = new Date("2026-10-30T12:00:00Z");
@@ -173,8 +174,10 @@ describe("page du destinataire", () => {
 });
 
 describe("nouveau lien depuis le suivi", () => {
-  const order = { id: "o1", code: "ZD-AAAA", type: "PARCEL", status: "PENDING", driverId: null, customerId: null, customerName: "Koffi", customerPhone: "+22890112233", recipientName: "Ama", recipientPhone: "91000000", ...priced };
-  function db(o = order) {
+  // Audit du 15 décembre 2026 : le compte ou la clé du reçu de l'expéditeur, plus le seul numéro.
+  const receipt = newReceiptKey();
+  const order = { id: "o1", code: "ZD-AAAA", type: "PARCEL", status: "PENDING", driverId: null, customerId: null, receiptKeyHash: receipt.hash, customerName: "Koffi", customerPhone: "+22890112233", recipientName: "Ama", recipientPhone: "91000000", pickupAt: null, ...priced };
+  function db(o: Record<string, unknown> = order) {
     const upserts: unknown[] = [];
     const updates: unknown[] = [];
     const prisma = {
@@ -199,24 +202,30 @@ describe("nouveau lien depuis le suivi", () => {
     return { prisma, upserts, updates };
   }
 
-  it("exige le numéro de l'expéditeur, pas celui du destinataire", async () => {
+  it("exige la clé du reçu de l'expéditeur : son numéro seul ne suffit plus", async () => {
     const { prisma, upserts } = db();
-    await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/location-link").send({ phone: "91 00 00 00" }).expect(404);
+    await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/location-link").send({ phone: "90 11 22 33" }).expect(404);
     expect(upserts).toHaveLength(0);
-    const res = await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/location-link").send({ phone: "90 11 22 33" }).expect(201);
+    const res = await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/location-link").set("x-receipt-key", receipt.key).send({}).expect(201);
     expect(res.body.url).toMatch(/^\/position\/[A-Za-z0-9_-]{22}$/);
     expect(upserts).toHaveLength(1);
   });
 
+  it("ancien colis sans compte ni clé : plus rien avec le code et le numéro", async () => {
+    const { prisma, upserts } = db({ ...order, receiptKeyHash: null });
+    await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/location-link").send({ phone: "90112233" }).expect(404);
+    expect(upserts).toHaveLength(0);
+  });
+
   it("refuse une fois le colis confié à un livreur", async () => {
     const { prisma } = db({ ...order, status: "CONFIRMED" });
-    await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/location-link").send({ phone: "90112233" }).expect(409);
+    await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/location-link").set("x-receipt-key", receipt.key).send({}).expect(409);
   });
 
   it("laisse l'expéditeur placer le point lui-même, et fixe le prix", async () => {
     const { prisma, updates } = db();
-    await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/delivery-point").send({ phone: "91000000", latitude: 6.1475, longitude: 1.2125 }).expect(404);
-    const res = await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/delivery-point").send({ phone: "90112233", latitude: 6.1475, longitude: 1.2125 }).expect(200);
+    await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/delivery-point").send({ phone: "90112233", latitude: 6.1475, longitude: 1.2125 }).expect(404);
+    const res = await request(appFor(prisma)).post("/api/parcels/ZD-AAAA/delivery-point").set("x-receipt-key", receipt.key).send({ latitude: 6.1475, longitude: 1.2125 }).expect(200);
     expect(res.body).toEqual({ deliveryFee: 1000, total: 1500, distanceKm: 3.4 });
     expect(updates[0]).toMatchObject({ locationSource: "SENDER", deliveryFee: 1000, zoneId: "z-adidogome" });
   });

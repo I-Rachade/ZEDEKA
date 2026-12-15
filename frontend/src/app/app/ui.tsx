@@ -238,6 +238,12 @@ function Fee({ r }: { r: AppRestaurant }) {
         {r.availability.reason ?? t("Fermé")}
       </span>
     );
+  if (r.tooFar)
+    return (
+      <span className="block truncate text-[13px] font-semibold text-amber-700">
+        {t("Trop loin pour la livraison")}
+      </span>
+    );
   if (r.deliveryFee === null) return null;
   if (r.deliveryFee === 0)
     return (

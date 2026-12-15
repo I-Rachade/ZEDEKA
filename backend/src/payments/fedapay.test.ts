@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { collectStatusOf, fedapayProvider, signFedapay, transferStatusOf, verifyFedapaySignature } from "./fedapay.js";
-import { guessNetwork, togoPhone } from "./provider.js";
+import { guessNetwork, ProviderError, togoPhone } from "./provider.js";
 
 const NOW = 1_765_300_000_000;
 
@@ -61,6 +61,29 @@ describe("FedaPay", () => {
     const fetcher = (async () => new Response(JSON.stringify({ message: "Solde insuffisant" }), { status: 422 })) as unknown as typeof fetch;
     const p = fedapayProvider({ secretKey: "k", webhookSecret: "wh", live: false, fetcher });
     await expect(p.transfer({ reference: "t", amount: 500, phone: "+22890112233", network: "MIXX", name: "X", description: "d" })).rejects.toThrow("Solde insuffisant");
+  });
+
+  it("versement : référence gardée dès la création ; envoi sans réponse : erreur incertaine avec la référence (audit du 15 décembre 2026)", async () => {
+    const created: string[] = [];
+    const fetcher = (async (url: string, init: RequestInit) => {
+      if (init.method === "POST") return new Response(JSON.stringify({ "v1/payout": { id: 9 } }), { status: 200 });
+      throw new TypeError("network timeout");
+    }) as unknown as typeof fetch;
+    const p = fedapayProvider({ secretKey: "k", webhookSecret: "wh", live: false, fetcher });
+    const err = await p
+      .transfer({ reference: "t", amount: 500, phone: "+22890112233", network: "MIXX", name: "X", description: "d", onCreated: async (ref) => void created.push(ref) })
+      .catch((e: unknown) => e);
+    expect(created).toEqual(["9"]);
+    expect(err).toBeInstanceOf(ProviderError);
+    expect(err).toMatchObject({ definite: false, providerRef: "9" });
+  });
+
+  it("erreur 5xx : incertaine ; 4xx : refus net", async () => {
+    const at = (status: number) => (async () => new Response(JSON.stringify({ message: "x" }), { status })) as unknown as typeof fetch;
+    const e5 = await fedapayProvider({ secretKey: "k", webhookSecret: "wh", live: false, fetcher: at(502) }).collectStatus("1").catch((e: unknown) => e);
+    const e4 = await fedapayProvider({ secretKey: "k", webhookSecret: "wh", live: false, fetcher: at(422) }).collectStatus("1").catch((e: unknown) => e);
+    expect(e5).toMatchObject({ definite: false });
+    expect(e4).toMatchObject({ definite: true });
   });
 
   it("notifications : signature vérifiée, type et numéro lus", async () => {

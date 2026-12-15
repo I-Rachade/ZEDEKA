@@ -57,7 +57,20 @@ export type Restaurant = {
   coverUrl?: string | null;
   rating?: { avg: number; count: number } | null;
   // Promotion propre au restaurant : bandeau sous son nom, prix barrés pour un pourcentage sans minimum.
-  promo?: { code: string; title: string | null; label: string; kind: PromoKind; value: number; maxDiscount: number | null; minSubtotal: number; endsAt: string | null } | null;
+  // perCustomer : utilisations par compte (0 : sans compte) ; maxUsesReached : code épuisé. Prix barrés seulement pour
+  // qui peut avoir la remise.
+  promo?: {
+    code: string;
+    title: string | null;
+    label: string;
+    kind: PromoKind;
+    value: number;
+    maxDiscount: number | null;
+    minSubtotal: number;
+    endsAt: string | null;
+    perCustomer?: number;
+    maxUsesReached?: boolean;
+  } | null;
   // Horaires de la semaine (0 = dimanche, heure de Lomé). Vide : ouvert en permanence.
   openingHours?: { day: number; open: string; close: string }[];
   menuItems: MenuItem[];
@@ -84,6 +97,8 @@ export type OrderStatus = "PENDING" | "CONFIRMED" | "PREPARING" | "READY" | "PIC
 export type OrderSummary = {
   code: string;
   type: "FOOD" | "PARCEL";
+  // Facturée à l'entreprise du client : rien à payer à la livraison.
+  billedToCompany?: boolean;
   // Colis à retrait programmé : heure du retrait, et livreur réservé (il a accepté la course à l'avance).
   pickupAt?: string | null;
   driverReserved?: boolean;
@@ -153,6 +168,8 @@ export type NewOrder = Omit<Contact, "zoneId"> & {
   useFreeDelivery?: boolean;
   // Facturer à l'entreprise du client connecté (bureau, école) : rien à encaisser à la livraison.
   companyId?: string;
+  // Clé anti-doublon tirée pour cet envoi : un second envoi (réponse perdue, double appui) renvoie la même commande.
+  clientKey?: string;
 };
 
 // Codes promo : offres de l'accueil, aperçu de la remise à la caisse (la commande la recalcule côté serveur).
@@ -170,7 +187,9 @@ export type HomePromo = {
 };
 export type PromoCheck = { code: string; discount: number; label: string; payer: "ZEDEKA" | "RESTAURANT" };
 export const fetchPromos = () => apiGet<HomePromo[]>("/api/promos");
-export const checkPromo = (body: { code: string; restaurantSlug: string; subtotal: number; deliveryFee: number; customerPhone?: string }) =>
+// fulfillment, paymentMethod : même règle qu'à la commande (un code payé par Zedeka est refusé en retrait payé en
+// espèces). Sans eux, le serveur suppose une livraison.
+export const checkPromo = (body: { code: string; restaurantSlug: string; subtotal: number; deliveryFee: number; customerPhone?: string; fulfillment?: "DELIVERY" | "PICKUP"; paymentMethod?: "CASH" | "MOBILE_MONEY" }) =>
   apiPost<PromoCheck>("/api/promos/check", body);
 // Code activé sur l'accueil (« Activer ») : repris tout seul à la caisse.
 export const ACTIVE_PROMO_KEY = "zedeka.promo";
@@ -321,6 +340,17 @@ function receiptKeyHeader(code: string): Record<string, string> {
   return key ? { "X-Receipt-Key": key } : {};
 }
 
+// Lien de suivi envoyé sur WhatsApp : clé du reçu dans le fragment « #k=… » (jamais envoyé au serveur). Gardée
+// comme celle d'une commande passée dans l'appli, puis effacée de l'adresse (audit du 15 décembre 2026).
+export function keepReceiptKeyFromLink(code: string): boolean {
+  if (typeof window === "undefined") return false;
+  const m = /(?:^#|&)k=([A-Za-z0-9_-]{16,128})(?:&|$)/.exec(window.location.hash);
+  if (!m) return false;
+  rememberReceiptKey(code, m[1]);
+  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  return true;
+}
+
 // Ce téléphone a-t-il passé la commande (compte connecté ou clé de suivi gardée) ? Sinon, pas de bouton d'annulation.
 export function placedHere(code: string): boolean {
   return Object.keys(customerAuth()).length > 0 || Object.keys(receiptKeyHeader(code)).length > 0;
@@ -409,7 +439,8 @@ async function created(path: string, payload: unknown): Promise<CreatedOrder> {
 export const createOrder = (order: NewOrder) => created("/api/orders", order);
 export const createParcel = (parcel: NewParcel) => created("/api/parcels", parcel);
 // Nouveau lien de position depuis le suivi : compte de l'expéditeur, ou son numéro.
-export const requestLocationLink = (code: string, phone?: string) => apiPost<LocationLink>(`/api/parcels/${encodeURIComponent(code)}/location-link`, { phone });
+// Le serveur demande le compte ou la clé du reçu de ce téléphone (le numéro seul ne suffit plus).
+export const requestLocationLink = (code: string, phone?: string) => apiPost<LocationLink>(`/api/parcels/${encodeURIComponent(code)}/location-link`, { phone }, receiptKeyHeader(code));
 export const createLocationRequest = (senderName: string, recipientName?: string, kind: "FOOD" | "PARCEL" = "PARCEL") =>
   apiPost<LocationRequest>("/api/location-requests", { senderName, recipientName, kind });
 export const readLocationAnswer = (pollKey: string) => apiGet<LocationAnswer>(`/api/location-requests/${encodeURIComponent(pollKey)}`);
@@ -434,7 +465,8 @@ export function deliveryPrice(t: ParcelPricing, km: number | null): number {
 }
 
 // Frais exacts d'un restaurant jusqu'à la position du client, calculés par l'API comme à la commande (par la route).
-export type DeliveryQuote = { distanceKm: number | null; deliveryFee: number };
+// tooFar : au-delà de la distance maximale de livraison des Réglages (maxKm), la commande livrée est refusée.
+export type DeliveryQuote = { distanceKm: number | null; deliveryFee: number; tooFar?: boolean; maxKm?: number | null };
 export const deliveryQuote = (slug: string, p: { latitude: number; longitude: number }) =>
   apiGet<DeliveryQuote>(`/api/restaurants/${encodeURIComponent(slug)}/delivery-fee?latitude=${p.latitude.toFixed(5)}&longitude=${p.longitude.toFixed(5)}`);
 
@@ -451,7 +483,7 @@ export async function searchPlaces(q: string): Promise<PlaceResult[]> {
 export const resolveMapsLink = (url: string) => apiPost<{ latitude: number; longitude: number }>("/api/maps-link", { url });
 // L'expéditeur place lui-même le point de livraison depuis le suivi : le prix est alors fixé.
 export const setDeliveryPoint = (code: string, point: { latitude: number; longitude: number }, phone?: string) =>
-  apiPost<{ deliveryFee: number; total: number; distanceKm: number | null }>(`/api/parcels/${encodeURIComponent(code)}/delivery-point`, { ...point, phone });
+  apiPost<{ deliveryFee: number; total: number; distanceKm: number | null }>(`/api/parcels/${encodeURIComponent(code)}/delivery-point`, { ...point, phone }, receiptKeyHeader(code));
 
 export function fcfa(amount: number): string {
   return `${amount.toLocaleString("fr-FR")} FCFA`;

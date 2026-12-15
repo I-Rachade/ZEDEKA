@@ -4,6 +4,7 @@ import { z } from "zod";
 import { owedSubtotal, SETTLED_BY_STATEMENT } from "../orderFlow.js";
 import { cashToRemit, COST_SELECT, depositBalances, driverAdvance, depositMovements, TO_REMIT } from "../deposit.js";
 import { staffName } from "../team.js";
+import { ACTIVE_TRANSFER_STATUSES } from "../payments/service.js";
 import { getSettings } from "../util.js";
 import { HttpError, write } from "./adminWrite.js";
 
@@ -249,6 +250,11 @@ export function adminFinanceRouter(prisma: PrismaClient) {
       async (data, id, res) => {
         const settlement = await prisma.restaurantSettlement.findUnique({ where: { id }, select: { restaurant: { select: { payoutPhone: true } } } });
         if (!settlement) throw new HttpError(404, "Relevé introuvable");
+        // Versement mobile money en cours, envoyé ou à l'état inconnu : on ne règle ni ne rouvre le relevé à la main,
+        // sinon il pourrait être payé deux fois (audit du 15 décembre 2026).
+        if (await prisma.mobileTransfer.count({ where: { settlementId: id, status: { in: ACTIVE_TRANSFER_STATUSES } } })) {
+          throw new HttpError(409, "Un versement mobile money est en cours ou envoyé pour ce relevé : réglez-le d'abord dans les versements");
+        }
         if (!data.paid) {
           return prisma.restaurantSettlement.update({ where: { id }, data: { paidAt: null, payoutMethod: null, payoutPhone: null, payoutRef: null, paidBy: null } });
         }

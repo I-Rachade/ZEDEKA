@@ -79,6 +79,8 @@ test("marchand : boutique, envoi groupé avec contre-remboursement, livraison et
     const detail = await call<{ deliveryCode: string }>("GET", `/marchand/parcels/${kossi.code}`, token);
     expect(detail.deliveryCode).toMatch(/^[A-Z]+ \d{2}$/);
     await drv.post(`/livreur/orders/${kossi.id}/status`, { status: "DELIVERED", cashCollected: 8000, code: detail.deliveryCode });
+    // Le livreur remet les espèces : le colis devient reversable à la boutique (audit du 15 décembre 2026).
+    await admin.post("/admin/finance/cash", { driverId: driver.id });
   });
 
   const net = 8000 - kossi.fees;

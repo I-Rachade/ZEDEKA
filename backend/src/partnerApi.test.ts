@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { Notifier } from "./notify.js";
-import { acceptBy, hashPartnerToken, newPartnerToken, offerToPartners, partnerStatus, partnerView, pushPartnerStatuses, releaseExpiredPartnerOrders, signBody, RELEASE_REASON, type Fetcher } from "./partnerApi.js";
+import { acceptBy, hashPartnerToken, newPartnerToken, offerToPartners, partnerStatus, partnerView, pushPartnerStatuses, releaseExpiredPartnerOrders, signBody, RELEASE_REASON, statementLine, statementTotals, type Fetcher } from "./partnerApi.js";
 
 const now = new Date("2026-12-08T08:00:00Z");
 const base = {
@@ -158,5 +158,29 @@ describe("API partenaires : proposition ratée", () => {
     const down: Fetcher = async () => ({ ok: false, status: 503 });
     expect(await offerToPartners(prisma, down, now)).toBe(0);
     expect(JSON.stringify(deleted[0])).toContain('"takenAt":null');
+  });
+});
+
+describe("relevé mensuel d'un partenaire, API 1 (audit du 15 décembre 2026)", () => {
+  const base = { code: "ZD-1", deliveredAt: new Date("2026-12-10T10:00:00Z"), codAmount: 10000, cashCollected: null, total: 11500, deliveryFee: 1500, extraFee: 0, discount: 0, payer: "RECIPIENT", paymentMethod: "CASH" as const, paymentStatus: "UNPAID" as const };
+
+  it("espèces encaissées, livraison payée par le client : articles reversés, rien facturé", () => {
+    expect(statementLine(base)).toMatchObject({ collected: 11500, codOwed: 10000, feesBilled: 0, net: 10000 });
+  });
+
+  it("montant déclaré par le livreur plutôt que le total", () => {
+    expect(statementLine({ ...base, cashCollected: 9500 })).toMatchObject({ collected: 9500, codOwed: 8000 });
+  });
+
+  it("livraison payée par le marchand : facturée et déduite", () => {
+    const line = statementLine({ ...base, payer: "SENDER", total: 10000, extraFee: 200, discount: 100 });
+    expect(line).toMatchObject({ codOwed: 10000, feesBilled: 1600, net: 8400 });
+  });
+
+  it("payé en ligne à Zedeka ; sans article à encaisser le partenaire doit les frais", () => {
+    expect(statementLine({ ...base, paymentMethod: "MOBILE_MONEY", paymentStatus: "PAID" })).toMatchObject({ collected: 11500, codOwed: 10000 });
+    const fees = statementLine({ ...base, codAmount: 0, total: 0, payer: "SENDER" });
+    expect(fees).toMatchObject({ codOwed: 0, feesBilled: 1500, net: -1500 });
+    expect(statementTotals([statementLine(base), fees])).toMatchObject({ orders: 2, codOwed: 10000, feesBilled: 1500, net: 8500 });
   });
 });

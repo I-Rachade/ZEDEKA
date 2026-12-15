@@ -8,7 +8,8 @@ import type { Notifier } from "../notify.js";
 import { OPEN } from "../orderFlow.js";
 import { priceParcel } from "../parcel.js";
 import { formatFcfa } from "../pricing.js";
-import { hashPartnerToken, KEY_PREFIX, newPartnerToken, newWebhookSecret, partnerView } from "../partnerApi.js";
+import { hashPartnerToken, KEY_PREFIX, newPartnerToken, newWebhookSecret, partnerStatement, partnerView } from "../partnerApi.js";
+import { codeMatches } from "../receipt.js";
 import { isDirector, staffName } from "../team.js";
 import { createOrderWithCode, firstError, getSettings, phone, webUrl } from "../util.js";
 
@@ -36,7 +37,13 @@ const deliveryInput = z.object({
 
 const acceptInput = z.object({ courier: z.object({ name: z.string().trim().min(1).max(80), phone }) });
 const positionInput = point;
-const statusInput = z.object({ status: z.enum(["picked_up", "delivered", "failed"]), reason: z.string().trim().max(300).optional() }).merge(point.partial());
+// code : code de remise donné par le client au livreur du partenaire, obligatoire pour « delivered » quand la commande
+// en a un (audit du 15 décembre 2026).
+const statusInput = z
+  .object({ status: z.enum(["picked_up", "delivered", "failed"]), reason: z.string().trim().max(300).optional(), code: z.string().trim().max(12).optional() })
+  .merge(point.partial());
+// Codes faux avant blocage de la clôture par le partenaire (Zedeka la termine alors).
+export const PARTNER_CODE_MAX_FAILS = 5;
 
 const partnerSettings = z.object({
   name: z.string().trim().min(2).max(80),
@@ -215,7 +222,10 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
 
   async function takenJob(partnerId: string, code: string) {
     // Course réattribuée à un livreur Zedeka depuis l'admin : le partenaire n'y touche plus (ni position, ni statut).
-    return prisma.partnerOrder.findFirst({ where: { partnerId, direction: "OFFER", takenAt: { not: null }, releasedAt: null, order: { code: code.toUpperCase(), driverId: null } }, include: { order: { select: { id: true, code: true } } } });
+    return prisma.partnerOrder.findFirst({
+      where: { partnerId, direction: "OFFER", takenAt: { not: null }, releasedAt: null, order: { code: code.toUpperCase(), driverId: null } },
+      include: { order: { select: { id: true, code: true, deliveryCode: true } } },
+    });
   }
 
   router.post("/courses/:code/position", async (req, res) => {
@@ -247,6 +257,27 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
       });
       if (!count) return send(res, 409, "Statut impossible pour cette course");
     } else if (parsed.data.status === "delivered") {
+      // Code de remise exigé (audit du 15 décembre 2026) : sans lui, le partenaire pourrait clôturer une course pas
+      // remise. 5 codes faux : bloqué, l'équipe Zedeka est prévenue et termine la course.
+      if (job.deliveryCode) {
+        if (link.codeFails >= PARTNER_CODE_MAX_FAILS) return send(res, 423, "Trop de codes faux : la clôture est bloquée, appelez le support Zedeka");
+        if (!codeMatches(job.deliveryCode, parsed.data.code)) {
+          if (!parsed.data.code) return send(res, 400, "Code de remise requis : demandez au client le code affiché dans son suivi");
+          const fails = link.codeFails + 1;
+          await prisma.partnerOrder.update({ where: { id: link.id }, data: { codeFails: { increment: 1 } } });
+          if (fails >= PARTNER_CODE_MAX_FAILS) {
+            void config.notifier.staff("ORDERS", {
+              title: `${job.code} : codes faux (${p.name})`,
+              body: `${fails} codes de remise faux : clôture par le partenaire bloquée, à vérifier`,
+              url: `/admin/commandes/${job.id}`,
+              tag: `order-${job.id}`,
+              alarm: true,
+            });
+            return send(res, 423, "Trop de codes faux : la clôture est bloquée, appelez le support Zedeka");
+          }
+          return send(res, 400, "Code incorrect : demandez au client le code affiché dans son suivi");
+        }
+      }
       const { count } = await prisma.order.updateMany({ where: { id: job.id, driverId: null, status: "PICKED_UP" }, data: { status: "DELIVERED", deliveredAt: now, closedBy: "PARTNER" } });
       if (!count) return send(res, 409, "La course doit d'abord être récupérée");
     } else {
@@ -339,6 +370,17 @@ export function adminApiPartnersRouter(prisma: PrismaClient) {
     });
     if (!count) return send(res, 404, "Course introuvable");
     res.json({ ok: true });
+  });
+
+  // Relevé du mois d'un partenaire (API 1) : articles encaissés à lui reverser, livraisons à lui facturer, solde.
+  // Directeur seulement ; aucun versement automatique.
+  router.get("/api-partners/:id/statement", async (req, res) => {
+    if (!director(res)) return;
+    const month = String(req.query.month ?? new Date().toISOString().slice(0, 7));
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return send(res, 400, "Mois invalide (AAAA-MM)");
+    const statement = await partnerStatement(prisma, String(req.params.id), month);
+    if (!statement) return send(res, 404, "Partenaire introuvable");
+    res.json(statement);
   });
 
   router.post("/api-partners/:id/rotate", async (req, res) => {

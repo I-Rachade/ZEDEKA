@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { fcfa } from "@/lib/api";
 import { adminFetch, formatTime } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { button, buttonGhost, Card, DirectorEdits, Empty, ErrorNote, input, Loading, PageHeader } from "../ui";
@@ -120,12 +121,72 @@ export default function ApiPartnersPage() {
                     </button>
                   </div>
                 </div>
+                <Statement partnerId={p.id} />
               </li>
             ))}
           </ul>
         )}
       </DirectorEdits>
     </div>
+  );
+}
+
+type StatementLine = { code: string; ref: string | null; deliveredAt: string | null; codAmount: number; collected: number; codOwed: number; feesBilled: number; net: number };
+type StatementData = {
+  month: string;
+  lines: StatementLine[];
+  totals: { orders: number; codAmount: number; collected: number; codOwed: number; feesBilled: number; net: number };
+};
+
+// Relevé du mois (API 1, audit du 15 décembre 2026) : articles encaissés par nos livreurs à reverser au partenaire,
+// livraisons payées par ses marchands à lui facturer. Rien n'est versé automatiquement.
+function Statement({ partnerId }: { partnerId: string }) {
+  const t = useT();
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="mt-3 text-sm" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer text-stone-600">{t("Relevé du mois (commandes du partenaire livrées par Zedeka)")}</summary>
+      <div className="mt-2 space-y-2">
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t("Mois")} className={`${input} w-44`} />
+        {open && /^\d{4}-\d{2}$/.test(month) && <StatementBody key={month} partnerId={partnerId} month={month} />}
+      </div>
+    </details>
+  );
+}
+
+function StatementBody({ partnerId, month }: { partnerId: string; month: string }) {
+  const t = useT();
+  const data = useAdmin<StatementData>(`/api-partners/${partnerId}/statement?month=${month}`);
+  if (!data.data) return data.error ? <ErrorNote message={data.error} /> : <Loading />;
+  const { totals, lines } = data.data;
+  return (
+    <>
+      <p>
+        {t("{n} commande(s) livrée(s) · articles encaissés à reverser {cod} · livraisons à facturer {fees}", {
+          n: totals.orders,
+          cod: fcfa(totals.codOwed),
+          fees: fcfa(totals.feesBilled),
+        })}
+      </p>
+      <p className="font-semibold">
+        {totals.net >= 0 ? t("Zedeka doit au partenaire : {amount}", { amount: fcfa(totals.net) }) : t("Le partenaire doit à Zedeka : {amount}", { amount: fcfa(-totals.net) })}
+      </p>
+      {lines.length > 0 && (
+        <ul className="divide-y divide-stone-100">
+          {lines.map((l) => (
+            <li key={l.code} className="flex flex-wrap justify-between gap-2 py-1">
+              <span>
+                {l.code}
+                {l.ref ? ` · ${l.ref}` : ""}
+                {l.deliveredAt ? ` · ${formatTime(l.deliveredAt)}` : ""}
+              </span>
+              <span>{t("articles {cod} · livraison {fee}", { cod: fcfa(l.codOwed), fee: fcfa(l.feesBilled) })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

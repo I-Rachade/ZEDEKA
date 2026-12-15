@@ -139,8 +139,14 @@ export function scheduleError(at: Date, now = new Date()): string | null {
 }
 
 // Début de la recherche d'un conducteur : la demande pour un appel immédiat, 15 min avant l'heure pour une réservation.
-export const searchStartedAt = (r: { createdAt: Date; scheduledFor?: Date | null }) =>
-  r.scheduledFor ? new Date(Math.max(r.createdAt.getTime(), r.scheduledFor.getTime() - SCHEDULE_LEAD_MS)) : r.createdAt;
+// Conducteur qui se désiste : la recherche repart de zéro à ce moment (searchRestartedAt, audit du 15 décembre 2026 ;
+// avant, une course reprise après 5 min était abandonnée aussitôt, sans prévenir le client).
+export const searchStartedAt = (r: { createdAt: Date; scheduledFor?: Date | null; searchRestartedAt?: Date | null }) => {
+  const first = r.scheduledFor ? new Date(Math.max(r.createdAt.getTime(), r.scheduledFor.getTime() - SCHEDULE_LEAD_MS)) : r.createdAt;
+  return r.searchRestartedAt && r.searchRestartedAt > first ? r.searchRestartedAt : first;
+};
+
+const NO_DRIVER_PUSH = { title: "Aucun Zed disponible", body: "Aucun conducteur près de vous n'a accepté. Réessayez dans un instant.", url: "/app/zed" };
 
 const hhmm = (d: Date) => `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 
@@ -214,10 +220,14 @@ export async function advanceRide(prisma: PrismaClient, notifier: Notifier, ride
       longitude: true,
       customerId: true,
       quotedPrice: true,
+      searchRestartedAt: true,
       offers: { select: { id: true, driverId: true, status: true, sentAt: true } },
     },
   });
   if (!ride || ride.status !== "SEARCHING") return;
+  // Après un désistement, seules les alertes de la nouvelle recherche comptent dans la limite.
+  const restarted = ride.searchRestartedAt;
+  const sentThisSearch = restarted ? ride.offers.filter((o) => o.sentAt >= restarted).length : ride.offers.length;
   const pending = ride.offers.find((o) => o.status === "SENT");
   if (pending) {
     if (offerExpiresAt(pending.sentAt, s.zedOfferSeconds).getTime() > now.getTime()) return;
@@ -227,7 +237,7 @@ export async function advanceRide(prisma: PrismaClient, notifier: Notifier, ride
   }
   const already = new Set(ride.offers.map((o) => o.driverId));
   const next =
-    ride.offers.length >= s.zedMaxOffers
+    sentThisSearch >= s.zedMaxOffers
       ? undefined
       : rankZedDrivers(
           (await freeZedDrivers(prisma, now)).filter((d) => !already.has(d.id)),
@@ -238,9 +248,7 @@ export async function advanceRide(prisma: PrismaClient, notifier: Notifier, ride
   if (!next) {
     const { count } = await prisma.zedRide.updateMany({ where: { id: ride.id, status: "SEARCHING" }, data: { status: "NO_DRIVER" } });
     if (count) {
-      void notifier
-        .push("customer", ride.customerId, { title: "Aucun Zed disponible", body: "Aucun conducteur près de vous n'a accepté. Réessayez dans un instant.", url: "/app/zed", tag: `zed-${ride.id}` })
-        .catch(() => {});
+      void notifier.push("customer", ride.customerId, { ...NO_DRIVER_PUSH, tag: `zed-${ride.id}` }).catch(() => {});
     }
     return;
   }
@@ -274,11 +282,13 @@ export async function keepFirstOffer(prisma: PrismaClient, rideId: string, mine:
 export async function advanceAllRides(prisma: PrismaClient, notifier: Notifier, now = new Date()) {
   const s = await getSettings(prisma);
   await activateScheduledRides(prisma, notifier, now, s);
-  const rides = await prisma.zedRide.findMany({ where: { status: "SEARCHING" }, select: { id: true, createdAt: true, scheduledFor: true }, take: 100 });
+  const rides = await prisma.zedRide.findMany({ where: { status: "SEARCHING" }, select: { id: true, customerId: true, createdAt: true, scheduledFor: true, searchRestartedAt: true }, take: 100 });
   for (const r of rides) {
     if (now.getTime() - searchStartedAt(r).getTime() > SEARCH_GIVE_UP_MS) {
-      await prisma.zedRide.updateMany({ where: { id: r.id, status: "SEARCHING" }, data: { status: "NO_DRIVER" } });
+      const { count } = await prisma.zedRide.updateMany({ where: { id: r.id, status: "SEARCHING" }, data: { status: "NO_DRIVER" } });
       await prisma.zedOffer.updateMany({ where: { rideId: r.id, status: "SENT" }, data: { status: "CANCELLED", respondedAt: now } });
+      // Le client attendait sans nouvelles : prévenu comme quand plus aucun conducteur n'est trouvé.
+      if (count) void notifier.push("customer", r.customerId, { ...NO_DRIVER_PUSH, tag: `zed-${r.id}` }).catch(() => {});
       continue;
     }
     await advanceRide(prisma, notifier, r.id, now, s);

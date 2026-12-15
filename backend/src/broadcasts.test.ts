@@ -45,6 +45,10 @@ function fakeDb(recs: Rec[], opts: { optOut?: string[]; sentToday?: number; stat
   const match = (r: Rec, where: Record<string, unknown>) =>
     Object.entries(where).every(([k, v]) => {
       if (v && typeof v === "object" && "in" in (v as object)) return ((v as { in: string[] }).in).includes(r[k as keyof Rec] as string);
+      if (v && typeof v === "object" && "lt" in (v as object)) {
+        const at = r[k as keyof Rec];
+        return at instanceof Date && at < (v as { lt: Date }).lt;
+      }
       return r[k as keyof Rec] === v;
     });
   const prisma = {
@@ -109,6 +113,26 @@ describe("envois groupés : envoi par le cron", () => {
     await runBroadcasts(test.prisma, { send, mode: "test", testNumbers: ["+228 90 00 00 01"], dailyLimit: 250 });
     expect(n).toBe(1);
     expect(recs.map((r) => r.status)).toEqual(["SKIPPED", "SENT"]);
+  });
+
+  it("destinataire bloqué en cours d'envoi depuis 10 min : état inconnu, pas renvoyé, l'envoi se termine (audit du 15 décembre 2026)", async () => {
+    const recs: Rec[] = [
+      { id: "r0", broadcastId: "b1", phone: "+22890000000", name: null, status: "SENDING", sentAt: new Date(Date.now() - 11 * 60_000) },
+      { id: "r1", broadcastId: "b1", phone: "+22890000001", name: null, status: "SENDING", sentAt: null },
+      { id: "r2", broadcastId: "b1", phone: "+22890000002", name: null, status: "SENT", sentAt: new Date() },
+    ];
+    const { prisma, broadcast } = fakeDb(recs, { status: "SENDING" });
+    let n = 0;
+    await runBroadcasts(prisma, { send: async () => void n++, mode: "on", testNumbers: [], dailyLimit: 250 });
+    expect(n).toBe(0);
+    expect(recs.map((r) => r.status)).toEqual(["UNKNOWN", "UNKNOWN", "SENT"]);
+    expect(broadcast.status).toBe("SENT");
+    // Pris il y a moins de 10 minutes : encore en cours.
+    const fresh: Rec[] = [{ id: "r0", broadcastId: "b1", phone: "+22890000000", name: null, status: "SENDING", sentAt: new Date() }];
+    const again = fakeDb(fresh, { status: "SENDING" });
+    await runBroadcasts(again.prisma, { send: async () => void n++, mode: "on", testNumbers: [], dailyLimit: 250 });
+    expect(fresh[0].status).toBe("SENDING");
+    expect(again.broadcast.status).toBe("SENDING");
   });
 
   it("garde une erreur Bird sur le destinataire, sans bloquer les autres", async () => {
@@ -179,5 +203,42 @@ describe("envois groupés : validation", () => {
     await request(app).post("/api/admin/broadcasts/b1/test").set(auth).send({ phone: "90123456" }).expect(400);
     await request(app).post("/api/admin/broadcasts/b1/test").set(auth).send({ phone: "78 00 00 01" }).expect(200);
     expect(sent).toEqual(["+22878000001"]);
+  });
+});
+
+describe("envois groupés : liste des refus (audit du 15 décembre 2026)", () => {
+  const appFor = async (role: string, rows: { phone: string; source: string }[]) => {
+    const express = (await import("express")).default;
+    const { adminBroadcastsRouter } = await import("./routes/adminBroadcasts.js");
+    const prisma = {
+      whatsappOptOut: {
+        findUnique: async ({ where }: { where: { phone: string } }) => rows.find((r) => r.phone === where.phone) ?? null,
+        deleteMany: async ({ where }: { where: { phone: string; source: { not: string } } }) => {
+          const i = rows.findIndex((r) => r.phone === where.phone && r.source !== where.source.not);
+          if (i >= 0) rows.splice(i, 1);
+          return { count: i >= 0 ? 1 : 0 };
+        },
+      },
+    } as unknown as PrismaClient;
+    const app = express();
+    app.use(express.json());
+    app.use((_req, res, next) => {
+      res.locals.staff = { id: "m1", name: "Esi", role };
+      next();
+    });
+    app.use(adminBroadcastsRouter(prisma, null));
+    return app;
+  };
+
+  it("seul le directeur retire un numéro, et jamais un STOP écrit par la personne", async () => {
+    const rows = [
+      { phone: "+22890000001", source: "INBOUND" },
+      { phone: "+22890000002", source: "UNKNOWN" },
+    ];
+    await request(await appFor("MANAGER", rows)).delete("/broadcasts/optouts/+22890000002").expect(403);
+    const director = await appFor("DIRECTOR", rows);
+    await request(director).delete("/broadcasts/optouts/+22890000001").expect(409);
+    await request(director).delete("/broadcasts/optouts/+22890000002").expect(200);
+    expect(rows.map((r) => r.phone)).toEqual(["+22890000001"]);
   });
 });

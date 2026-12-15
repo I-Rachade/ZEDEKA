@@ -208,6 +208,8 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
   const [uploading, setUploading] = useState(false); // logo en cours d'envoi : on attend avant d'enregistrer
   const t = useT();
   const manages = seesEverything(roleOf(useStaff()));
+  // Numéro de reversement, commission, palier et abonnement : directeur seul (audit du 15 décembre 2026).
+  const director = roleOf(useStaff()) === "DIRECTOR";
 
   if (error) return <ErrorNote message={error} />;
   if (!data) return <Loading />;
@@ -240,10 +242,14 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
                   name: text(f.get("name")),
                   phone: text(f.get("phone")),
                   address: text(f.get("address")),
-                  payoutPhone: text(f.get("payoutPhone")),
-                  commissionRate: Number(f.get("commissionRate")),
-                  subscriptionFee: optionalNumber(f.get("subscriptionFee")),
-                  plan: text(f.get("plan")) || "ESSENTIEL",
+                  ...(director
+                    ? {
+                        payoutPhone: text(f.get("payoutPhone")),
+                        commissionRate: Number(f.get("commissionRate")),
+                        subscriptionFee: optionalNumber(f.get("subscriptionFee")),
+                        plan: text(f.get("plan")) || "ESSENTIEL",
+                      }
+                    : {}),
                   active: f.get("active") === "on",
                   zoneId: text(f.get("zoneId")) || null,
                   deliveryTimeMin: Number(f.get("deliveryTimeMin")),
@@ -262,7 +268,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
           <input name="name" defaultValue={data.name} required className={input} aria-label={t("Nom")} />
           <input name="phone" defaultValue={data.phone} required className={input} aria-label={t("Téléphone")} />
           <input name="address" defaultValue={data.address} required className={input} aria-label={t("Adresse")} />
-          <input name="payoutPhone" type="tel" defaultValue={data.payoutPhone ?? ""} placeholder={t("Mobile money pour les reversements")} className={input} aria-label={t("Mobile money pour les reversements")} />
+          <input name="payoutPhone" type="tel" disabled={!director} defaultValue={data.payoutPhone ?? ""} placeholder={t("Mobile money pour les reversements")} className={input} aria-label={t("Mobile money pour les reversements")} />
           <select name="zoneId" defaultValue={data.zoneId ?? ""} className={input} aria-label={t("Zone")}>
             <option value="">{t("Zone non précisée")}</option>
             {zones.data?.map((z) => (
@@ -284,11 +290,11 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
           </label>
           <label className="flex items-center gap-2">
             {t("Commission (%)")}
-            <input name="commissionRate" type="number" min={0} max={50} defaultValue={data.commissionRate} className={`${input} w-20`} />
+            <input name="commissionRate" type="number" min={0} max={50} disabled={!director} defaultValue={data.commissionRate} className={`${input} w-20`} />
           </label>
           <label className="flex items-center gap-2">
             {t("Palier")}
-            <select name="plan" defaultValue={data.plan ?? "ESSENTIEL"} className={`${input} w-32`}>
+            <select name="plan" disabled={!director} defaultValue={data.plan ?? "ESSENTIEL"} className={`${input} w-32`}>
               <option value="FREE">Free</option>
               <option value="ESSENTIEL">Standard</option>
               <option value="PRO">Pro</option>
@@ -307,7 +313,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
           )}
           <label className="flex items-center gap-2">
             {t("Abonnement (FCFA/mois)")}
-            <input name="subscriptionFee" type="number" min={0} max={1000000} step={500} defaultValue={data.subscriptionFee ?? ""} placeholder={t("aucun")} className={`${input} w-28`} />
+            <input name="subscriptionFee" type="number" min={0} max={1000000} step={500} disabled={!director} defaultValue={data.subscriptionFee ?? ""} placeholder={t("aucun")} className={`${input} w-28`} />
           </label>
           <CommerceKindFields initial={data} />
           <div className="sm:col-span-2">

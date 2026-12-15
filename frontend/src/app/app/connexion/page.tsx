@@ -9,6 +9,7 @@ import { Icon, type IconName } from "@/components/panel/icons";
 import { customerFetch, getSession, pinLogin, requestCode, requestEmailCode, saveSession, setPin, verifyCode, verifyEmailCode } from "@/lib/customer";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { card, input, primary, TopBar } from "../ui";
+import { safeNext } from "@/lib/safeNext";
 
 // Compte client : connexion par numéro ou e-mail et code PIN, inscription avec un code SMS,
 // PIN oublié par SMS ou par e-mail.
@@ -29,7 +30,9 @@ const field = (form: HTMLFormElement, name: string) => String(new FormData(form)
 function Login() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("suite")?.startsWith("/") ? params.get("suite")! : "/app";
+  // Retour après la connexion : une page du site seulement. « //exemple.com » ou « /\exemple.com » mèneraient
+  // ailleurs (audit du 15 décembre 2026).
+  const next = safeNext(params.get("suite"));
   // Depuis le profil, « Créer mon code PIN » ouvre directement l'envoi du code au numéro du compte.
   const [view, setView] = useState<View>(() =>
     params.get("pin") === "creer" ? { name: "forgot", noPin: true, phone: prettyPhone(getSession()?.phone ?? "") || undefined } : { name: "login" },

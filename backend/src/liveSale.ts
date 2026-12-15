@@ -40,6 +40,21 @@ export const liveTermsOf = (r: { liveFeeMode: string; liveCommissionRate: number
 // Commission prélevée sur une commande venue d'un panier de live : rien en forfait mensuel.
 export const liveCommission = (terms: LiveTerms, subtotal: number) => (terms.mode === "FIXED" ? 0 : Math.round((subtotal * terms.commissionRate) / 100));
 
+// Forfaits mensuels du live (tarif FIXED, module ouvert) des restaurants et des boutiques : jamais prélevés sur les
+// ventes, donc listés à facturer avec les abonnements (Comptabilité, audit du 15 décembre 2026).
+export async function liveMonthlyFees(prisma: PrismaClient) {
+  const where = { liveEnabled: true, liveFeeMode: "FIXED", liveMonthlyFee: { gt: 0 } };
+  const [restaurants, merchants] = await Promise.all([
+    prisma.restaurant.findMany({ where: { ...where, deletedAt: null }, select: { id: true, name: true, phone: true, liveMonthlyFee: true }, orderBy: { name: "asc" } }),
+    prisma.merchant.findMany({ where: { ...where, active: true }, select: { id: true, shopName: true, phone: true, liveMonthlyFee: true }, orderBy: { shopName: "asc" } }),
+  ]);
+  const rows = [
+    ...restaurants.map((r) => ({ id: r.id, name: r.name, phone: r.phone, monthlyFee: r.liveMonthlyFee ?? 0, owner: "RESTAURANT" as const })),
+    ...merchants.map((m) => ({ id: m.id, name: m.shopName, phone: m.phone, monthlyFee: m.liveMonthlyFee ?? 0, owner: "MERCHANT" as const })),
+  ];
+  return { rows, total: rows.reduce((s, r) => s + r.monthlyFee, 0) };
+}
+
 export const liveCodeShape = (code: string) => /^ZK\d{4}$/.test(code);
 
 // Code libre parmi les paniers encore valables (4 chiffres, 1000 à 9999).
@@ -310,19 +325,31 @@ export async function merchantLiveCart(prisma: PrismaClient, merchantId: string,
   return { cart, priced: priceLiveLines(parseLines(cart.items), await merchantMenu(prisma, merchantId)) };
 }
 
-// Commande créée avec un code de live : le panier doit être ouvert, de ce commerce, et le module allumé.
+// Le numéro qui commande est-il celui laissé par l'acheteur pendant le live ? Panier sans numéro : le code suffit.
+// Comparaison sur les 8 derniers chiffres (+228 90 00 00 00 = 90000000).
+export function liveBuyerMatches(buyerPhone: string | null, phone: string | null | undefined): boolean {
+  if (!buyerPhone) return true;
+  const tail = (p: string) => p.replace(/\D/g, "").slice(-8);
+  return !!phone && tail(phone).length === 8 && tail(phone) === tail(buyerPhone);
+}
+
+// Commande créée avec un code de live : le panier doit être ouvert, de ce commerce, et le module allumé. Panier avec le
+// numéro de l'acheteur : seul ce numéro peut le commander (audit du 15 décembre 2026 : le code ZK1234 se lit dans
+// les commentaires du live, un autre ne doit pas prendre le panier).
 export async function liveOrderTerms(
   prisma: PrismaClient,
   restaurant: { id: string; liveEnabled: boolean; liveFeeMode: string; liveCommissionRate: number; liveMonthlyFee: number | null },
   code: string,
   now: Date,
+  phone?: string | null,
 ): Promise<{ cartId: string; terms: LiveTerms } | { error: string }> {
   if (!restaurant.liveEnabled) return { error: "La vente en live n'est pas activée pour ce commerce" };
   const cart = await prisma.liveCart.findFirst({
     where: { code, restaurantId: restaurant.id, status: "OPEN", createdAt: { gt: new Date(now.getTime() - LIVE_CART_TTL_MS) } },
-    select: { id: true },
+    select: { id: true, buyerPhone: true },
   });
   if (!cart) return { error: `Panier ${code} introuvable ou déjà commandé` };
+  if (!liveBuyerMatches(cart.buyerPhone, phone)) return { error: `Le panier ${code} est réservé au numéro laissé pendant le live` };
   return { cartId: cart.id, terms: liveTermsOf(restaurant) };
 }
 

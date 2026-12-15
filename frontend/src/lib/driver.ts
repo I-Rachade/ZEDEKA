@@ -84,7 +84,24 @@ export type DriverOrder = {
 
 // slot : réservation d'un retrait programmé (le livreur reste libre jusqu'à l'heure).
 // favorite : proposée parce que le livreur est le favori de ce restaurant ou de cette boutique.
-export type Offer = { id: string; expiresAt: string; slot?: boolean; favorite?: boolean; order: DriverOrder };
+// Course proposée, pas encore acceptée : vue réduite (audit du 15 décembre 2026). Ni numéros, ni adresse exacte,
+// ni commission : ils arrivent avec la course une fois acceptée (DriverOrder).
+export type OfferOrder = {
+  id: string;
+  code: string;
+  type: "FOOD" | "PARCEL";
+  pickupAt: string | null;
+  zone: { name: string };
+  distanceKm: number | null; // distance de livraison
+  pickupKm: number | null; // du livreur au retrait
+  fee: number; // frais de livraison et supplément
+  driverEarning: number;
+  cashDue: number;
+  restaurantPay: number;
+  itemCount: number;
+  pickup: { name: string; area: string | null };
+};
+export type Offer = { id: string; expiresAt: string; slot?: boolean; favorite?: boolean; order: OfferOrder };
 // Retrait réservé dont l'heure est encore loin ; désistement possible jusqu'à releasableUntil (1 h avant).
 export type ScheduledPickup = DriverOrder & { releasableUntil: string };
 // --- Mode Zed (moto-taxi) ---

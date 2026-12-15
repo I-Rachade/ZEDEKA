@@ -497,7 +497,8 @@ export function zedDriverRoutes(router: Router, prisma: PrismaClient, config: Dr
       const ride = await ownRide(String(req.params.id), res.locals.driverId);
       const { count } = await prisma.zedRide.updateMany({
         where: { id: ride.id, status: "ACCEPTED" },
-        data: { status: "SEARCHING", driverId: null, acceptedAt: null, cancelReason: `Conducteur : ${parsed.data.reason}` },
+        // Recherche relancée : le délai d'abandon repart de maintenant (src/zed.ts, searchStartedAt).
+        data: { status: "SEARCHING", driverId: null, acceptedAt: null, searchRestartedAt: new Date(), cancelReason: `Conducteur : ${parsed.data.reason}` },
       });
       if (!count) throw new HttpError(409, "Client déjà à bord : terminez la course");
       void notifier.push("customer", ride.customerId, { title: "Votre Zed ne peut pas venir", body: "Nous cherchons un autre conducteur près de vous.", url: "/app/zed", tag: `zed-${ride.id}` }).catch(() => {});

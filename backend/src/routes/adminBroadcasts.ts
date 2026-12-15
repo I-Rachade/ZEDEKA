@@ -145,12 +145,24 @@ export function adminBroadcastsRouter(prisma: PrismaClient, config: BroadcastCon
       res.status(400).json({ error: "Numéro du Togo invalide" });
       return;
     }
-    await prisma.whatsappOptOut.upsert({ where: { phone }, update: {}, create: { phone, reason: `Ajouté par ${staffName(res.locals.staff as Staff)}` } });
+    await prisma.whatsappOptOut.upsert({ where: { phone }, update: {}, create: { phone, reason: `Ajouté par ${staffName(res.locals.staff as Staff)}`, source: "MANUAL" } });
     res.json({ ok: true });
   });
 
+  // Retirer un numéro de la liste : directeur seul, et jamais un STOP écrit par la personne (audit du 15 décembre 2026).
   router.delete("/broadcasts/optouts/:phone", async (req, res) => {
-    await prisma.whatsappOptOut.deleteMany({ where: { phone: String(req.params.phone) } });
+    const staff = res.locals.staff as Staff | undefined;
+    if (staff && staff.role !== "DIRECTOR") {
+      res.status(403).json({ error: "Seul le directeur retire un numéro de la liste" });
+      return;
+    }
+    const phone = String(req.params.phone);
+    const row = await prisma.whatsappOptOut.findUnique({ where: { phone } });
+    if (row?.source === "INBOUND") {
+      res.status(409).json({ error: "Cette personne a demandé STOP elle-même : son numéro reste dans la liste" });
+      return;
+    }
+    await prisma.whatsappOptOut.deleteMany({ where: { phone, source: { not: "INBOUND" } } });
     res.json({ ok: true });
   });
 

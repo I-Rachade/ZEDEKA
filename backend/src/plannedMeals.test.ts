@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { silentNotifier } from "./notify.js";
-import { nextDelivery, parseDays, runPlannedMeals, scheduleError } from "./plannedMeals.js";
+import { nextDelivery, openingError, parseDays, runPlannedMeals, scheduleError, sendTimeFor } from "./plannedMeals.js";
 
 const at = (iso: string) => new Date(iso);
 
@@ -36,7 +36,7 @@ describe("repas planifiés : calendrier", () => {
 });
 
 describe("repas planifiés : tâche de chaque minute", () => {
-  function fakeDb(plan: Record<string, unknown>, opts: { restaurantClosed?: boolean } = {}) {
+  function fakeDb(plan: Record<string, unknown>, opts: { restaurantClosed?: boolean; openingHours?: unknown } = {}) {
     const runs: Record<string, unknown>[] = [];
     const updates: Record<string, unknown>[] = [];
     const prisma = {
@@ -46,6 +46,13 @@ describe("repas planifiés : tâche de chaque minute", () => {
           updates.push(data);
           Object.assign(plan, data);
           return plan;
+        },
+        // Écriture conditionnelle de la tâche : seulement sur un plan encore actif.
+        updateMany: async ({ where, data }: { where: { status?: string }; data: Record<string, unknown> }) => {
+          if (where.status && plan.status !== where.status) return { count: 0 };
+          updates.push(data);
+          Object.assign(plan, data);
+          return { count: 1 };
         },
       },
       plannedMealRun: {
@@ -66,7 +73,7 @@ describe("repas planifiés : tâche de chaque minute", () => {
           active: !opts.restaurantClosed,
           temporarilyClosed: false,
           closedUntil: null,
-          openingHours: [],
+          openingHours: opts.openingHours ?? [],
         }),
       },
     } as unknown as PrismaClient;
@@ -120,5 +127,50 @@ describe("repas planifiés : tâche de chaque minute", () => {
     expect(runs[0].error).toMatch(/trop tard/);
     expect(plan.status).toBe("DONE");
     expect(plan.nextRunAt).toBeNull();
+  });
+
+  // Audit du 15 décembre 2026.
+  it("pause faite pendant la tâche : le plan reste en pause (statut jamais réécrit)", async () => {
+    const plan: Record<string, unknown> = { ...base, nextRunAt: at("2026-11-23T12:00:00Z") };
+    const { prisma, updates } = fakeDb(plan, { restaurantClosed: true });
+    const create = prisma.plannedMealRun.create;
+    // Le client met en pause pendant que la tâche traite la livraison.
+    (prisma.plannedMealRun as unknown as { create: typeof create }).create = (async (args: never) => {
+      plan.status = "PAUSED";
+      return create(args);
+    }) as typeof create;
+    await runPlannedMeals(prisma, silentNotifier, at("2026-11-23T11:00:00Z"));
+    expect(plan.status).toBe("PAUSED");
+    expect(updates.every((u) => !("status" in u))).toBe(true);
+  });
+
+  it("restaurant qui ouvre dans l'heure : la commande attend son ouverture", async () => {
+    // Lundi : ouvert de 11:30 à 15:00 ; livraison à 12:00.
+    const openingHours = [{ day: 1, open: "11:30", close: "15:00" }];
+    const plan: Record<string, unknown> = { ...base, nextRunAt: at("2026-11-23T12:00:00Z") };
+    const { prisma, runs } = fakeDb(plan, { openingHours });
+    await runPlannedMeals(prisma, silentNotifier, at("2026-11-23T11:00:00Z"));
+    expect(runs).toHaveLength(0);
+    expect(plan.nextRunAt).toEqual(at("2026-11-23T12:00:00Z"));
+  });
+});
+
+describe("repas planifiés : heure d'envoi au restaurant", () => {
+  const restaurant = (openingHours: unknown) => ({ active: true, temporarilyClosed: false, closedUntil: null, openingHours });
+  const lunch = [1, 2, 3, 4, 5].map((day) => ({ day, open: "11:00", close: "15:00" }));
+
+  it("60 min avant, ou dès l'ouverture si elle tombe dans cette heure (au plus tard 20 min avant)", () => {
+    expect(sendTimeFor(restaurant(lunch), at("2026-11-23T12:30:00Z"))).toEqual(at("2026-11-23T11:30:00Z"));
+    expect(sendTimeFor(restaurant(lunch), at("2026-11-23T11:30:00Z"))).toEqual(at("2026-11-23T11:00:00Z"));
+    expect(sendTimeFor(restaurant(lunch), at("2026-11-23T11:10:00Z"))).toBeNull();
+  });
+
+  it("formule cantine : chaque jour choisi est vérifié, pas seulement le premier", () => {
+    const schedule = { kind: "WEEKLY", deliverAt: null, deliverTime: "12:30", days: "1,6", endsAt: null };
+    // Lundi ouvert, samedi fermé.
+    expect(openingError(restaurant(lunch), schedule, at("2026-11-23T12:30:00Z"))).toBe("Le restaurant sera fermé le samedi à 12:30 : choisissez une autre heure.");
+    expect(openingError(restaurant(lunch), { ...schedule, days: "1,3" }, at("2026-11-23T12:30:00Z"))).toBeNull();
+    // Créneau dans la première heure d'ouverture : accepté.
+    expect(openingError(restaurant(lunch), { ...schedule, days: "1", deliverTime: "11:30" }, at("2026-11-23T11:30:00Z"))).toBeNull();
   });
 });

@@ -80,6 +80,24 @@ export async function deleteZedDocuments(prisma: PrismaClient, files: FileStore 
   await prisma.zedDocument.deleteMany({ where: { driverId } });
 }
 
+// Tables d'argent du livreur qui comptent comme historique (Prisma les efface en cascade avec la ligne).
+type Counter = { count(args: { where: { driverId: string } }): Promise<number> };
+const DRIVER_MONEY_HISTORY = ["leaseContract", "leasePayment", "riderFinance", "driverBag", "driverSubscription", "driverChallengeReward"] as const;
+
+// Ce que le livreur doit encore ou garde de Zedeka (audit du 15 décembre 2026) : contrat de leasing en cours, crédit
+// accordé pas soldé, sac pas rendu. Les espèces à remettre sont vérifiées à part. null : rien.
+export async function driverMoneyOwed(prisma: PrismaClient, id: string): Promise<{ admin: string; self: string } | null> {
+  const [leases, loans, bags] = await Promise.all([
+    prisma.leaseContract?.count({ where: { driverId: id, status: "ACTIVE" } }) ?? 0,
+    prisma.riderFinance?.count({ where: { driverId: id, kind: "LOAN", status: { in: ["APPROVED", "ACTIVE"] } } }) ?? 0,
+    prisma.driverBag?.count({ where: { driverId: id, returnedAt: null } }) ?? 0,
+  ]);
+  if (leases) return { admin: "Ce livreur a un contrat de leasing en cours. Terminez-le dans Leasing avant de le supprimer.", self: "Vous avez un contrat de leasing en cours. Contactez Zedeka pour le terminer avant de supprimer votre compte." };
+  if (loans) return { admin: "Ce livreur a un crédit pas encore remboursé. Clôturez-le avant de le supprimer.", self: "Vous avez un crédit pas encore remboursé. Remboursez-le avant de supprimer votre compte." };
+  if (bags) return { admin: "Ce livreur n'a pas rendu son sac Zedeka. Notez le retour du sac avant de le supprimer.", self: "Rendez d'abord votre sac Zedeka avant de supprimer votre compte." };
+  return null;
+}
+
 // Livreur ou conducteur Zed (depuis l'admin ou depuis son profil). Refusé tant qu'il a une course ou un Zed en
 // cours, ou des espèces à remettre. Sans aucun historique, il est effacé ; sinon le compte est fermé et ses
 // coordonnées, PIN, positions, plaque et photos du dossier Zed effacées, mais la ligne garde son nom pour les
@@ -104,8 +122,13 @@ export async function deleteDriverAccount(prisma: PrismaClient, files: FileStore
       prisma.zedPayment.count({ where: { driverId: id, amount: { gt: 0 } } }),
       // Missions de service faites : le nom du prestataire reste dans l'historique des demandes.
       prisma.serviceRequest?.count({ where: { providerId: id } }) ?? 0,
+      // Argent entre Zedeka et le livreur : leasing, crédits, sac, abonnements, primes de défis. Gardé pour la
+      // comptabilité (audit du 15 décembre 2026) : le compte est fermé, pas effacé.
+      ...DRIVER_MONEY_HISTORY.map((table) => (prisma[table] as unknown as Counter | undefined)?.count({ where: { driverId: id } }) ?? 0),
     ]),
   ]);
+  const owed = await driverMoneyOwed(prisma, id);
+  if (owed) return { ok: false, status: 409, error: self ? owed.self : owed.admin };
   if (ongoing > 0 || rides > 0) {
     return {
       ok: false,

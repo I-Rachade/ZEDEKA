@@ -322,6 +322,15 @@ const en: Record<string, string> = {
   "Proposer le paiement mobile money": "Offer mobile money payment",
   "Désactivé : les clients paient en espèces au livreur (expéditeur ou destinataire pour les colis).": "Off: customers pay the driver in cash (sender or recipient for parcels).",
   "Livreurs et annulations": "Drivers and cancellations",
+  "Commandes bloquées": "Stuck orders",
+  "Préparation en retard (minutes)": "Late preparation (minutes)",
+  "Alerte quand la préparation dépasse le temps annoncé par le restaurant de ce délai. 0 : pas d'alerte.": "Alert when preparation runs this long past the time the restaurant announced. 0: no alert.",
+  "Prête sans livreur (minutes)": "Ready without a driver (minutes)",
+  "Alerte quand une commande à livrer est prête depuis ce délai sans livreur. 0 : pas d'alerte.": "Alert when an order to deliver has been ready this long without a driver. 0: no alert.",
+  "Récupérée et pas remise (minutes)": "Picked up, not handed over (minutes)",
+  "Alerte quand le livreur n'a pas remis la commande ce délai après le ramassage. 0 : pas d'alerte.": "Alert when the driver has not handed the order over this long after pickup. 0: no alert.",
+  "Annulation sans réponse du restaurant (minutes)": "Cancel when the restaurant does not answer (minutes)",
+  "Un repas jamais accepté est annulé sans frais après ce délai, le client est prévenu et le stock rendu. 0 : jamais annulé.": "A meal never accepted is cancelled free of charge after this delay; the customer is told and stock is returned. 0: never cancelled.",
   "Commerces partenaires": "Partner businesses",
   "abonnement {amount}/mois": "subscription {amount}/month",
   "commission {rate} %": "commission {rate}%",
@@ -1209,6 +1218,9 @@ const en: Record<string, string> = {
   "Boutique créée": "Shop created",
   "Les restaurants partenaires, leur carte, leur QR code et leur accès à l'espace commerce. Les boutiques sont sur la page Boutiques.": "Partner restaurants, their menu, their QR code and their access to the business space. Shops are on the Shops page.",
   "Les boutiques partenaires : leur catalogue dans l'appli Zedeka, et leurs envois de colis avec l'appli marchand (contre-remboursement encaissé par le livreur, reversé ici). Les restaurants sont sur la page Restaurants.": "Partner shops: their catalogue in the Zedeka app, and their parcel shipments with the merchant app (cash on delivery collected by the rider, paid out here). Restaurants are on the Restaurants page.",
+  // Audit du 15 décembre 2026
+  "Distance maximale de livraison (km)": "Maximum delivery distance (km)",
+  "Au-delà, la commande livrée est refusée et le restaurant affiche « Trop loin pour la livraison ». 0 pour aucune limite.": "Beyond this, delivery orders are refused and the restaurant shows “Too far for delivery”. 0 for no limit.",
 };
 
 export default en;

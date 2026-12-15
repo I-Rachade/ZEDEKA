@@ -8,6 +8,11 @@ name: Déployer sur Cloudflare
 on:
   workflow_dispatch:
 
+# Jeton GitHub en lecture seule (audit du 15 décembre 2026) : le déploiement lit le dépôt et parle à Cloudflare avec
+# ses propres secrets ; il n'écrit rien sur GitHub.
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-cloudflare
   cancel-in-progress: false

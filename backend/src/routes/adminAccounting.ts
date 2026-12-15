@@ -2,9 +2,11 @@ import { Router, type Request, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { ACCOUNT_KINDS, CATEGORIES, DIRECTIONS, accountBalances, categoryFits, journalTotals, periodOf } from "../accounting.js";
-import { csvFile, dayField, monthOf, parseDay, parseMonth } from "../hr.js";
+import { awaitingApproval, csvFile, dayField, monthOf, parseDay, parseMonth } from "../hr.js";
 import { zedekaRevenue } from "../stats.js";
-import { staffName } from "../team.js";
+import { cashDue } from "../driver.js";
+import { liveMonthlyFees } from "../liveSale.js";
+import { isDirector, staffName } from "../team.js";
 import { firstError, sendPrismaError, patchOf } from "../util.js";
 import { HttpError } from "./adminWrite.js";
 
@@ -182,6 +184,8 @@ export function adminAccountingRouter(prisma: PrismaClient) {
       const { reason } = parse(z.object({ reason: z.string().trim().min(3, "Indiquez le motif de l'annulation").max(300) }), req.body);
       const entry = await prisma.ledgerEntry.findUnique({ where: { id: String(req.params.id) } });
       if (!entry) throw new HttpError(404, "Écriture introuvable");
+      // Un salaire payé rouvre son bulletin : directeur seul, avec le motif (audit du 15 décembre 2026).
+      if (entry.source === "PAYROLL" && !isDirector(res)) throw new HttpError(403, "Seul le directeur annule le paiement d'un salaire");
       const stamp = { voidedAt: new Date(), voidedBy: who(res), voidReason: reason };
       const where = entry.source === "TRANSFER" && entry.sourceId ? { source: "TRANSFER", sourceId: entry.sourceId, voidedAt: null } : { id: entry.id, voidedAt: null };
       const { count } = await prisma.ledgerEntry.updateMany({ where, data: stamp });
@@ -256,6 +260,10 @@ export function adminAccountingRouter(prisma: PrismaClient) {
         net: true,
         status: true,
         validatedBy: true,
+        approvedBy: true,
+        approvedAt: true,
+        employeeId: true,
+        baseSalary: true,
         paidAt: true,
         paidBy: true,
         ledgerEntryId: true,
@@ -263,12 +271,15 @@ export function adminAccountingRouter(prisma: PrismaClient) {
       },
     });
     const drafts = await prisma.payslip.count({ where: { month: month.month, status: "DRAFT" } });
+    const waiting = await awaitingApproval(prisma, month.month, slips);
     res.json({
       month: month.month,
-      payslips: slips,
+      // needsApproval : à faire approuver par le directeur avant de payer (audit du 15 décembre 2026).
+      payslips: slips.map((p) => ({ ...p, needsApproval: waiting.has(p.id) })),
       drafts,
       toPay: slips.filter((p) => p.status === "VALIDATED").reduce((s, p) => s + p.net, 0),
       paid: slips.filter((p) => p.status === "PAID").reduce((s, p) => s + p.net, 0),
+      awaitingApproval: waiting.size,
     });
   });
 
@@ -279,6 +290,10 @@ export function adminAccountingRouter(prisma: PrismaClient) {
   async function pay(slipId: string, data: z.infer<typeof payInput>, res: Response) {
     const slip = await prisma.payslip.findUnique({ where: { id: slipId }, include: { employee: { select: { name: true } } } });
     if (!slip) throw new HttpError(404, "Bulletin introuvable");
+    // Salaire nouveau, changé ou au-dessus du seuil : approbation du directeur d'abord (audit du 15 décembre 2026).
+    if (slip.status === "VALIDATED" && (await awaitingApproval(prisma, slip.month, [slip])).has(slip.id)) {
+      throw new HttpError(409, `Salaire de ${slip.employee.name} à faire approuver par le directeur avant le paiement`);
+    }
     const paidAt = new Date();
     const { count } = await prisma.payslip.updateMany({ where: { id: slip.id, status: "VALIDATED" }, data: { status: "PAID", paidAt, paidBy: who(res) } });
     if (count === 0) throw new HttpError(409, slip.status === "PAID" ? "Ce salaire est déjà payé" : "Ce bulletin n'est pas encore validé par les ressources humaines");
@@ -357,9 +372,12 @@ export function adminAccountingRouter(prisma: PrismaClient) {
         select: { id: true, shopName: true, phone: true, storeSubscriptionFee: true },
       }),
     ]);
+    const live = await liveMonthlyFees(prisma);
     const rows = [
       ...restaurants.map((r) => ({ id: r.id, name: r.name, type: r.kind === "SHOP" ? "SHOP" : "RESTAURANT", plan: r.plan, monthlyFee: r.subscriptionFee ?? 0, phone: r.phone })),
       ...stores.map((m) => ({ id: m.id, name: m.shopName, type: "ONLINE_STORE", plan: null, monthlyFee: m.storeSubscriptionFee ?? 0, phone: m.phone })),
+      // Forfait mensuel de la vente en live (audit du 15 décembre 2026) : à facturer comme les abonnements.
+      ...live.rows.map((l) => ({ id: `live-${l.id}`, name: l.name, type: "LIVE", plan: null, monthlyFee: l.monthlyFee, phone: l.phone })),
     ];
     res.json({ rows, monthlyTotal: rows.reduce((s, r) => s + r.monthlyFee, 0) });
   });
@@ -374,8 +392,9 @@ export function adminAccountingRouter(prisma: PrismaClient) {
       const [entries, accounts, orders, cancelled, cash, settlements, deposits, leasing, zed, payroll, subscriptions] = await Promise.all([
         prisma.ledgerEntry.findMany({ where: { date: inPeriod, voidedAt: null }, select: { direction: true, category: true, amount: true, accountId: true, voidedAt: true } }),
         balances(),
+        // Commandes comptées au jour de la livraison (audit du 15 décembre 2026), plus au jour de la commande.
         prisma.order.findMany({
-          where: { createdAt: inPeriod, status: "DELIVERED" },
+          where: { deliveredAt: inPeriod, status: "DELIVERED" },
           select: { deliveryFee: true, extraFee: true, discount: true, promoPayer: true, commission: true, driverEarning: true, total: true },
         }),
         prisma.order.aggregate({ _sum: { cancellationFee: true }, where: { createdAt: inPeriod, status: "CANCELLED" } }),
@@ -388,6 +407,24 @@ export function adminAccountingRouter(prisma: PrismaClient) {
         prisma.restaurant.aggregate({ _sum: { subscriptionFee: true }, where: { active: true, subscriptionFee: { not: null } } }),
       ]);
       const stores = await prisma.merchant.aggregate({ _sum: { storeSubscriptionFee: true }, where: { storeStatus: "ONLINE", storeSubscriptionFee: { not: null } } });
+      // Autres flux d'argent de la plateforme (audit du 15 décembre 2026). Champs ajoutés, les anciens ne changent pas.
+      const [merchantPayouts, transfersSent, paymentsIn, plus, sponsors, driverSubs, bags, rewards, partnerCod, live] = await Promise.all([
+        prisma.merchantPayout.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
+        prisma.mobileTransfer.groupBy({ by: ["kind"], _sum: { amount: true }, _count: { _all: true }, where: { status: "SENT", sentAt: inPeriod } }),
+        prisma.mobilePayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { status: "APPROVED", approvedAt: inPeriod } }),
+        prisma.plusPayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
+        prisma.sponsorPayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
+        prisma.driverSubscription.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
+        prisma.driverBagPayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
+        prisma.driverChallengeReward.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { paidAt: inPeriod } }),
+        // Courses Zedeka livrées par un livreur partenaire : argent encaissé par lui, reversé à Zedeka.
+        prisma.partnerOrder.findMany({
+          where: { direction: "OFFER", takenAt: { not: null }, releasedAt: null, remittedAt: inPeriod, order: { status: "DELIVERED", driverId: null } },
+          select: { order: { select: { paymentMethod: true, paymentStatus: true, total: true, companyId: true } } },
+        }),
+        liveMonthlyFees(prisma),
+      ]);
+      const sent = (kind: string) => transfersSent.find((t) => t.kind === kind);
       res.json({
         period: p,
         journal: journalTotals(entries),
@@ -411,6 +448,28 @@ export function adminAccountingRouter(prisma: PrismaClient) {
           payrollPaid: payroll._sum.net ?? 0,
           payslipsPaid: payroll._count._all,
           monthlySubscriptions: (subscriptions._sum.subscriptionFee ?? 0) + (stores._sum.storeSubscriptionFee ?? 0),
+          merchantPayouts: merchantPayouts._sum.amount ?? 0,
+          merchantPayoutCount: merchantPayouts._count._all,
+          mobileTransfersSent: transfersSent.reduce((s, t) => s + (t._sum.amount ?? 0), 0),
+          mobileTransfersToRestaurants: sent("RESTAURANT")?._sum.amount ?? 0,
+          mobileTransfersToDrivers: sent("DRIVER")?._sum.amount ?? 0,
+          mobileTransferCount: transfersSent.reduce((s, t) => s + t._count._all, 0),
+          mobilePaymentsIn: paymentsIn._sum.amount ?? 0,
+          mobilePaymentCount: paymentsIn._count._all,
+          plusCollected: plus._sum.amount ?? 0,
+          plusPayments: plus._count._all,
+          sponsorsCollected: sponsors._sum.amount ?? 0,
+          sponsorPayments: sponsors._count._all,
+          driverSubscriptionsCollected: driverSubs._sum.amount ?? 0,
+          driverSubscriptionPayments: driverSubs._count._all,
+          bagPaymentsCollected: bags._sum.amount ?? 0,
+          bagPayments: bags._count._all,
+          challengeRewardsPaid: rewards._sum.amount ?? 0,
+          challengeRewards: rewards._count._all,
+          partnerCodRemitted: partnerCod.reduce((s, l) => s + cashDue(l.order), 0),
+          partnerRemittances: partnerCod.length,
+          // Forfaits mensuels de la vente en live (tarif FIXED) : à facturer, rien ne les prélève automatiquement.
+          liveMonthlyFees: live.total,
         },
       });
     } catch (e) {

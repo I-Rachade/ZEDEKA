@@ -5,7 +5,8 @@ import { readStored, writeStored } from "./device";
 // commande (API src/routes/companyRoutes.ts).
 export type GroupView = {
   code: string;
-  status: "OPEN" | "SUBMITTING" | "SUBMITTED" | "CANCELLED";
+  // CLOSED : heure limite passée, plus de nouvelles parts ; l'organisateur vérifie et envoie.
+  status: "OPEN" | "CLOSED" | "SUBMITTING" | "SUBMITTED" | "CANCELLED";
   hostName: string;
   deadline: string | null;
   address: string;

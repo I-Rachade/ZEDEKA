@@ -5,6 +5,7 @@ import { deliveryBonus, staffContractBonus } from "./driverBonus.js";
 import { hasDeposit, paidByDriverOnSite, settlesOnDeposit } from "./deposit.js";
 import { newDeliveryCode } from "./receipt.js";
 import { HttpError } from "./routes/adminWrite.js";
+import { restoreOrderStock } from "./stock.js";
 import { getSettings } from "./util.js";
 
 // Cycle de vie d'une commande, partagé par l'admin et l'espace restaurant.
@@ -62,19 +63,29 @@ export const SETTLED_BY_STATEMENT: Prisma.OrderWhereInput = {
 export const owedSubtotal = (o: { subtotal: number; fulfillment: string; paymentMethod: string }) =>
   o.fulfillment === "PICKUP" && o.paymentMethod === "CASH" ? 0 : o.subtotal;
 
-// Données à écrire pour passer une commande à un nouveau statut.
-export async function statusUpdate(
-  prisma: PrismaClient,
-  current: Order,
-  to: OrderStatus,
-  // byRestaurant : refus par le restaurant, jamais facturé au client.
-  opts: { reason?: string; prepMinutes?: number; extraFee?: number; deliveryFee?: number; byRestaurant?: boolean } = {},
-): Promise<Prisma.OrderUncheckedUpdateInput> {
+// byRestaurant : refus par le restaurant, jamais facturé au client.
+export type StatusOptions = { reason?: string; prepMinutes?: number; extraFee?: number; deliveryFee?: number; byRestaurant?: boolean };
+
+export type StatusPlan = {
+  // Données à écrire, sans rien changer ailleurs : à poser par une écriture conditionnelle (statut inchangé).
+  update: Prisma.OrderUncheckedUpdateInput;
+  // Effets de bord (série du livreur, retenue d'abonnement) et champs qui en dépendent, sans les écrire.
+  effects: () => Promise<Prisma.OrderUncheckedUpdateInput>;
+  // Effets de bord puis écriture de leurs champs : seulement par celui qui a gagné l'écriture conditionnelle.
+  commit: () => Promise<Prisma.OrderUncheckedUpdateInput>;
+};
+
+// Données à écrire pour passer une commande à un nouveau statut, effets de bord à part. Audit du 15 décembre 2026 :
+// deux clôtures en même temps (client et clôture automatique, par exemple) comptaient deux fois la série du livreur
+// et la retenue d'abonnement, car ces écritures partaient avant l'écriture conditionnelle. L'appelant écrit
+// d'abord `update` sous condition, puis seul le gagnant appelle `commit()`.
+export async function planStatus(prisma: PrismaClient, current: Order, to: OrderStatus, opts: StatusOptions = {}): Promise<StatusPlan> {
   if (current.status === "DELIVERED" || current.status === "CANCELLED") {
     throw new HttpError(409, "Cette commande est déjà clôturée");
   }
   const now = new Date();
   const update: Prisma.OrderUncheckedUpdateInput = { status: to };
+  let effects = async (): Promise<Prisma.OrderUncheckedUpdateInput> => ({});
   const ts = TIMESTAMP[to];
   if (ts) (update as Record<string, unknown>)[ts] = now;
   // Une acceptation directe en préparation vaut aussi confirmation.
@@ -98,28 +109,31 @@ export async function statusUpdate(
     const staffDriver = driver?.employment === "STAFF";
     const settings = await getSettings(prisma);
     // Indépendant : pourcentage propre, ou abonnement (il garde tout) ; sinon la part des Réglages (src/driverFee.ts).
-    update.driverEarning = staffDriver ? 0 : driverEarning({ ...current, extraFee, deliveryFee }, driverRates(driver, settings));
+    const base = staffDriver ? 0 : driverEarning({ ...current, extraFee, deliveryFee }, driverRates(driver, settings));
+    update.driverEarning = base;
     // Primes (src/driverBonus.ts), comprises dans la part du livreur. Indépendant : pluie et série. Salarié : primes
     // de son contrat de travail (10e livraison, paliers du jour, volume du mois), plus pluie et série si l'équipe
-    // l'a choisi (réglage staffRainStreak).
-    if (driver && current.driverId) {
-      let amount = 0;
-      const kinds: string[] = [];
-      const add = (b: { amount: number; kinds: string[] }) => {
-        amount += b.amount;
-        kinds.push(...b.kinds);
+    // l'a choisi (réglage staffRainStreak). Effets de bord : calculés par effects(), après l'écriture gagnante.
+    const driverId = current.driverId;
+    if (driver && driverId) {
+      effects = async () => {
+        let amount = 0;
+        const kinds: string[] = [];
+        const add = (b: { amount: number; kinds: string[] }) => {
+          amount += b.amount;
+          kinds.push(...b.kinds);
+        };
+        // La commande peut déjà être notée livrée (écriture gagnante) : elle n'entre pas dans son propre rang.
+        if (staffDriver) add(await staffContractBonus(prisma, driverId, deliveryFee + extraFee, settings, now, current.id));
+        if (!staffDriver || settings.staffRainStreak) add(await deliveryBonus(prisma, driverId, settings));
+        let earning = base + amount;
+        // Indépendant en abonnement sans abonnement payé : le prix du jour (600 F) est retenu sur sa première course
+        // du jour, puis sur les suivantes si elle ne suffit pas (src/driverFee.ts).
+        if (driver.employment === "FREELANCE" && driver.feeMode === "SUBSCRIPTION") {
+          earning -= await retainDailySubscription(prisma, driverId, earning, settings.driverSubDayPrice, now);
+        }
+        return { driverEarning: earning, driverBonus: amount, driverBonusKinds: kinds.join(",") };
       };
-      if (staffDriver) add(await staffContractBonus(prisma, current.driverId, deliveryFee + extraFee, settings, now));
-      if (!staffDriver || settings.staffRainStreak) add(await deliveryBonus(prisma, current.driverId, settings));
-      update.driverEarning = (update.driverEarning as number) + amount;
-      update.driverBonus = amount;
-      update.driverBonusKinds = kinds.join(",");
-    }
-    // Indépendant en abonnement sans abonnement payé : le prix du jour (600 F) est retenu sur sa première course
-    // du jour, puis sur les suivantes si elle ne suffit pas (src/driverFee.ts).
-    if (driver?.employment === "FREELANCE" && driver.feeMode === "SUBSCRIPTION" && current.driverId) {
-      const taken = await retainDailySubscription(prisma, current.driverId, update.driverEarning as number, settings.driverSubDayPrice, now);
-      update.driverEarning = (update.driverEarning as number) - taken;
     }
     // Mobile money : la commande n'est payée que si le fournisseur l'a confirmé (src/payments/service.ts, applyCollect).
     // Sans confirmation, elle passe en espèces : le livreur les a reçues à la remise (src/driver.ts, cashDue), ou
@@ -140,7 +154,33 @@ export async function statusUpdate(
     }
     update.closedBy = "ADMIN"; // remplacé par CUSTOMER, CODE ou AUTO selon qui clôture
   }
-  return update;
+  const commit = async () => {
+    const extra = await effects();
+    if (Object.keys(extra).length) await prisma.order.update({ where: { id: current.id }, data: extra });
+    return extra;
+  };
+  return { update, effects, commit };
+}
+
+// Données à écrire, effets de bord compris (lancés avant l'écriture). Réservé aux étapes sans effets de bord
+// (annulation, ramassage, préparation) ou sans livreur ; une clôture avec livreur passe par planStatus et commit().
+export async function statusUpdate(prisma: PrismaClient, current: Order, to: OrderStatus, opts: StatusOptions = {}): Promise<Prisma.OrderUncheckedUpdateInput> {
+  const plan = await planStatus(prisma, current, to, opts);
+  return Object.assign(plan.update, await plan.effects());
+}
+
+// Commande annulée : les propositions en attente ou acceptées sont retirées aux livreurs (audit du 15 décembre 2026 ;
+// avant, un livreur pouvait encore accepter une course annulée).
+export async function withdrawOffers(prisma: PrismaClient, orderId: string, now = new Date()): Promise<number> {
+  const { count } = await prisma.driverAssignment.updateMany({ where: { orderId, status: { in: ["SENT", "ACCEPTED"] } }, data: { status: "WITHDRAWN", respondedAt: now } });
+  return count;
+}
+
+// Après toute annulation : propositions retirées et stock des plats rendu (une seule fois). Ne fait jamais échouer
+// l'annulation déjà écrite.
+export async function afterCancelled(prisma: PrismaClient, orderId: string, now = new Date()) {
+  await withdrawOffers(prisma, orderId, now).catch((e) => console.error("propositions", e));
+  await restoreOrderStock(prisma, orderId, now).catch((e) => console.error("stock", e));
 }
 
 // Retient sur une course ce qui manque pour payer la journée d'abonnement du livreur, et l'enregistre comme

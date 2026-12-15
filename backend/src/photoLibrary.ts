@@ -11,13 +11,13 @@
 // Droits : choix de la direction (11/12/2026) : toutes les photos peuvent aller sur la carte. L'équipe peut en retirer
 // une (onMenu faux) depuis l'admin ; elle ne sert alors que de modèle.
 
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import express, { Router, type Request, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { FileStore } from "./storage.js";
 import { firstError } from "./util.js";
-import { staffName } from "./team.js";
+import { isDirector, staffName } from "./team.js";
 
 export const LIBRARY_PREFIX = "photo-library/";
 const THUMBS = "thumbs/";
@@ -55,12 +55,20 @@ export function usableFor(item: { origin: string; onMenu: boolean; restaurant: s
   return item.origin === "zedeka" && !!item.restaurant && fold(item.restaurant) === fold(restaurantName);
 }
 
-// Clé de synchronisation, tirée du secret de l'admin : rien de plus à configurer. Affichée à l'équipe dans l'admin.
+// Ancienne clé de synchronisation, tirée du secret de l'admin. Valable tant que le directeur n'a pas tiré de nouvelle
+// clé (audit du 15 décembre 2026) : l'outil du PC continue de marcher jusqu'au renouvellement.
 export const librarySyncKey = (adminSecret: string) => (adminSecret ? createHmac("sha256", adminSecret).update("photo-library-sync").digest("base64url").slice(0, 32) : "");
-function keyOk(req: Request, adminSecret: string) {
-  const expected = librarySyncKey(adminSecret);
+// Nouvelle clé : 32 caractères au hasard, montrée une fois au directeur ; seule son empreinte est gardée.
+export const newLibrarySyncKey = () => randomBytes(24).toString("base64url");
+export const hashLibrarySyncKey = (key: string) => createHash("sha256").update(`zedeka-photo-sync:${key}`).digest("hex");
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+async function keyOk(prisma: PrismaClient, req: Request, adminSecret: string) {
   const given = String(req.headers["x-library-key"] ?? "");
-  return !!expected && given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  if (!given || given.length > 100) return false;
+  const settings = await prisma.settings.findFirst({ where: { id: 1 }, select: { photoSyncKeyHash: true } }).catch(() => null);
+  if (settings?.photoSyncKeyHash) return same(hashLibrarySyncKey(given), settings.photoSyncKeyHash);
+  const legacy = librarySyncKey(adminSecret);
+  return !!legacy && same(given, legacy);
 }
 
 const mediaBase = (origin: string) => `${origin.replace(/\/+$/, "")}/api/media/${LIBRARY_PREFIX}`;
@@ -112,8 +120,8 @@ const syncItemInput = z.object({
 
 export function photoLibrarySyncRouter(prisma: PrismaClient, config: { files?: FileStore; adminSecret: string }) {
   const router = Router();
-  const guard = (req: Request, res: Response) => {
-    if (keyOk(req, config.adminSecret)) return true;
+  const guard = async (req: Request, res: Response) => {
+    if (await keyOk(prisma, req, config.adminSecret)) return true;
     fail(res, 401, "Clé de synchronisation incorrecte : copiez-la depuis Admin › Bibliothèque photos");
     return false;
   };
@@ -126,7 +134,7 @@ export function photoLibrarySyncRouter(prisma: PrismaClient, config: { files?: F
 
   // État de la bibliothèque : empreintes (pour n'envoyer que ce qui change) et descriptions corrigées dans l'admin.
   router.get("/photo-library-sync", async (req, res) => {
-    if (!guard(req, res)) return;
+    if (!(await guard(req, res))) return;
     const rows = await prisma.photoLibraryItem.findMany({
       select: { slug: true, hash: true, hasImage: true, hasThumb: true, name: true, description: true, category: true, onMenu: true, editedAt: true, editedBy: true },
     });
@@ -135,7 +143,7 @@ export function photoLibrarySyncRouter(prisma: PrismaClient, config: { files?: F
 
   // Fiche d'une photo. Une description corrigée dans l'admin (editedAt) n'est pas écrasée par le PC.
   router.put("/photo-library-sync/item", async (req, res) => {
-    if (!guard(req, res)) return;
+    if (!(await guard(req, res))) return;
     const slug = slugOf(req, res);
     if (!slug) return;
     const parsed = syncItemInput.safeParse(req.body ?? {});
@@ -153,7 +161,7 @@ export function photoLibrarySyncRouter(prisma: PrismaClient, config: { files?: F
 
   // Photo HD (JPEG) ou vignette (?size=thumb) d'une fiche déjà créée. ?hash= : empreinte de la photo HD.
   router.put("/photo-library-sync/image", express.raw({ type: () => true, limit: MAX_LIBRARY_IMAGE_BYTES }), async (req, res) => {
-    if (!guard(req, res)) return;
+    if (!(await guard(req, res))) return;
     const slug = slugOf(req, res);
     if (!slug) return;
     if (!config.files) return fail(res, 503, "Stockage des photos indisponible");
@@ -226,9 +234,22 @@ export function adminPhotoLibraryRouter(prisma: PrismaClient, config: { frontend
     });
   });
 
-  // Clé à coller dans l'outil de synchronisation du PC.
-  router.get("/photo-library/sync-key", (_req, res) => {
-    res.json({ key: librarySyncKey(config.adminSecret), endpoint: `${origin.replace(/\/+$/, "")}/api/photo-library-sync` });
+  // Clé à coller dans l'outil de synchronisation du PC (directeur seul, audit du 15 décembre 2026). Une fois une
+  // nouvelle clé tirée, elle n'est plus jamais réaffichée : on en tire une autre si elle est perdue.
+  const endpoint = `${origin.replace(/\/+$/, "")}/api/photo-library-sync`;
+  router.get("/photo-library/sync-key", async (_req, res) => {
+    if (!isDirector(res)) return fail(res, 403, "Clé de synchronisation : réservée au directeur");
+    const settings = await prisma.settings.findFirst({ where: { id: 1 }, select: { photoSyncKeyHash: true } });
+    if (settings?.photoSyncKeyHash) return res.json({ key: null, rotated: true, endpoint });
+    res.json({ key: librarySyncKey(config.adminSecret), rotated: false, endpoint });
+  });
+
+  // Tirer une nouvelle clé : l'ancienne (et la clé dérivée du secret) cesse de marcher tout de suite.
+  router.post("/photo-library/sync-key", async (_req, res) => {
+    if (!isDirector(res)) return fail(res, 403, "Clé de synchronisation : réservée au directeur");
+    const key = newLibrarySyncKey();
+    await prisma.settings.upsert({ where: { id: 1 }, update: { photoSyncKeyHash: hashLibrarySyncKey(key) }, create: { id: 1, photoSyncKeyHash: hashLibrarySyncKey(key) } });
+    res.json({ key, rotated: true, endpoint });
   });
 
   router.patch("/photo-library/:id", async (req, res) => {

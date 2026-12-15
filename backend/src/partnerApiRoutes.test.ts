@@ -10,13 +10,15 @@ describe("API partenaires : sécurité des routes", () => {
   const key = newPartnerToken();
   const partner = { id: "p1", name: "Asigame Live", keyHash: key.hash, active: true, priorityWindowSec: 60 };
 
-  const appWith = (opts: { linkFound?: boolean; updateCount?: number } = {}) => {
+  const appWith = (opts: { linkFound?: boolean; updateCount?: number; deliveryCode?: string | null; codeFails?: number } = {}) => {
     const lookups: Record<string, unknown>[] = [];
     const writes: Record<string, unknown>[] = [];
     const prisma = {
       apiPartner: { findUnique: async ({ where }: { where: { keyHash: string } }) => (where.keyHash === partner.keyHash ? partner : null) },
       partnerOrder: {
-        findFirst: async (args: Record<string, unknown>) => (lookups.push(args), opts.linkFound === false ? null : { id: "l1", order: { id: "o1", code: "ZD-AAAA-BBBB" } }),
+        findFirst: async (args: Record<string, unknown>) => (
+          lookups.push(args), opts.linkFound === false ? null : { id: "l1", codeFails: opts.codeFails ?? 0, order: { id: "o1", code: "ZD-AAAA-BBBB", deliveryCode: opts.deliveryCode ?? null } }
+        ),
         update: async (args: Record<string, unknown>) => (writes.push(args), {}),
         updateMany: async (args: Record<string, unknown>) => (writes.push(args), { count: 1 }),
       },
@@ -26,7 +28,9 @@ describe("API partenaires : sécurité des routes", () => {
       },
       driverAssignment: { updateMany: async () => ({ count: 0 }) },
     } as unknown as PrismaClient;
-    return { app: createApp(prisma, { frontendOrigin: "http://localhost", zedekaWhatsapp: "" }), lookups, writes };
+    const alerts: string[] = [];
+    const notifier = { staff: async (_c: string, m: { title: string }) => void alerts.push(m.title), push: async () => {} };
+    return { app: createApp(prisma, { frontendOrigin: "http://localhost", zedekaWhatsapp: "", notifier: notifier as never }), lookups, writes, alerts };
   };
   const auth = { Authorization: `Bearer ${key.token}` };
 
@@ -55,6 +59,26 @@ describe("API partenaires : sécurité des routes", () => {
     await request(app).post("/api/partenaires/v1/courses/ZD-AAAA-BBBB/statut").set(auth).send({ status: "failed", reason: "panne" }).expect(200);
     const release = writes.find((w) => (w.data as Record<string, unknown>)?.takenAt === null) as { data: Record<string, unknown> };
     expect(release.data.releasedAt).toBeInstanceOf(Date);
+  });
+
+  it("exige le code de remise pour « livré » quand la course en a un (audit du 15 décembre 2026)", async () => {
+    const url = "/api/partenaires/v1/courses/ZD-AAAA-BBBB/statut";
+    const { app, writes } = appWith({ deliveryCode: "4821" });
+    await request(app).post(url).set(auth).send({ status: "delivered" }).expect(400);
+    await request(app).post(url).set(auth).send({ status: "delivered", code: "0000" }).expect(400);
+    expect(writes.some((w) => JSON.stringify(w).includes('"codeFails"'))).toBe(true);
+    expect(writes.some((w) => (w.data as Record<string, unknown>)?.status === "DELIVERED")).toBe(false);
+    await request(app).post(url).set(auth).send({ status: "delivered", code: "4821" }).expect(200);
+    expect(writes.some((w) => (w.data as Record<string, unknown>)?.status === "DELIVERED")).toBe(true);
+  });
+
+  it("5 codes faux : clôture bloquée et équipe prévenue", async () => {
+    const url = "/api/partenaires/v1/courses/ZD-AAAA-BBBB/statut";
+    const last = appWith({ deliveryCode: "4821", codeFails: 4 });
+    await request(last.app).post(url).set(auth).send({ status: "delivered", code: "1111" }).expect(423);
+    expect(last.alerts[0]).toMatch(/codes faux/);
+    const locked = appWith({ deliveryCode: "4821", codeFails: 5 });
+    await request(locked.app).post(url).set(auth).send({ status: "delivered", code: "4821" }).expect(423);
   });
 
   it("ne récupère un repas qu'une fois prêt", async () => {

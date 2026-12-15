@@ -105,6 +105,11 @@ public class MainActivity extends Activity {
         Uri data = intent == null ? null : intent.getData();
         if (data == null) return;
         EnrollLink link = EnrollLink.parse(data.toString(), Prefs.server(this));
+        if (link != null && !EnrollLink.isAllowedServer(link.server)) {
+            // Lien vers un autre serveur : refusé, rien n'est prérempli (audit du 15 décembre 2026).
+            status = EnrollLink.FOREIGN_SERVER;
+            return;
+        }
         if (link != null) {
             prefillCode = link.token;
             prefillServer = link.server;
@@ -175,6 +180,7 @@ public class MainActivity extends Activity {
             @Override public void onResult(String text) {
                 EnrollLink link = EnrollLink.parse(text, Prefs.server(MainActivity.this));
                 if (link == null) { status = "Ce QR code n'est pas un code d'enrôlement."; render(); return; }
+                if (!EnrollLink.isAllowedServer(link.server)) { status = EnrollLink.FOREIGN_SERVER; render(); return; }
                 runEnroll(link.server, link.token);
             }
             @Override public void onError(String message) {
@@ -209,6 +215,7 @@ public class MainActivity extends Activity {
         go.setOnClickListener(v -> {
             EnrollLink link = EnrollLink.parse(code.getText().toString(), server.getText().toString());
             if (link == null) { status = "Saisissez le code affiché sur la page d'enrôlement."; render(); return; }
+            if (!EnrollLink.isAllowedServer(link.server)) { status = EnrollLink.FOREIGN_SERVER; render(); return; }
             runEnroll(link.server, link.token);
         });
         content.addView(go);

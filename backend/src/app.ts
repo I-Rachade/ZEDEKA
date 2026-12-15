@@ -139,6 +139,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/screen/pair", limitFor(["POST"], limits.ipBurst));
   app.use("/api/orders", limitFor(["GET"], limits.lookup));
   app.use("/api/track", limitFor(["POST"], limits.lookup));
+  // Aperçu d'un code promo : sans limite, on pouvait essayer les codes un par un (audit du 15 décembre 2026).
+  app.use("/api/promos/check", limitFor(["POST"], limits.lookup));
   app.use("/api/places", limitFor(["GET"], limits.lookup));
   // Liens de position envoyés aux destinataires de colis.
   app.use(["/api/position", "/api/location-requests"], limitFor(["GET", "POST"], limits.lookup));
@@ -239,7 +241,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", fieldLinkRouter(prisma, { notifier, frontendOrigin: config.frontendOrigin }));
   app.use("/api", menuEditPublicRouter(prisma, { files, frontendOrigin: config.frontendOrigin }));
   // Commandes groupées : lien partagé /groupe/<code> (src/routes/companyRoutes.ts).
-  app.use("/api", groupOrderPublicRouter(prisma));
+  app.use("/api", groupOrderPublicRouter(prisma, { secret }));
   // Messagerie client ↔ livreur depuis la page de suivi (compte ou appareil qui a commandé).
   app.use("/api", customerChatRouter(prisma, { secret, notifier }));
   app.use("/api", positionRouter(prisma, { secret, notifier, frontendOrigin: config.frontendOrigin }));

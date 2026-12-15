@@ -16,6 +16,7 @@ import CancelButton from "./CancelButton";
 import ReceiptCard from "./ReceiptCard";
 import PayCard from "./PayCard";
 import OrderChat from "./OrderChat";
+import ReceiptKeyFromLink from "./ReceiptKeyFromLink";
 
 const ORDER: OrderStatus[] = ["PENDING", "CONFIRMED", "PREPARING", "READY", "PICKED_UP", "DELIVERED"];
 
@@ -99,6 +100,8 @@ function payLine(o: OrderSummary, t: T): string {
   const done = o.status === "DELIVERED";
   if (o.type === "PARCEL" && !o.storeSale && o.payer === "RECIPIENT") return done ? t("Payé par le destinataire") : t("À payer par le destinataire");
   if (o.type === "PARCEL" && !o.storeSale) return t("Payé par l'expéditeur");
+  // Facturée à l'entreprise : rien à payer au livreur (audit du 15 décembre 2026).
+  if (o.billedToCompany) return t("Facturé à l'entreprise");
   if (o.paymentMethod === "MOBILE_MONEY") return o.paymentStatus === "PAID" ? t("Payé par mobile money") : t("Total · mobile money");
   return done ? t("Payé en espèces") : t("À payer en espèces");
 }
@@ -140,6 +143,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
 
   return (
     <>
+    <ReceiptKeyFromLink code={order.code} />
     {ongoing && <AutoRefresh code={order.code} stamp={orderStamp(order)} />}
     <LiveTrack
       code={order.code}

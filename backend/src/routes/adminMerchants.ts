@@ -4,13 +4,20 @@ import { z } from "zod";
 import { HttpError, write } from "./adminWrite.js";
 import { claimInto } from "./adminFinance.js";
 import { balanceOf, daysOf } from "./merchantApp.js";
-import { staffName } from "../team.js";
+import { DIRECTOR_MERCHANT_FIELDS, isDirector, lockedFieldsChanged, staffName } from "../team.js";
 import { chargesDue, withholdCharges } from "../logistics.js";
 
 // Admin : boutiques e-commerce (appli marchand) et reversements du contre-remboursement.
 // Lecture et suspension avec les commerces ; les reversements sont des finances (directeur seul en écriture).
 
-const unpaidWhere = (merchantId?: string) => ({ ...(merchantId ? { merchantId } : { merchantId: { not: null } }), status: "DELIVERED" as const, merchantPayoutId: null });
+// Colis reversables (audit du 15 décembre 2026) : livrés, pas encore reversés, et dont l'argent est chez Zedeka :
+// espèces remises par le livreur (cashCollectionId), payé en ligne (PAID), ou rien à encaisser (total 0).
+export const unpaidWhere = (merchantId?: string) => ({
+  ...(merchantId ? { merchantId } : { merchantId: { not: null } }),
+  status: "DELIVERED" as const,
+  merchantPayoutId: null,
+  OR: [{ cashCollectionId: { not: null } }, { paymentStatus: "PAID" as const }, { total: 0 }],
+});
 const moneySelect = { merchantId: true, cashCollected: true, total: true, deliveryFee: true, extraFee: true, discount: true, codAmount: true, storeSale: true, subtotal: true, commission: true } as const;
 
 export function adminMerchantsRouter(prisma: PrismaClient) {
@@ -75,12 +82,18 @@ export function adminMerchantsRouter(prisma: PrismaClient) {
         liveCommissionRate: z.number().int().min(0).max(50).optional(),
         liveMonthlyFee: z.number().int().min(0).max(10_000_000).nullable().optional(),
       }),
-      (data, id) =>
-        prisma.merchant.update({
+      async (data, id, res) => {
+        // Tarif du live : directeur seul (audit du 15 décembre 2026). L'adjoint suspend ou ouvre le module.
+        if (!isDirector(res)) {
+          const current = await prisma.merchant.findUnique({ where: { id }, select: { liveFeeMode: true, liveCommissionRate: true, liveMonthlyFee: true } });
+          if (current && lockedFieldsChanged(data, current, DIRECTOR_MERCHANT_FIELDS).length) throw new HttpError(403, "Tarif du live : seul le directeur le change");
+        }
+        return prisma.merchant.update({
           where: { id },
           data,
           select: { id: true, active: true, liveEnabled: true, liveFeeMode: true, liveCommissionRate: true, liveMonthlyFee: true },
-        }),
+        });
+      },
     ),
   );
 

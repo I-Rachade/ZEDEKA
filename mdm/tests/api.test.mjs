@@ -232,3 +232,15 @@ test("départ d'un membre de l'équipe Zedeka : compte désactivé, téléphone 
   const alerts = (await call("/api/alerts", { token: admin })).data;
   assert.ok(JSON.stringify(alerts).includes("a quitté l'équipe Zedeka"));
 });
+
+// Audit du 15 décembre 2026 : le blocage après 5 échecs vaut pour une adresse IP ; le compte reste ouvert ailleurs.
+test("5 échecs depuis une adresse ne bloquent pas le compte depuis une autre", async () => {
+  const email = "lea.moreau@entreprise.fr";
+  for (let i = 0; i < 5; i++) await call("/api/auth/login", { method: "POST", body: { email, password: "faux" }, headers: { "cf-connecting-ip": "203.0.113.9" } });
+  assert.equal((await call("/api/auth/login", { method: "POST", body: { email, password: "faux" }, headers: { "cf-connecting-ip": "203.0.113.9" } })).status, 429);
+  assert.equal((await call("/api/auth/login", { method: "POST", body: { email, password: "faux" }, headers: { "cf-connecting-ip": "198.51.100.4" } })).status, 401);
+});
+
+test("jeton d'installation faux refusé", async () => {
+  assert.equal((await call("/api/setup", { method: "POST", body: { setup_token: "faux", email: "x@y.fr", name: "X", password: "x" } })).status, 403);
+});

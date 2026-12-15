@@ -67,13 +67,15 @@ export type PricedOrder = {
 };
 
 // Les prix viennent toujours de la base, jamais du client.
-export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: number): PricedOrder {
+// names : noms des plats retirés de la carte, pour dire lequel au client (jamais l'identifiant technique, audit du
+// 15 décembre 2026).
+export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: number, names?: Map<string, string>): PricedOrder {
   const byId = new Map(items.map((i) => [i.id, i]));
   const merged = new Map<string, PricedLine>();
 
   for (const line of cart) {
     const item = byId.get(line.menuItemId);
-    if (!item) throw new Error(`Article indisponible : ${line.menuItemId}`);
+    if (!item) throw new Error(`Article indisponible : ${names?.has(line.menuItemId) ? `« ${names.get(line.menuItemId)} »` : "un plat retiré de la carte"}`);
 
     let variant: PricedItem["variants"][number] | undefined;
     if (item.variants.length > 0) {

@@ -53,6 +53,10 @@ export type Payslip = {
   note: string | null;
   status: PayslipStatus;
   validatedBy: string | null;
+  // Approbation du directeur avant paiement (audit du 15 décembre 2026).
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  needsApproval?: boolean;
   paidAt: string | null;
   paidBy: string | null;
   employee?: { id: string; name: string; position: string; department: string | null; paymentMethod: PaymentMethod; paymentAccount: string | null };

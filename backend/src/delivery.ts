@@ -108,8 +108,10 @@ export function foodDeliveryFee(t: FoodTariff & PriceGrid & { foodPricingMode?: 
 }
 
 // Colis : grille par tranches ou tarif au km, selon la distance seulement. Distance inconnue : la 1re tranche, à confirmer.
-export function parcelDeliveryFee(t: ParcelTariff & PriceGrid & { parcelPricingMode?: string | null }, km: number | null): number {
-  return pricingMode(t.parcelPricingMode) === "GRID" ? gridFee(t, km) : parcelFee(t, km);
+// at : moment du retrait pour un colis programmé (supplément de nuit ou de week-end de ce moment-là, audit du
+// 15 décembre 2026) ; sinon maintenant. Les repas gardent l'heure de la commande.
+export function parcelDeliveryFee(t: ParcelTariff & PriceGrid & { parcelPricingMode?: string | null }, km: number | null, at = new Date()): number {
+  return pricingMode(t.parcelPricingMode) === "GRID" ? gridFee(t, km, at) : parcelFee(t, km);
 }
 
 type MaybePoint = { latitude: number | null; longitude: number | null } | null | undefined;

@@ -8,7 +8,7 @@ export const API_URL = "";
 export type Zone = { id: string; name: string; latitude?: number | null; longitude?: number | null; deliveryFee?: number };
 
 // group : rubrique du supplément dans la fiche du plat (« Boissons », « Accompagnement »…) ; vide : « Suppléments ».
-export type Option = { id: string; name: string; price: number; group?: string | null; imageUrl?: string | null };
+export type Option = { id: string; name: string; price: number; group?: string | null; imageUrl?: string | null; folded?: boolean };
 
 // Nombre de choix permis dans une rubrique de suppléments d'un plat ; max vide : sans limite.
 export type ChoiceLimit = { group: string; min: number; max: number | null };
@@ -33,7 +33,14 @@ export type MenuItem = {
   addons: Option[];
 };
 
-export type OptionGroup = { name: string; values: string[] };
+// optional : le client peut ne rien choisir ; multiple : plusieurs réponses, au plus max (absent : sans limite).
+export type OptionGroup = { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number };
+
+// Plusieurs réponses à une même question : envoyées dans une seule chaîne, séparées par des virgules.
+export const joinChoice = (values: string[]) => values.join(", ");
+export const splitChoice = (raw: string | undefined | null) => [...new Set((raw ?? "").split(",").map((v) => v.trim()).filter(Boolean))];
+// Réponse attendue mais absente (question obligatoire sans réponse).
+export const choiceMissing = (g: OptionGroup, raw: string | undefined | null) => !g.optional && splitChoice(raw).length === 0;
 
 export const soldOut = (item: Pick<MenuItem, "stock">) => item.stock === 0;
 

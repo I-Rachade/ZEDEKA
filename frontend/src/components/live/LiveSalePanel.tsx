@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n/client";
 // Appel à l'API de l'espace du vendeur (commerce : restaurantFetch, marchand : merchantFetch).
 export type LiveFetcher = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
 
-type Product = { id: string; name: string; price: number; category: string; stock: number | null; variants: { id: string; name: string; price: number }[]; options: { name: string; values: string[] }[] };
+type Product = { id: string; name: string; price: number; category: string; stock: number | null; variants: { id: string; name: string; price: number }[]; options: { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number }[] };
 type Line = { menuItemId: string; quantity: number; variantId?: string; choices?: string[]; note?: string };
 type Cart = {
   id: string;
@@ -170,7 +170,7 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
     });
 
   const addLine = (p: Product) =>
-    setLines((ls) => [...ls, { menuItemId: p.id, quantity: 1, ...(p.variants.length ? { variantId: p.variants[0].id } : {}), ...(p.options.length ? { choices: p.options.map((o) => o.values[0]) } : {}) }]);
+    setLines((ls) => [...ls, { menuItemId: p.id, quantity: 1, ...(p.variants.length ? { variantId: p.variants[0].id } : {}), ...(p.options.length ? { choices: p.options.map((o) => (o.optional ? "" : o.values[0])) } : {}) }]);
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const unit = (l: Line) => {
     const p = byId(l.menuItemId);
@@ -354,6 +354,8 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
                       )}
                       {p.options.map((o, k) => (
                         <select key={o.name} aria-label={o.name} value={l.choices?.[k]} onChange={(e) => setLine(i, { choices: (l.choices ?? []).map((c, j) => (j === k ? e.target.value : c)) })} className={`${input} w-auto`}>
+                          {/* Question facultative : « — » pour ne rien choisir. */}
+                          {o.optional && <option value="">—</option>}
                           {o.values.map((v) => (
                             <option key={v}>{v}</option>
                           ))}

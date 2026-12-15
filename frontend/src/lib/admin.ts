@@ -302,7 +302,7 @@ export type AdminZone = {
   active: boolean;
 };
 
-export type AdminOption = { id: string; name: string; price: number; group?: string | null; imageUrl?: string | null; allItems?: boolean; available?: boolean };
+export type AdminOption = { id: string; name: string; price: number; group?: string | null; imageUrl?: string | null; allItems?: boolean; available?: boolean; folded?: boolean };
 
 export type AdminMenuItem = {
   id: string;
@@ -312,7 +312,7 @@ export type AdminMenuItem = {
   price: number;
   imageUrl: string | null;
   imageUrls?: string[];
-  options?: { name: string; values: string[] }[];
+  options?: { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number }[];
   requiredGroups?: string[]; // rubriques de suppléments où le client doit en choisir un
   choiceLimits?: { group: string; min: number; max: number | null }[]; // nombre de choix par rubrique
   unitName?: string | null; // plat à composer : pièce choisie en nombre (ex. « boule »)

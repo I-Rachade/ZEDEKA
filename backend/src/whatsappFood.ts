@@ -11,6 +11,7 @@
 // `FoodCatalog` (src/whatsappCatalog.ts en production, un faux catalogue dans les tests).
 
 import type { LatLng, Reply } from "./whatsappBot.js";
+import { joinChoice, splitChoice, type OptionGroup } from "./pricing.js";
 
 export type CatRestaurant = { id: string; slug: string; name: string; minOrder: number; delay: string };
 export type CatItem = {
@@ -25,7 +26,7 @@ export type CatItem = {
   requiredGroups: string[];
   // Nombre de choix permis par rubrique de suppléments (ex. Accompagnements : au moins 2, au plus 6), comme pricing.ts.
   choiceLimits?: { group: string; min: number; max: number | null }[];
-  options: { name: string; values: string[] }[];
+  options: OptionGroup[];
 };
 export type PlaceInput = {
   restaurantSlug: string;
@@ -300,7 +301,14 @@ function questionRows(item: CatItem, d: Draft): { text: string; rows: Row[] } {
   }
   if (q.kind === "option") {
     const o = item.options[q.index];
-    return { text: `${item.name} : ${o.name.toLowerCase()} ?`, rows: o.values.map((v, i) => ({ slug: `opt:${i}`, text: v })) };
+    // Question facultative, ou plusieurs réponses déjà données : le client peut s'arrêter là.
+    const taken = splitChoice(d.choices[q.index]);
+    const rows: Row[] = o.optional || taken.length ? [{ slug: "opt:done", text: taken.length ? "C'est tout" : "Rien, merci" }] : [];
+    o.values.forEach((v, i) => {
+      if (!taken.includes(v) && rows.length < ROWS) rows.push({ slug: `opt:${i}`, text: v });
+    });
+    const how = o.multiple ? (o.max ? ` (${o.max} au plus)` : " (plusieurs possibles)") : "";
+    return { text: `${item.name} : ${o.name.toLowerCase()}${how} ?`, rows };
   }
   const rows: Row[] = [{ slug: "extras:none", text: q.asked ? "C'est tout" : "Rien, merci" }];
   for (const a of extrasOf(item, d.addonIds).slice(0, ROWS - 1)) rows.push({ slug: `addon:${a.id}`, text: a.name, description: a.price ? `+ ${fmt(a.price)}` : "offert" });
@@ -530,10 +538,15 @@ export async function foodStep(step: FoodStep, prev: FoodState, msg: FoodInbound
         else d.queue[0] = { kind: "extras", asked: q.asked + 1 };
       } else if (q.kind === "option") {
         const o = item.options[q.index];
-        const value = o.values[Number(row.slug.slice(4))];
-        d.choices[q.index] = value;
-        d.label = [d.label, value].filter(Boolean).join(" · ");
-        d.queue.shift();
+        if (row.slug === "opt:done") d.queue.shift();
+        else {
+          const value = o.values[Number(row.slug.slice(4))];
+          const taken = [...splitChoice(d.choices[q.index]), value];
+          d.choices[q.index] = joinChoice(taken);
+          d.label = [d.label, value].filter(Boolean).join(" · ");
+          // Un seul choix, maximum atteint ou plus rien à proposer : question suivante.
+          if (!o.multiple || (o.max && taken.length >= o.max) || taken.length >= o.values.length) d.queue.shift();
+        }
       } else {
         d.queue.shift(); // « Rien, merci » / « C'est tout »
       }

@@ -3,16 +3,51 @@
 // units : plat à composer (MenuItem.unitName), nombre de pièces du plat (ex. 3 boules de khom).
 export type CartLine = { menuItemId: string; quantity: number; variantId?: string; addonIds?: string[]; choices?: string[]; note?: string; units?: number };
 
-export type OptionGroup = { name: string; values: string[] };
+// optional : le client peut ne rien choisir (absent : obligatoire, comme avant).
+// multiple : le client peut cocher plusieurs réponses (absent : un seul choix) ; max : au plus tant de réponses.
+export type OptionGroup = { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number };
 
 // Groupes de choix d'un plat, tels que gardés en base (JSON) : on ignore ce qui n'a pas la bonne forme.
 export function optionGroups(raw: unknown): OptionGroup[] {
   if (!Array.isArray(raw)) return [];
-  return raw.flatMap((g) =>
-    g && typeof g === "object" && typeof (g as OptionGroup).name === "string" && Array.isArray((g as OptionGroup).values)
-      ? [{ name: (g as OptionGroup).name, values: (g as OptionGroup).values.filter((v): v is string => typeof v === "string") }]
-      : [],
-  );
+  return raw.flatMap((g) => {
+    if (!g || typeof g !== "object") return [];
+    const o = g as Record<string, unknown>;
+    if (typeof o.name !== "string" || !Array.isArray(o.values)) return [];
+    const max = o.multiple === true && typeof o.max === "number" && o.max >= 1 ? Math.floor(o.max) : undefined;
+    return [
+      {
+        name: o.name,
+        values: o.values.filter((v): v is string => typeof v === "string"),
+        ...(o.optional === true ? { optional: true } : {}),
+        ...(o.multiple === true ? { multiple: true } : {}),
+        ...(max ? { max } : {}),
+      },
+    ];
+  });
+}
+
+// Plusieurs réponses à une même question : envoyées dans une seule chaîne, séparées par des virgules
+// (les réponses saisies par le restaurant n'en contiennent jamais, la saisie les sépare déjà ainsi).
+export const joinChoice = (values: string[]) => values.join(", ");
+export const splitChoice = (raw: string | undefined | null) => [...new Set((raw ?? "").split(",").map((v) => v.trim()).filter(Boolean))];
+
+// Réponses du client à une question, vérifiées : null si elles ne respectent pas les règles du restaurant.
+export function checkChoice(g: OptionGroup, raw: string | undefined | null): string[] | null {
+  const picked = splitChoice(raw);
+  if (picked.some((v) => !g.values.includes(v))) return null;
+  if (!g.optional && picked.length === 0) return null;
+  if (!g.multiple && picked.length > 1) return null;
+  if (g.max && picked.length > g.max) return null;
+  return picked;
+}
+
+// Message à montrer quand checkChoice refuse les réponses.
+export function choiceError(g: OptionGroup, raw: string | undefined | null, itemName: string): string {
+  const n = splitChoice(raw).length;
+  if (n > 1 && !g.multiple) return `Un seul choix « ${g.name} » pour « ${itemName} »`;
+  if (g.max && n > g.max) return `Au plus ${g.max} « ${g.name} » pour « ${itemName} »`;
+  return `Choisissez « ${g.name} » pour « ${itemName} »`;
 }
 
 export function requiredGroupsOf(raw: unknown): string[] {
@@ -105,12 +140,14 @@ export function priceOrder(cart: CartLine[], items: PricedItem[], deliveryFee: n
     }
     const addons = picked.map((a) => ({ name: a.name, price: a.price }));
 
-    // Un choix par groupe (sauce, cuisson…) : obligatoire, et parmi les valeurs proposées par le restaurant.
+    // Réponses aux questions (sauce, cuisson…) : parmi les valeurs du restaurant, selon ses règles (obligatoire ou non,
+    // un seul choix ou plusieurs).
     const groups = optionGroups(item.options);
-    const choices = groups.map((g, i) => {
-      const value = line.choices?.[i];
-      if (!value || !g.values.includes(value)) throw new Error(`Choisissez « ${g.name} » pour « ${item.name} »`);
-      return `${g.name} : ${value}`;
+    // Question facultative laissée vide : rien dans le libellé. Plusieurs réponses : « Garniture : Oignon, Piment ».
+    const choices = groups.flatMap((g, i) => {
+      const picked = checkChoice(g, line.choices?.[i]);
+      if (!picked) throw new Error(choiceError(g, line.choices?.[i], item.name));
+      return picked.length ? [`${g.name} : ${joinChoice(picked)}`] : [];
     });
 
     // Plat à composer (ex. khom) : nombre de pièces choisi par le client, au moins le minimum du restaurant (absent :

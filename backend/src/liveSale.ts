@@ -17,7 +17,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { firstError } from "./util.js";
 import { normalizePhone } from "./customer.js";
-import { optionGroups, requiredGroupsOf } from "./pricing.js";
+import { checkChoice, choiceError, joinChoice, optionGroups, requiredGroupsOf } from "./pricing.js";
 import type { CatRestaurant, FoodLine, LiveCartFound } from "./whatsappFood.js";
 import { keywordAnalyzer, type LiveAnalysis, type LiveAnalyzer, type LiveProduct } from "./liveIntent.js";
 
@@ -200,9 +200,9 @@ export function priceLiveLines(lines: LiveLine[], menu: MenuRow[]): { lines: Foo
     if (!variant && item.variants.length) throw new LiveError(400, `Choisissez une variante pour « ${item.name} »`);
     const groups = optionGroups(item.options);
     const choices = groups.map((g, i) => {
-      const v = l.choices?.[i];
-      if (!v || !g.values.includes(v)) throw new LiveError(400, `Choisissez « ${g.name} » pour « ${item.name} »`);
-      return v;
+      const picked = checkChoice(g, l.choices?.[i]);
+      if (!picked) throw new LiveError(400, choiceError(g, l.choices?.[i], item.name));
+      return joinChoice(picked);
     });
     const unit = variant ? variant.price : item.price;
     return {

@@ -207,7 +207,7 @@ export function whatsappDelivery(
     // Même création que la course saisie au bureau (src/routes/adminManual.ts), source WHATSAPP.
     async placeRide(input: RideInput): Promise<Placed> {
       const s = await getSettings(prisma);
-      if (!s.zedEnabled) return { error: "Le service Zed n'est pas encore ouvert" };
+      if (!s.zedEnabled) return { error: "Les courses ne sont pas encore ouvertes" };
       const phone = normalizePhone(input.phone);
       if (!phone) return { error: "Numéro du Togo nécessaire pour une course" };
       const existing = await prisma.customer.findUnique({ where: { phone }, select: { id: true, name: true, deletedAt: true } });

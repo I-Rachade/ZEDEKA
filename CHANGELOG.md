@@ -2,6 +2,10 @@
 
 ## 2.0.0 (en cours)
 
+### Robot WhatsApp : « course » sans « Zed »
+
+- Les messages du robot disent « ta course » au lieu de « ta course Zed » (demande de Rachade, 15 déc. 2026). « On cherche un conducteur » remplace « On cherche un Zed ». Les alertes de l'équipe gardent « Course Zed ».
+
 ### Audit approfondi du 15 décembre 2026 : toutes les fautes corrigées
 
 - Livreurs : heure de remise limitée (pas d'antidatage), code de livraison bloqué après 5 erreurs, « mauvais point » vérifié contre la position du livreur, primes et retenues comptées une seule fois, propositions sans adresse ni commission, acceptation refusée après annulation, stock rendu à l'annulation.

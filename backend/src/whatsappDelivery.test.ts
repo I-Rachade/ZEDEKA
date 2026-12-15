@@ -94,7 +94,7 @@ describe("robot WhatsApp : colis et course créés directement", () => {
   });
 
   it("refus du serveur : message au client et alerte à l'équipe", async () => {
-    const { delivery } = fake({ placeRide: async () => ({ error: "Le service Zed n'est pas encore ouvert" }) });
+    const { delivery } = fake({ placeRide: async () => ({ error: "Les courses ne sont pas encore ouvertes" }) });
     const r = await talk(delivery, [text("COURSE"), loc(A), loc(B), text("Ama"), choice("confirm:yes")]);
     expect(r.replies[0].text).toContain("pas encore ouvert");
     expect(r.handoff?.reason).toContain("Course WhatsApp non créé");

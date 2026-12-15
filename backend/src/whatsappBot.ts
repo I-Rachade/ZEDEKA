@@ -149,7 +149,7 @@ export const TEXTS = {
   askPickupParcel: "Pour ton colis, envoie d'abord le lieu de départ (position ou lien Google Maps).",
   askDropParcel: "Merci ! Maintenant, envoie la position de la personne qui reçoit (ou son lien Google Maps).",
   askParcelDetails: "Dernière étape : envoie le nom et le numéro de la personne qui reçoit, et une note pour le livreur (fragile, appeler avant…).",
-  askPickupRide: "Pour ta course Zed, envoie ton point de départ (position ou lien Google Maps).",
+  askPickupRide: "Pour ta course, envoie ton point de départ (position ou lien Google Maps).",
   askDropRide: "Merci ! Maintenant, envoie ton point d'arrivée.",
   positionNotUnderstood: "Je n'ai pas trouvé de position dans ton message.",
   grid: "Nos prix, pour repas, colis et courses : 500 F jusqu'à 5 km, 1 000 F de 5 à 10 km, 1 500 F au-delà. Jamais plus de 1 500 F.",
@@ -436,7 +436,7 @@ async function recap(s: BotSession, delivery: DeliveryCatalog): Promise<BotResul
   const price = q ? `${formatF(q.fee)}${q.km != null ? ` (environ ${q.km.toLocaleString("fr-FR")} km)` : ""}` : "donné par le livreur";
   const lines =
     s.kind === "RIDE"
-      ? [`Course Zed au nom de ${d.name}.`, `Trajet : ${trip}`, `Prix : ${price}, à payer au conducteur.`]
+      ? [`Course au nom de ${d.name}.`, `Trajet : ${trip}`, `Prix : ${price}, à payer au conducteur.`]
       : [
           `Colis envoyé par ${d.name}.`,
           `Trajet : ${trip}`,
@@ -475,7 +475,7 @@ async function place(s: BotSession, now: Date, delivery: DeliveryCatalog, phone:
   const total = placed.total ? formatF(placed.total) : null;
   const text =
     s.kind === "RIDE"
-      ? `C'est parti ! On cherche un Zed près de toi (course *${placed.code}*). Le conducteur t'appelle dès qu'il accepte.${total ? ` Prix : ${total}.` : ""}`
+      ? `C'est parti ! On cherche un conducteur près de toi (course *${placed.code}*). Le conducteur t'appelle dès qu'il accepte.${total ? ` Prix : ${total}.` : ""}`
       : `C'est parti ! Ton colis *${placed.code}* est enregistré, un livreur va venir le chercher.${total ? ` Prix : ${total}.` : ""}${placed.trackUrl ? `\nSuis-le ici : ${placed.trackUrl}` : ""}`;
   return { session: s, replies: [{ text }], handoff: null };
 }

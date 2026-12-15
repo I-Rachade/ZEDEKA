@@ -20,6 +20,25 @@ final class EnrollLink {
         this.token = token;
     }
 
+    /** Serveur de Zedeka (https, hôte de Prefs.ALLOWED_HOSTS, port par défaut) ? Rien d'autre n'est accepté. */
+    static boolean isAllowedServer(String server) {
+        if (server == null) return false;
+        String v = server.trim();
+        if (v.isEmpty()) return true; // vide : serveur par défaut
+        if (!v.startsWith("http")) v = "https://" + v;
+        try {
+            java.net.URI u = new java.net.URI(v);
+            if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null) return false;
+            if (u.getPort() != -1 && u.getPort() != 443) return false;
+            for (String h : Prefs.ALLOWED_HOSTS) if (h.equalsIgnoreCase(u.getHost())) return true;
+        } catch (java.net.URISyntaxException e) {
+            return false;
+        }
+        return false;
+    }
+
+    static final String FOREIGN_SERVER = "Ce code vient d'un serveur inconnu : seul le serveur MDM de Zedeka est accepté. Demandez un nouveau code à votre service informatique.";
+
     static EnrollLink parse(String raw, String fallbackServer) {
         if (raw == null) return null;
         String s = raw.trim();

@@ -11,6 +11,8 @@ import { formatFcfa, normalizeCode } from "../pricing.js";
 import { firstError, getSettings } from "../util.js";
 import { linkedCustomerId } from "./customer.js";
 import { orderTotal } from "../parcel.js";
+import { RECEIPT_KEY_HEADER } from "../receipt.js";
+import { ownsOrder } from "../receiptAccess.js";
 
 type Config = { secret: string; notifier: Notifier; frontendOrigin: string };
 
@@ -31,6 +33,7 @@ const shareInput = z.object({
 const pricedSelect = {
   pickupLatitude: true,
   pickupLongitude: true,
+  pickupAt: true,
   subtotal: true,
   discount: true,
   extraFee: true,
@@ -61,7 +64,9 @@ export function positionRouter(prisma: PrismaClient, config: Config) {
     const zoneId = await zoneForPoint(prisma, p);
     const km = await parcelRoadKm({ latitude: o.pickupLatitude, longitude: o.pickupLongitude }, p);
     // Colis au tarif boutique : le prix fixe reste acquis, sauf si la distance donne moins cher.
-    const fee = o.flatRate ? Math.min(parcelDeliveryFee(tariff, km), o.deliveryFee) : parcelDeliveryFee(tariff, km);
+    // Retrait programmé : supplément de nuit ou de week-end de l'heure du retrait.
+    const at = o.pickupAt ?? new Date();
+    const fee = o.flatRate ? Math.min(parcelDeliveryFee(tariff, km, at), o.deliveryFee) : parcelDeliveryFee(tariff, km, at);
     return {
       latitude: p.latitude,
       longitude: p.longitude,
@@ -264,20 +269,19 @@ export function positionRouter(prisma: PrismaClient, config: Config) {
     res.json({ latitude: point.latitude, longitude: point.longitude });
   });
 
-  // Colis de l'expéditeur, pour agir depuis le suivi : le compte qui a passé la commande, ou le code et son numéro.
+  // Colis de l'expéditeur, pour agir depuis le suivi : le compte qui a passé la commande, ou le téléphone qui a la clé
+  // du reçu. Audit du 15 décembre 2026 : le code et le numéro de l'expéditeur ne suffisent plus (le livreur et le
+  // destinataire les connaissent) ; le numéro envoyé par les anciens écrans est ignoré.
   async function senderParcel(req: Request) {
-    const parsed = z.object({ phone: z.string().trim().max(20).optional() }).passthrough().safeParse(req.body ?? {});
     const order = await prisma.order.findUnique({
       where: { code: normalizeCode(String(req.params.code)) },
-      select: { id: true, code: true, type: true, status: true, driverId: true, customerId: true, customerName: true, customerPhone: true, recipientName: true, recipientPhone: true, ...pricedSelect },
+      select: { id: true, code: true, type: true, status: true, driverId: true, customerId: true, receiptKeyHash: true, customerName: true, customerPhone: true, recipientName: true, recipientPhone: true, ...pricedSelect },
     });
-    const tail = (p: string) => p.replace(/\D/g, "").slice(-8);
-    const phone = parsed.success ? (parsed.data.phone ?? "") : "";
-    const customerId = await linkedCustomerId(prisma, req, config.secret);
-    const allowed = order && ((customerId && order.customerId === customerId) || (tail(phone).length === 8 && tail(phone) === tail(order.customerPhone)));
-    return order && allowed && order.type === "PARCEL" ? order : null;
+    if (!order || order.type !== "PARCEL") return null;
+    const customerId = order.customerId ? await linkedCustomerId(prisma, req, config.secret) : null;
+    return ownsOrder(order, customerId, req.get(RECEIPT_KEY_HEADER)) ? order : null;
   }
-  const NOT_FOUND = "Aucun colis ne correspond à ce code et ce numéro";
+  const NOT_FOUND = "Agissez depuis le compte ou le téléphone qui a envoyé le colis";
 
   // Nouveau lien depuis le suivi (l'ancien cesse de marcher), tant que le prix n'est pas fixé.
   router.post("/parcels/:code/location-link", async (req, res) => {

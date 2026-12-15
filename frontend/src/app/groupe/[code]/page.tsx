@@ -68,6 +68,8 @@ export default function GroupOrderPage() {
     );
 
   const open = group.status === "OPEN" && (!group.deadline || new Date(group.deadline) > new Date());
+  // Heure limite passée : plus de nouvelles parts, mais l'organisateur peut encore vérifier, retirer et envoyer.
+  const hostCanSend = host && (group.status === "OPEN" || group.status === "CLOSED");
   const keys = myPartKeys();
   const mySubtotal = mine.reduce((s, p) => s + p.unit * p.quantity, 0);
   const link = typeof window !== "undefined" ? window.location.href : "";
@@ -137,6 +139,9 @@ export default function GroupOrderPage() {
         </div>
       )}
       {group.status === "CANCELLED" && <p className="rounded-2xl bg-stone-100 p-4">{t("Cette commande groupée a été annulée.")}</p>}
+      {!open && (group.status === "OPEN" || group.status === "CLOSED") && (
+        <p className="rounded-2xl bg-stone-100 p-4">{host ? t("L'heure limite est passée : vérifiez les parts et envoyez la commande.") : t("L'heure limite est passée : la commande groupée est fermée.")}</p>
+      )}
 
       {host && open && (
         <section className="space-y-2 rounded-2xl bg-sun-soft p-4 text-amber-950">
@@ -167,7 +172,7 @@ export default function GroupOrderPage() {
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 {fcfa(l.subtotal)}
-                {open && (keys[l.id] || host) && (
+                {((open && keys[l.id]) || hostCanSend) && (
                   <button type="button" onClick={() => removeLine(l.id)} className="text-red-700" aria-label={t("Retirer")}>
                     ✕
                   </button>
@@ -179,7 +184,7 @@ export default function GroupOrderPage() {
         {group.restaurant && group.subtotal < group.restaurant.minOrderAmount && (
           <p className="text-[13px] text-amber-800">{t("Commande minimum du restaurant : {min}", { min: fcfa(group.restaurant.minOrderAmount) })}</p>
         )}
-        {host && open && (
+        {hostCanSend && (
           <div className="flex gap-2 pt-2">
             <button type="button" disabled={busy || group.lines.length === 0} onClick={() => hostAction("submit")} className="flex-1 rounded-xl bg-emerald-600 px-3 py-3 font-semibold text-white disabled:opacity-50">
               {t("Envoyer la commande")}
@@ -194,6 +199,14 @@ export default function GroupOrderPage() {
       {open && (
         <section className="space-y-3">
           <h2 className="text-[17px] font-semibold">{t("Ajouter ma part")}</h2>
+          {group.company && (
+            <p className="text-[13px] text-sky-800">
+              {t("Facturée à l'entreprise : connectez-vous avec votre numéro inscrit dans le compte entreprise pour ajouter votre part.")}{" "}
+              <Link href={`/app/connexion?suite=${encodeURIComponent(`/groupe/${group.code}`)}`} className="font-semibold underline">
+                {t("Se connecter")}
+              </Link>
+            </p>
+          )}
           {!restaurant ? (
             <p className="text-sm text-stone-500">{t("Chargement de la carte…")}</p>
           ) : (

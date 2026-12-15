@@ -1,11 +1,11 @@
 import { Router, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { availability } from "../openingHours.js";
 import {
   LEAD_MS,
   MAX_WEEKS,
   nextDelivery,
+  openingError,
   parseDays,
   plannedInput,
   PlanError,
@@ -89,9 +89,10 @@ export function plannedMealCustomerRoutes(router: Router, prisma: PrismaClient) 
     const first = weekly ? nextDelivery(schedule, new Date(now.getTime() + 90 * 60_000 - 1)) : deliverAt;
     const problem = scheduleError(input.kind, first, now);
     if (problem) return void res.status(400).json({ error: problem });
-    // Le restaurant doit être ouvert au moment où la commande lui est envoyée (60 min avant).
-    const open = availability(restaurant, new Date(first!.getTime() - LEAD_MS));
-    if (!open.open) return void res.status(400).json({ error: `Le restaurant sera fermé à cette heure : choisissez une autre heure. ${open.reason ?? ""}`.trim() });
+    // Le restaurant doit être ouvert quand la commande lui est envoyée : 60 min avant, ou dès son ouverture si elle
+    // tombe dans cette heure. Formule cantine : chaque jour choisi (audit du 15 décembre 2026).
+    const closed = openingError(restaurant, schedule, first!);
+    if (closed) return void res.status(400).json({ error: closed });
 
     try {
       const { priced } = await quotePlanned(prisma, restaurant, { latitude: input.latitude, longitude: input.longitude }, input.items);

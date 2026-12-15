@@ -3,7 +3,8 @@
 // i18n-ignore-file : outil interne de l'équipe (bibliothèque photos des plats), en français seulement.
 
 import { useState } from "react";
-import { adminFetch } from "@/lib/admin";
+import { askConfirm } from "@/components/AlertDialog";
+import { adminFetch, roleOf, useStaff } from "@/lib/admin";
 import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
 
@@ -39,22 +40,38 @@ const ORIGINS: [string, string][] = [
   ["import", "Imports"],
 ];
 
+// Clé de synchronisation (audit du 15 décembre 2026) : directeur seul. L'ancienne clé, tirée du secret de l'admin,
+// marche jusqu'à ce qu'une nouvelle soit tirée ; la nouvelle n'est montrée qu'une fois.
 function SyncKey() {
-  const [key, setKey] = useState<{ key: string; endpoint: string } | null>(null);
+  const [key, setKey] = useState<{ key: string | null; rotated: boolean; endpoint: string } | null>(null);
   const action = useAction();
+  const director = roleOf(useStaff()) === "DIRECTOR";
+  if (!director) return <p className="text-sm text-stone-600">La clé de synchronisation est gérée par le directeur.</p>;
+  const regenerate = () =>
+    void action.run(async () => {
+      if (!(await askConfirm("Tirer une nouvelle clé ? L'ancienne cesse de marcher : collez la nouvelle dans l'outil du PC.", "Nouvelle clé"))) return;
+      setKey(await adminFetch("/photo-library/sync-key", { method: "POST", body: {} }));
+    });
   return (
     <div className="space-y-2 text-sm">
       <p className="text-stone-600">L&apos;outil du dossier base-photos-plats (PC de la direction) envoie les photos ici et récupère les descriptions corrigées. Il a besoin de cette clé.</p>
       {key ? (
         <div className="space-y-1 rounded-lg bg-stone-50 p-3 font-mono text-xs break-all">
           <p>Adresse : {key.endpoint}</p>
-          <p>Clé : {key.key || "indisponible (secret de l'admin absent)"}</p>
+          <p>
+            Clé :{" "}
+            {key.key ?? "déjà tirée, plus jamais affichée : tirez-en une nouvelle si elle est perdue"}
+          </p>
+          {key.key && key.rotated && <p className="font-sans text-amber-800">Copiez-la maintenant : elle ne sera plus affichée.</p>}
         </div>
       ) : (
         <button className={buttonGhost} onClick={() => void action.run(async () => setKey(await adminFetch("/photo-library/sync-key")))}>
           Afficher la clé de synchronisation
         </button>
       )}
+      <button className={buttonGhost} onClick={regenerate}>
+        Tirer une nouvelle clé
+      </button>
       <ErrorNote message={action.error} />
     </div>
   );

@@ -63,5 +63,9 @@ const en: Record<string, string> = {
   "Mode test : seuls les numéros d'essai reçoivent.": "Test mode: only test numbers receive messages.",
   "{sent} sur {max} personnes jointes ces dernières 24 h · {stop} numéros en STOP.": "{sent} of {max} people reached in the last 24 h · {stop} numbers on STOP.",
   "Aucun envoi pour l'instant. Commencez par « Nouvel envoi ».": "No sends yet. Start with \"New send\".",
+  // Audit du 15 décembre 2026.
+  "{n} à l'état inconnu (peut-être reçus)": "{n} unknown (maybe received)",
+  "STOP demandé par la personne": "STOP requested by the person",
+  "Inconnu": "Unknown",
 };
 export default en;

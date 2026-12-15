@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
-import { dispatcherMay, staffMay } from "./team.js";
+import { DIRECTOR_MERCHANT_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, dispatcherMay, lockedFieldsChanged, staffMay } from "./team.js";
 import { issueToken } from "./auth.js";
 
 describe("droits du dispatcheur", () => {
@@ -63,6 +63,45 @@ describe("droits de l'administrateur adjoint", () => {
     expect(staffMay("DEPUTY", "PATCH", "/parcel-categories/abc")).toBe(false);
     expect(staffMay("DEPUTY", "POST", "/finance/cash")).toBe(false);
     expect(staffMay("DEPUTY", "PATCH", "/finance/settlements/abc")).toBe(false);
+  });
+
+  it("l'argent des livreurs, des clients et des entreprises reste au directeur (audit du 15 décembre 2026)", () => {
+    for (const [m, p] of [
+      ["POST", "/plus/c1/payments"],
+      ["POST", "/plus/c1/stop"],
+      ["POST", "/sponsors/r1"],
+      ["POST", "/challenges"],
+      ["POST", "/challenges/ch1/rewards"],
+      ["DELETE", "/challenges/ch1"],
+      ["POST", "/leases"],
+      ["PATCH", "/leases/l1"],
+      ["POST", "/leases/l1/payments"],
+      ["POST", "/lease-payments/p1/review"],
+      ["POST", "/rider-finance/requests/r1/status"],
+      ["PUT", "/drivers/d1/fee"],
+      ["POST", "/drivers/d1/subscriptions"],
+      ["POST", "/companies/c1/invoices/2026-12/paid"],
+    ]) {
+      expect(staffMay("DEPUTY", m, p), `${m} ${p}`).toBe(false);
+      expect(staffMay("DIRECTOR", m, p)).toBe(true);
+    }
+    // En lecture, et le travail courant sur les livreurs et les entreprises, l'adjoint garde la main.
+    expect(staffMay("DEPUTY", "GET", "/leases")).toBe(true);
+    expect(staffMay("DEPUTY", "GET", "/drivers/d1/fee")).toBe(true);
+    expect(staffMay("DEPUTY", "PATCH", "/drivers/d1")).toBe(true);
+    expect(staffMay("DEPUTY", "PATCH", "/companies/c1")).toBe(true);
+    expect(staffMay("DEPUTY", "POST", "/companies/c1/members")).toBe(true);
+    // Le comptable garde les paiements du leasing à confirmer.
+    expect(staffMay("ACCOUNTANT", "POST", "/lease-payments/p1/review")).toBe(true);
+  });
+
+  it("champs d'argent d'un restaurant ou d'un marchand : seuls ceux qui changent comptent", () => {
+    const current = { payoutPhone: "+22890000000", commissionRate: 10, subscriptionFee: 15000, plan: "ESSENTIEL" };
+    expect(lockedFieldsChanged({ name: "Chez Ama", payoutPhone: "+22890000000", commissionRate: 10 }, current, DIRECTOR_RESTAURANT_MONEY_FIELDS)).toEqual([]);
+    expect(lockedFieldsChanged({ commissionRate: 15 }, current, DIRECTOR_RESTAURANT_MONEY_FIELDS)).toEqual(["commissionRate"]);
+    expect(lockedFieldsChanged({ plan: "PREMIUM" }, current, DIRECTOR_RESTAURANT_MONEY_FIELDS)).toEqual(["plan"]);
+    expect(lockedFieldsChanged({ liveMonthlyFee: 5000 }, { liveMonthlyFee: null }, DIRECTOR_MERCHANT_FIELDS)).toEqual(["liveMonthlyFee"]);
+    expect(lockedFieldsChanged({ active: false }, { liveMonthlyFee: null }, DIRECTOR_MERCHANT_FIELDS)).toEqual([]);
   });
 
   it("seuls le directeur et l'adjoint déposent la photo et les pièces d'un livreur", () => {

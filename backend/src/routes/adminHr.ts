@@ -10,6 +10,7 @@ import {
   MAX_DOCUMENT_BYTES,
   PAYMENT_METHODS,
   absenceDeduction,
+  awaitingApproval,
   csvFile,
   dayField,
   decodeDocument,
@@ -24,7 +25,7 @@ import {
   workingDays,
 } from "../hr.js";
 import type { FileStore } from "../storage.js";
-import { staffName } from "../team.js";
+import { isDirector, staffName } from "../team.js";
 import { firstError, sendPrismaError, patchOf } from "../util.js";
 import { HttpError } from "./adminWrite.js";
 
@@ -427,9 +428,12 @@ export function adminHrRouter(prisma: PrismaClient, config: { files?: FileStore 
       include: { employee: { select: { id: true, name: true, position: true, department: true, paymentMethod: true, paymentAccount: true } } },
     });
     const sum = (k: "baseSalary" | "absenceDeduction" | "bonus" | "deductions" | "net") => slips.reduce((s, p) => s + p[k], 0);
+    const waiting = await awaitingApproval(prisma, month, slips);
     return {
       month,
-      payslips: slips,
+      // needsApproval : le comptable ne peut pas le payer avant l'approbation du directeur (audit du 15 décembre 2026).
+      payslips: slips.map((p) => ({ ...p, needsApproval: waiting.has(p.id) })),
+      awaitingApproval: waiting.size,
       totals: { count: slips.length, base: sum("baseSalary"), absences: sum("absenceDeduction"), bonus: sum("bonus"), deductions: sum("deductions"), net: sum("net") },
       byStatus: Object.fromEntries(["DRAFT", "VALIDATED", "PAID"].map((s) => [s, slips.filter((p) => p.status === s).length])),
     };
@@ -514,7 +518,9 @@ export function adminHrRouter(prisma: PrismaClient, config: { files?: FileStore 
       const validate = action === "validate";
       const { count } = await prisma.payslip.updateMany({
         where: { id: String(req.params.id), status: validate ? "DRAFT" : "VALIDATED" },
-        data: validate ? { status: "VALIDATED", validatedBy: who(res), validatedAt: new Date() } : { status: "DRAFT", validatedBy: null, validatedAt: null },
+        data: validate
+          ? { status: "VALIDATED", validatedBy: who(res), validatedAt: new Date() }
+          : { status: "DRAFT", validatedBy: null, validatedAt: null, approvedBy: null, approvedAt: null },
       });
       if (count === 0) {
         res.status(409).json({ error: validate ? "Ce bulletin n'est plus un brouillon" : "Seul un bulletin validé et pas encore payé peut être rouvert" });
@@ -523,6 +529,35 @@ export function adminHrRouter(prisma: PrismaClient, config: { files?: FileStore 
       res.json(await prisma.payslip.findUnique({ where: { id: String(req.params.id) } }));
     });
   }
+
+  // Approbation du directeur (audit du 15 décembre 2026) : un bulletin validé par les RH, ou tous ceux du mois, peut
+  // alors être payé par le comptable. Rouvrir le bulletin retire l'approbation.
+  router.post("/hr/payslips/:id/approve", async (req, res) => {
+    if (!isDirector(res)) {
+      res.status(403).json({ error: "Seul le directeur approuve la paie" });
+      return;
+    }
+    const { count } = await prisma.payslip.updateMany({ where: { id: String(req.params.id), status: "VALIDATED", approvedAt: null }, data: { approvedBy: who(res), approvedAt: new Date() } });
+    if (count === 0) {
+      res.status(409).json({ error: "Seul un bulletin validé par les RH, pas encore approuvé ni payé, s'approuve" });
+      return;
+    }
+    res.json(await prisma.payslip.findUnique({ where: { id: String(req.params.id) } }));
+  });
+
+  router.post("/hr/payroll/approve", async (req, res) => {
+    if (!isDirector(res)) {
+      res.status(403).json({ error: "Seul le directeur approuve la paie" });
+      return;
+    }
+    const month = parseMonth(req.body?.month);
+    if (!month) {
+      res.status(400).json({ error: "Mois invalide (AAAA-MM)" });
+      return;
+    }
+    const { count } = await prisma.payslip.updateMany({ where: { month: month.month, status: "VALIDATED", approvedAt: null }, data: { approvedBy: who(res), approvedAt: new Date() } });
+    res.json({ approved: count, ...(await payroll(month.month)) });
+  });
 
   // Valider tous les brouillons du mois d'un coup.
   router.post("/hr/payroll/validate", async (req, res) => {

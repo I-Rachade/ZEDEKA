@@ -62,6 +62,14 @@ export async function purgeExpiredData(prisma: PrismaClient, files: FileStore, n
       cashCollections: { none: {} },
       zedRides: { none: {} },
       zedPayments: { none: {} },
+      // Argent entre Zedeka et le livreur (audit du 15 décembre 2026) : un dossier avec leasing, crédit, sac,
+      // abonnement ou prime n'est jamais effacé ici.
+      leaseContracts: { none: {} },
+      leasePayments: { none: {} },
+      financeRequests: { none: {} },
+      bags: { none: {} },
+      subscriptions: { none: {} },
+      challengeRewards: { none: {} },
     },
     select: { id: true },
   });

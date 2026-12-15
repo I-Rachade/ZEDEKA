@@ -154,7 +154,8 @@ export function birdWebhookRouter(
       const said = event.message.type === "text" ? event.message.text : event.message.type === "choice" ? event.message.text || event.message.slug : "";
       if (said && isOptOut(said)) {
         await prisma.whatsappOptOut
-          .upsert({ where: { phone: event.from }, update: {}, create: { phone: event.from, reason: `A écrit « ${said.slice(0, 40)} »` } })
+          // INBOUND : demandé par la personne, jamais retiré par l'équipe (audit du 15 décembre 2026).
+          .upsert({ where: { phone: event.from }, update: { source: "INBOUND" }, create: { phone: event.from, reason: `A écrit « ${said.slice(0, 40)} »`, source: "INBOUND" } })
           .catch((e) => console.error("envois groupés : STOP", e));
       }
     }

@@ -3,7 +3,8 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { Notifier } from "../notify.js";
 import { normalizeCode } from "../pricing.js";
-import { RECEIPT_KEY_HEADER, receiptAllowed } from "../receipt.js";
+import { RECEIPT_KEY_HEADER } from "../receipt.js";
+import { ownsOrder } from "../receiptAccess.js";
 import { getSettings } from "../util.js";
 import { linkedCustomerId } from "./customer.js";
 import { guessNetwork, NETWORK_LABEL, NETWORKS, type PaymentProvider, ProviderError, togoPhone } from "../payments/provider.js";
@@ -29,7 +30,7 @@ export function paymentsRouter(prisma: PrismaClient, config: Config) {
     });
     if (!order) throw new PaymentRuleError(404, "Commande introuvable");
     const who = order.customerId ? await linkedCustomerId(prisma, req, config.secret) : null;
-    if (!receiptAllowed(order, who, req.get(RECEIPT_KEY_HEADER))) throw new PaymentRuleError(403, "Payez depuis le compte ou le téléphone qui a commandé");
+    if (!ownsOrder(order, who, req.get(RECEIPT_KEY_HEADER))) throw new PaymentRuleError(403, "Payez depuis le compte ou le téléphone qui a commandé");
     return order;
   }
 

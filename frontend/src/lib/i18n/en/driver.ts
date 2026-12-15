@@ -72,6 +72,7 @@ const en: Record<string, string> = {
   "Nouvelle course": "New delivery",
   "FCFA pour vous": "FCFA for you",
   "Ramassage": "Pickup",
+  "Adresse exacte et numéro du client après acceptation": "Exact address and customer number after you accept",
   "Livraison": "Delivery",
   "Trajet": "Trip",
   "Distance de livraison": "Delivery distance",

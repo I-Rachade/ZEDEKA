@@ -13,7 +13,7 @@ import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { issueToken, requireRestaurant, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { restaurantPromoCost } from "./adminFinance.js";
-import { canRestaurantMove, owedSubtotal, SETTLED_BY_STATEMENT, STATUSES, statusUpdate, stepView } from "../orderFlow.js";
+import { afterCancelled, canRestaurantMove, owedSubtotal, SETTLED_BY_STATEMENT, STATUSES, statusUpdate, stepView } from "../orderFlow.js";
 import { startOfDayUtc } from "../stats.js";
 import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
@@ -32,7 +32,8 @@ import { HttpError, write } from "./adminWrite.js";
 import type { Notifier } from "../notify.js";
 import type { FileStore } from "../storage.js";
 import { rawImage, storeMenuImage } from "./menuImages.js";
-import { EDITABLE_STATUSES, planOrderEdit } from "../partner.js";
+import { EDITABLE_STATUSES, planOrderEdit, scaledCommission } from "../partner.js";
+import { markRefundDue } from "../payments/service.js";
 import { notifyCustomer } from "../customerNotify.js";
 import type { EmailSender } from "../email.js";
 import { newPassword, partnerPrivateRoutes, partnerPublicRouter, sessionGuard, type PartnerStore } from "./partnerAccount.js";
@@ -490,6 +491,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         // Écrite seulement si personne n'a changé la commande entre-temps (annulée par Zedeka, autre écran).
         const { count } = await prisma.order.updateMany({ where: { id, status: current.status }, data: update as never });
         if (!count) throw new HttpError(409, "La commande vient de changer : rechargez-la");
+        // Refus ou annulation : propositions retirées aux livreurs, stock des plats rendu (audit du 15 déc. 2026).
+        if (data.status === "CANCELLED") await afterCancelled(prisma, id);
         const order = await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude });
         if (update.paidFromDeposit) void alertLowDeposit(prisma, config.notifier, me(res));
         notifyCustomer(config.notifier, order, data.status as OrderStatus);
@@ -537,12 +540,12 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     } catch (e) {
       throw new HttpError(400, (e as Error).message);
     }
-    const restaurant = await prisma.restaurant.findUniqueOrThrow({ where: { id: me(res) }, select: { commissionRate: true } });
     const discount = Math.min(order.discount, plan.subtotal);
     const total = plan.subtotal - discount + order.deliveryFee + order.extraFee;
-    // Mobile money : la différence est à rembourser au client.
-    const refund = order.paymentMethod === "MOBILE_MONEY" ? Math.max(0, order.total - total) : 0;
-    return { order, plan, reason: parsed.data.reason, discount, total, refund, commission: order.tableNumber !== null ? 0 : Math.round((plan.subtotal * restaurant.commissionRate) / 100) };
+    // Déjà payée en ligne : la différence est à rembourser au client. Pas encore payée : le client paiera le
+    // nouveau total, rien à rembourser (audit du 15 décembre 2026).
+    const refund = order.paymentStatus === "PAID" ? Math.max(0, order.total - total) : 0;
+    return { order, plan, reason: parsed.data.reason, discount, total, refund, commission: scaledCommission(order.commission, order.subtotal, plan.subtotal) };
   }
 
   router.post("/orders/:id/edit/quote", async (req, res) => {
@@ -572,6 +575,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         ...plan.additions.map((a) => prisma.orderItem.create({ data: { ...a, orderId: order.id } })),
         prisma.orderEdit.create({ data: { orderId: order.id, reason: q.reason, changes: plan.changes, oldTotal: order.total, newTotal: q.total, refund: q.refund } }),
       ]);
+      if (q.refund > 0) await markRefundDue(prisma, order.id, q.refund, `Commande modifiée par le restaurant : ${q.reason}`.slice(0, 200));
       await config.notifier.staff("ORDERS", {
         title: `Commande ${order.code} modifiée`,
         body: `${q.reason} · nouveau total ${q.total} FCFA${q.refund ? `, ${q.refund} FCFA à rembourser` : ""}`,

@@ -1,13 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { input, secondary } from "@/app/app/ui";
+import { useEffect, useState } from "react";
+import { secondary } from "@/app/app/ui";
 import LocationLinkCard from "@/components/LocationLinkCard";
 import MapPicker, { type Point } from "@/components/MapPicker";
 import { Icon } from "@/components/panel/icons";
-import { requestLocationLink, setDeliveryPoint, type LocationLink, type LocationStatus } from "@/lib/api";
-import { useContact, useSession } from "@/lib/customer";
+import { placedHere, requestLocationLink, setDeliveryPoint, type LocationLink, type LocationStatus } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
 
 const STATE: Record<LocationStatus, { title: string; sub: string }> = {
@@ -20,45 +19,32 @@ const STATE: Record<LocationStatus, { title: string; sub: string }> = {
 type Action = "link" | "point";
 
 // Suivi d'un colis : état de la position demandée au destinataire. Tant qu'aucun livreur n'est parti, l'expéditeur
-// peut renvoyer un lien (l'ancien cesse de marcher) ou placer lui-même le point de livraison.
+// peut renvoyer un lien (l'ancien cesse de marcher) ou placer lui-même le point de livraison. Seulement depuis le
+// compte ou le téléphone qui a envoyé le colis (clé du reçu) : le numéro seul ne suffit plus (audit du 15 décembre 2026).
 export default function LocationRequestCard({ code, status, open }: { code: string; status: LocationStatus; open: boolean }) {
   const router = useRouter();
-  const session = useSession();
-  const contact = useContact();
   const t = useT();
   const [action, setAction] = useState<Action | null>(null);
-  const [askPhone, setAskPhone] = useState(false);
-  const [phone, setPhone] = useState("");
-  const [point, setPoint] = useState<Point | null>(null);
   const [link, setLink] = useState<LocationLink | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const known = session?.phone ?? contact?.phone ?? "";
+  const [mine, setMine] = useState(false);
+  useEffect(() => setMine(placedHere(code)), [code]);
 
-  async function run(a: Action, withPhone: string, p: Point | null = point) {
+  async function run(a: Action, p: Point | null) {
     setBusy(true);
     setError(null);
     try {
-      if (a === "link") setLink(await requestLocationLink(code, withPhone || undefined));
+      if (a === "link") setLink(await requestLocationLink(code));
       else if (p) {
-        await setDeliveryPoint(code, p, withPhone || undefined);
+        await setDeliveryPoint(code, p);
         router.refresh();
       }
-      setAskPhone(false);
     } catch (e) {
       setError((e as Error).message);
-      setAction(a);
-      setAskPhone(true);
     } finally {
       setBusy(false);
     }
-  }
-
-  // Avec un compte ou un numéro déjà connu sur l'appareil, on essaie sans le redemander.
-  function start(a: Action, p: Point | null = null) {
-    setAction(a);
-    if (known || session) run(a, known, p);
-    else setAskPhone(true);
   }
 
   if (link) return <LocationLinkCard link={link} />;
@@ -75,9 +61,17 @@ export default function LocationRequestCard({ code, status, open }: { code: stri
           <span className="block text-sm text-stone-500">{t(s.sub)}</span>
         </span>
       </div>
-      {open && status !== "SHARED" && !askPhone && (
+      {open && status !== "SHARED" && mine && (
         <div className="space-y-2">
-          <button type="button" disabled={busy} onClick={() => start("link")} className={secondary}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setAction("link");
+              run("link", null);
+            }}
+            className={secondary}
+          >
             {busy && action === "link" ? "…" : t("Renvoyer le lien")}
           </button>
           <button type="button" disabled={busy} onClick={() => setAction("point")} className={secondary}>
@@ -85,31 +79,15 @@ export default function LocationRequestCard({ code, status, open }: { code: stri
           </button>
         </div>
       )}
-      {askPhone && action && (
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(action, phone);
-          }}
-        >
-          <label className="block space-y-1">
-            <span className="text-sm text-stone-600">{t("Votre numéro (celui utilisé pour envoyer le colis)")}</span>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" required className={input} />
-          </label>
-          <button type="submit" disabled={busy} className={secondary}>
-            {busy ? t("Envoi…") : t("Confirmer")}
-          </button>
-        </form>
-      )}
+      {open && status !== "SHARED" && !mine && <p className="text-sm text-stone-500">{t("Agissez depuis le compte ou le téléphone qui a envoyé le colis.")}</p>}
       {error && <p className="text-sm text-red-700">{error}</p>}
-      {action === "point" && !point && !askPhone && (
+      {action === "point" && !busy && (
         <MapPicker
           title="Point de livraison"
           onClose={() => setAction(null)}
           onPick={(p) => {
-            setPoint(p);
-            start("point", p);
+            setAction(null);
+            run("point", p);
           }}
         />
       )}

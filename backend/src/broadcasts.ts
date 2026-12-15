@@ -169,6 +169,20 @@ export function sentLast24h(prisma: PrismaClient, now: Date): Promise<number> {
   return prisma.whatsappBroadcastRecipient.count({ where: { status: "SENT", sentAt: { gte: new Date(now.getTime() - 24 * 3600 * 1000) } } });
 }
 
+// Destinataire pris (SENDING) depuis plus de STUCK_SENDING_MS : l'exécution s'est arrêtée pendant l'envoi, le message
+// est peut-être parti. Noté UNKNOWN, jamais renvoyé (pas de doublon chez le client), et compté comme fait pour que
+// l'envoi se termine (audit du 15 décembre 2026).
+export const STUCK_SENDING_MS = 10 * 60_000;
+export async function markStuckRecipients(prisma: PrismaClient, broadcastId: string, now = new Date()) {
+  const data = { status: "UNKNOWN", error: "Envoi interrompu : message peut-être parti, pas renvoyé" };
+  const [old, stuck] = await Promise.all([
+    // Pris avant que l'heure de prise soit notée.
+    prisma.whatsappBroadcastRecipient.updateMany({ where: { broadcastId, status: "SENDING", sentAt: null }, data }),
+    prisma.whatsappBroadcastRecipient.updateMany({ where: { broadcastId, status: "SENDING", sentAt: { lt: new Date(now.getTime() - STUCK_SENDING_MS) } }, data }),
+  ]);
+  return old.count + stuck.count;
+}
+
 // Cron (chaque minute) : envois validés dont l'heure est venue, par paquets, dans la limite des 24 h.
 export async function runBroadcasts(prisma: PrismaClient, runner: BroadcastRunner, now = new Date()): Promise<number> {
   if (!runner.send || runner.mode === "off") return 0;
@@ -189,7 +203,8 @@ export async function runBroadcasts(prisma: PrismaClient, runner: BroadcastRunne
     );
     for (const r of batch) {
       // Une seule exécution prend ce destinataire, même si deux passages du cron se chevauchent.
-      const claimed = await prisma.whatsappBroadcastRecipient.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "SENDING" } });
+      // sentAt marque ici l'heure de la prise (remplacée à l'envoi) : un SENDING trop vieux est repéré plus bas.
+      const claimed = await prisma.whatsappBroadcastRecipient.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "SENDING", sentAt: new Date() } });
       if (!claimed.count) continue;
       if (stopped.has(r.phone)) {
         await prisma.whatsappBroadcastRecipient.update({ where: { id: r.id }, data: { status: "SKIPPED", error: "A demandé à ne plus recevoir (STOP)" } });
@@ -208,6 +223,7 @@ export async function runBroadcasts(prisma: PrismaClient, runner: BroadcastRunne
         await prisma.whatsappBroadcastRecipient.update({ where: { id: r.id }, data: { status: "FAILED", error: (e instanceof Error ? e.message : String(e)).slice(0, 300) } });
       }
     }
+    await markStuckRecipients(prisma, b.id, now);
     const left = await prisma.whatsappBroadcastRecipient.count({ where: { broadcastId: b.id, status: { in: ["PENDING", "SENDING"] } } });
     if (!left) await prisma.whatsappBroadcast.update({ where: { id: b.id }, data: { status: "SENT", finishedAt: new Date() } });
     if (budget <= 0) break;

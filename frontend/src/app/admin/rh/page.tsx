@@ -301,6 +301,8 @@ function Leaves({ edits, onChange }: { edits: boolean; onChange: () => void }) {
 
 function PayrollTab({ edits, onChange }: { edits: boolean; onChange: () => void }) {
   const { t, locale } = useI18n();
+  // Le directeur approuve les salaires nouveaux, changés ou au-dessus du seuil avant que le comptable les paie.
+  const director = roleOf(useStaff()) === "DIRECTOR";
   const [month, setMonth] = useState(currentMonth());
   const { data, error, reload } = useAdmin<Payroll>(`/hr/payroll?month=${month}`);
   const action = useAction();
@@ -347,6 +349,19 @@ function PayrollTab({ edits, onChange }: { edits: boolean; onChange: () => void 
             }}
           >
             {t("Valider la paie du mois")}
+          </button>
+        )}
+        {director && data?.payslips.some((p) => p.status === "VALIDATED" && p.needsApproval) && (
+          <button
+            className={button}
+            onClick={() =>
+              action.run(async () => {
+                await adminFetch("/hr/payroll/approve", { method: "POST", body: { month } });
+                await after();
+              })
+            }
+          >
+            {t("Approuver la paie du mois")}
           </button>
         )}
         <button className={buttonGhost} onClick={() => action.run(() => adminDownload(`/hr/payroll/export?month=${month}`, `paie-${month}.csv`))}>
@@ -402,6 +417,8 @@ function PayrollTab({ edits, onChange }: { edits: boolean; onChange: () => void 
                       <td className="py-2 pr-3">
                         <Pill status={p.status} label={PAYSLIP_LABEL[p.status]} />
                         {p.status === "PAID" && p.paidAt && <span className="block text-xs text-stone-500">{shortDate(p.paidAt, locale)}</span>}
+                        {p.status === "VALIDATED" && p.needsApproval && <span className="block text-xs text-amber-700">{t("À approuver par le directeur")}</span>}
+                        {p.status === "VALIDATED" && p.approvedBy && <span className="block text-xs text-stone-500">{t("Approuvé par {name}", { name: p.approvedBy })}</span>}
                       </td>
                       <td className="py-2 text-right whitespace-nowrap">
                         {edits && p.status === "DRAFT" && (
@@ -414,6 +431,11 @@ function PayrollTab({ edits, onChange }: { edits: boolean; onChange: () => void 
                             </button>
                           </>
                         )}
+                        {director && p.status === "VALIDATED" && p.needsApproval && (
+                          <button className={button} onClick={() => action.run(async () => (await adminFetch(`/hr/payslips/${p.id}/approve`, { method: "POST" }), await after()))}>
+                            {t("Approuver")}
+                          </button>
+                        )}{" "}
                         {edits && p.status === "VALIDATED" && (
                           <button className={buttonGhost} onClick={() => action.run(async () => (await adminFetch(`/hr/payslips/${p.id}/reopen`, { method: "POST" }), await after()))}>
                             {t("Rouvrir")}

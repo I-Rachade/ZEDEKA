@@ -11,6 +11,7 @@ import RecipientRequest, { type SharedPosition } from "@/app/colis/RecipientRequ
 import { CancellationNote, TermsNotice, type Cancellation } from "@/components/legal/TermsConsent";
 import { ACTIVE_PROMO_KEY, checkPromo, createOrder, type PromoCheck, fcfa, type CreatedOrder, type LocationRequest, type ParcelPricing, type Restaurant } from "@/lib/api";
 import { clearCart } from "@/lib/cart";
+import { newClientKey } from "@/lib/outbox";
 import {
   addressLine,
   customerFetch,
@@ -161,6 +162,8 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedOrder | null>(null);
+  const submission = useRef<string | null>(null);
+  const [billedCompany, setBilledCompany] = useState(false);
 
   const delivery = fulfillment === "DELIVERY";
   // Frais exacts, calculés par l'API comme à la commande : distance par la route entre le point de livraison et le
@@ -184,7 +187,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
     if (!code.trim()) return;
     setPromoBusy(true);
     try {
-      setPromo(await checkPromo({ code, restaurantSlug: restaurant.slug, subtotal: cart.subtotal, deliveryFee: feeForPromo, customerPhone: phone || undefined }));
+      setPromo(await checkPromo({ code, restaurantSlug: restaurant.slug, subtotal: cart.subtotal, deliveryFee: feeForPromo, customerPhone: phone || undefined, fulfillment, paymentMethod: companyId && delivery ? "CASH" : paymentMethod }));
       setPromoError(null);
     } catch (e) {
       setPromo(null);
@@ -197,7 +200,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
   useEffect(() => {
     if (promoText.trim()) void applyPromo(promo?.code ?? promoText, !promo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart.subtotal, feeForPromo]);
+  }, [cart.subtotal, feeForPromo, fulfillment, paymentMethod, companyId]);
   // Livraison offerte du parrainage : en livraison, prix connu, sans code promo (le serveur vérifie à nouveau).
   const plusEligible = !!session && !!plus?.enabled && plus.active && delivery && feeKnown && deliveryFee > 0 && !promo && cart.subtotal >= plus.minSubtotal;
   const plusRaw = plusEligible && plus ? Math.min(deliveryFee, Math.round((deliveryFee * Math.min(100, plus.deliveryDiscount)) / 100)) : 0;
@@ -298,9 +301,13 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
     }
     setSubmitting(true);
     setError(null);
+    // Même clé pour tous les essais de cet envoi (réponse perdue, nouvel appui) : le serveur renvoie la commande déjà
+    // créée au lieu d'en créer une seconde (audit du 15 décembre 2026). Nouvelle clé après une commande réussie.
+    submission.current ??= typeof crypto.randomUUID === "function" ? crypto.randomUUID() : newClientKey();
     try {
       const order = await createOrder({
         acceptTerms: true,
+        clientKey: submission.current,
         restaurantSlug: restaurant.slug,
         fulfillment,
         customerName: name,
@@ -327,6 +334,8 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
       if (!session) rememberContact({ name: name.trim(), phone: phone.trim() });
       if (promo) writeStored(ACTIVE_PROMO_KEY, null);
       writeStored(PAYMENT_KEY, paymentMethod);
+      submission.current = null;
+      setBilledCompany(!!companyId && delivery);
       setCreated(order);
       clearCart();
       window.scrollTo({ top: 0 });
@@ -337,7 +346,8 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
     }
   }
 
-  if (created) return <OrderCreated order={created} />;
+  // Facturée à l'entreprise : rien à payer, pas de « Total à payer ».
+  if (created) return <OrderCreated order={created} priceNote={billedCompany ? t("Facturé à l'entreprise : rien à payer à la livraison.") : undefined} />;
   if (!hydrated) return <p className="text-stone-500">{t("Chargement…")}</p>;
 
   const back = (
@@ -347,10 +357,26 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
     </Link>
   );
 
+  // Plats ou suppléments retirés de la carte depuis l'ajout au panier : dits au client, pas enlevés en silence.
+  const removedNote = cart.removed.length ? (
+    <div role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="font-semibold">{t("Votre panier a changé :")}</p>
+      <ul className="list-disc pl-5">
+        {cart.removed.map((r, i) => (
+          <li key={i}>{r}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={cart.acceptRemoved} className="mt-1 font-semibold text-amber-950 underline">
+        {t("J'ai compris")}
+      </button>
+    </div>
+  ) : null;
+
   if (cart.count === 0)
     return (
       <div className="space-y-4">
         {back}
+        {removedNote}
         <p className="rounded-[12px] bg-surface p-6 text-center">{shop ? t("Votre panier est vide. Choisissez des articles dans la boutique.") : t("Votre panier est vide. Choisissez des plats sur la carte.")}</p>
       </div>
     );
@@ -387,6 +413,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
     <form id="checkout" onSubmit={submit} noValidate className="space-y-5 pb-40 lg:pb-0">
       {back}
       <h1 className="text-[30px] font-bold leading-tight">{t("Votre commande")}</h1>
+      {removedNote}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px] lg:items-start">
         <div className="min-w-0 space-y-6">
           <section>
@@ -406,6 +433,11 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
                 </button>
               ))}
             </div>
+            {delivery && quoted.tooFar && (
+              <p className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                <strong>{t("Trop loin pour la livraison")}</strong> {t("Choisissez un point plus proche, ou « À emporter ».")}
+              </p>
+            )}
             {delivery && (
               <Card title="Livrer à">
                 {compact && position ? (

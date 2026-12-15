@@ -28,6 +28,7 @@ export type FedapayConfig = {
 
 const DEFAULT_MODES: Record<Network, string> = { MIXX: "togocel", FLOOZ: "moov_tg" };
 const TOLERANCE_S = 300;
+const CALL_TIMEOUT_MS = 25_000;
 
 type Json = Record<string, unknown>;
 
@@ -88,11 +89,18 @@ export function fedapayProvider(config: FedapayConfig): PaymentProvider {
   const modes = { ...DEFAULT_MODES, ...config.modes };
 
   async function call(method: string, path: string, body?: Json): Promise<Json> {
-    const res = await doFetch(`${base}${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${config.secretKey}`, "Content-Type": "application/json", Accept: "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    let res: Response;
+    try {
+      res = await doFetch(`${base}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${config.secretKey}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      });
+    } catch {
+      // Coupure ou délai dépassé : la demande est peut-être arrivée chez FedaPay.
+      throw new ProviderError("FedaPay injoignable", { definite: false });
+    }
     const text = await res.text();
     let data: Json = {};
     try {
@@ -102,7 +110,8 @@ export function fedapayProvider(config: FedapayConfig): PaymentProvider {
     }
     if (!res.ok) {
       const message = typeof data.message === "string" ? data.message : `FedaPay ${res.status}`;
-      throw new ProviderError(message);
+      // 4xx : refus net. 5xx : erreur de leur côté, on ne sait pas si la demande a été traitée.
+      throw new ProviderError(message, { definite: res.status < 500 });
     }
     return data;
   }
@@ -148,7 +157,15 @@ export function fedapayProvider(config: FedapayConfig): PaymentProvider {
       );
       const id = String(created.id ?? "");
       if (!id) throw new ProviderError("FedaPay : versement sans numéro");
-      await call("PUT", "/payouts/start", { payouts: [{ id: Number(id) || id }] });
+      // Référence gardée avant l'envoi (audit du 15 décembre 2026) : si l'envoi ne répond pas, le versement reste
+      // vérifiable et n'est pas refait à l'aveugle.
+      await input.onCreated?.(id);
+      try {
+        await call("PUT", "/payouts/start", { payouts: [{ id: Number(id) || id }] });
+      } catch (e) {
+        const definite = e instanceof ProviderError && e.definite;
+        throw new ProviderError(e instanceof Error ? e.message : "FedaPay injoignable", { definite, providerRef: id });
+      }
       return { providerRef: id, status: "PENDING" };
     },
 

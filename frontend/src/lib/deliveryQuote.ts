@@ -12,22 +12,23 @@ export function useDeliveryFee(
   position: Position | null | undefined,
   restaurant: { latitude: number | null; longitude: number | null },
   pricing: ParcelPricing | null | undefined,
-): { fee: number | null; from: boolean; km: number | null } {
+): { fee: number | null; from: boolean; km: number | null; tooFar: boolean } {
   const lat = position?.latitude;
   const lng = position?.longitude;
-  const [quote, setQuote] = useState<{ key: string; fee: number; km: number | null } | null>(null);
+  const [quote, setQuote] = useState<{ key: string; fee: number; km: number | null; tooFar: boolean } | null>(null);
   const key = lat !== undefined && lng !== undefined ? `${slug}:${lat.toFixed(5)},${lng.toFixed(5)}` : null;
   useEffect(() => {
     if (lat === undefined || lng === undefined || !key) return;
     let current = true;
     deliveryQuote(slug, { latitude: lat, longitude: lng })
-      .then((q) => current && q && setQuote({ key, fee: q.deliveryFee, km: q.distanceKm }))
+      .then((q) => current && q && setQuote({ key, fee: q.deliveryFee, km: q.distanceKm, tooFar: !!q.tooFar }))
       .catch(() => undefined);
     return () => {
       current = false;
     };
   }, [slug, lat, lng, key]);
-  if (key && quote?.key === key) return { fee: quote.fee, from: false, km: quote.km };
+  // tooFar : seulement d'après la distance par la route de l'API (l'aperçu en ligne droite ne refuse rien).
+  if (key && quote?.key === key) return { fee: quote.fee, from: false, km: quote.km, tooFar: quote.tooFar };
   const km = position ? distanceKm(position, restaurant) : null;
-  return { fee: pricing ? deliveryPrice(pricing, km) : null, from: km === null, km };
+  return { fee: pricing ? deliveryPrice(pricing, km) : null, from: km === null, km, tooFar: false };
 }

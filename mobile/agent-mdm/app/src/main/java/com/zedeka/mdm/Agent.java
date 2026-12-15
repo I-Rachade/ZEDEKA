@@ -23,6 +23,8 @@ final class Agent {
 
     static void enroll(Context c, String server, String enrollmentToken, String name) throws Exception {
         server = normalizeServer(server);
+        // Serveur de Zedeka seulement (audit du 15 décembre 2026).
+        if (!EnrollLink.isAllowedServer(server)) throw new IllegalArgumentException(EnrollLink.FOREIGN_SERVER);
         JSONObject body = new JSONObject()
                 .put("enrollment_token", enrollmentToken.trim())
                 .put("device", Inventory.identity(c, name));

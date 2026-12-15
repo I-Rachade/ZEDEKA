@@ -54,6 +54,28 @@ type Overview = {
     payrollPaid: number;
     payslipsPaid: number;
     monthlySubscriptions: number;
+    // Ajoutés le 15 décembre 2026 (audit) : absents d'une API plus ancienne.
+    merchantPayouts?: number;
+    merchantPayoutCount?: number;
+    mobileTransfersSent?: number;
+    mobileTransfersToRestaurants?: number;
+    mobileTransfersToDrivers?: number;
+    mobileTransferCount?: number;
+    mobilePaymentsIn?: number;
+    mobilePaymentCount?: number;
+    plusCollected?: number;
+    plusPayments?: number;
+    sponsorsCollected?: number;
+    sponsorPayments?: number;
+    driverSubscriptionsCollected?: number;
+    driverSubscriptionPayments?: number;
+    bagPaymentsCollected?: number;
+    bagPayments?: number;
+    challengeRewardsPaid?: number;
+    challengeRewards?: number;
+    partnerCodRemitted?: number;
+    partnerRemittances?: number;
+    liveMonthlyFees?: number;
   };
 };
 type PayrollToPay = {
@@ -68,6 +90,8 @@ type PayrollToPay = {
     validatedBy: string | null;
     paidAt: string | null;
     paidBy: string | null;
+    // Salaire nouveau, changé ou au-dessus du seuil : le directeur l'approuve avant le paiement.
+    needsApproval?: boolean;
     employee: { id: string; name: string; position: string; paymentMethod: PaymentMethod; paymentAccount: string | null };
   }[];
 };
@@ -76,7 +100,7 @@ type DriverPay = {
   rows: { id: string; name: string; phone: string; employment: "STAFF" | "FREELANCE"; monthlySalary: number | null; deliveries: number; earnings: number; cashRemitted: number }[];
   totals: { deliveries: number; earnings: number; cashRemitted: number };
 };
-type Subscriptions = { rows: { id: string; name: string; type: "RESTAURANT" | "SHOP" | "ONLINE_STORE"; plan: string | null; monthlyFee: number; phone: string }[]; monthlyTotal: number };
+type Subscriptions = { rows: { id: string; name: string; type: "RESTAURANT" | "SHOP" | "ONLINE_STORE" | "LIVE"; plan: string | null; monthlyFee: number; phone: string }[]; monthlyTotal: number };
 
 const KIND_LABEL: Record<AccountKind, string> = { CASH: "Caisse (espèces)", MOBILE_MONEY: "Mobile money", BANK: "Banque", OTHER: "Autre" };
 const CATEGORY_LABEL: Record<string, string> = {
@@ -230,6 +254,24 @@ function OverviewTab({ period }: { period: Period }) {
           <Line label="Plans Zed encaissés" value={fcfa(p.zedPlansCollected)} hint={t("{n} paiement(s)", { n: p.zedPayments })} />
           <Line label="Salaires payés" value={fcfa(p.payrollPaid)} hint={t("{n} bulletin(s)", { n: p.payslipsPaid })} />
           <Line label="Abonnements attendus par mois" value={fcfa(p.monthlySubscriptions)} />
+          {p.merchantPayouts !== undefined && (
+            <>
+              <Line label="Reversements payés aux boutiques" value={fcfa(p.merchantPayouts)} hint={t("{n} reversement(s)", { n: p.merchantPayoutCount ?? 0 })} />
+              <Line
+                label="Versements mobile money envoyés"
+                value={fcfa(p.mobileTransfersSent ?? 0)}
+                hint={t("{n} versement(s) · commerces {shops} · livreurs {drivers}", { n: p.mobileTransferCount ?? 0, shops: fcfa(p.mobileTransfersToRestaurants ?? 0), drivers: fcfa(p.mobileTransfersToDrivers ?? 0) })}
+              />
+              <Line label="Paiements mobile money reçus des clients" value={fcfa(p.mobilePaymentsIn ?? 0)} hint={t("{n} paiement(s)", { n: p.mobilePaymentCount ?? 0 })} />
+              <Line label="Zedeka+ encaissé" value={fcfa(p.plusCollected ?? 0)} hint={t("{n} paiement(s)", { n: p.plusPayments ?? 0 })} />
+              <Line label="Mises en avant (sponsors) encaissées" value={fcfa(p.sponsorsCollected ?? 0)} hint={t("{n} paiement(s)", { n: p.sponsorPayments ?? 0 })} />
+              <Line label="Abonnements des livreurs encaissés" value={fcfa(p.driverSubscriptionsCollected ?? 0)} hint={t("{n} paiement(s)", { n: p.driverSubscriptionPayments ?? 0 })} />
+              <Line label="Sacs des livreurs encaissés" value={fcfa(p.bagPaymentsCollected ?? 0)} hint={t("{n} paiement(s)", { n: p.bagPayments ?? 0 })} />
+              <Line label="Primes des défis payées" value={fcfa(p.challengeRewardsPaid ?? 0)} hint={t("{n} prime(s)", { n: p.challengeRewards ?? 0 })} />
+              <Line label="Reversés par les partenaires (contre-remboursement)" value={fcfa(p.partnerCodRemitted ?? 0)} hint={t("{n} course(s)", { n: p.partnerRemittances ?? 0 })} />
+              <Line label="Forfaits du live à facturer par mois" value={fcfa(p.liveMonthlyFees ?? 0)} hint={t("Jamais prélevés sur les ventes : à facturer avec les abonnements")} />
+            </>
+          )}
         </section>
         <section className="space-y-4">
           <div>
@@ -665,6 +707,7 @@ function Salaries({ edits }: { edits: boolean }) {
               cell: (p) => (
                 <span>
                   <Pill status={p.status} label={PAYSLIP_LABEL[p.status]} />
+                  {p.status === "VALIDATED" && p.needsApproval && <span className="block text-xs text-amber-700">{t("En attente de l'approbation du directeur")}</span>}
                   {p.status === "PAID" && <span className="block text-xs text-stone-500">{t("le {date} par {name}", { date: shortDate(p.paidAt, locale), name: p.paidBy ?? "" })}</span>}
                 </span>
               ),
@@ -672,7 +715,7 @@ function Salaries({ edits }: { edits: boolean }) {
             {
               header: "",
               cell: (p) =>
-                edits && p.status === "VALIDATED" && chosen ? (
+                edits && p.status === "VALIDATED" && !p.needsApproval && chosen ? (
                   <button
                     className={button}
                     onClick={() => {
@@ -739,7 +782,7 @@ function SubscriptionsTab() {
   const t = useI18n().t;
   const { data, error } = useAdmin<Subscriptions>("/accounting/subscriptions");
   if (!data) return error ? <ErrorNote message={error} /> : <Loading />;
-  const TYPE: Record<Subscriptions["rows"][number]["type"], string> = { RESTAURANT: "Restaurant", SHOP: "Boutique", ONLINE_STORE: "Boutique en ligne" };
+  const TYPE: Record<Subscriptions["rows"][number]["type"], string> = { RESTAURANT: "Restaurant", SHOP: "Boutique", ONLINE_STORE: "Boutique en ligne", LIVE: "Forfait du live (à facturer)" };
   return (
     <div className="space-y-3">
       <p className="text-sm">{t("{n} commerce(s) abonné(s) · {amount} attendus par mois", { n: data.rows.length, amount: fcfa(data.monthlyTotal) })}</p>

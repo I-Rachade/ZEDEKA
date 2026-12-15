@@ -15,12 +15,13 @@ import { cuisinesOf } from "../cuisines.js";
 import { freeDeliveryCredits, isSponsored, plusActive, plusDiscount } from "../loyalty.js";
 import { livePromoWhere, normalizeCode as normalizePromoCode, promoDiscount, promoLabel, promoUses } from "../promo.js";
 import { createOrderWithCode, DuplicateOrderError, firstError, getSettings, phone, zedekaWhatsapp } from "../util.js";
-import { OutOfStock, takeStock } from "../stock.js";
+import { OutOfStock, restoreOrderStock, takeStock } from "../stock.js";
 import { linkedCustomerId } from "./customer.js";
 import { priceParcel } from "../parcel.js";
 import type { Notifier } from "../notify.js";
 import { answerReceipt, newReceiptKey, RECEIPT_KEY_HEADER, receiptAllowed, receiptState } from "../receipt.js";
 import { HttpError } from "./adminWrite.js";
+import { ownsOrder } from "../receiptAccess.js";
 import { moduleOn, PARCEL_CLOSED } from "../services.js";
 import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
@@ -244,7 +245,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const kmOf = new Map(restaurants.map((r, i) => [r.id, kms[i]]));
     const feeFor = (r: { id: string }) => {
       const km = kmOf.get(r.id) ?? null;
-      return { deliveryFee: foodDeliveryFee(settings, km), feeFrom: km === null, distanceKm: km };
+      return { deliveryFee: foodDeliveryFee(settings, km), feeFrom: km === null, distanceKm: km, tooFar: tooFarForFood(settings, km) };
     };
 
     const list = restaurants
@@ -300,7 +301,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     const km = await foodRoadKm({ point: at.data }, { point: restaurant, zone: restaurant.zone });
-    res.json({ distanceKm: km, deliveryFee: foodDeliveryFee(settings, km) });
+    res.json({ distanceKm: km, deliveryFee: foodDeliveryFee(settings, km), tooFar: tooFarForFood(settings, km), maxKm: settings.foodMaxKm || null });
   });
 
   router.get("/restaurants/:slug", async (req, res) => {
@@ -315,11 +316,14 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const onSite = req.query.surPlace === "1";
     const menuItems = onSite ? allItems : allItems.filter((m) => !m.onSiteOnly);
     const rating = stats?._count.restaurantRating ? { avg: Math.round((stats._avg.restaurantRating ?? 0) * 10) / 10, count: stats._count.restaurantRating } : null;
+    // Prix barrés seulement pour qui peut avoir la remise (audit du 15 décembre 2026) : code épuisé, ou réservé aux
+    // comptes (perCustomer) pour un visiteur sans compte. Lu à chaque visite, hors du cache de la carte.
+    const eligibility = shopPromo ? await promoEligibility(shopPromo, await customerId(req)) : null;
     res.json({
       ...rest,
       menuItems,
       promo: shopPromo
-        ? { code: shopPromo.code, title: shopPromo.title, label: promoLabel(shopPromo), kind: shopPromo.kind, value: shopPromo.value, maxDiscount: shopPromo.maxDiscount, minSubtotal: shopPromo.minSubtotal, endsAt: shopPromo.endsAt }
+        ? { code: shopPromo.code, title: shopPromo.title, label: promoLabel(shopPromo), kind: shopPromo.kind, value: shopPromo.value, maxDiscount: shopPromo.maxDiscount, minSubtotal: shopPromo.minSubtotal, endsAt: shopPromo.endsAt, perCustomer: shopPromo.perCustomer, ...eligibility }
         : null,
       // Couverture en haut de la page : la première bannière image du restaurant, sinon la photo du premier plat.
       coverUrl: restaurant.banners.find((b) => b.kind === "IMAGE")?.url ?? menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
@@ -329,6 +333,15 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       availability: availability(restaurant),
     });
   });
+
+  // La remise du restaurant vaut-elle pour ce visiteur ? maxUsesReached : plus aucune utilisation possible ;
+  // eligible : ni épuisée, ni réservée à un compte que le visiteur n'a pas, ni déjà utilisée par lui.
+  async function promoEligibility(p: { id: string; maxUses: number | null; perCustomer: number }, who: string | null) {
+    const { uses, customerUses } = await promoUses(prisma, p.id, { customerId: who, phone: "" }).catch(() => ({ uses: 0, customerUses: 0 }));
+    const maxUsesReached = p.maxUses !== null && uses >= p.maxUses;
+    const eligible = !maxUsesReached && !(p.perCustomer > 0 && (!who || customerUses >= p.perCustomer));
+    return { maxUsesReached, eligible };
+  }
 
   // Carte d'un restaurant lue dans la base : la fiche, puis la note et la promotion en parallèle.
   async function restaurantPage(slug: string) {
@@ -399,14 +412,23 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
   }
 
   // Envoi déjà reçu avec cette clé (réponse perdue, ou envoi au retour du réseau répété) : on renvoie la commande
-  // existante. Sans compte, la clé du reçu est remplacée, puisque la première n'est jamais arrivée au téléphone.
-  async function alreadySent(clientKey: string | undefined) {
+  // existante. Audit du 15 décembre 2026 : une nouvelle clé de reçu remplace l'ancienne seulement pour qui prouve
+  // que la commande est la sienne, sinon on pourrait prendre le suivi d'un autre en devinant sa clé d'envoi.
+  // Preuves : le même compte connecté ; la clé du reçu de cette commande (renvoyée telle quelle) ; ou une clé d'envoi
+  // longue et aléatoire (celle de l'appli et du robot, impossible à deviner) sur une commande de moins de 24 h,
+  // cas de la réponse perdue où le téléphone n'a jamais reçu sa clé. Sinon : le code seul, sans clé.
+  async function alreadySent(clientKey: string | undefined, req: Request) {
     if (!clientKey) return null;
-    const o = await prisma.order.findUnique({ where: { clientKey }, select: { id: true, code: true, total: true, tableNumber: true, kioskNumber: true, customerId: true } });
+    const o = await prisma.order.findUnique({ where: { clientKey }, select: { id: true, code: true, total: true, tableNumber: true, kioskNumber: true, customerId: true, receiptKeyHash: true, createdAt: true } });
     if (!o) return null;
-    const guestKey = o.customerId ? null : newReceiptKey();
-    if (guestKey) await prisma.order.update({ where: { id: o.id }, data: { receiptKeyHash: guestKey.hash } });
-    return { code: o.code, total: o.total, tableNumber: o.tableNumber, kioskNumber: o.kioskNumber, receiptKey: guestKey?.key ?? null, duplicate: true };
+    const reply = { code: o.code, total: o.total, tableNumber: o.tableNumber, kioskNumber: o.kioskNumber, receiptKey: null as string | null, duplicate: true };
+    if (o.customerId) return reply;
+    const key = req.get(RECEIPT_KEY_HEADER);
+    if (key && o.receiptKeyHash && receiptAllowed(o, null, key)) return { ...reply, receiptKey: key };
+    if (!freshRetry(clientKey, o.createdAt)) return reply;
+    const guestKey = newReceiptKey();
+    await prisma.order.update({ where: { id: o.id }, data: { receiptKeyHash: guestKey.hash } });
+    return { ...reply, receiptKey: guestKey.key };
   }
 
   class AlreadySent extends Error {
@@ -417,11 +439,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
   // Création de la commande ; si le même envoi est arrivé deux fois en même temps, la seconde requête reçoit la
   // commande créée par la première (null : déjà répondu), au lieu d'une erreur 500.
-  async function createOrderOnce(clientKey: string | undefined, data: Parameters<typeof createOrderWithCode>[1]) {
+  async function createOrderOnce(req: Request, clientKey: string | undefined, data: Parameters<typeof createOrderWithCode>[1]) {
     try {
       return await createOrderWithCode(prisma, data);
     } catch (e) {
-      if (e instanceof DuplicateOrderError) throw new AlreadySent(await alreadySent(clientKey));
+      if (e instanceof DuplicateOrderError) throw new AlreadySent(await alreadySent(clientKey, req));
       throw e;
     }
   }
@@ -446,7 +468,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     const input = parsed.data;
-    const sent = await alreadySent(input.clientKey);
+    const sent = await alreadySent(input.clientKey, req);
     if (sent) {
       res.json(sent);
       return;
@@ -536,7 +558,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     // Vente en live : le panier doit être ouvert et de ce commerce ; sa commission remplace celle du commerce.
-    const live = input.liveCode && !onSite ? await liveOrderTerms(prisma, restaurant, input.liveCode, now) : null;
+    const live = input.liveCode && !onSite ? await liveOrderTerms(prisma, restaurant, input.liveCode, now, input.customerPhone) : null;
     if (live && "error" in live) {
       res.status(400).json({ error: live.error });
       return;
@@ -567,11 +589,21 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Restaurant sans position : centre de sa zone. Point de livraison inconnu : la 1re tranche.
     const restaurantZone = zones.find((z) => z.id === restaurant.zoneId);
     const km = await foodRoadKm({ point: drop }, { point: restaurant, zone: restaurantZone });
+    // Distance maximale des Réglages (audit du 15 décembre 2026) : un repas ne fait pas la traversée de Lomé.
+    if (delivery && tooFarForFood(settings, km)) {
+      res.status(400).json({ error: tooFarMessage(settings.foodMaxKm, km!) });
+      return;
+    }
     const fee = delivery ? foodDeliveryFee(settings, km) : 0;
 
+    // Plats retirés de la carte depuis l'ajout au panier : leur nom dans le message d'erreur.
+    const missing = input.items.map((i) => i.menuItemId).filter((id) => !menuItems.some((m) => m.id === id));
+    const missingNames = missing.length
+      ? new Map((await prisma.menuItem.findMany({ where: { id: { in: missing }, restaurantId: restaurant.id }, select: { id: true, name: true } }).catch(() => [])).map((m) => [m.id, m.name]))
+      : undefined;
     let priced;
     try {
-      priced = priceOrder(input.items, await withShopAddons(prisma, restaurant.id, menuItems, input.items), fee);
+      priced = priceOrder(input.items, await withShopAddons(prisma, restaurant.id, menuItems, input.items), fee, missingNames);
     } catch (e) {
       res.status(400).json({ error: (e as Error).message });
       return;
@@ -601,8 +633,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         return;
       }
       // Remise payée par Zedeka : seulement quand Zedeka encaisse (livraison, ou paiement mobile money).
-      if (rule.payer !== "RESTAURANT" && (table || (input.fulfillment === "PICKUP" && input.paymentMethod === "CASH"))) {
-        res.status(400).json({ error: "Ce code vaut pour la livraison, ou un retrait payé par mobile money" });
+      if (zedekaPromoRefused(rule.payer, { onSite: !!table, fulfillment: input.fulfillment, paymentMethod: input.paymentMethod })) {
+        res.status(400).json({ error: PROMO_DELIVERY_ONLY });
         return;
       }
       promo = { id: rule.id, code: rule.code, payer: rule.payer, discount: r.discount };
@@ -612,10 +644,13 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     let referralCredit = false;
     let loyaltyRedeemed = 0;
     if (input.useFreeDelivery) {
-      const credits = owner && !promo && delivery && !table && priced.deliveryFee > 0 ? await freeDeliveryCredits(prisma, owner, settings) : null;
+      const credits = owner && !promo && !input.companyId && delivery && !table && priced.deliveryFee > 0 ? await freeDeliveryCredits(prisma, owner, settings) : null;
       const error = !owner
         ? "Connexion requise"
-        : promo
+        : // Facturée à l'entreprise : le client ne paie pas la livraison, la livraison offerte serait perdue.
+          input.companyId
+          ? "La livraison offerte ne vaut pas pour une commande facturée à l'entreprise"
+          : promo
           ? "La livraison offerte ne se cumule pas avec un code promo"
           : !credits
             ? "La livraison offerte vaut pour une commande livrée"
@@ -661,7 +696,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Sans compte : clé de suivi pour cet appareil seulement (voir receiptAllowed).
     const guestKey = owner ? null : newReceiptKey();
     const kioskNumber = kiosk ? await nextKioskNumber(prisma, restaurant.id, now) : null;
-    const order = await createOrderOnce(input.clientKey, {
+    const order = await createOrderOnce(req, input.clientKey, {
       type: "FOOD",
       customerId: owner,
       receiptKeyHash: guestKey?.hash ?? null,
@@ -743,13 +778,24 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
   // Aperçu d'un code à la caisse : remise sur le panier en cours (la commande la recalcule).
   router.post("/promos/check", async (req, res) => {
     const parsed = z
-      .object({ code: z.string().trim().min(1).max(30), restaurantSlug: z.string().min(1), subtotal: z.number().int().min(0).max(10_000_000), deliveryFee: z.number().int().min(0).max(1_000_000).default(0), customerPhone: z.string().max(20).optional() })
+      .object({
+        code: z.string().trim().min(1).max(30),
+        restaurantSlug: z.string().min(1),
+        subtotal: z.number().int().min(0).max(10_000_000),
+        deliveryFee: z.number().int().min(0).max(1_000_000).default(0),
+        customerPhone: z.string().max(20).optional(),
+        // Même règle qu'à la commande (audit du 15 décembre 2026) : un code payé par Zedeka est refusé à table ou en
+        // retrait payé en espèces. Anciens écrans sans ces champs : livraison.
+        fulfillment: z.enum(["DELIVERY", "PICKUP"]).default("DELIVERY"),
+        paymentMethod: z.enum(["CASH", "MOBILE_MONEY"]).default("CASH"),
+        onSite: z.boolean().default(false),
+      })
       .safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Code promo invalide" });
       return;
     }
-    const { code, restaurantSlug, subtotal, deliveryFee, customerPhone } = parsed.data;
+    const { code, restaurantSlug, subtotal, deliveryFee, customerPhone, fulfillment, paymentMethod, onSite } = parsed.data;
     const [rule, restaurant] = await Promise.all([
       prisma.promo.findUnique({ where: { code: normalizePromoCode(code) } }),
       prisma.restaurant.findFirst({ where: { slug: restaurantSlug, active: true }, select: { id: true } }),
@@ -763,6 +809,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const r = promoDiscount(rule, { subtotal, deliveryFee, restaurantId: restaurant.id, ...uses, signedIn: !!who });
     if ("error" in r) {
       res.status(400).json({ error: r.error });
+      return;
+    }
+    if (zedekaPromoRefused(rule.payer, { onSite, fulfillment, paymentMethod })) {
+      res.status(400).json({ error: PROMO_DELIVERY_ONLY });
       return;
     }
     res.json({ code: rule.code, discount: r.discount, label: rule.title || promoLabel(rule), payer: rule.payer });
@@ -804,7 +854,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: "Le grand colis (tricycle) arrive bientôt : pour l'instant, seuls les petits colis sont livrés." });
       return;
     }
-    const sent = await alreadySent(input.clientKey);
+    const sent = await alreadySent(input.clientKey, req);
     if (sent) {
       res.json(sent);
       return;
@@ -851,13 +901,13 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const waiting = !drop && (!!request || input.askRecipientLocation);
     // Zone : déduite de la position de livraison. Sans position (attendue, ou adresse écrite seule), ou hors des zones
     // connues, « Zone à déterminer » : la répartition l'attribue.
-    const { zoneId, zoneName, km, byZone, fee, extraFee } = await priceParcel(prisma, settings, { latitude: input.pickupLatitude ?? null, longitude: input.pickupLongitude ?? null }, drop, category, input.weightKg);
+    const { zoneId, zoneName, km, byZone, fee, extraFee } = await priceParcel(prisma, settings, { latitude: input.pickupLatitude ?? null, longitude: input.pickupLongitude ?? null }, drop, category, input.weightKg, pickupAt);
     // Adresse écrite sans les deux positions (et sans prix de zone) : tarif minimum, que Zedeka confirme.
     const priceToConfirm = km === null && !waiting && !byZone;
     const address = input.address || (request?.landmark ? `Repère : ${request.landmark}` : ADDRESS_FROM_RECIPIENT);
     const owner = await customerId(req);
     const guestKey = owner ? null : newReceiptKey();
-    const order = await createOrderOnce(input.clientKey, {
+    const order = await createOrderOnce(req, input.clientKey, {
       type: "PARCEL",
       distanceKm: km,
       customerId: owner,
@@ -987,6 +1037,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         total: true,
         paymentMethod: true,
         paymentStatus: true,
+        // Facturée à l'entreprise : rien à payer à la livraison (audit du 15 décembre 2026).
+        companyId: true,
         createdAt: true,
         // Heures des étapes et livreur, pour la page de suivi (frise et heure d'arrivée estimée).
         confirmedAt: true,
@@ -1022,10 +1074,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
     // Seul le prénom du livreur est montré : la page est accessible avec le seul code.
     // État de la demande de position au destinataire, sans les coordonnées.
-    const { locationRequest, parcelCategory, assignments, partnerLink, ...rest } = order;
+    const { locationRequest, parcelCategory, assignments, partnerLink, companyId, ...rest } = order;
     const externalCourierName = partnerLink?.courierName;
     const position = locationStatus(locationRequest, order.status, new Date());
-    res.json({ ...rest, driverReserved: !!order.driver && assignments.length > 0, category: parcelCategory?.name ?? null, locationStatus: position, awaitingPosition: (position === "PENDING" || position === "DECLINED") && order.status === "PENDING", driver: order.driver ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle } : externalCourierName ? { firstName: externalCourierName.split(" ")[0], vehicle: null } : null });
+    res.json({ ...rest, billedToCompany: !!companyId, driverReserved: !!order.driver && assignments.length > 0, category: parcelCategory?.name ?? null, locationStatus: position, awaitingPosition: (position === "PENDING" || position === "DECLINED") && order.status === "PENDING", driver: order.driver ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle } : externalCourierName ? { firstName: externalCourierName.split(" ")[0], vehicle: null } : null });
   });
 
   // Clôture par le client : état, code à donner au livreur, confirmation de réception et notes.
@@ -1034,7 +1086,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const order = await prisma.order.findUnique({ where: { code: normalizeCode(String(req.params.code)) }, include: { driver: { select: { name: true } }, restaurant: { select: { name: true } } } });
     if (!order) throw new HttpError(404, "Commande introuvable");
     const key = req.get(RECEIPT_KEY_HEADER);
-    const allowed = receiptAllowed(order, order.customerId ? await customerId(req) : null, key);
+    // Ancienne commande sans compte ni clé : le code seul ne donne plus le détail (audit du 15 décembre 2026).
+    const allowed = ownsOrder(order, order.customerId ? await customerId(req) : null, key);
     return { order, allowed };
   }
 
@@ -1086,7 +1139,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(404).json({ error: "Commande introuvable" });
       return;
     }
-    if (!receiptAllowed(order, order.customerId ? await customerId(req) : null, req.get(RECEIPT_KEY_HEADER))) {
+    if (!ownsOrder(order, order.customerId ? await customerId(req) : null, req.get(RECEIPT_KEY_HEADER))) {
       res.status(403).json({ error: "Détail visible depuis le compte qui a commandé" });
       return;
     }
@@ -1256,7 +1309,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     try {
       const { order, allowed } = await receiptOrder(req);
       // Ancienne commande sans compte ni clé d'appareil : n'importe qui avec le code pourrait l'annuler.
-      if (!allowed || (!order.customerId && !order.receiptKeyHash)) throw new HttpError(403, "Annulez depuis le compte ou le téléphone qui a commandé");
+      if (!allowed) throw new HttpError(403, "Annulez depuis le compte ou le téléphone qui a commandé");
       if (order.storeSale) throw new HttpError(409, "Pour annuler une commande de boutique, écrivez à Zedeka");
       const settings = await getSettings(prisma);
       const minutes = (Date.now() - order.createdAt.getTime()) / 60_000;
@@ -1269,6 +1322,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       if (!count) throw new HttpError(409, "La commande vient de changer : rechargez la page");
       const now = new Date();
       await prisma.driverAssignment.updateMany({ where: { orderId: order.id, status: { in: ["SENT", "ACCEPTED"] } }, data: { status: "WITHDRAWN", respondedAt: now } });
+      // Stock des plats rendu, une seule fois (audit du 15 décembre 2026).
+      await restoreOrderStock(prisma, order.id, now).catch((e) => console.error("stock", e));
       if (order.restaurantId) {
         void config.notifier.push("restaurant", order.restaurantId, { title: `Commande ${order.code} annulée`, body: "Le client a annulé : ne la préparez pas.", url: `/restaurant/commandes/${order.id}`, tag: `order-${order.id}` });
       }
@@ -1319,6 +1374,29 @@ const LIVE_MS = 10 * 60_000;
 const roughly = (v: number | null | undefined) => (v === null || v === undefined ? v : Math.round(v * 1000) / 1000);
 const point = (latitude: number | null | undefined, longitude: number | null | undefined) =>
   latitude != null && longitude != null ? { latitude, longitude } : null;
+
+// Repas livré plus loin que la distance maximale des Réglages (0 : aucune limite). Distance inconnue : accepté, le
+// prix est celui de la 1re tranche.
+export function tooFarForFood(settings: { foodMaxKm?: number | null }, km: number | null): boolean {
+  const max = settings.foodMaxKm ?? 0;
+  return max > 0 && km !== null && km > max;
+}
+export const tooFarMessage = (max: number, km: number) =>
+  `Trop loin pour la livraison : ce restaurant livre jusqu'à ${max} km, vous êtes à ${km.toLocaleString("fr-FR")} km. Choisissez un restaurant plus proche, ou le retrait sur place.`;
+
+// Remise payée par Zedeka : seulement quand Zedeka encaisse (livraison, ou retrait payé par mobile money). Même règle
+// à la caisse (aperçu /promos/check) et à la commande.
+export const PROMO_DELIVERY_ONLY = "Ce code vaut pour la livraison, ou un retrait payé par mobile money";
+export function zedekaPromoRefused(payer: string, o: { onSite: boolean; fulfillment: "DELIVERY" | "PICKUP"; paymentMethod: "CASH" | "MOBILE_MONEY" }): boolean {
+  return payer !== "RESTAURANT" && (o.onSite || (o.fulfillment === "PICKUP" && o.paymentMethod === "CASH"));
+}
+
+// Clé d'envoi tirée au hasard par l'appli (k_ + 36 caractères) ou le robot (UUID) : assez longue pour ne pas se
+// deviner. Les anciennes clés du robot (« wa » + numéro + heure) sont plus courtes et ne prouvent rien.
+export const STRONG_CLIENT_KEY = 32;
+export function freshRetry(clientKey: string, createdAt: Date, now = new Date()): boolean {
+  return clientKey.length >= STRONG_CLIENT_KEY && now.getTime() - createdAt.getTime() < 24 * 60 * 60_000;
+}
 
 export function maskPhone(phone: string): string {
   const d = phone.replace(/\D/g, "");

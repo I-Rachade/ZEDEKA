@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRinging } from "@/components/panel/partner";
 import { fcfa } from "@/lib/api";
 import { LogoMark } from "@/components/Logo";
-import { distanceKm, km } from "@/lib/customer";
+import { km } from "@/lib/customer";
 import { driverFetch, REJECT_REASONS, type Offer } from "@/lib/driver";
 import SwipeButton from "./SwipeButton";
 import { useI18n } from "@/lib/i18n/client";
@@ -27,11 +27,10 @@ export default function OfferAlarm({ offer, serverTime, onDone }: { offer: Offer
   const left = useSecondsLeft(offer.expiresAt, offset);
   const [total] = useState(() => Math.max(left, 1));
   const o = offer.order;
-  const pickup = o.restaurant ? `${o.restaurant.name} · ${o.restaurant.address}` : (o.pickupAddress ?? "");
-  const earning = o.driverEarning || o.deliveryFee + o.extraFee;
-  // Distance de livraison : celle de la commande (par la route, base du prix), sinon à vol d'oiseau entre le retrait et le client.
-  const from = o.restaurant ? o.restaurant : { latitude: o.pickupLatitude, longitude: o.pickupLongitude };
-  const trip = o.distanceKm ?? (from.latitude != null && from.longitude != null ? distanceKm({ latitude: from.latitude, longitude: from.longitude }, o) : null);
+  // Vue réduite tant que la course n'est pas acceptée : lieu du retrait, zone de livraison, distances calculées par le serveur.
+  const pickup = o.pickup.area ? `${o.pickup.name} · ${o.pickup.area}` : o.pickup.name;
+  const earning = o.driverEarning || o.fee;
+  const trip = o.distanceKm;
   const at = o.pickupAt ? new Date(o.pickupAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lome" }) : null;
   const R = 25;
   const ring = 2 * Math.PI * R;
@@ -95,15 +94,22 @@ export default function OfferAlarm({ offer, serverTime, onDone }: { offer: Offer
         <li className="flex gap-3">
           <span className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full bg-sun" />
           <div>
-            <p className="text-xs uppercase tracking-wide text-[#d3eede]">{t("Ramassage")}</p>
+            <p className="text-xs uppercase tracking-wide text-[#d3eede]">
+              {t("Ramassage")}
+              {o.pickupKm !== null && <> · {t("à {km} de vous", { km: km(o.pickupKm) })}</>}
+            </p>
             <p className="font-semibold">{pickup}</p>
           </div>
         </li>
         <li className="flex gap-3">
           <span className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full bg-surface" />
           <div>
-            <p className="text-xs uppercase tracking-wide text-[#d3eede]">{t("Livraison")} · {o.zone.name.split(" (")[0]}</p>
-            <p className="font-semibold">{o.address}</p>
+            <p className="text-xs uppercase tracking-wide text-[#d3eede]">{t("Livraison")}</p>
+            <p className="font-semibold">{o.zone.name.split(" (")[0]}</p>
+            <p className="text-sm text-[#d3eede]">
+              {o.itemCount > 0 && <>{t("{n} article(s)", { n: o.itemCount })} · </>}
+              {t("Adresse exacte et numéro du client après acceptation")}
+            </p>
           </div>
         </li>
       </ol>

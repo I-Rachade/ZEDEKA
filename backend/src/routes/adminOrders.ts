@@ -3,7 +3,7 @@ import { Router } from "express";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { PARCEL_ZONE_ID } from "../delivery.js";
-import { OPEN, STATUSES, statusUpdate } from "../orderFlow.js";
+import { afterCancelled, OPEN, planStatus, STATUSES } from "../orderFlow.js";
 import { lineLabel } from "../pricing.js";
 import { orderTotal } from "../parcel.js";
 import { afterMerchantParcelCancelled } from "../logistics.js";
@@ -203,12 +203,9 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
           Object.assign(update, { discount, extraFee, deliveryFee, total });
         }
 
-        if (data.status && data.status !== current.status) {
-          Object.assign(
-            update,
-            await statusUpdate(prisma, current, data.status, { reason: data.cancellationReason, extraFee, deliveryFee }),
-          );
-        }
+        // Effets de bord (série, retenue d'abonnement) : après l'écriture conditionnelle, par commit() (audit du 15 déc. 2026).
+        const plan = data.status && data.status !== current.status ? await planStatus(prisma, current, data.status, { reason: data.cancellationReason, extraFee, deliveryFee }) : null;
+        if (plan) Object.assign(update, plan.update);
 
         // Changement d'étape : écrit seulement si personne n'a changé l'étape entre-temps (restaurant, livreur, client).
         // Sans ce verrou, l'admin pouvait par exemple clôturer une commande que le restaurant venait d'annuler, et
@@ -216,6 +213,8 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
         const guard = data.status && data.status !== current.status ? { status: current.status } : {};
         const { count } = await prisma.order.updateMany({ where: { id, ...guard }, data: update as Prisma.OrderUncheckedUpdateManyInput });
         if (!count) throw new HttpError(409, "La commande vient de changer : rechargez-la");
+        if (plan) await plan.commit();
+        if (data.status === "CANCELLED" && current.status !== "CANCELLED") await afterCancelled(prisma, id);
         const saved = await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude });
         if (update.paidFromDeposit && current.restaurantId) void alertLowDeposit(prisma, notifier, current.restaurantId);
         if (data.status && data.status !== current.status) notifyCustomer(notifier, saved, data.status);

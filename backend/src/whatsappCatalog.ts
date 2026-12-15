@@ -3,7 +3,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { foodDeliveryFee, zoneForPoint } from "./delivery.js";
 import { availability } from "./openingHours.js";
-import { optionGroups, requiredGroupsOf } from "./pricing.js";
+import { choiceLimitsOf, optionGroups, requiredGroupsOf } from "./pricing.js";
 import { foodRoadKm } from "./roadDistance.js";
 import { getSettings } from "./util.js";
 import type { LatLng } from "./whatsappBot.js";
@@ -70,6 +70,8 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
           variants: i.variants.map((v) => ({ ...v, price: v.price * units })),
           addons: [...i.addons, ...everywhere.filter((a) => !i.addons.some((o) => o.id === a.id))],
           requiredGroups: requiredGroupsOf(i.requiredGroups),
+          // Nombre de choix permis par rubrique (au moins 2 accompagnements…) : le robot le fait respecter, comme la caisse.
+          choiceLimits: choiceLimitsOf(i.choiceLimits),
           options: optionGroups(i.options).map((o) => ({ name: o.name, values: o.values.slice(0, 10) })),
         };
       });
@@ -112,7 +114,8 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
           ...(zoneId ? { zoneId } : {}),
           address: "Position envoyée sur WhatsApp",
           note: input.note,
-          clientKey: `wa${input.customerPhone.replace(/\D/g, "")}${Date.now().toString(36)}`.slice(0, 64),
+          // Clé tirée au hasard (audit du 15 décembre 2026) : l'ancienne (numéro + heure) se devinait.
+          clientKey: crypto.randomUUID(),
           items: input.items,
           ...(input.liveCode ? { liveCode: input.liveCode } : {}),
         },
@@ -124,9 +127,17 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
       // Commande venue du robot : visible comme telle au back-office.
       await prisma.order.update({ where: { code }, data: { source: "WHATSAPP" } }).catch(() => undefined);
       const total = typeof json.total === "number" ? json.total : 0;
-      return { code, total, trackUrl: `${opts.frontendOrigin.replace(/\/$/, "")}/commande/${code}` };
+      return { code, total, trackUrl: trackUrl(opts.frontendOrigin, code, json.receiptKey) };
     },
   };
+}
+
+// Lien de suivi envoyé sur WhatsApp. Commande sans compte : la clé du reçu (receiptKey de /api/orders ou /api/parcels)
+// va dans le fragment « #k=… », jamais envoyé au serveur ; la page de suivi la garde sur le téléphone et l'efface de
+// l'adresse (audit du 15 décembre 2026 : sans elle, le client WhatsApp ne voyait ni son code de livraison ni le détail).
+export function trackUrl(frontendOrigin: string, code: string, receiptKey: unknown): string {
+  const base = `${frontendOrigin.replace(/\/$/, "")}/commande/${code}`;
+  return typeof receiptKey === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(receiptKey) ? `${base}#k=${receiptKey}` : base;
 }
 
 // Colis et courses Zed créés par le robot, sans validation de l'équipe (demande de Rachade, 11 déc. 2026, 20 h 39).
@@ -134,7 +145,6 @@ export function whatsappDelivery(
   prisma: PrismaClient,
   opts: { postOrder: OrderPoster; frontendOrigin: string; notifier: Notifier; routing?: RoutingConfig; placeFetcher?: typeof fetch },
 ): DeliveryCatalog {
-  const track = (code: string) => `${opts.frontendOrigin.replace(/\/$/, "")}/commande/${code}`;
   return {
     // Quartier d'OpenStreetMap, sinon notre zone la plus proche (« Agoè (Assiyéyé, Agoè-Nyivé) » → « Agoè »).
     async placeName(p) {
@@ -178,7 +188,7 @@ export function whatsappDelivery(
           weightKg: 3,
           parcelSize: "SMALL",
           ...(input.note ? { note: input.note } : {}),
-          clientKey: `wp${input.senderPhone.replace(/\D/g, "")}${Date.now().toString(36)}`.slice(0, 64),
+          clientKey: crypto.randomUUID(),
         },
         input.senderPhone,
         "/api/parcels",
@@ -186,7 +196,7 @@ export function whatsappDelivery(
       const code = typeof json.code === "string" ? json.code : null;
       if (status >= 300 || !code) return { error: typeof json.error === "string" ? json.error : `erreur ${status}` };
       await prisma.order.update({ where: { code }, data: { source: "WHATSAPP" } }).catch(() => undefined);
-      return { code, total: typeof json.total === "number" ? json.total : 0, trackUrl: track(code) };
+      return { code, total: typeof json.total === "number" ? json.total : 0, trackUrl: trackUrl(opts.frontendOrigin, code, json.receiptKey) };
     },
 
     async quoteRide(from, to) {

@@ -457,6 +457,12 @@ const en: Record<string, string> = {
   "Zedeka peut vous verser vos relevés sur ce numéro. Laissez vide pour être payé en espèces.": "Zedeka can pay your statements to this number. Leave empty to be paid in cash.",
   "mobile money": "mobile money",
   "espèces": "cash",
+  // Audit du 15 décembre 2026.
+  "Relevé du mois (commandes du partenaire livrées par Zedeka)": "Monthly statement (partner orders delivered by Zedeka)",
+  "{n} commande(s) livrée(s) · articles encaissés à reverser {cod} · livraisons à facturer {fees}": "{n} order(s) delivered · goods collected to pay back {cod} · deliveries to bill {fees}",
+  "Zedeka doit au partenaire : {amount}": "Zedeka owes the partner: {amount}",
+  "Le partenaire doit à Zedeka : {amount}": "The partner owes Zedeka: {amount}",
+  "articles {cod} · livraison {fee}": "goods {cod} · delivery {fee}",
 };
 
 export default en;

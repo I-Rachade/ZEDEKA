@@ -6,9 +6,10 @@ import { adminFinanceRouter } from "./routes/adminFinance.js";
 import { payoutPhoneInput } from "./customer.js";
 
 // Reversement d'un relevé : espèces ou mobile money au numéro du commerce.
-function fakeDb(payoutPhone: string | null) {
+function fakeDb(payoutPhone: string | null, activeTransfers = 0) {
   const updates: Record<string, unknown>[] = [];
   const prisma = {
+    mobileTransfer: { count: async () => activeTransfers },
     restaurantSettlement: {
       findUnique: async ({ where }: { where: { id: string } }) => (where.id === "s1" ? { restaurant: { payoutPhone } } : null),
       update: async ({ data }: { data: Record<string, unknown> }) => {
@@ -48,6 +49,13 @@ describe("reversement des relevés", () => {
     expect(updates[0]).toMatchObject({ payoutMethod: "CASH", payoutPhone: null });
     await request(app).patch("/finance/settlements/s1").send({ paid: false }).expect(201);
     expect(updates[1]).toMatchObject({ paidAt: null, payoutMethod: null, payoutRef: null });
+  });
+
+  it("versement mobile money en cours, envoyé ou inconnu : ni réglé ni rouvert à la main (audit du 15 décembre 2026)", async () => {
+    const { app, updates } = fakeDb("+22890112233", 1);
+    await request(app).patch("/finance/settlements/s1").send({ paid: true }).expect(409);
+    await request(app).patch("/finance/settlements/s1").send({ paid: false }).expect(409);
+    expect(updates).toHaveLength(0);
   });
 
   it("le numéro de reversement est un numéro du Togo, ou vide", () => {

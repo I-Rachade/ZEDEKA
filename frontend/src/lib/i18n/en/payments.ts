@@ -24,5 +24,16 @@ const en: Record<string, string> = {
   "Numéro mobile money": "Mobile money number",
   "Payer maintenant": "Pay now",
   "Sans paiement dans les 15 minutes, vous payez en espèces à la livraison.": "Without payment within 15 minutes, you pay cash on delivery.",
+  // Audit du 15 décembre 2026.
+  "Verser encore": "Pay again",
+  "Qu'avez-vous vérifié sur le compte FedaPay ? (le versement n'est pas parti)": "What did you check on the FedaPay account? (the payout did not go out)",
+  "État inconnu": "Unknown status",
+  "Pas parti": "Not sent",
+  "À rembourser": "To refund",
+  "Rembourser {amount} à {name} ({phone}). Référence de la transaction (facultatif) :": "Refund {amount} to {name} ({phone}). Transaction reference (optional):",
+  "Argent à rendre aux clients : {amount}.": "Money to give back to customers: {amount}.",
+  "Rien à rembourser.": "Nothing to refund.",
+  "Marquer remboursé": "Mark refunded",
+  "Déjà remboursés": "Already refunded",
 };
 export default en;

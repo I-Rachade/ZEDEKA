@@ -9,6 +9,9 @@ import org.json.JSONObject;
 /** État local de l'agent (stockage privé de l'application, exclu des sauvegardes). */
 final class Prefs {
     static final String DEFAULT_SERVER = "https://zedeka-mdm.poinderecharge.com";
+    /** Serveurs MDM acceptés à l'enrôlement (audit du 15 décembre 2026) : un QR code ou un lien piégé ne peut pas
+     *  faire enrôler le téléphone chez un autre serveur, qui en prendrait le contrôle. */
+    static final String[] ALLOWED_HOSTS = { "zedeka-mdm.poinderecharge.com" };
 
     private Prefs() {}
 

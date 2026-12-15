@@ -15,11 +15,22 @@ describe("canDriverMove", () => {
 describe("eventTime", () => {
   const now = new Date("2026-10-27T12:00:00Z");
   it("garde l'heure de l'appareil si elle est plausible", () => {
-    expect(eventTime("2026-10-27T11:40:00Z", now).toISOString()).toBe("2026-10-27T11:40:00.000Z");
+    expect(eventTime("2026-10-27T11:55:00Z", now).toISOString()).toBe("2026-10-27T11:55:00.000Z");
     expect(eventTime("2026-10-27T12:01:00Z", now)).toEqual(now);
     expect(eventTime("2026-10-25T12:00:00Z", now)).toEqual(now);
     expect(eventTime("n'importe quoi", now)).toEqual(now);
     expect(eventTime(undefined, now)).toEqual(now);
+  });
+
+  // Audit du 15 décembre 2026 : l'heure du serveur fait foi, l'appareil ne peut plus antidater une étape.
+  it("ne remonte pas plus de 10 min, ni avant minuit à Lomé, ni avant l'étape précédente", () => {
+    expect(eventTime("2026-10-27T11:40:00Z", now).toISOString()).toBe("2026-10-27T11:50:00.000Z");
+    expect(eventTime("2026-10-26T23:00:00Z", now).toISOString()).toBe("2026-10-27T11:50:00.000Z");
+    const early = new Date("2026-10-27T00:05:00Z");
+    expect(eventTime("2026-10-26T23:58:00Z", early).toISOString()).toBe("2026-10-27T00:00:00.000Z");
+    expect(eventTime("2026-10-27T11:52:00Z", now, new Date("2026-10-27T11:57:00Z")).toISOString()).toBe("2026-10-27T11:57:00.000Z");
+    // Étape précédente notée « dans le futur » (horloge du serveur décalée) : jamais après maintenant.
+    expect(eventTime("2026-10-27T11:59:00Z", now, new Date("2026-10-27T12:05:00Z"))).toEqual(now);
   });
 });
 

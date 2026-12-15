@@ -8,6 +8,7 @@ import { formatFcfa, priceOrder, type CartLine } from "./pricing.js";
 import { withShopAddons } from "./menuRelations.js";
 import { OutOfStock, takeStock } from "./stock.js";
 import { createOrderWithCode, getSettings } from "./util.js";
+import { billingError } from "./companies.js";
 
 // Repas planifiés : le client commande à l'avance pour une heure donnée (ONCE, jusqu'à 7 jours), ou prend une
 // formule cantine (WEEKLY : jours de la semaine et heure fixes, sur 1 à 4 semaines). Rien n'est envoyé au restaurant
@@ -18,6 +19,7 @@ import { createOrderWithCode, getSettings } from "./util.js";
 // Heures en UTC, qui est l'heure de Lomé.
 
 export const LEAD_MS = 60 * 60_000; // commande créée 60 min avant l'heure de livraison
+export const LATEST_MS = 20 * 60_000; // moins de 20 min avant la livraison : trop tard pour préparer le repas
 export const MIN_NOTICE_MS = 90 * 60_000; // un repas planifié se prévoit au moins 1 h 30 à l'avance
 export const MAX_AHEAD_DAYS = 7;
 export const MAX_WEEKS = 4;
@@ -89,6 +91,40 @@ export function scheduleError(kind: "ONCE" | "WEEKLY", first: Date | null, now: 
   if (!first) return "Aucune livraison possible avec ces jours et cette heure";
   if (first.getTime() - now.getTime() < MIN_NOTICE_MS) return kind === "ONCE" ? "Planifiez au moins 1 h 30 à l'avance" : null;
   if (kind === "ONCE" && first.getTime() - now.getTime() > MAX_AHEAD_DAYS * 86_400_000) return "Planifiez au plus 7 jours à l'avance";
+  return null;
+}
+
+// Heure d'envoi au restaurant d'une livraison prévue à `deliverAt` : 60 min avant, ou dès l'ouverture du restaurant
+// si elle tombe dans cette heure (audit du 15 décembre 2026 : un repas de 11 h 30 chez un restaurant qui ouvre à
+// 11 h était refusé). null : le restaurant n'ouvre pas assez tôt (au moins 20 min avant la livraison).
+type Openable = Parameters<typeof availability>[0];
+export function sendTimeFor(restaurant: Openable, deliverAt: Date): Date | null {
+  for (let t = deliverAt.getTime() - LEAD_MS; t <= deliverAt.getTime() - LATEST_MS; t += 60_000) {
+    if (availability(restaurant, new Date(t)).open) return new Date(t);
+  }
+  return null;
+}
+
+const DAY_NAMES = ["le dimanche", "le lundi", "le mardi", "le mercredi", "le jeudi", "le vendredi", "le samedi"];
+
+// Formule cantine : chaque jour choisi est vérifié (pas seulement le premier). Repas unique : sa date.
+// Renvoie le message d'erreur, ou null.
+export function openingError(restaurant: Openable, schedule: Schedule, first: Date): string | null {
+  const dates = [first];
+  if (schedule.kind === "WEEKLY") {
+    let after = first;
+    for (let i = 1; i < 7; i++) {
+      const next = nextDelivery({ ...schedule, endsAt: null }, after);
+      if (!next) break;
+      dates.push(next);
+      after = next;
+    }
+  }
+  for (const d of dates) {
+    if (sendTimeFor(restaurant, d)) continue;
+    const when = schedule.kind === "WEEKLY" ? `${DAY_NAMES[d.getUTCDay()]} à ${hhmmOf(d)}` : "à cette heure";
+    return `Le restaurant sera fermé ${when} : choisissez une autre heure.`;
+  }
   return null;
 }
 
@@ -193,6 +229,11 @@ export async function placeFoodOrder(prisma: PrismaClient, notifier: Notifier, i
   if (input.latitude === null || input.longitude === null) throw new PlanError("Point de livraison manquant");
   const drop = { latitude: input.latitude, longitude: input.longitude };
   const { priced, zone, km, menuItems } = await quotePlanned(prisma, restaurant, drop, input.items);
+  // Facturée à une entreprise : plafond du mois vérifié sur le total réel, livraison comprise (audit du 15 décembre 2026).
+  if (input.companyId) {
+    const error = await billingError(prisma, input.companyId, input.customerPhone, priced.total, now);
+    if (error) throw new PlanError(error);
+  }
   let restore: () => Promise<void>;
   try {
     restore = await takeStock(prisma, priced.lines, menuItems);
@@ -261,22 +302,33 @@ export async function placePlannedOrder(prisma: PrismaClient, notifier: Notifier
   );
 }
 
-// Tâche de chaque minute : crée les commandes des livraisons qui arrivent dans l'heure.
+// Tâche de chaque minute : crée les commandes des livraisons qui arrivent dans l'heure (dès l'ouverture du restaurant
+// si elle tombe dans cette heure). Audit du 15 décembre 2026 : seuls nextRunAt et lastError sont écrits, et seulement
+// sur un plan encore actif, pour ne pas annuler une pause ou une annulation faite pendant la tâche.
 export async function runPlannedMeals(prisma: PrismaClient, notifier: Notifier, now = new Date()) {
   const due = await prisma.plannedMeal.findMany({ where: { status: "ACTIVE", nextRunAt: { lte: new Date(now.getTime() + LEAD_MS) } }, take: 50 });
   for (const plan of due) {
     const deliverAt = plan.nextRunAt!;
     const next = nextDelivery(plan, deliverAt);
+    const advance = (lastError?: string | null) =>
+      prisma.plannedMeal.updateMany({
+        where: { id: plan.id, status: "ACTIVE" },
+        data: { nextRunAt: next, ...(next ? {} : { status: "DONE" }), ...(lastError !== undefined ? { lastError } : {}) },
+      });
+    // Restaurant pas encore ouvert, mais il ouvre à temps : on attend son ouverture.
+    if (deliverAt.getTime() - now.getTime() >= LATEST_MS) {
+      const restaurant = await prisma.restaurant.findUnique({ where: { id: plan.restaurantId }, select: { active: true, temporarilyClosed: true, closedUntil: true, openingHours: true } }).catch(() => null);
+      const sendAt = restaurant ? sendTimeFor(restaurant, deliverAt) : null;
+      if (sendAt && sendAt > now) continue;
+    }
     // Une seule commande par livraison prévue, même si deux tâches se croisent.
     const claimed = await prisma.plannedMealRun.create({ data: { plannedMealId: plan.id, deliverAt } }).catch(() => null);
-    const advance = () =>
-      prisma.plannedMeal.update({ where: { id: plan.id }, data: { nextRunAt: next, status: next ? plan.status : "DONE" } });
     if (!claimed) {
       await advance();
       continue;
     }
     let error: string | null = null;
-    if (deliverAt.getTime() - now.getTime() < 20 * 60_000) error = "Livraison sautée : trop tard pour préparer le repas";
+    if (deliverAt.getTime() - now.getTime() < LATEST_MS) error = "Livraison sautée : trop tard pour préparer le repas";
     else {
       const customer = await prisma.customer.findUnique({ where: { id: plan.customerId }, select: { deletedAt: true } });
       if (!customer || customer.deletedAt) {
@@ -300,6 +352,6 @@ export async function runPlannedMeals(prisma: PrismaClient, notifier: Notifier, 
         tag: `plan-${plan.id}`,
       });
     }
-    await prisma.plannedMeal.update({ where: { id: plan.id }, data: { nextRunAt: next, status: next ? plan.status : "DONE", lastError: error } });
+    await advance(error);
   }
 }

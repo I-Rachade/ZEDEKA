@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Audit approfondi du 15 décembre 2026 : toutes les fautes corrigées
+
+- Livreurs : heure de remise limitée (pas d'antidatage), code de livraison bloqué après 5 erreurs, « mauvais point » vérifié contre la position du livreur, primes et retenues comptées une seule fois, propositions sans adresse ni commission, acceptation refusée après annulation, stock rendu à l'annulation.
+- Commandes bloquées : alerte cuisine trop longue, prête sans livreur, remise trop longue ; repas jamais acceptée annulée après 20 min (réglable, 0 = arrêt).
+- Clients : reçu protégé par la clé du reçu, commandes groupées verrouillées (statut CLOSED), plafond entreprise sur le vrai total, distance max des repas (15 km par défaut, 0 = arrêt).
+- Finances : virement verrouillé (pas de double paiement), statut INCONNU, clé anti-doublon des paiements livreurs, remboursements suivis, paie à approuver par le directeur, champs d'argent réservés au directeur.
+- MDM : jeton comparé en temps constant, blocage après 5 essais, agent limité au serveur Zedeka.
+
 ### Audit du 14 décembre 2026 : trois fuites d'argent corrigées
 
 - Mobile money : une commande livrée n'est plus marquée « payée » sans paiement confirmé par le fournisseur. Pas confirmé à la remise : le livreur encaisse en espèces, et la commande passe en espèces.

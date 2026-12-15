@@ -50,7 +50,8 @@ type LoyaltyRules = { loyaltySpendPerPoint: number; loyaltyRewardPoints: number 
 
 export const pointsFor = (amount: number, spendPerPoint: number): number => (spendPerPoint > 0 && amount > 0 ? Math.floor(amount / spendPerPoint) : 0);
 
-// Solde : points gagnés sur le montant des commandes livrées (repas, colis, boutiques, depuis le lancement), moins les
+// Solde : points gagnés sur le montant des commandes livrées et payées par le client (repas, colis, boutiques, depuis
+// le lancement ; pas celles facturées à son entreprise), moins les
 // points dépensés sur une commande non annulée (une commande annulée rend ses points).
 export function loyaltyBalance(spent: number, redeemed: number, s: LoyaltyRules) {
   const earned = pointsFor(spent, s.loyaltySpendPerPoint);
@@ -62,7 +63,8 @@ export function loyaltyBalance(spent: number, redeemed: number, s: LoyaltyRules)
 
 export async function loyaltySummary(prisma: PrismaClient, customerId: string, s: LoyaltyRules) {
   const [spent, redeemed] = await Promise.all([
-    prisma.order.aggregate({ where: { customerId, status: "DELIVERED", createdAt: { gte: LOYALTY_START } }, _sum: { total: true } }),
+    // Commandes facturées à une entreprise exclues : le client ne les a pas payées (audit du 15 décembre 2026).
+    prisma.order.aggregate({ where: { customerId, status: "DELIVERED", companyId: null, createdAt: { gte: LOYALTY_START } }, _sum: { total: true } }),
     prisma.order.aggregate({ where: { customerId, status: { not: "CANCELLED" }, loyaltyRedeemed: { gt: 0 } }, _sum: { loyaltyRedeemed: true } }),
   ]);
   return loyaltyBalance(spent._sum.total ?? 0, redeemed._sum.loyaltyRedeemed ?? 0, s);

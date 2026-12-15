@@ -2,6 +2,7 @@
 // Les écrans sont dans src/routes/adminHr.ts ; le rôle « HR » n'ouvre que ces routes (voir team.ts).
 // Le comptable paie les bulletins validés (src/routes/adminAccounting.ts) : les RH préparent, le comptable paie.
 
+import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 
 export const CONTRACT_TYPES = ["CDI", "CDD", "STAGE", "PRESTATAIRE", "JOURNALIER"] as const;
@@ -113,6 +114,29 @@ export function payslipNet(p: { baseSalary: number; absenceDeduction: number; bo
 }
 
 /** L'employé fait-il partie de la paie de ce mois ? Arrivé avant la fin du mois, et pas parti avant son début. */
+// Approbation du directeur avant paiement (audit du 15 décembre 2026) : salaire nouveau (pas de bulletin le mois
+// précédent), salaire de base changé depuis, ou net au-dessus du seuil des réglages (0 : toujours).
+export const previousMonth = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+};
+export function payslipNeedsApproval(slip: { baseSalary: number; net: number }, previous: { baseSalary: number } | null, threshold: number): boolean {
+  if (!previous || previous.baseSalary !== slip.baseSalary) return true;
+  return threshold <= 0 || slip.net > threshold;
+}
+// Pour une liste de bulletins d'un même mois : ids de ceux qui attendent encore l'approbation du directeur.
+export async function awaitingApproval(prisma: PrismaClient, month: string, slips: { id: string; employeeId: string; baseSalary: number; net: number; approvedAt: Date | null; status: string }[]) {
+  const open = slips.filter((s) => s.status !== "PAID" && !s.approvedAt);
+  if (!open.length) return new Set<string>();
+  const [settings, previous] = await Promise.all([
+    prisma.settings.findFirst({ where: { id: 1 }, select: { payrollApprovalThreshold: true } }),
+    prisma.payslip.findMany({ where: { month: previousMonth(month), employeeId: { in: open.map((s) => s.employeeId) } }, select: { employeeId: true, baseSalary: true } }),
+  ]);
+  const before = new Map(previous.map((p) => [p.employeeId, p]));
+  const threshold = settings?.payrollApprovalThreshold ?? 0;
+  return new Set(open.filter((s) => payslipNeedsApproval(s, before.get(s.employeeId) ?? null, threshold)).map((s) => s.id));
+}
+
 export function onPayroll(e: { status: string; startDate: Date; leftAt: Date | null; endDate: Date | null }, month: { start: Date; end: Date }): boolean {
   if (e.startDate.getTime() >= month.end.getTime()) return false;
   const gone = e.leftAt ?? (e.status === "LEFT" ? e.endDate : null);

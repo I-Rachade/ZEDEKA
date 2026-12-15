@@ -10,7 +10,7 @@ import { daySummary, WEEK } from "@/components/panel/OpeningHoursEditor";
 import { DAYS } from "@/lib/restaurant";
 import { fcfa, soldOut, type MenuItem, type ParcelPricing, type Restaurant } from "@/lib/api";
 import { useDeliveryFee } from "@/lib/deliveryQuote";
-import { distanceKm, km, restorePosition, usePosition } from "@/lib/customer";
+import { distanceKm, km, restorePosition, usePosition, useSession } from "@/lib/customer";
 import { useT } from "@/lib/i18n/client";
 import { FAVORITES_KEY, useStored, writeStored } from "@/lib/device";
 import { initials, patternClass } from "@/lib/pattern";
@@ -80,7 +80,7 @@ export default function RestaurantView({
   const distance = position ? distanceKm(position, restaurant) : null;
   // Prix de la livraison : les frais exacts pour la distance entre la position du client et le restaurant, comme à la
   // caisse (pas de zone). Sans position : « dès » la 1re tranche.
-  const { fee, from: feeFrom } = useDeliveryFee(restaurant.slug, table ? null : position, restaurant, pricing);
+  const { fee, from: feeFrom, tooFar } = useDeliveryFee(restaurant.slug, table ? null : position, restaurant, pricing);
   // Recherche dans la carte, et rubriques dépliées (« → » : tous les plats en grille au lieu du carrousel).
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -102,7 +102,11 @@ export default function RestaurantView({
   // Les autres bannières restent dans le carrousel sous la fiche, sans répéter celle du haut.
   const banners = coverBanner ? allBanners.filter((b) => b.id !== coverBanner.id) : allBanners;
   // Pourcentage sur toute la carte, sans minimum : prix remisés, l'ancien barré (le serveur applique la remise).
-  const pct = restaurant.promo?.kind === "PERCENT" && !restaurant.promo.minSubtotal && !restaurant.promo.maxDiscount ? restaurant.promo.value : 0;
+  // Seulement pour qui peut l'avoir (audit du 15 décembre 2026) : code épuisé, ou réservé aux comptes pour un
+  // visiteur sans compte : prix normaux.
+  const session = useSession();
+  const promoUsable = !!restaurant.promo && !restaurant.promo.maxUsesReached && !((restaurant.promo.perCustomer ?? 0) > 0 && !session);
+  const pct = promoUsable && restaurant.promo?.kind === "PERCENT" && !restaurant.promo.minSubtotal && !restaurant.promo.maxDiscount ? restaurant.promo.value : 0;
   const struck = pct > 0;
   const reduced = (price: number) => (pct ? Math.round((price * (100 - pct)) / 100) : price);
   const facts = [restaurant.zone ? restaurant.zone.name.split(" (")[0] : null, distance !== null ? t("à {km} de vous", { km: km(distance) }) : null].filter(Boolean);
@@ -285,6 +289,11 @@ export default function RestaurantView({
               </div>
               <StatsRow restaurant={restaurant} fee={fee} feeFrom={feeFrom} table={!!table} />
               <WeekHours hours={restaurant.openingHours ?? []} />
+              {tooFar && !table && (
+                <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  <strong>{t("Trop loin pour la livraison")}</strong> {t("Vous pouvez commander à emporter.")}
+                </p>
+              )}
               {!open && (
                 <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                   <strong>{t("Fermé pour le moment.")}</strong> {restaurant.availability.reason} {t("Vous pouvez consulter la carte, mais pas commander.")}

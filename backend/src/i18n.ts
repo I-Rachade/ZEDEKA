@@ -216,6 +216,10 @@ const EN: Record<string, string> = {
   "Demande introuvable ou expirée": "Request not found or expired",
   "Aucune commande ne correspond à ce code et ce numéro": "No order matches this code and number",
   "Aucun colis ne correspond à ce code et ce numéro": "No parcel matches this code and number",
+  // Audit du 15 décembre 2026
+  "Agissez depuis le compte ou le téléphone qui a envoyé le colis": "Act from the account or phone that sent the parcel",
+  "La livraison offerte ne vaut pas pour une commande facturée à l'entreprise": "Free delivery does not apply to an order billed to your company",
+  "Commande facturée à une entreprise : connectez-vous avec un numéro inscrit dans ce compte entreprise pour ajouter votre part": "This order is billed to a company: sign in with a number registered in that company account to add your share",
   "Aucune livraison précédente à ce numéro": "No previous delivery to this number",
   "Erreur interne": "Internal error",
 
@@ -331,7 +335,11 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   [/^Trop d'essais\. Réessayez dans (\d+) min ou choisissez « Code PIN oublié »\.$/, (n) => `Too many attempts. Try again in ${n} min or choose “Forgot your PIN?”.`],
   [/^Patientez (\d+) s avant de demander un nouveau code$/, (n) => `Wait ${n} s before requesting a new code`],
   [/^Code incorrect\. Encore (\d+) essais?\.$/, (n) => `Wrong code. ${n} attempt${n === "1" ? "" : "s"} left.`],
+  [/^Article indisponible : un plat retiré de la carte$/, () => "Item unavailable: a dish removed from the menu"],
   [/^Article indisponible : (.+)$/, (x) => `Item unavailable: ${x}`],
+  [/^Le restaurant sera fermé (?:le (\S+) à (\d\d:\d\d)|à cette heure) : choisissez une autre heure\.$/, (day, time) => `The restaurant will be closed ${day ? `on ${({ lundi: "Monday", mardi: "Tuesday", mercredi: "Wednesday", jeudi: "Thursday", vendredi: "Friday", samedi: "Saturday", dimanche: "Sunday" } as Record<string, string>)[day] ?? day}s at ${time}` : "at that time"}: choose another time.`],
+  [/^Le panier (ZK\d{4}) est réservé au numéro laissé pendant le live$/, (c) => `Basket ${c} is reserved for the number given during the live`],
+  [/^Trop loin pour la livraison : ce restaurant livre jusqu'à (\d+) km, vous êtes à (.+) km\. Choisissez un restaurant plus proche, ou le retrait sur place\.$/, (max, km) => `Too far for delivery: this restaurant delivers up to ${max} km, you are ${km} km away. Choose a closer restaurant, or pickup.`],
   [/^Choisissez une variante pour « (.+) »$/, (x) => `Choose an option for “${x}”`],
   [/^Supplément indisponible pour « (.+) »$/, (x) => `Add-on unavailable for “${x}”`],
   [/^Quantité invalide pour (.+)$/, (x) => `Invalid quantity for ${x}`],

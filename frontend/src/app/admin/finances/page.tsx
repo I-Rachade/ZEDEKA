@@ -11,6 +11,7 @@ import { useT } from "@/lib/i18n/client";
 import { DepositsCard } from "./Deposits";
 import { PartnerRemittancesCard } from "./PartnerRemittances";
 import { MobileMoneyCard } from "./MobileMoney";
+import { RefundsCard } from "./Refunds";
 
 type Cash = {
   drivers: {
@@ -145,6 +146,7 @@ export default function FinancePage() {
       <DepositsCard />
 
       <PartnerRemittancesCard />
+      <RefundsCard />
 
       <Card title="Reversements aux restaurants (sans dépôt)">
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">

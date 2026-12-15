@@ -265,7 +265,7 @@ describe("paie : les RH préparent, le comptable paie", () => {
     { id: "rh", name: "Adjo", email: "rh@zedeka.tg", passwordHash: bcrypt.hashSync("ressources-2026", 4), role: "HR", active: true },
     { id: "cpt", name: "Mawuli", email: "compta@zedeka.tg", passwordHash: bcrypt.hashSync("comptable-2026", 4), role: "ACCOUNTANT", active: true },
   ];
-  const slip = { id: "p1", employeeId: "e1", month: "2026-11", net: 80_000, status: "DRAFT", employee: { name: "Kossi" } } as Record<string, unknown>;
+  const slip = { id: "p1", employeeId: "e1", month: "2026-11", baseSalary: 80_000, net: 80_000, status: "DRAFT", approvedAt: null, employee: { name: "Kossi" } } as Record<string, unknown>;
   const ledger: Record<string, unknown>[] = [];
   const matches = (where: Record<string, unknown>) => Object.entries(where).every(([k, v]) => slip[k] === v);
   const prisma = {
@@ -274,8 +274,11 @@ describe("paie : les RH préparent, le comptable paie", () => {
       update: async () => ({}),
     },
     employeeLeave: { count: async () => 2 },
+    settings: { findFirst: async () => ({ payrollApprovalThreshold: 0 }) },
     payslip: {
       count: async () => 0,
+      // Mois précédent : aucun bulletin (salaire nouveau, approbation du directeur exigée).
+      findMany: async () => [],
       findUnique: async () => ({ ...slip }),
       updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         if (!matches(where)) return { count: 0 };
@@ -286,6 +289,7 @@ describe("paie : les RH préparent, le comptable paie", () => {
     },
     financeAccount: { findUnique: async ({ where }: { where: { id: string } }) => (where.id === "caisse" ? { active: true } : null) },
     ledgerEntry: {
+      findUnique: async () => ledger[0] ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const entry = { id: `l${ledger.length + 1}`, ...data };
         ledger.push(entry);
@@ -318,6 +322,13 @@ describe("paie : les RH préparent, le comptable paie", () => {
     await request(app).post("/api/admin/hr/payslips/p1/validate").set(rh).expect(200);
     expect(slip.status).toBe("VALIDATED");
     expect(slip.validatedBy).toBe("Adjo");
+    // Salaire nouveau : le directeur approuve d'abord (audit du 15 décembre 2026) ; ni les RH ni le comptable.
+    const waiting = await request(app).post("/api/admin/accounting/payslips/p1/pay").set(cpt).send({ accountId: "caisse" }).expect(409);
+    expect(waiting.body.error).toMatch(/approuver par le directeur/);
+    await request(app).post("/api/admin/hr/payslips/p1/approve").set(rh).expect(403);
+    const director = { authorization: `Bearer ${(await request(app).post("/api/admin/login").send({ password: STRONG.adminPassword }).expect(200)).body.token}` };
+    await request(app).post("/api/admin/hr/payslips/p1/approve").set(director).expect(200);
+    expect(slip.approvedAt).toBeInstanceOf(Date);
     await request(app).post("/api/admin/accounting/payslips/p1/pay").set(cpt).send({ accountId: "inconnu" }).expect(404);
     await request(app).post("/api/admin/accounting/payslips/p1/pay").set(cpt).send({ accountId: "caisse", reference: "TM-123" }).expect(200);
     expect(slip).toMatchObject({ status: "PAID", paidBy: "Mawuli", ledgerEntryId: "l1" });
@@ -327,5 +338,20 @@ describe("paie : les RH préparent, le comptable paie", () => {
     expect(ledger).toHaveLength(1);
     // Payé : les RH ne peuvent plus le rouvrir.
     await request(app).post("/api/admin/hr/payslips/p1/reopen").set(rh).expect(409);
+    // Annuler le salaire payé rouvrirait le bulletin : directeur seul (audit du 15 décembre 2026).
+    await request(app).post("/api/admin/accounting/entries/l1/void").set(cpt).send({ reason: "Erreur de saisie" }).expect(403);
+    expect(slip.status).toBe("PAID");
+  });
+});
+
+describe("paie : approbation du directeur (audit du 15 décembre 2026)", () => {
+  it("salaire nouveau ou changé, ou net au-dessus du seuil (0 : toujours)", async () => {
+    const { payslipNeedsApproval, previousMonth } = await import("./hr.js");
+    expect(previousMonth("2026-01")).toBe("2025-12");
+    expect(payslipNeedsApproval({ baseSalary: 80_000, net: 80_000 }, null, 500_000)).toBe(true);
+    expect(payslipNeedsApproval({ baseSalary: 90_000, net: 90_000 }, { baseSalary: 80_000 }, 500_000)).toBe(true);
+    expect(payslipNeedsApproval({ baseSalary: 80_000, net: 80_000 }, { baseSalary: 80_000 }, 500_000)).toBe(false);
+    expect(payslipNeedsApproval({ baseSalary: 80_000, net: 600_000 }, { baseSalary: 80_000 }, 500_000)).toBe(true);
+    expect(payslipNeedsApproval({ baseSalary: 80_000, net: 80_000 }, { baseSalary: 80_000 }, 0)).toBe(true);
   });
 });

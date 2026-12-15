@@ -9,6 +9,10 @@ export const NETWORK_LABEL: Record<Network, string> = { MIXX: "Mixx by Yas", FLO
 
 export type CollectStatus = "PENDING" | "APPROVED" | "DECLINED";
 export type TransferStatus = "PENDING" | "SENT" | "FAILED";
+// État d'un versement chez nous : UNKNOWN quand le fournisseur l'a créé mais que l'envoi n'a pas répondu
+// (coupure, délai dépassé). Il a peut-être été envoyé : aucun nouveau versement tant qu'il n'est pas tranché
+// (vérification ou notification du fournisseur, ou la direction après contrôle sur le compte). Audit du 15 décembre 2026.
+export type TransferRecordStatus = TransferStatus | "UNKNOWN";
 
 export type CollectInput = {
   // Notre référence (id du paiement), renvoyée par le fournisseur dans ses notifications.
@@ -19,7 +23,16 @@ export type CollectInput = {
   description: string;
   customerName: string;
 };
-export type TransferInput = { reference: string; amount: number; phone: string; network: Network; description: string; name: string };
+export type TransferInput = {
+  reference: string;
+  amount: number;
+  phone: string;
+  network: Network;
+  description: string;
+  name: string;
+  // Appelé dès que le fournisseur a créé le versement, avant l'envoi : sa référence est gardée même si l'envoi échoue.
+  onCreated?: (providerRef: string) => Promise<void>;
+};
 
 export type ProviderResult<S> = { providerRef: string; status: S; detail?: string };
 
@@ -40,7 +53,17 @@ export interface PaymentProvider {
   parseWebhook(rawBody: string, headers: Record<string, string | undefined>): Promise<ProviderEvent | null>;
 }
 
-export class ProviderError extends Error {}
+// definite : le fournisseur a répondu un refus net (rien n'est parti). Sinon (coupure, délai, erreur 5xx), on ne sait
+// pas. providerRef : versement déjà créé chez le fournisseur quand l'erreur arrive.
+export class ProviderError extends Error {
+  definite: boolean;
+  providerRef?: string;
+  constructor(message: string, options: { definite?: boolean; providerRef?: string } = {}) {
+    super(message);
+    this.definite = options.definite ?? true;
+    this.providerRef = options.providerRef;
+  }
+}
 
 // Numéro togolais au format attendu (+228 et 8 chiffres).
 export function togoPhone(input: string): string | null {

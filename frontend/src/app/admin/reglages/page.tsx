@@ -24,6 +24,7 @@ type Settings = {
   foodMinFee: number;
   foodPerKmFee: number;
   foodMaxFee: number;
+  foodMaxKm: number;
   // Facturation de la livraison : GRID (grille par tranches) ou KM (tarif au km ci-dessous). Plus de prix par zone (09/12/2026).
   foodPricingMode: "GRID" | "KM" | "ZONE"; // « ZONE » : ancien réglage, lu comme la grille
   parcelPricingMode: "GRID" | "KM" | "ZONE";
@@ -89,7 +90,35 @@ type Settings = {
   driverSubMonthPrice: number;
   salesExclusiveMonthTarget: number;
   salesBtobWeekTarget: number;
+  stuckPrepGraceMinutes: number;
+  stuckReadyMinutes: number;
+  stuckHandoverMinutes: number;
+  pendingAutoCancelMinutes: number;
+  payrollApprovalThreshold: number;
 };
+
+// Commandes bloquées : alerte unique à l'équipe, et annulation des repas jamais acceptés (audit du 15 déc. 2026).
+const STUCK_FIELDS: typeof FIELDS = [
+  { key: "stuckPrepGraceMinutes", label: "Préparation en retard (minutes)", help: "Alerte quand la préparation dépasse le temps annoncé par le restaurant de ce délai. 0 : pas d'alerte.", max: 240 },
+  { key: "stuckReadyMinutes", label: "Prête sans livreur (minutes)", help: "Alerte quand une commande à livrer est prête depuis ce délai sans livreur. 0 : pas d'alerte.", max: 240 },
+  { key: "stuckHandoverMinutes", label: "Récupérée et pas remise (minutes)", help: "Alerte quand le livreur n'a pas remis la commande ce délai après le ramassage. 0 : pas d'alerte.", max: 600 },
+  {
+    key: "pendingAutoCancelMinutes",
+    label: "Annulation sans réponse du restaurant (minutes)",
+    help: "Un repas jamais accepté est annulé sans frais après ce délai, le client est prévenu et le stock rendu. 0 : jamais annulé.",
+    max: 240,
+  },
+];
+
+// Paie : approbation du directeur avant le paiement par le comptable (audit du 15 décembre 2026).
+const PAYROLL_FIELDS: typeof FIELDS = [
+  {
+    key: "payrollApprovalThreshold",
+    label: "Paie : net à approuver par le directeur (FCFA)",
+    help: "Au-dessus de ce net, le directeur approuve le bulletin avant le paiement. Un salaire nouveau ou changé est toujours approuvé. 0 : tous les bulletins.",
+    max: 100_000_000,
+  },
+];
 
 const LOYALTY_FIELDS: typeof FIELDS = [
   { key: "plusMonthlyFee", label: "Zedeka+ : prix par mois (FCFA)", help: "Prix encaissé par l'équipe pour 30 jours d'abonnement.", max: 1_000_000 },
@@ -253,6 +282,12 @@ const FOOD_FIELDS: typeof FIELDS = [
   },
   { key: "foodMinFee", label: "Prix minimum (FCFA)", help: "Pour les livraisons les plus proches.", max: 1_000_000 },
   { key: "foodMaxFee", label: "Prix maximum (FCFA)", help: "0 pour aucun plafond.", max: 1_000_000 },
+  {
+    key: "foodMaxKm",
+    label: "Distance maximale de livraison (km)",
+    help: "Au-delà, la commande livrée est refusée et le restaurant affiche « Trop loin pour la livraison ». 0 pour aucune limite.",
+    max: 200,
+  },
 ];
 
 const FIELDS: { key: NumberKey; label: string; help: string; max: number }[] = [
@@ -476,6 +511,8 @@ export default function SettingsPage() {
       </Card>
       {section("Plan et appels Zed", ZED_FIELDS, "zedPricingMode")}
       {section("Livreurs et annulations", FIELDS)}
+      {section("Commandes bloquées", STUCK_FIELDS)}
+      {section("Paie", PAYROLL_FIELDS)}
       {section("Commerces partenaires", VENDOR_FIELDS)}
       <div id="leasing">{section("Leasing de motos", LEASE_FIELDS)}</div>
       <div id="fidelite" className="space-y-4">

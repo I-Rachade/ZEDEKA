@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedUntilFor, planOrderEdit } from "./partner.js";
+import { closedUntilFor, planOrderEdit, scaledCommission } from "./partner.js";
 
 describe("closedUntilFor", () => {
   const now = new Date("2026-10-27T20:15:00Z");
@@ -38,5 +38,16 @@ describe("planOrderEdit", () => {
     expect(() => planOrderEdit(items, [{ itemId: "b", quantity: 4 }], menu)).toThrow(/Quantité/);
     expect(() => planOrderEdit(items, [{ itemId: "a", quantity: 0 }, { itemId: "b", quantity: 0 }], menu)).toThrow(/vide/);
     expect(() => planOrderEdit(items, [{ itemId: "a", quantity: 2 }], menu)).toThrow(/Aucune/);
+  });
+});
+
+describe("scaledCommission (audit du 15 décembre 2026)", () => {
+  it("suit le nouveau sous-total en proportion, arrondie", () => {
+    expect(scaledCommission(1000, 10000, 7000)).toBe(700);
+    expect(scaledCommission(333, 10000, 5000)).toBe(167);
+  });
+  it("une commande sans commission (comptoir, borne, table, live) reste à 0", () => {
+    expect(scaledCommission(0, 10000, 7000)).toBe(0);
+    expect(scaledCommission(500, 0, 7000)).toBe(0);
   });
 });

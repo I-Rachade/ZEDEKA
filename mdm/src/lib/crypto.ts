@@ -20,6 +20,17 @@ export async function sha256(text: string): Promise<string> {
   return b64url(await crypto.subtle.digest("SHA-256", enc.encode(text)));
 }
 
+/** Comparaison en temps constant de deux secrets (audit du 15 décembre 2026) : on compare leurs empreintes, de même
+ *  longueur, octet par octet sans s'arrêter au premier écart. */
+export async function safeEqual(a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  const ua = new Uint8Array(x);
+  const ub = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < ua.length; i++) diff |= ua[i] ^ ub[i];
+  return diff === 0;
+}
+
 // ---------- Mots de passe : PBKDF2-SHA256, 100 000 itérations (maximum autorisé par les Workers)
 const ITER = 100_000;
 async function pbkdf2(password: string, salt: Uint8Array, iter: number) {

@@ -9,6 +9,7 @@ import { PlanError, placeFoodOrder } from "../plannedMeals.js";
 import { normalizeCode, priceOrder, publicCode, type CartLine } from "../pricing.js";
 import { withShopAddons } from "../menuRelations.js";
 import { firstError, patchOf } from "../util.js";
+import { linkedCustomerId } from "./customer.js";
 
 // Comptes entreprise (admin), facturation à l'entreprise et commandes groupées (client et lien public).
 // Voir src/companies.ts.
@@ -196,8 +197,37 @@ async function groupView(prisma: PrismaClient, code: string) {
   };
 }
 
+// États d'une commande groupée : OPEN (les parts s'ajoutent), CLOSED (heure limite passée : plus de nouvelles parts,
+// l'organisateur vérifie et envoie), SUBMITTING (envoi en cours, verrou), SUBMITTED, CANCELLED.
+export const SUBMITTABLE = ["OPEN", "CLOSED"];
+
+// Heure limite passée : la commande groupée est fermée, sans envoi automatique (l'organisateur vérifie les parts et
+// envoie lui-même), et l'organisateur est prévenu. Tâche de chaque minute (worker.ts). Audit du 15 décembre 2026.
+export async function closeExpiredGroups(prisma: PrismaClient, notifier: Notifier, now = new Date()) {
+  const due = await prisma.groupOrder.findMany({
+    where: { status: "OPEN", deadline: { lte: now } },
+    select: { id: true, code: true, hostCustomerId: true, _count: { select: { lines: true } } },
+    take: 50,
+  });
+  let closed = 0;
+  for (const g of due) {
+    const { count } = await prisma.groupOrder.updateMany({ where: { id: g.id, status: "OPEN" }, data: { status: "CLOSED" } });
+    if (!count) continue;
+    closed++;
+    const parts = g._count.lines;
+    void notifier.push("customer", g.hostCustomerId, {
+      title: `Commande groupée ${g.code} fermée`,
+      body: parts ? `L'heure limite est passée : ${parts} part${parts > 1 ? "s" : ""}. Vérifiez et envoyez la commande au restaurant.` : "L'heure limite est passée et personne n'a ajouté de plat.",
+      url: `/groupe/${g.code}`,
+      tag: `group-${g.id}`,
+    });
+  }
+  return closed;
+}
+
 // Lien public /groupe/<code> : voir la commande, ajouter sa part (prénom + plats), la retirer avec sa clé.
-export function groupOrderPublicRouter(prisma: PrismaClient) {
+// secret : pour reconnaître le client connecté (commande facturée à une entreprise).
+export function groupOrderPublicRouter(prisma: PrismaClient, opts: { secret?: string } = {}) {
   const router = Router();
 
   router.get("/group-orders/:code", async (req, res) => {
@@ -213,6 +243,14 @@ export function groupOrderPublicRouter(prisma: PrismaClient) {
     if (!group) return send(res, 404, "Commande groupée introuvable");
     if (group.status !== "OPEN" || (group.deadline && group.deadline < new Date())) return send(res, 409, "Cette commande groupée est fermée");
     if (group._count.lines >= 60) return send(res, 409, "Commande groupée complète (60 parts)");
+    // Facturée à une entreprise : chaque part vient d'un membre connecté de cette entreprise (audit du 15 décembre
+    // 2026), sinon n'importe qui avec le lien mangeait aux frais de l'entreprise.
+    if (group.companyId) {
+      const who = opts.secret ? await linkedCustomerId(prisma, req, opts.secret) : null;
+      const customer = who ? await prisma.customer.findUnique({ where: { id: who }, select: { phone: true } }) : null;
+      const member = customer ? (await companiesOf(prisma, customer.phone)).some((c) => c.id === group.companyId) : false;
+      if (!member) return send(res, 403, "Commande facturée à une entreprise : connectez-vous avec un numéro inscrit dans ce compte entreprise pour ajouter votre part");
+    }
     const menu = await menuFor(prisma, group.restaurantId, parsed.data.items);
     let subtotal: number;
     try {
@@ -224,6 +262,12 @@ export function groupOrderPublicRouter(prisma: PrismaClient) {
     const line = await prisma.groupOrderLine.create({
       data: { groupOrderId: group.id, participant: parsed.data.participant, items: JSON.stringify(parsed.data.items), subtotal, editKeyHash: hashLocationToken(key) },
     });
+    // Envoi ou fermeture arrivé entre la lecture et l'ajout : la part est retirée, la commande ne la contient pas
+    // (l'envoi prend son verrou avant de lire les parts).
+    if (!(await prisma.groupOrder.count({ where: { id: group.id, status: "OPEN" } }))) {
+      await prisma.groupOrderLine.deleteMany({ where: { id: line.id } });
+      return send(res, 409, "Cette commande groupée est fermée");
+    }
     res.status(201).json({ id: line.id, editKey: key, subtotal });
   });
 
@@ -232,7 +276,8 @@ export function groupOrderPublicRouter(prisma: PrismaClient) {
     if (!isTokenShape(key)) return send(res, 403, "Vous ne pouvez retirer que votre part");
     const group = await prisma.groupOrder.findUnique({ where: { code: normalizeCode(String(req.params.code)) }, select: { id: true, status: true } });
     if (!group || group.status !== "OPEN") return send(res, 409, "Cette commande groupée est fermée");
-    const { count } = await prisma.groupOrderLine.deleteMany({ where: { id: String(req.params.id), groupOrderId: group.id, editKeyHash: hashLocationToken(key) } });
+    // Seulement tant que la commande est ouverte (pas pendant l'envoi).
+    const { count } = await prisma.groupOrderLine.deleteMany({ where: { id: String(req.params.id), groupOrderId: group.id, editKeyHash: hashLocationToken(key), groupOrder: { status: "OPEN" } } });
     if (!count) return send(res, 403, "Vous ne pouvez retirer que votre part");
     res.json({ ok: true });
   });
@@ -318,34 +363,38 @@ export function companyCustomerRoutes(router: Router, prisma: PrismaClient, noti
   router.delete("/group-orders/:code/lines/:id", async (req, res) => {
     const found = await hosted(res, String(req.params.code));
     if (!found) return;
-    if (found.group.status !== "OPEN") return send(res, 409, "Cette commande groupée est fermée");
-    await prisma.groupOrderLine.deleteMany({ where: { id: String(req.params.id), groupOrderId: found.group.id } });
+    if (!SUBMITTABLE.includes(found.group.status)) return send(res, 409, "Cette commande groupée est fermée");
+    await prisma.groupOrderLine.deleteMany({ where: { id: String(req.params.id), groupOrderId: found.group.id, groupOrder: { status: { in: SUBMITTABLE } } } });
     res.json({ ok: true });
   });
 
   router.post("/group-orders/:code/cancel", async (req, res) => {
     const found = await hosted(res, String(req.params.code));
     if (!found) return;
-    await prisma.groupOrder.updateMany({ where: { id: found.group.id, status: "OPEN" }, data: { status: "CANCELLED" } });
+    await prisma.groupOrder.updateMany({ where: { id: found.group.id, status: { in: SUBMITTABLE } }, data: { status: "CANCELLED" } });
     res.json({ ok: true });
   });
 
   // Envoi : une seule commande au restaurant, livrée au point choisi, note « qui a pris quoi ».
+  // Verrou d'abord, parts lues ensuite (audit du 15 décembre 2026) : une part ajoutée pendant l'envoi n'est pas
+  // perdue en silence, elle est refusée (voir l'ajout d'une part). Le plafond de l'entreprise se vérifie sur le total
+  // réel, livraison comprise (placeFoodOrder).
   router.post("/group-orders/:code/submit", async (req, res) => {
     const found = await hosted(res, String(req.params.code));
     if (!found) return;
     const { group } = found;
-    if (group.status !== "OPEN") return send(res, 409, "Cette commande groupée a déjà été envoyée");
-    if (!group.lines.length) return send(res, 400, "Personne n'a encore ajouté de plat");
+    if (!SUBMITTABLE.includes(group.status)) return send(res, 409, "Cette commande groupée a déjà été envoyée");
     // Verrou : une seule soumission, même en double clic.
-    const { count } = await prisma.groupOrder.updateMany({ where: { id: group.id, status: "OPEN" }, data: { status: "SUBMITTING" } });
+    const { count } = await prisma.groupOrder.updateMany({ where: { id: group.id, status: { in: SUBMITTABLE } }, data: { status: "SUBMITTING" } });
     if (!count) return send(res, 409, "Cette commande groupée a déjà été envoyée");
+    const unlock = () => prisma.groupOrder.update({ where: { id: group.id }, data: { status: group.status } });
+    const lines = await prisma.groupOrderLine.findMany({ where: { groupOrderId: group.id }, orderBy: { createdAt: "asc" } });
+    if (!lines.length) {
+      await unlock();
+      return send(res, 400, "Personne n'a encore ajouté de plat");
+    }
     try {
-      const { items, who } = await mergeLines(prisma, group.restaurantId, group.lines);
-      if (group.companyId) {
-        const error = await billingError(prisma, group.companyId, group.hostPhone, found.view.subtotal);
-        if (error) throw new PlanError(error);
-      }
+      const { items, who } = await mergeLines(prisma, group.restaurantId, lines);
       const order = await placeFoodOrder(prisma, notifier, {
         customerId: group.hostCustomerId,
         restaurantId: group.restaurantId,
@@ -356,13 +405,13 @@ export function companyCustomerRoutes(router: Router, prisma: PrismaClient, noti
         longitude: group.longitude,
         note: who.join(" ; "),
         items,
-        label: `👥 Commande groupée (${group.lines.length} personnes)`,
+        label: `👥 Commande groupée (${lines.length} personnes)`,
         companyId: group.companyId,
       });
       await prisma.groupOrder.update({ where: { id: group.id }, data: { status: "SUBMITTED", orderId: order.id, orderCode: order.code } });
       res.json({ orderCode: order.code, total: order.total });
     } catch (e) {
-      await prisma.groupOrder.update({ where: { id: group.id }, data: { status: "OPEN" } });
+      await unlock();
       if (e instanceof PlanError) return send(res, 400, e.message);
       throw e;
     }

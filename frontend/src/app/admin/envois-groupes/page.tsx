@@ -14,7 +14,7 @@ import { useAction, useAdmin } from "../useAdmin";
 
 type Spec = { kind: "fixed" | "name"; value: string };
 type Template = { slug: string; name: string; category: string; language: string; text: string; variables: string[]; buttons: string[]; costPerMessage: number };
-type Counts = Partial<Record<"PENDING" | "SENDING" | "SENT" | "FAILED" | "SKIPPED", number>>;
+type Counts = Partial<Record<"PENDING" | "SENDING" | "SENT" | "FAILED" | "SKIPPED" | "UNKNOWN", number>>;
 type Broadcast = {
   id: string;
   name: string;
@@ -47,7 +47,8 @@ const STATUS: Record<Broadcast["status"], { label: string; tone: string }> = {
   SENT: { label: "Terminé", tone: "bg-emerald-100 text-emerald-900" },
   CANCELED: { label: "Annulé", tone: "bg-stone-200 text-stone-700" },
 };
-const RECIPIENT: Record<string, string> = { PENDING: "En attente", SENDING: "En cours", SENT: "Envoyé", FAILED: "Échec", SKIPPED: "Sauté" };
+// UNKNOWN : envoi interrompu, message peut-être parti, jamais renvoyé (audit du 15 décembre 2026).
+const RECIPIENT: Record<string, string> = { PENDING: "En attente", SENDING: "En cours", SENT: "Envoyé", FAILED: "Échec", SKIPPED: "Sauté", UNKNOWN: "Inconnu" };
 
 // Heure de Lomé (UTC+0), quelle que soit l'heure de l'ordinateur.
 const lome = (iso: string) => new Date(iso).toLocaleString("fr-FR", { timeZone: "Africa/Lome", dateStyle: "short", timeStyle: "short" });
@@ -237,6 +238,7 @@ function BroadcastCard({ b, director, hasTestNumbers, onChanged }: { b: Broadcas
   const sent = b.counts.SENT ?? 0;
   const failed = b.counts.FAILED ?? 0;
   const skipped = b.counts.SKIPPED ?? 0;
+  const unknown = b.counts.UNKNOWN ?? 0;
 
   const toggle = async () => {
     if (!open) await action.run(async () => setDetail(await adminFetch<Detail>(`/broadcasts/${b.id}`)));
@@ -256,6 +258,7 @@ function BroadcastCard({ b, director, hasTestNumbers, onChanged }: { b: Broadcas
         {t("{sent} envoyés sur {total}", { sent, total: b.total })}
         {failed > 0 && ` · ${t("{n} échecs", { n: failed })}`}
         {skipped > 0 && ` · ${t("{n} sautés", { n: skipped })}`}
+        {unknown > 0 && ` · ${t("{n} à l'état inconnu (peut-être reçus)", { n: unknown })}`}
         {` · ${t("environ {cost}", { cost: fcfa(b.cost) })}`}
         {b.scheduledAt && ` · ${t("prévu le {d}", { d: lome(b.scheduledAt) })}`}
         {` · ${t("préparé par {who}", { who: b.createdBy })}`}
@@ -352,8 +355,10 @@ function BroadcastCard({ b, director, hasTestNumbers, onChanged }: { b: Broadcas
 
 function OptOuts({ onChanged }: { onChanged: () => void }) {
   const t = useT();
-  const { data, error, reload } = useAdmin<{ phone: string; reason: string | null; createdAt: string }[]>("/broadcasts/optouts");
+  const { data, error, reload } = useAdmin<{ phone: string; reason: string | null; source?: string; createdAt: string }[]>("/broadcasts/optouts");
   const action = useAction();
+  // Retrait : directeur seul, jamais un STOP écrit par la personne (audit du 15 décembre 2026).
+  const director = roleOf(useStaff()) === "DIRECTOR";
   const [phone, setPhone] = useState("");
   return (
     <Card title="Liste STOP">
@@ -387,6 +392,8 @@ function OptOuts({ onChanged }: { onChanged: () => void }) {
                 <span className="font-mono">{o.phone}</span>
                 <span className="text-stone-600">{o.reason}</span>
                 <span className="text-stone-500">{lome(o.createdAt)}</span>
+                {o.source === "INBOUND" && <span className="ml-auto text-xs text-stone-500">{t("STOP demandé par la personne")}</span>}
+                {director && o.source !== "INBOUND" && (
                 <button
                   className={`${buttonGhost} ml-auto`}
                   onClick={async () =>
@@ -400,6 +407,7 @@ function OptOuts({ onChanged }: { onChanged: () => void }) {
                 >
                   {t("Retirer")}
                 </button>
+                )}
               </li>
             ))}
           </ul>

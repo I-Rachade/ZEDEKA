@@ -8,7 +8,8 @@ import { readStored, useStored, writeStored } from "./device";
 
 // choices : une réponse par groupe de choix du plat (sauce, cuisson…), dans l'ordre des groupes.
 // note : instruction du client pour ce plat (« sans oignon »), envoyée à la cuisine.
-export type StoredLine = { key: string; menuItemId: string; variantId?: string; addonIds: string[]; choices?: string[]; note?: string; quantity: number; units?: number };
+// name : nom du plat au moment de l'ajout, pour dire au client lequel a été retiré de la carte depuis.
+export type StoredLine = { key: string; menuItemId: string; name?: string; variantId?: string; addonIds: string[]; choices?: string[]; note?: string; quantity: number; units?: number };
 export type StoredCart = { slug: string; name: string; lines: StoredLine[]; at: string };
 
 const CART_KEY = "zedeka.cart";

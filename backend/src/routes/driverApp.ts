@@ -9,7 +9,9 @@ import type { Notifier } from "../notify.js";
 import { OPEN, statusUpdate } from "../orderFlow.js";
 import { cashToRemit, COST_SELECT, depositCost, driverAdvance, paidByDriverOnSite, TO_REMIT } from "../deposit.js";
 import { formatFcfa } from "../pricing.js";
-import { closeDelivery, codeMatches } from "../receipt.js";
+import { CODE_LOCKED_MESSAGE, closeDelivery, tryDeliveryCode } from "../receipt.js";
+import { stampOnce } from "../orderTrack.js";
+import { offerSelect, offerView } from "../driverOffer.js";
 import { HttpError } from "./adminWrite.js";
 import { requestEmailOtp, requestOtp, verifyOtp, type PhoneVerifier } from "../otp.js";
 import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, PIN_RESET_WINDOW_MS, reservePinAttempt } from "../pin.js";
@@ -37,7 +39,7 @@ import { radiusInput } from "../deliveryRadius.js";
 import { breakStreak, deliveredCounts } from "../driverBonus.js";
 import { foodDeliveryFee, parcelDeliveryFee } from "../delivery.js";
 import { roadKm } from "../roadDistance.js";
-import { wrongPointPrice } from "../wrongPoint.js";
+import { positionProblem, wrongPointPrice, type WrongPointResult } from "../wrongPoint.js";
 import { feeSummary } from "../driverFee.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
@@ -148,10 +150,12 @@ const orderSelect = {
 type DriverOrder = Prisma.OrderGetPayload<{ select: typeof orderSelect }>;
 // restaurantPay : ce que le livreur indépendant paie au restaurant en retirant un repas (restaurant avec un dépôt
 // Zedeka) ; Zedeka le retient sur les espèces qu'il remet.
-const withCash = (o: DriverOrder, employment: "STAFF" | "FREELANCE" | null) => ({
+// La commission de Zedeka sur le restaurant ne part jamais au livreur (audit du 15 décembre 2026) : lue pour le
+// calcul de restaurantPay, retirée de la réponse.
+const withCash = <T extends DriverOrder>({ commission, ...o }: T, employment: "STAFF" | "FREELANCE" | null) => ({
   ...o,
   cashDue: cashDue(o),
-  restaurantPay: paidByDriverOnSite(o, (o.restaurant?._count.deposits ?? 0) > 0, employment) ? depositCost(o) : 0,
+  restaurantPay: paidByDriverOnSite(o, (o.restaurant?._count.deposits ?? 0) > 0, employment) ? depositCost({ ...o, commission }) : 0,
 });
 const employmentOf = async (prisma: PrismaClient, driverId: string) =>
   (await prisma.driver.findUnique({ where: { id: driverId }, select: { employment: true } }))?.employment === "STAFF" ? ("STAFF" as const) : ("FREELANCE" as const);
@@ -701,8 +705,12 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     await expireAssignments(prisma, notifier);
     const now = new Date();
     const [driver, offers, mine, awaiting, zed, docs, bike, slotSeconds, lease] = await Promise.all([
-      prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { online: true, deliveries: true, zedStatus: true, zedAvailable: true, employment: true, serviceCodes: true } }),
-      prisma.driverAssignment.findMany({ where: { driverId, status: "SENT" }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true, assignedBy: true, order: { select: orderSelect } } }),
+      prisma.driver.findUniqueOrThrow({
+        where: { id: driverId },
+        select: { online: true, deliveries: true, zedStatus: true, zedAvailable: true, employment: true, serviceCodes: true, lastLatitude: true, lastLongitude: true },
+      }),
+      // Propositions : vue réduite, sans numéros ni adresse exacte (src/driverOffer.ts).
+      prisma.driverAssignment.findMany({ where: { driverId, status: "SENT" }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true, assignedBy: true, order: { select: offerSelect } } }),
       prisma.order.findMany({
         // Remise déclarée : la course attend le client, le livreur est libre pour la suivante.
         where: { driverId, status: { in: OPEN }, handedOverAt: null, assignments: { some: { driverId, status: "ACCEPTED" } } },
@@ -749,7 +757,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         slot: isSlotOffer(a.order.pickupAt, a.createdAt),
         // Proposée parce que le livreur est le favori de ce restaurant ou de ce marchand.
         favorite: a.assignedBy === FAVORITE_NAME,
-        order: withCash(a.order, emp),
+        order: offerView(a.order, emp, driver.lastLatitude != null && driver.lastLongitude != null ? { latitude: driver.lastLatitude, longitude: driver.lastLongitude } : null),
       })),
       active: active.map((o) => withCash(o, emp)),
       favoriteInvites: await prisma.favoriteDriver.count({ where: { driverId, status: "INVITED" } }),
@@ -782,6 +790,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   async function ownAssignment(id: string, driverId: string) {
     const a = await prisma.driverAssignment.findUnique({ where: { id }, include: { order: { select: { id: true, code: true, driverId: true, status: true, pickupAt: true } }, driver: { select: { name: true } } } });
     if (!a || a.driverId !== driverId) throw new HttpError(404, "Course introuvable");
+    // Commande annulée ou livrée entre-temps : la proposition ne vaut plus (audit du 15 décembre 2026).
+    if (!OPEN.includes(a.order.status)) throw new HttpError(409, a.order.status === "CANCELLED" ? "Commande annulée : la course a été retirée" : "Cette course ne vous est plus proposée");
     if (a.status !== "SENT") throw new HttpError(409, a.status === "EXPIRED" ? "Délai dépassé : la course a été retirée" : "Cette course ne vous est plus proposée");
     return a;
   }
@@ -812,6 +822,12 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       // Écrite seulement si la proposition est toujours en attente : retirée par la répartition ou expirée entre-temps,
       // elle ne redevient pas « acceptée » (sinon le livreur garderait l'accès à la course d'un autre).
       if (!(await answerAssignment(prisma, a.id, { status: "ACCEPTED", respondedAt: now }))) throw new HttpError(409, "Cette course ne vous est plus proposée");
+      // Annulée pendant l'acceptation : l'annulation a pu passer juste avant, sans voir cette acceptation.
+      const still = await prisma.order.findUnique({ where: { id: a.orderId }, select: { status: true } });
+      if (!still || !OPEN.includes(still.status)) {
+        await prisma.driverAssignment.updateMany({ where: { id: a.id, status: "ACCEPTED" }, data: { status: "WITHDRAWN", respondedAt: now } });
+        throw new HttpError(409, "Commande annulée : la course a été retirée");
+      }
       if (slot) {
         await onSlotReserved(prisma, notifier, a.orderId, a.driverId, now);
         void notifier.staff("DRIVERS", { title: `Retrait réservé : ${a.order.code}`, body: `${a.driver.name} fera le retrait de ${hhmm(pickupAt!)}.`, url: `/admin/commandes/${a.orderId}`, tag: `assign-${a.orderId}` });
@@ -908,7 +924,10 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         );
       }
       const current = await prisma.order.findUniqueOrThrow({ where: { id: view.id } });
-      const at = eventTime(data.at);
+      // Heure de l'appareil ramenée à une heure plausible (src/driver.ts) : jamais avant l'étape précédente.
+      const accepted = await prisma.driverAssignment.findFirst({ where: { orderId: view.id, driverId, status: "ACCEPTED" }, orderBy: { respondedAt: "desc" }, select: { respondedAt: true } });
+      const now = new Date();
+      const at = eventTime(data.at, now, data.status === "DELIVERED" ? (current.pickedUpAt ?? accepted?.respondedAt) : accepted?.respondedAt);
       const driver = await prisma.driver.findUnique({ where: { id: driverId }, select: { name: true } });
       const who = driver?.name ?? "Le livreur";
       if (data.status === "PICKED_UP") {
@@ -939,11 +958,16 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
           // l'écran Finances ne doit pas lui réclamer le total.
           else if (current.paymentMethod === "CASH") Object.assign(cash, { cashCollected: 0, cashNote: null });
         }
-        if (data.code && !codeMatches(current.deliveryCode, data.code)) throw new HttpError(400, "Code incorrect : demandez au client le code affiché dans son suivi");
+        if (data.code) {
+          const tried = await tryDeliveryCode(prisma, notifier, current, data.code, who);
+          if (!tried.ok) throw new HttpError(tried.left ? 400 : 429, tried.left ? "Code incorrect : demandez au client le code affiché dans son suivi" : CODE_LOCKED_MESSAGE);
+        }
         const handedOverAt = current.handedOverAt ?? at;
         // Écrite seulement si la commande est toujours en route (pas annulée ni clôturée entre-temps).
         const { count } = await prisma.order.updateMany({ where: { id: view.id, status: "PICKED_UP", ...(due0 ? { paymentStatus: "UNPAID" as const } : {}) }, data: { ...cash, handedOverAt, pickedUpAt: current.pickedUpAt ?? at } });
         if (!count) throw new HttpError(409, "La commande vient de changer : rechargez la course");
+        // Heure du serveur à la réception de la remise : la clôture automatique compte d'ici (src/receipt.ts).
+        if (!current.handedOverAt) await stampOnce(prisma, view.id, "handedOverReceivedAt", now);
         const after = await prisma.order.findUniqueOrThrow({ where: { id: view.id } });
         // Bon code, ou ancienne commande sans code : clôturée tout de suite. Sinon le client confirme.
         const closing = !!data.code || !current.deliveryCode;
@@ -1035,7 +1059,10 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       const here = parsed.data;
       const [km, settings] = await Promise.all([roadKm(from, here), getSettings(prisma)]);
       const newFee = order.type === "FOOD" ? foodDeliveryFee(settings, km) : parcelDeliveryFee(settings, km);
-      const result = wrongPointPrice(order, newFee);
+      // Le point doit être là où le serveur a vu le livreur en dernier (moins de 5 min, moins de 300 m).
+      const me = await prisma.driver.findUnique({ where: { id: driverId }, select: { lastLatitude: true, lastLongitude: true, lastLocationAt: true } });
+      const misplaced = positionProblem(here, me);
+      const result: WrongPointResult = misplaced ? { applied: false, reason: misplaced } : wrongPointPrice(order, newFee);
       if (result.applied) {
         const { count } = await prisma.order.updateMany({
           where: { id: order.id, status: "PICKED_UP", deliveryFee: order.deliveryFee },
@@ -1046,7 +1073,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       const note = `${km} km par la route. Livraison ${formatFcfa(order.deliveryFee)} → ${formatFcfa(newFee)}${result.applied ? `, à encaisser ${formatFcfa(result.total)}` : ` (non appliqué : ${result.reason})`}`;
       const issue = await prisma.driverIssue.create({ data: { driverId, orderId: order.id, kind: "WRONG_POINT", note, latitude: here.latitude, longitude: here.longitude } });
       const driver = await prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { name: true } });
-      await notifier.staff("DRIVERS", { title: `Point de livraison faux : ${order.code}`, body: `${driver.name} · ${note}`, url: "/admin/dispatch", tag: `issue-${issue.id}` });
+      // Prix non appliqué : l'équipe décide, alerte sonore.
+      await notifier.staff("DRIVERS", { title: `Point de livraison faux : ${order.code}`, body: `${driver.name} · ${note}`, url: "/admin/dispatch", tag: `issue-${issue.id}`, alarm: !result.applied });
       const after = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, select: orderSelect });
       res.json({ ...withCash(after, await employmentOf(prisma, driverId)), repriced: result.applied ? { deliveryFee: result.deliveryFee, total: result.total, diff: result.diff } : null, message: result.applied ? null : result.reason });
     } catch (e) {

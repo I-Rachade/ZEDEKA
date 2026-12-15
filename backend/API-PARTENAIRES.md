@@ -95,7 +95,9 @@ Le client Zedeka voit le livreur bouger sur sa page de suivi.
 `POST /courses/{code}/statut` :
 
 - `{ "status": "picked_up" }` : colis récupéré.
-- `{ "status": "delivered" }` : livré (après `picked_up`).
+- `{ "status": "delivered", "code": "1234" }` : livré (après `picked_up`). `code` : le code de remise que le client
+  lit dans son suivi Zedeka et donne au livreur ; obligatoire quand la course en a un. Code faux : erreur 400 ;
+  après 5 codes faux, la clôture est bloquée (erreur 423) et le support Zedeka termine la course.
 - `{ "status": "failed", "reason": "…" }` : le livreur ne peut pas faire la course **avant** de l'avoir récupérée.
   La course revient à Zedeka. Après récupération : appeler le support Zedeka.
 

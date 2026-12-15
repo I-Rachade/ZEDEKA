@@ -2,11 +2,12 @@ import type { Order, PrismaClient } from "@prisma/client";
 import { alertLowDeposit } from "./deposit.js";
 import { releaseAfterLastDelivery } from "./fleet.js";
 import type { Notifier } from "./notify.js";
-import { statusUpdate } from "./orderFlow.js";
+import { planStatus } from "./orderFlow.js";
 import { HttpError } from "./routes/adminWrite.js";
 import { notifyCustomer } from "./customerNotify.js";
 import { secureRandom } from "./pricing.js";
 import { hashLocationToken, isTokenShape, newLocationToken } from "./locationRequest.js";
+import { ensureTrack } from "./orderTrack.js";
 
 // Clôture de la livraison par le client. Le livreur déclare la remise (handedOverAt) : la commande attend
 // alors le client, qui confirme la réception et note le livreur (et le restaurant s'il le souhaite).
@@ -68,6 +69,41 @@ export function codeMatches(expected: string | null, given: string | undefined):
   return !!expected && !!given && normalizeDeliveryCode(given) === normalizeDeliveryCode(expected);
 }
 
+// Codes de remise faux : au bout de DELIVERY_CODE_MAX_FAILS, plus d'essai pour cette commande, le client confirme
+// lui-même depuis son suivi et l'équipe est alertée (audit du 15 décembre 2026 : 10 000 codes possibles et aucune
+// limite, un livreur pouvait les essayer tous pour clôturer sans le client).
+export const DELIVERY_CODE_MAX_FAILS = 5;
+export const CODE_LOCKED_MESSAGE = "Trop de codes incorrects : le client doit confirmer la réception depuis son suivi";
+
+export async function tryDeliveryCode(
+  prisma: PrismaClient,
+  notifier: Notifier,
+  order: Pick<Order, "id" | "code" | "deliveryCode">,
+  given: string,
+  who = "Le livreur",
+): Promise<{ ok: boolean; left: number }> {
+  await ensureTrack(prisma, order.id);
+  // Essai réservé avant la comparaison, comme pour les PIN : des essais en rafale ne dépassent pas la limite.
+  const { count } = await prisma.orderTrack.updateMany({ where: { orderId: order.id, deliveryCodeFails: { lt: DELIVERY_CODE_MAX_FAILS } }, data: { deliveryCodeFails: { increment: 1 } } });
+  if (!count) return { ok: false, left: 0 };
+  if (codeMatches(order.deliveryCode, given)) {
+    await prisma.orderTrack.updateMany({ where: { orderId: order.id, deliveryCodeFails: { gt: 0 } }, data: { deliveryCodeFails: { decrement: 1 } } });
+    return { ok: true, left: DELIVERY_CODE_MAX_FAILS };
+  }
+  const fails = (await prisma.orderTrack.findUnique({ where: { orderId: order.id }, select: { deliveryCodeFails: true } }))?.deliveryCodeFails ?? DELIVERY_CODE_MAX_FAILS;
+  const left = Math.max(0, DELIVERY_CODE_MAX_FAILS - fails);
+  if (!left) {
+    await notifier.staff("DRIVERS", {
+      title: `Codes de remise faux : ${order.code}`,
+      body: `${who} a donné ${DELIVERY_CODE_MAX_FAILS} codes faux. Clôture par code bloquée : le client doit confirmer.`,
+      url: `/admin/commandes/${order.id}`,
+      tag: `code-${order.id}`,
+      alarm: true,
+    });
+  }
+  return { ok: false, left };
+}
+
 type Receipt = Pick<Order, "status" | "handedOverAt" | "receiptDisputedAt" | "deliveredAt" | "driverId" | "ratedAt" | "fulfillment">;
 
 // Ce que le client peut faire depuis son suivi.
@@ -77,20 +113,27 @@ export function receiptState(o: Receipt, now = new Date()): "CONFIRM" | "DISPUTE
   return null;
 }
 
-// Remises déclarées sans réponse du client après AUTO_CLOSE_MS, et non contestées.
-export function dueForAutoClose(o: Pick<Order, "status" | "handedOverAt" | "receiptDisputedAt">, now = new Date()): boolean {
-  return o.status === "PICKED_UP" && !!o.handedOverAt && !o.receiptDisputedAt && now.getTime() - o.handedOverAt.getTime() >= AUTO_CLOSE_MS;
+// Remises déclarées sans réponse du client après AUTO_CLOSE_MS, et non contestées. Le délai compte depuis l'heure
+// du serveur à la réception de la remise (receivedAt), pas depuis l'heure de l'appareil, qui peut être antidatée
+// (audit du 15 décembre 2026). Anciennes remises sans heure du serveur : handedOverAt.
+export function dueForAutoClose(o: Pick<Order, "status" | "handedOverAt" | "receiptDisputedAt"> & { receivedAt?: Date | null }, now = new Date()): boolean {
+  const from = o.receivedAt ?? o.handedOverAt;
+  return o.status === "PICKED_UP" && !!o.handedOverAt && !!from && !o.receiptDisputedAt && now.getTime() - from.getTime() >= AUTO_CLOSE_MS;
 }
 
 // Passe la commande à « livrée » : part du livreur, paiement, heure de remise déclarée par le livreur.
+// L'écriture conditionnelle passe d'abord ; primes, série et retenue d'abonnement ne sont comptées que par celui
+// qui l'a gagnée (audit du 15 décembre 2026 : deux clôtures simultanées les comptaient deux fois).
 export async function closeDelivery(prisma: PrismaClient, notifier: Notifier, current: Order, by: ClosedBy, now = new Date()) {
-  const update = await statusUpdate(prisma, current, "DELIVERED");
+  const plan = await planStatus(prisma, current, "DELIVERED");
+  const update = plan.update;
   update.deliveredAt = current.handedOverAt ?? now;
   update.closedBy = by;
   if (!current.pickedUpAt) update.pickedUpAt = update.deliveredAt;
   // Course déjà clôturée entre-temps (autre appareil, boucle automatique) : rien à faire.
   const { count } = await prisma.order.updateMany({ where: { id: current.id, status: "PICKED_UP" }, data: update as never });
   if (!count) return false;
+  await plan.commit();
   if (update.paidFromDeposit && current.restaurantId) void alertLowDeposit(prisma, notifier, current.restaurantId);
   // Salarié passé hors ligne pendant la course : sa moto du parc est rendue maintenant qu'elle est finie.
   if (current.driverId) await releaseAfterLastDelivery(prisma, current.driverId, now).catch(() => false);
@@ -108,12 +151,22 @@ export async function closeDelivery(prisma: PrismaClient, notifier: Notifier, cu
 }
 
 export async function autoCloseDeliveries(prisma: PrismaClient, notifier: Notifier, now = new Date()) {
+  const cutoff = new Date(now.getTime() - AUTO_CLOSE_MS);
   const late = await prisma.order.findMany({
-    where: { status: "PICKED_UP", handedOverAt: { lte: new Date(now.getTime() - AUTO_CLOSE_MS) }, receiptDisputedAt: null },
+    where: {
+      status: "PICKED_UP",
+      handedOverAt: { not: null },
+      receiptDisputedAt: null,
+      // Heure du serveur à la réception de la remise ; anciennes remises sans elle : heure déclarée.
+      OR: [{ track: { is: { handedOverReceivedAt: { lte: cutoff } } } }, { handedOverAt: { lte: cutoff }, OR: [{ track: { is: null } }, { track: { is: { handedOverReceivedAt: null } } }] }],
+    },
+    include: { track: { select: { handedOverReceivedAt: true } } },
     take: 50,
   });
   let closed = 0;
-  for (const o of late) if (dueForAutoClose(o, now) && (await closeDelivery(prisma, notifier, o, "AUTO", now))) closed++;
+  for (const { track, ...o } of late) {
+    if (dueForAutoClose({ ...o, receivedAt: track?.handedOverReceivedAt }, now) && (await closeDelivery(prisma, notifier, o, "AUTO", now))) closed++;
+  }
   return closed;
 }
 

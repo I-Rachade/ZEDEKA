@@ -32,11 +32,19 @@ export function canDriverMove(type: OrderType, from: OrderStatus, to: OrderStatu
 }
 
 // Heure d'une étape validée hors connexion : celle de l'appareil si elle est plausible, sinon maintenant.
-export function eventTime(at: string | undefined, now = new Date()): Date {
+// L'heure du serveur fait foi (audit du 15 décembre 2026) : avant, l'appareil pouvait antidater de 24 h une remise
+// (heure de livraison, clôture automatique, primes du jour). L'heure de l'appareil est donc ramenée à au plus
+// BACKDATE_MAX_MS avant maintenant, jamais avant minuit à Lomé, ni avant l'étape précédente (notBefore : ramassage,
+// acceptation de la course).
+export const BACKDATE_MAX_MS = 10 * 60_000;
+
+export function eventTime(at: string | undefined, now = new Date(), notBefore?: Date | null): Date {
   if (!at) return now;
   const t = new Date(at);
   if (isNaN(+t) || t.getTime() > now.getTime() + 2 * 60_000 || t.getTime() < now.getTime() - 24 * 60 * 60_000) return now;
-  return t > now ? now : t;
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()); // Lomé est à UTC+0
+  const floor = Math.min(now.getTime(), Math.max(now.getTime() - BACKDATE_MAX_MS, midnight, notBefore?.getTime() ?? 0));
+  return new Date(Math.min(now.getTime(), Math.max(t.getTime(), floor)));
 }
 
 // Espèces à encaisser : le total, sauf si la commande est déjà payée. Commande facturée à une entreprise

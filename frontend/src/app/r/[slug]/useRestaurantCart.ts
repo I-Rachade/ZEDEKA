@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { lineLabel, type MenuItem, type Restaurant } from "@/lib/api";
-import { lineKey, saveCart, useCart } from "@/lib/cart";
+import { lineKey, saveCart, useCart, type StoredCart } from "@/lib/cart";
 import { tr } from "@/lib/i18n";
 
 // Panier du restaurant affiché, gardé sur l'appareil (un seul restaurant à la fois).
@@ -35,18 +35,37 @@ export function describe(line: CartLine) {
 
 export const fromPrice = (item: MenuItem) => (item.variants.length ? Math.min(...item.variants.map((v) => v.price)) : item.price);
 
+// Panier gardé sur le téléphone, relu avec la carte du jour. Plat, variante ou supplément retiré de la carte depuis
+// l'ajout : la ligne ou le supplément est enlevé, et `removed` dit au client ce qui a été enlevé (audit du
+// 15 décembre 2026 : avant, le plat disparaissait sans rien dire, ou la commande était refusée).
+export function cartWithMenu(stored: StoredCart | null | undefined, restaurant: Pick<Restaurant, "slug" | "menuItems">): { lines: CartLine[]; removed: string[] } {
+  if (stored?.slug !== restaurant.slug) return { lines: [], removed: [] };
+  const removed: string[] = [];
+  const lines = stored.lines.flatMap((l): CartLine[] => {
+    const item = restaurant.menuItems.find((m) => m.id === l.menuItemId);
+    if (!item) {
+      removed.push(l.name ? tr("« {name} » n'est plus à la carte", { name: l.name }) : tr("Un plat n'est plus à la carte"));
+      return [];
+    }
+    if (item.variants.length && !item.variants.some((v) => v.id === l.variantId)) {
+      removed.push(tr("« {name} » : ce choix n'est plus proposé", { name: item.name }));
+      return [];
+    }
+    const addonIds = l.addonIds.filter((id) => item.addons.some((a) => a.id === id));
+    if (addonIds.length < l.addonIds.length) removed.push(tr("« {name} » : un supplément n'est plus proposé", { name: item.name }));
+    return [{ key: l.key, item, variantId: l.variantId, addonIds, choices: l.choices, note: l.note, quantity: l.quantity, ...(l.units ? { units: l.units } : {}) }];
+  });
+  return { lines, removed };
+}
+
 export function useRestaurantCart(restaurant: Restaurant) {
   const stored = useCart();
-  const lines = useMemo<CartLine[]>(() => {
-    if (stored?.slug !== restaurant.slug) return [];
-    return stored.lines.flatMap((l) => {
-      const item = restaurant.menuItems.find((m) => m.id === l.menuItemId);
-      return item ? [{ key: l.key, item, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note, quantity: l.quantity, ...(l.units ? { units: l.units } : {}) }] : [];
-    });
-  }, [stored, restaurant]);
+  const { lines, removed } = useMemo(() => cartWithMenu(stored, restaurant), [stored, restaurant]);
   const otherCart = stored && stored.slug !== restaurant.slug && stored.lines.length > 0 ? stored : null;
 
-  const save = (next: CartLine[]) => saveCart(restaurant.slug, restaurant.name, next.map(({ item, ...l }) => ({ ...l, menuItemId: item.id })));
+  const save = (next: CartLine[]) => saveCart(restaurant.slug, restaurant.name, next.map(({ item, ...l }) => ({ ...l, menuItemId: item.id, name: item.name })));
+  // Le client a lu ce qui a été enlevé : le panier gardé ne contient plus que ce qui est commandable.
+  const acceptRemoved = () => save(lines);
 
   // Renvoie false si le client refuse de vider le panier d'un autre restaurant.
   function add(item: MenuItem, variantId: string | undefined, addonIds: string[], quantity = 1, choices: string[] = [], note?: string, units?: number): boolean {
@@ -65,5 +84,5 @@ export function useRestaurantCart(restaurant: Restaurant) {
   const count = lines.reduce((s, l) => s + l.quantity, 0);
   const countFor = (id: string) => lines.filter((l) => l.item.id === id).reduce((s, l) => s + l.quantity, 0);
 
-  return { lines, otherCart, add, change, remove, subtotal, count, countFor };
+  return { lines, removed, acceptRemoved, otherCart, add, change, remove, subtotal, count, countFor };
 }

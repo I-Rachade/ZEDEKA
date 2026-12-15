@@ -60,17 +60,19 @@ export function staffBonusFor(dayRank: number, monthRank: number, fee: number, s
   return { amount, kinds };
 }
 
-// Livraisons réussies d'un livreur depuis le début de la journée et du mois (la course en cours n'est pas comptée).
-export async function deliveredCounts(prisma: PrismaClient, driverId: string, now: Date): Promise<{ today: number; month: number }> {
+// Livraisons réussies d'un livreur depuis le début de la journée et du mois (la course en cours n'est pas comptée :
+// exceptId, quand elle est déjà notée livrée avant le calcul des primes).
+export async function deliveredCounts(prisma: PrismaClient, driverId: string, now: Date, exceptId?: string): Promise<{ today: number; month: number }> {
+  const except = exceptId ? { id: { not: exceptId } } : {};
   const [today, month] = await Promise.all([
-    prisma.order.count({ where: { driverId, status: "DELIVERED", deliveredAt: { gte: dayStart(now) } } }),
-    prisma.order.count({ where: { driverId, status: "DELIVERED", deliveredAt: { gte: monthStart(now) } } }),
+    prisma.order.count({ where: { driverId, status: "DELIVERED", deliveredAt: { gte: dayStart(now) }, ...except } }),
+    prisma.order.count({ where: { driverId, status: "DELIVERED", deliveredAt: { gte: monthStart(now) }, ...except } }),
   ]);
   return { today, month };
 }
 
 // Course livrée par un salarié : primes du contrat selon son rang dans la journée et dans le mois.
-export async function staffContractBonus(prisma: PrismaClient, driverId: string, fee: number, s: StaffBonusSettings, now = new Date()) {
-  const c = await deliveredCounts(prisma, driverId, now);
+export async function staffContractBonus(prisma: PrismaClient, driverId: string, fee: number, s: StaffBonusSettings, now = new Date(), exceptId?: string) {
+  const c = await deliveredCounts(prisma, driverId, now, exceptId);
   return staffBonusFor(c.today + 1, c.month + 1, fee, s);
 }

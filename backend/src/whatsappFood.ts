@@ -23,6 +23,8 @@ export type CatItem = {
   variants: { id: string; name: string; price: number }[];
   addons: { id: string; name: string; price: number; group: string | null }[];
   requiredGroups: string[];
+  // Nombre de choix permis par rubrique de suppléments (ex. Accompagnements : au moins 2, au plus 6), comme pricing.ts.
+  choiceLimits?: { group: string; min: number; max: number | null }[];
   options: { name: string; values: string[] }[];
 };
 export type PlaceInput = {
@@ -49,7 +51,12 @@ export type FoodCatalog = {
 export type LiveCartFound = { code: string; restaurant: CatRestaurant; lines: FoodLine[] };
 
 // Plat en cours de choix, et ses questions restantes.
-type Question = { kind: "variant" } | { kind: "group"; group: string } | { kind: "option"; index: number } | { kind: "extras"; asked: number };
+type Question =
+  | { kind: "variant" }
+  | { kind: "group"; group: string }
+  | { kind: "limited"; group: string; taken: number } // rubrique avec un nombre de choix (min, max)
+  | { kind: "option"; index: number }
+  | { kind: "extras"; asked: number };
 export type FoodLine = {
   menuItemId: string;
   name: string;
@@ -106,6 +113,7 @@ export const FOOD_TEXTS = {
   terms: "En confirmant, tu acceptes nos conditions : zedeka.poinderecharge.com/conditions",
   placed: "Merci ! Ta commande est envoyée au restaurant.",
   failed: "Je n'ai pas pu envoyer ta commande.",
+  feeUnknown: "frais de livraison à confirmer",
   toTeam: "Notre équipe te répond ici très vite.",
   cancelled: "Commande annulée. Écris REPAS pour recommencer.",
 };
@@ -253,6 +261,7 @@ function startDraft(item: CatItem): Draft {
   const queue: Question[] = [];
   if (item.variants.length) queue.push({ kind: "variant" });
   for (const g of item.requiredGroups) if (item.addons.some((a) => (a.group ?? "").trim() === g)) queue.push({ kind: "group", group: g });
+  for (const l of limitedGroups(item)) queue.push({ kind: "limited", group: l.group, taken: 0 });
   item.options.forEach((o, index) => {
     if (o.values.length) queue.push({ kind: "option", index });
   });
@@ -260,7 +269,19 @@ function startDraft(item: CatItem): Draft {
   return { menuItemId: item.id, name: item.name, unit: item.price, addonIds: [], choices: [], label: "", queue };
 }
 
-const extrasOf = (item: CatItem, taken: string[]) => item.addons.filter((a) => !item.requiredGroups.includes((a.group ?? "").trim()) && !taken.includes(a.id));
+// Rubriques avec un nombre de choix fixé par le restaurant (hors rubriques obligatoires, qui en prennent un seul).
+// Audit du 15 décembre 2026 : le robot ignorait ces limites, la commande était ensuite refusée par le serveur.
+const limitedGroups = (item: CatItem) =>
+  (item.choiceLimits ?? []).filter((l) => !item.requiredGroups.includes(l.group) && item.addons.some((a) => (a.group ?? "").trim() === l.group));
+const inGroup = (item: CatItem, group: string, taken: string[]) => item.addons.filter((a) => (a.group ?? "").trim() === group && !taken.includes(a.id));
+const limitOf = (item: CatItem, group: string) => (item.choiceLimits ?? []).find((l) => l.group === group) ?? { group, min: 0, max: null };
+const rangeText = (min: number, max: number | null) => (min && max ? (min === max ? `${min}` : `${min} à ${max}`) : min ? `au moins ${min}` : `au plus ${max}`);
+
+// Suppléments libres : ni rubrique obligatoire, ni rubrique avec un nombre de choix.
+const extrasOf = (item: CatItem, taken: string[]) => {
+  const limited = limitedGroups(item).map((l) => l.group);
+  return item.addons.filter((a) => !item.requiredGroups.includes((a.group ?? "").trim()) && !limited.includes((a.group ?? "").trim()) && !taken.includes(a.id));
+};
 
 function questionRows(item: CatItem, d: Draft): { text: string; rows: Row[] } {
   const q = d.queue[0];
@@ -270,6 +291,13 @@ function questionRows(item: CatItem, d: Draft): { text: string; rows: Row[] } {
       text: `${item.name} : choisis ${q.group.toLowerCase()}`,
       rows: item.addons.filter((a) => (a.group ?? "").trim() === q.group).map((a) => ({ slug: `addon:${a.id}`, text: a.name, ...(a.price ? { description: `+ ${fmt(a.price)}` } : {}) })),
     };
+  if (q.kind === "limited") {
+    const { min, max } = limitOf(item, q.group);
+    const rows: Row[] = q.taken >= min ? [{ slug: "limited:done", text: q.taken ? "C'est tout" : "Rien, merci" }] : [];
+    for (const a of inGroup(item, q.group, d.addonIds).slice(0, ROWS - rows.length)) rows.push({ slug: `addon:${a.id}`, text: a.name, ...(a.price ? { description: `+ ${fmt(a.price)}` } : {}) });
+    const left = q.taken < min ? ` (encore ${min - q.taken})` : "";
+    return { text: `${item.name} : ${q.group.toLowerCase()}, ${rangeText(min, max)} choix${left}`, rows };
+  }
   if (q.kind === "option") {
     const o = item.options[q.index];
     return { text: `${item.name} : ${o.name.toLowerCase()} ?`, rows: o.values.map((v, i) => ({ slug: `opt:${i}`, text: v })) };
@@ -313,17 +341,19 @@ function showCart(food: FoodState, before = ""): FoodOutcome {
 // Panier du live d'un marchand de colis (src/liveMerchant.ts) : pas de carte à parcourir, le panier ne change pas.
 const fromMerchant = (food: FoodState) => !!food.restaurant?.id.startsWith("merchant:");
 
+// Prix de la livraison inconnu (calcul en échec) : jamais « 0 F », mais « à confirmer » (audit du 15 décembre 2026).
+// Le prix exact est calculé par le serveur à la création de la commande et donné dans le message de confirmation.
 function showRecap(food: FoodState): FoodOutcome {
   const sub = subtotalOf(food.cart);
-  const fee = food.quote?.fee ?? 0;
-  const km = food.quote?.km;
+  const quote = food.quote;
+  const km = quote?.km;
   const lines = [
     `Récapitulatif, au nom de ${food.name} :`,
     `${food.restaurant!.name}`,
     cartLines(food.cart),
     `Sous-total : ${fmt(sub)}`,
-    `Livraison${km != null ? ` (environ ${km.toLocaleString("fr-FR")} km)` : ""} : ${fmt(fee)}`,
-    `*Total : ${fmt(sub + fee)}*`,
+    quote ? `Livraison${km != null ? ` (environ ${km.toLocaleString("fr-FR")} km)` : ""} : ${fmt(quote.fee)}` : `Livraison : ${FOOD_TEXTS.feeUnknown}`,
+    quote ? `*Total : ${fmt(sub + quote.fee)}*` : `*Total : ${fmt(sub)} + livraison (${FOOD_TEXTS.feeUnknown})*`,
     FOOD_TEXTS.payment,
     FOOD_TEXTS.terms,
   ];
@@ -477,6 +507,19 @@ export async function foodStep(step: FoodStep, prev: FoodState, msg: FoodInbound
         d.unit = v.price + d.addonIds.reduce((s, id) => s + (item.addons.find((a) => a.id === id)?.price ?? 0), 0);
         d.label = [v.name, d.label].filter(Boolean).join(" · ");
         d.queue.shift();
+      } else if (q.kind === "limited") {
+        if (row.slug === "limited:done") d.queue.shift();
+        else {
+          const a = item.addons.find((x) => `addon:${x.id}` === row.slug)!;
+          d.addonIds.push(a.id);
+          d.unit += a.price;
+          d.label = [d.label, a.name].filter(Boolean).join(" · ");
+          const taken = q.taken + 1;
+          const { max } = limitOf(item, q.group);
+          // Maximum atteint, ou plus rien à choisir dans la rubrique : question suivante.
+          if ((max !== null && taken >= max) || !inGroup(item, q.group, d.addonIds).length) d.queue.shift();
+          else d.queue[0] = { kind: "limited", group: q.group, taken };
+        }
       } else if (q.kind === "group" || (q.kind === "extras" && row.slug.startsWith("addon:"))) {
         const a = item.addons.find((x) => `addon:${x.id}` === row.slug)!;
         d.addonIds.push(a.id);
@@ -528,7 +571,14 @@ export async function foodStep(step: FoodStep, prev: FoodState, msg: FoodInbound
     case "FOOD_DROP": {
       const p = msg.type === "location" ? msg.point : msg.type === "text" ? msg.point : null;
       if (!p) return { step: "FOOD_DROP", food, replies: [{ text: `Je n'ai pas trouvé de position dans ton message. ${HOW_TO_SEND}` }], miss: true };
-      food.quote = await catalog.quote(food.restaurant!.id, p).catch(() => null);
+      // Calcul du prix en échec (réseau, serveur d'itinéraires) : un second essai, puis « à confirmer ».
+      // Prix illisible (réglages incomplets) : traité comme un échec, jamais affiché « 0 F ».
+      const quote = () =>
+        catalog
+          .quote(food.restaurant!.id, p)
+          .then((q) => (q && Number.isFinite(q.fee) ? q : null))
+          .catch(() => null);
+      food.quote = (await quote()) ?? (await quote());
       if (!food.name) return { step: "FOOD_NAME", food, drop: p, replies: [{ text: FOOD_TEXTS.askName }] };
       return { ...showRecap(food), drop: p };
     }

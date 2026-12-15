@@ -660,6 +660,22 @@ const en: Record<string, string> = {
   "Encore {time} pour annuler gratuitement.": "{time} left to cancel free of charge.",
   "L'annulation n'a pas abouti.": "The cancellation did not go through.",
   "Découvrez les nouveautés en vidéo": "Discover what's new on video",
+  // Audit du 15 décembre 2026
+  "Trop loin pour la livraison": "Too far for delivery",
+  "Agissez depuis le compte ou le téléphone qui a envoyé le colis.": "Act from the account or phone that sent the parcel.",
+  "Facturé à l'entreprise": "Billed to the company",
+  "L'heure limite est passée : vérifiez les parts et envoyez la commande.": "The deadline has passed: check the shares and send the order.",
+  "L'heure limite est passée : la commande groupée est fermée.": "The deadline has passed: the group order is closed.",
+  "Facturée à l'entreprise : connectez-vous avec votre numéro inscrit dans le compte entreprise pour ajouter votre part.": "Billed to the company: sign in with your number registered in the company account to add your share.",
+  "Vous pouvez commander à emporter.": "You can order for pickup.",
+  "Facturé à l'entreprise : rien à payer à la livraison.": "Billed to the company: nothing to pay on delivery.",
+  "Votre panier a changé :": "Your cart has changed:",
+  "J'ai compris": "Got it",
+  "Choisissez un point plus proche, ou « À emporter ».": "Choose a closer point, or “Pickup”.",
+  "« {name} » n'est plus à la carte": "“{name}” is no longer on the menu",
+  "Un plat n'est plus à la carte": "A dish is no longer on the menu",
+  "« {name} » : ce choix n'est plus proposé": "“{name}”: this option is no longer offered",
+  "« {name} » : un supplément n'est plus proposé": "“{name}”: an add-on is no longer offered",
 };
 
 export default en;

@@ -139,7 +139,7 @@ function Orders() {
         }
       />
 
-      <Card>
+      <Card title="Liste des commandes" icon="orders" collapsible="admin-commandes">
         <Tabs
           tabs={TABS.map((s) => ({ value: s, label: s === "ALL" ? "Toutes" : STATUS_LABEL[s], count: counts.data?.[s] }))}
           value={tab}
@@ -234,7 +234,7 @@ function DriverRides() {
   const rides = useAdmin<DriverRide[]>("/orders/driver-rides");
   useLiveRefresh(() => void rides.reload(), { every: 30_000 });
   return (
-    <Card className="mt-4" title="Courses enregistrées par les livreurs" icon="car">
+    <Card className="mt-4" title="Courses enregistrées par les livreurs" icon="car" collapsible="admin-courses-livreurs">
       <p className="mb-3 text-sm text-stone-500">{t("Clients pris dans la rue ou qui appellent le livreur directement. 7 derniers jours.")}</p>
       <ErrorNote message={rides.error} />
       {!rides.data ? (

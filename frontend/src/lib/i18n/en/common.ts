@@ -68,6 +68,7 @@ const en: Record<string, string> = {
   "Annulée": "Cancelled",
   "Fermer le menu": "Close menu",
   "Fermer": "Close",
+  "Ouvrir": "Open",
   "Ouvrir le menu": "Open menu",
   "Fil d'Ariane": "Breadcrumb",
   "Mon compte": "My account",

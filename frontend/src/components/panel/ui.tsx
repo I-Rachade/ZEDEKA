@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { Icon, type IconName } from "./icons";
 
@@ -45,34 +46,68 @@ export function PageHeader({
   );
 }
 
+// collapsible : clé de mémoire (localStorage). Le bloc peut alors être fermé en entier d'un clic sur son titre
+// ou sur « Fermer », et reste fermé au prochain passage.
 export function Card({
   title,
   icon,
   children,
   action,
   className = "",
+  collapsible,
 }: {
   title?: string;
   icon?: IconName;
   children: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
+  collapsible?: string;
 }) {
   const t = useT();
+  const storageKey = collapsible ? `zedeka.card.${collapsible}` : null;
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      setClosed(localStorage.getItem(storageKey) === "closed");
+    } catch {}
+  }, [storageKey]);
+  const toggle = () => {
+    const next = !closed;
+    setClosed(next);
+    try {
+      if (storageKey) localStorage.setItem(storageKey, next ? "closed" : "open");
+    } catch {}
+  };
+  const heading = title && (
+    <h2 className="flex items-center gap-2 font-semibold">
+      {collapsible && <Icon name="chevron" className={`h-4 w-4 text-stone-500 transition-transform ${closed ? "" : "rotate-90"}`} />}
+      {icon && <Icon name={icon} className="h-4 w-4 text-stone-500" />}
+      {t(title)}
+    </h2>
+  );
   return (
     <section className={`rounded-xl border border-stone-200 bg-surface p-4 ${className}`}>
-      {(title || action) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          {title && (
-            <h2 className="flex items-center gap-2 font-semibold">
-              {icon && <Icon name={icon} className="h-4 w-4 text-stone-500" />}
-              {t(title)}
-            </h2>
+      {(title || action || collapsible) && (
+        <div className={`${closed ? "" : "mb-3"} flex items-center justify-between gap-2`}>
+          {collapsible ? (
+            <button type="button" onClick={toggle} aria-expanded={!closed} className="min-w-0 text-left">
+              {heading}
+            </button>
+          ) : (
+            heading
           )}
-          {action}
+          <div className="flex items-center gap-2">
+            {!closed && action}
+            {collapsible && (
+              <button type="button" onClick={toggle} aria-expanded={!closed} className="rounded-lg border border-stone-300 px-3 py-1 text-sm text-stone-600 hover:bg-stone-50">
+                {closed ? t("Ouvrir") : t("Fermer")}
+              </button>
+            )}
+          </div>
         </div>
       )}
-      {children}
+      {!closed && children}
     </section>
   );
 }

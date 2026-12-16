@@ -11,6 +11,7 @@ import { DAYS } from "@/lib/restaurant";
 import { fcfa, soldOut, type MenuItem, type ParcelPricing, type Restaurant } from "@/lib/api";
 import { useDeliveryFee } from "@/lib/deliveryQuote";
 import { distanceKm, km, restorePosition, usePosition, useSession } from "@/lib/customer";
+import { publicAddress } from "@/lib/address";
 import { useT } from "@/lib/i18n/client";
 import { FAVORITES_KEY, useStored, writeStored } from "@/lib/device";
 import { initials, patternClass } from "@/lib/pattern";
@@ -227,7 +228,7 @@ export default function RestaurantView({
   };
 
   return (
-    <div className={table ? "pb-24 lg:pb-0" : "pb-44 lg:pb-0"}>
+    <div className={table ? "pb-24 lg:pb-0" : "pb-28 lg:pb-0"}>
       <nav aria-label={t("Fil d'Ariane")} className="mb-3 hidden text-sm text-stone-500 sm:block">
         <Link href="/app" className="hover:underline">
           {t("Accueil")}
@@ -283,7 +284,7 @@ export default function RestaurantView({
                 )}
                 <div className="min-w-0 flex-1">
                   <h1 className="text-[22px] font-bold leading-tight">{restaurant.name}</h1>
-                  <p className="text-[14px] text-stone-500">{[restaurant.address, ...facts].join(" · ")}</p>
+                  <p className="text-[14px] text-stone-500">{[publicAddress(restaurant.address), ...facts].filter(Boolean).join(" · ")}</p>
                 </div>
                 <span className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold ${open ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"}`}>{open ? t("Ouvert") : t("Fermé")}</span>
               </div>
@@ -368,24 +369,15 @@ export default function RestaurantView({
 
           <CategoryTiles categories={categories} onPick={goTo} />
 
-          {/* Recherche dans la carte : en bas de l'écran sur téléphone (au-dessus de la barre du panier), à sa place
-              sur grand écran et à table (la sonnerie occupe le bas). */}
-          <div
-            className={
-              table
-                ? "mt-4"
-                : `fixed inset-x-0 z-30 px-3 lg:static lg:mt-4 lg:px-0 ${cart.count > 0 ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"}`
-            }
-          >
-            <label className="mx-auto flex max-w-2xl items-center gap-3 rounded-full bg-surface px-5 py-3 shadow-[0_8px_30px_rgb(0_0_0/0.15)] ring-1 ring-stone-200/80 lg:max-w-none lg:shadow-none">
+          {/* Recherche dans la carte : à sa place, sous les rubriques. Elle ne flotte plus en bas de l'écran sur
+              téléphone, où elle cachait les cartes du menu. */}
+          <div className="mt-4">
+            <label className="mx-auto flex max-w-2xl items-center gap-3 rounded-full bg-surface px-5 py-3 ring-1 ring-stone-200/80 lg:max-w-none">
               <Icon name="search" className="h-5 w-5 shrink-0 text-stone-600" />
               <input
                 type="search"
                 value={query}
-                onChange={(e) => {
-                  if (!query && e.target.value) window.scrollTo({ top: (tabs.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 60 });
-                  setQuery(e.target.value);
-                }}
+                onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("Rechercher dans {name}", { name: restaurant.name })}
                 aria-label={t("Rechercher dans {name}", { name: restaurant.name })}
                 className="min-w-0 flex-1 bg-transparent text-[16px] outline-none [&::-webkit-search-cancel-button]:hidden"

@@ -20,7 +20,7 @@ export function StatsRow({ restaurant, fee, feeFrom, table }: { restaurant: Rest
   const cells: { top: React.ReactNode; bottom: string }[] = [
     restaurant.rating && restaurant.rating.count > 0
       ? { top: <>★ {restaurant.rating.avg.toFixed(1).replace(".", ",")}</>, bottom: t("{n} avis", { n: restaurant.rating.count }) }
-      : { top: t("Nouveau"), bottom: t("aucun avis") },
+      : { top: t("Nouveau"), bottom: t("sur Zedeka") },
     { top: restaurant.minOrderAmount > 0 ? shortF(restaurant.minOrderAmount) : t("Aucun"), bottom: t("Achat min.") },
     table
       ? { top: "0 F", bottom: t("Servi à table") }

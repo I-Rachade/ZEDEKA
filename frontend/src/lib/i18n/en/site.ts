@@ -411,6 +411,7 @@ const en: Record<string, string> = {
   "Commande minimum : {min}. Ajoutez encore {amount} d'articles.": "Minimum order: {min}. Add {amount} more in items.",
   "Achat minimum (FCFA)": "Minimum order (FCFA)",
   "aucun avis": "no reviews",
+  "sur Zedeka": "on Zedeka",
   "Achat min.": "Min. order",
   "Servi à table": "Served at table",
   "minutes": "minutes",

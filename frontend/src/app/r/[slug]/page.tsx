@@ -5,6 +5,7 @@ import { type ParcelPricing, type Restaurant } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { serverGet } from "@/lib/serverApi";
 import { SITE_URL } from "@/lib/site";
+import { publicAddress } from "@/lib/address";
 import RestaurantView from "./RestaurantView";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -52,7 +53,7 @@ function restaurantJsonLd(r: Restaurant) {
     name: r.name,
     url,
     ...(r.logoUrl ? { image: r.logoUrl } : {}),
-    address: { "@type": "PostalAddress", streetAddress: r.address, addressLocality: "Lomé", addressCountry: "TG" },
+    address: { "@type": "PostalAddress", streetAddress: publicAddress(r.address), addressLocality: "Lomé", addressCountry: "TG" },
     ...(r.latitude !== null && r.longitude !== null ? { geo: { "@type": "GeoCoordinates", latitude: r.latitude, longitude: r.longitude } } : {}),
     servesCuisine: categoriesOf(r),
     hasMenu: url,

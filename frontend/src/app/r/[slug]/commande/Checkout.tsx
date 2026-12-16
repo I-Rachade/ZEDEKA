@@ -27,6 +27,7 @@ import {
   type Profile,
 } from "@/lib/customer";
 import { readStored, useHydrated, writeStored } from "@/lib/device";
+import { publicAddress } from "@/lib/address";
 import { useT } from "@/lib/i18n/client";
 import { describe, unitPrice, useRestaurantCart } from "../useRestaurantCart";
 import { useDeliveryFee } from "@/lib/deliveryQuote";
@@ -428,7 +429,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
                 >
                   {f === "DELIVERY" ? t("Livraison") : t("À emporter")}
                   <span className="block text-xs font-normal text-stone-500">
-                    {f === "DELIVERY" ? `${restaurant.deliveryTimeMin}–${restaurant.deliveryTimeMax} min` : restaurant.address}
+                    {f === "DELIVERY" ? `${restaurant.deliveryTimeMin}–${restaurant.deliveryTimeMax} min` : publicAddress(restaurant.address)}
                   </span>
                 </button>
               ))}

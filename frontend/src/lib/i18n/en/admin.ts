@@ -94,6 +94,7 @@ const en: Record<string, string> = {
   "Export CSV": "Export CSV",
   "Toutes": "All",
   "Code, nom ou téléphone": "Code, name or phone",
+  "Liste des commandes": "Order list",
   "Du": "From",
   "Au": "To",
   "Rechercher": "Search",

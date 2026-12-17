@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
+
+- Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.
+- Le manifeste client est maintenant une route déclarée dans le cadre du site. Chaque espace (restaurant, livreur, marchand, admin mobile) donne de nouveau le sien.
+- Sur iPhone, une icône déjà posée garde l'ancienne adresse : il faut la supprimer et la poser de nouveau.
+
 ### Restaurants : zones de tables et plats sur place
 
 - Les tables se regroupent en zones (ex. tables 1 à 5 « Entrée », 6 à 10 « Rooftop »). Écran Tables et QR codes, côté restaurant et admin.

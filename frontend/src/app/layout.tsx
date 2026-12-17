@@ -23,6 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: t("Zedeka – Livraison et repas à Lomé"),
     description: t("Commandé, livré. En un clic."),
     applicationName: "Zedeka",
+    // Manifeste de l'appli client ; les espaces restaurant, livreur, marchand et admin mobile déclarent le leur.
+    manifest: "/manifest.webmanifest",
     openGraph: { type: "website", siteName: "Zedeka", locale: lang === "en" ? "en_GB" : "fr_FR" },
     // startupImage : écran vert avec le logo à l'ouverture sur iPhone, au lieu d'une page blanche.
     appleWebApp: { capable: true, title: "Zedeka", statusBarStyle: "default", startupImage: splashLinks() },

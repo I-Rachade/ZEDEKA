@@ -79,6 +79,7 @@ model Restaurant {
   supportRequests     SupportRequest[]
   deposits            RestaurantDeposit[]
   tables              RestaurantTable[]
+  tableZones          TableZone[]
   tableCallsEnabled   Boolean                @default(true) // sonnerie de table (appel serveur, addition)
   kioskToken          String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
   feedbackToken       String?                @unique // lien secret de la tablette d'avis (feedback.ts), null : pas de tablette
@@ -129,8 +130,38 @@ model RestaurantTable {
   token        String      @unique
   createdAt    DateTime    @default(now())
   calls        TableCall[]
+  zone         TableZone?  @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  zoneId       String? // zone de la table (ex. « Rooftop ») ; vide : sans zone, carte et prix normaux
 
   @@unique([restaurantId, number])
+}
+
+// Zone de tables d'un restaurant (ex. tables 1 à 5 « Entrée », 6 à 10 « Rooftop ») : un plat peut y être retiré de
+// la carte ou coûter un autre prix (src/tables.ts).
+model TableZone {
+  id           String            @id @default(cuid())
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  name         String
+  sortOrder    Int               @default(0)
+  createdAt    DateTime          @default(now())
+  tables       RestaurantTable[]
+  items        TableZoneItem[]
+
+  @@index([restaurantId])
+}
+
+// Règle d'un plat dans une zone : retiré (hidden) ou écart de prix en FCFA (extra, sur le plat et ses variantes).
+model TableZoneItem {
+  id         String    @id @default(cuid())
+  zone       TableZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  zoneId     String
+  menuItem   MenuItem  @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItemId String
+  hidden     Boolean   @default(false)
+  extra      Int       @default(0)
+
+  @@unique([zoneId, menuItemId])
 }
 
 // Avis laissé sur la tablette d'avis du restaurant (src/feedback.ts) : quatre notes de 1 à 5, commentaire facultatif.
@@ -218,6 +249,7 @@ model MenuItem {
   reels          Reel[]
   banners        RestaurantBanner[]
   editProposals  MenuEditProposal[]
+  zoneRules      TableZoneItem[]
 
   @@index([restaurantId])
 }

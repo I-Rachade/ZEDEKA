@@ -222,6 +222,7 @@ export function DishCard({
   canAdd,
   onOpen,
   onAdd,
+  onSiteBadge = false,
   className = "w-[44%] shrink-0 snap-start sm:w-52",
 }: {
   item: MenuItem;
@@ -230,6 +231,9 @@ export function DishCard({
   count: number;
   canAdd: boolean;
   onOpen: () => void;
+  // Pastille « Sur place uniquement » : à la borne seulement (le client peut y choisir « à emporter ») ; à table, tout
+  // est servi sur place, la pastille ne dit rien de plus.
+  onSiteBadge?: boolean;
   onAdd: () => void;
   className?: string;
 }) {
@@ -271,7 +275,7 @@ export function DishCard({
           {struck && <s className="ml-1.5 text-[12px] font-normal text-stone-400">{struck}</s>}
         </span>
         {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-600">{t("Épuisé")}</span>}
-        {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
+        {item.onSiteOnly && onSiteBadge && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
       </button>
     </li>
   );

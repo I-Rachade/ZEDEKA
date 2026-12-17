@@ -463,6 +463,32 @@ const en: Record<string, string> = {
   "Zedeka doit au partenaire : {amount}": "Zedeka owes the partner: {amount}",
   "Le partenaire doit à Zedeka : {amount}": "The partner owes Zedeka: {amount}",
   "articles {cod} · livraison {fee}": "goods {cod} · delivery {fee}",
+  // Zones de tables (TablesEditor)
+  "Zones de tables": "Table areas",
+  "Sans zone": "No area",
+  "Regroupez vos tables (ex. tables 1 à 5 : Entrée, 6 à 10 : Rooftop). Dans chaque zone, vous pouvez retirer des plats ou changer leur prix. Une table sans zone garde la carte et les prix normaux.":
+    "Group your tables (e.g. tables 1 to 5: Entrance, 6 to 10: Rooftop). In each area you can remove dishes or change their price. A table with no area keeps the normal menu and prices.",
+  "Nom de la zone": "Area name",
+  "Rooftop": "Rooftop",
+  "Tables de": "Tables from",
+  "Créer la zone": "Create area",
+  "Tables {list}": "Tables {list}",
+  "Aucune table dans cette zone": "No table in this area",
+  "{hidden} plat(s) retiré(s), {priced} prix changé(s)": "{hidden} dish(es) removed, {priced} price(s) changed",
+  "Carte et prix normaux": "Normal menu and prices",
+  "Plats et prix": "Dishes and prices",
+  "Nouveau nom de la zone": "New area name",
+  "Renommer": "Rename",
+  "Supprimer la zone {name} ? Ses tables restent, avec la carte et les prix normaux.": "Delete the {name} area? Its tables stay, with the normal menu and prices.",
+  "Supprimer la zone": "Delete area",
+  "Ajouter les tables de": "Add tables from",
+  "Première table": "First table",
+  "Dernière table": "Last table",
+  "La carte est vide : ajoutez d'abord des plats.": "The menu is empty: add dishes first.",
+  "Décochez un plat pour le retirer de cette zone. Écart de prix : +500 pour 500 F de plus, -200 pour 200 F de moins (aussi sur ses variantes).":
+    "Untick a dish to remove it from this area. Price difference: +500 for 500 F more, -200 for 200 F less (also on its variants).",
+  "Écart de prix pour {name}": "Price difference for {name}",
+  "Enregistrer la zone": "Save area",
 };
 
 export default en;

@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Restaurants : zones de tables et plats sur place
+
+- Les tables se regroupent en zones (ex. tables 1 à 5 « Entrée », 6 à 10 « Rooftop »). Écran Tables et QR codes, côté restaurant et admin.
+- Dans chaque zone : un plat peut être retiré de la carte, ou coûter plus (ou moins) cher. L'écart vaut aussi pour ses variantes. Une table sans zone garde la carte et les prix normaux.
+- Le client qui scanne une table de la zone voit seulement les plats et les prix de cette zone. Le serveur vérifie aussi à la commande. La zone s'affiche sur la carte et dans l'adresse de la commande (« table 7 (Rooftop) »).
+- Plats « sur place uniquement » : toujours cachés en ligne et visibles au scan de la table, mais sans la pastille « Sur place uniquement » à table (gardée à la borne, où le client peut choisir à emporter).
+- Migration additive 0128 (tables TableZone et TableZoneItem, colonne RestaurantTable.zoneId).
+
 ### Livreurs indépendants : inscription en ligne, à part du Zed
 
 - Nouveau lien « Devenir livreur indépendant » : /livreur/inscription (livraison de repas et de colis). L'inscription Zed (moto-taxi) reste sur /livreur/zed/inscription. Décision de Rachade, 15 déc. 2026.

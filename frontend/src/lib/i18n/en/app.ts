@@ -293,6 +293,7 @@ const en: Record<string, string> = {
   // Commande à table (QR code)
   "Table {number}": "Table {number}",
   "Table {number} · sur place": "Table {number} · dine-in",
+  "Table {number} · {zone} · sur place": "Table {number} · {zone} · dine-in",
   "Table introuvable": "Table not found",
   "Commandez ici, le restaurant vous apporte votre commande à table.": "Order here, the restaurant brings your order to your table.",
   "Servi à votre table, sans frais de livraison.": "Served at your table, no delivery fee.",

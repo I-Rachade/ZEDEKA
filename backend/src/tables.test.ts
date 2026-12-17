@@ -2,7 +2,8 @@ import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
-import { addTables, isTableToken, newTableToken } from "./tables.js";
+import express from "express";
+import { addTables, applyZone, isTableToken, newTableToken, tablesRouter } from "./tables.js";
 
 // Commande sur place depuis le QR code d'une table : sans livreur ni frais, sans commission, numéro de la table gardé.
 const restaurant = {
@@ -20,9 +21,14 @@ const restaurant = {
   openingHours: [],
 };
 const TOKEN = "AbCdEfGh1234";
+const ROOF = "RoofTop12345";
 
 function db() {
-  const state = { orders: [] as Record<string, unknown>[], tables: [{ id: "t5", restaurantId: "r1", number: 5, token: TOKEN }] as Record<string, unknown>[] };
+  const state = { orders: [] as Record<string, unknown>[], tables: [
+      { id: "t5", restaurantId: "r1", number: 5, token: TOKEN, zoneId: null },
+      { id: "t7", restaurantId: "r1", number: 7, token: ROOF, zoneId: "roof", zone: { name: "Rooftop" } },
+    ] as Record<string, unknown>[],
+  };
   const prisma = {
     settings: { findFirst: async () => ({ id: 1, foodMinFee: 500, foodPerKmFee: 150, foodMaxFee: 0, mobileMoneyEnabled: false }) },
     restaurant: { findFirst: async () => restaurant, findMany: async () => [] },
@@ -39,6 +45,16 @@ function db() {
         const t = state.tables.find((x) => x.token === where.token);
         return t ? { ...t, restaurant: { slug: restaurant.slug, name: restaurant.name, active: true } } : null;
       },
+    },
+    // Rooftop : riz sauce 500 F plus cher, vin retiré.
+    tableZoneItem: {
+      findMany: async ({ where }: { where: { zoneId: string } }) =>
+        where.zoneId === "roof"
+          ? [
+              { menuItemId: "m1", hidden: false, extra: 500 },
+              { menuItemId: "vin", hidden: true, extra: 0 },
+            ]
+          : [],
     },
     order: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -98,6 +114,100 @@ describe("commande à table", () => {
     expect(state.orders).toHaveLength(0);
     await request(app).post("/api/orders").send({ ...wine, tableToken: TOKEN }).expect(201);
     expect(state.orders).toHaveLength(1);
+  });
+
+  it("table d'une zone : prix de la zone, plat retiré refusé, zone dans l'adresse", async () => {
+    const { app, state } = db();
+    const info = await request(app).get(`/api/tables/${ROOF}`).expect(200);
+    expect(info.body).toMatchObject({ number: 7, zone: "Rooftop" });
+    const res = await request(app).post("/api/orders").send({ ...order, tableToken: ROOF }).expect(201);
+    expect(res.body).toMatchObject({ total: 5000 });
+    expect(state.orders[0]).toMatchObject({ address: "Sur place, table 7 (Rooftop) chez Chez Ama" });
+    const wine = await request(app)
+      .post("/api/orders")
+      .send({ ...order, tableToken: ROOF, items: [{ menuItemId: "vin", quantity: 1 }] })
+      .expect(400);
+    expect(wine.body.error).toContain("Rooftop");
+    expect(state.orders).toHaveLength(1);
+  });
+});
+
+describe("zones de tables", () => {
+  it("carte d'une zone : plat retiré, prix du plat et de ses variantes décalés, jamais sous 0", () => {
+    const items = [
+      { id: "a", price: 2000, variants: [{ price: 1500 }, { price: 2500 }] },
+      { id: "b", price: 1000, variants: [] },
+      { id: "c", price: 300, variants: [] },
+      { id: "d", price: 800, variants: [] },
+    ];
+    const rules = new Map([
+      ["a", { hidden: false, extra: 500 }],
+      ["b", { hidden: true, extra: 0 }],
+      ["c", { hidden: false, extra: -500 }],
+    ]);
+    expect(applyZone(items, rules)).toEqual([
+      { id: "a", price: 2500, variants: [{ price: 2000 }, { price: 3000 }] },
+      { id: "c", price: 0, variants: [] },
+      { id: "d", price: 800, variants: [] },
+    ]);
+    expect(applyZone(items, new Map())).toBe(items);
+  });
+
+  it("crée une zone avec ses tables, règle ses plats, la supprime sans toucher aux tables", async () => {
+    const tables = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `t${n}`, restaurantId: "r1", number: n, token: `tok${n}`, zoneId: null as string | null }));
+    const zones: { id: string; restaurantId: string; name: string; sortOrder: number }[] = [];
+    let rules: { zoneId: string; menuItemId: string; hidden: boolean; extra: number }[] = [];
+    const prisma = {
+      tableZone: {
+        count: async () => zones.length,
+        create: async ({ data }: { data: Omit<(typeof zones)[number], "id"> }) => {
+          const z = { id: `z${zones.length + 1}`, ...data };
+          zones.push(z);
+          return z;
+        },
+        findFirst: async ({ where }: { where: { id: string; restaurantId: string } }) => zones.find((z) => z.id === where.id && z.restaurantId === where.restaurantId) ?? null,
+        findMany: async () => zones.map((z) => ({ id: z.id, name: z.name, items: rules.filter((r) => r.zoneId === z.id) })),
+        update: async ({ where, data }: { where: { id: string }; data: { name: string } }) => Object.assign(zones.find((z) => z.id === where.id)!, data),
+        delete: async ({ where }: { where: { id: string } }) => zones.splice(zones.findIndex((z) => z.id === where.id), 1),
+      },
+      tableZoneItem: {
+        deleteMany: async ({ where }: { where: { zoneId: string } }) => (rules = rules.filter((r) => r.zoneId !== where.zoneId)),
+        create: async ({ data }: { data: (typeof rules)[number] }) => rules.push(data),
+      },
+      menuItem: { findMany: async () => [{ id: "m1", name: "Riz", category: "Plats", price: 2000, variants: [] }] },
+      restaurantTable: {
+        findMany: async () => tables,
+        findFirst: async ({ where }: { where: { id: string } }) => tables.find((t) => t.id === where.id) ?? null,
+        update: async ({ where, data }: { where: { id: string }; data: { zoneId: string | null } }) => Object.assign(tables.find((t) => t.id === where.id)!, data),
+        updateMany: async ({ where, data }: { where: { zoneId?: string; number?: { gte: number; lte: number } }; data: { zoneId: string | null } }) =>
+          tables
+            .filter((t) => (where.zoneId ? t.zoneId === where.zoneId : t.number >= where.number!.gte && t.number <= where.number!.lte))
+            .forEach((t) => (t.zoneId = data.zoneId)),
+      },
+    } as unknown as PrismaClient;
+    const app = express().use(express.json()).use("/tables", tablesRouter(prisma, () => "r1"));
+
+    await request(app).post("/tables/zones").send({ name: "  " }).expect(400);
+    const created = await request(app).post("/tables/zones").send({ name: "Rooftop", from: 4, to: 6 }).expect(201);
+    expect(created.body.zones).toEqual([{ id: "z1", name: "Rooftop", items: [] }]);
+    expect(created.body.menu).toHaveLength(1);
+    expect(tables.filter((t) => t.zoneId === "z1").map((t) => t.number)).toEqual([4, 5, 6]);
+
+    // Seuls les plats du restaurant avec une vraie règle sont gardés.
+    await request(app)
+      .put("/tables/zones/z1/items")
+      .send({ items: [{ menuItemId: "m1", extra: 500 }, { menuItemId: "autre", hidden: true }] })
+      .expect(200);
+    expect(rules).toEqual([{ zoneId: "z1", menuItemId: "m1", hidden: false, extra: 500 }]);
+
+    await request(app).patch("/tables/t1").send({ zoneId: "z1" }).expect(200);
+    expect(tables[0].zoneId).toBe("z1");
+    await request(app).patch("/tables/t1").send({ zoneId: "inconnue" }).expect(404);
+
+    await request(app).delete("/tables/zones/z1").expect(200);
+    expect(zones).toHaveLength(0);
+    expect(rules).toHaveLength(0);
+    expect(tables.every((t) => t.zoneId === null)).toBe(true);
   });
 });
 

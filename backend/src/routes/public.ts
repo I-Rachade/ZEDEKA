@@ -26,7 +26,7 @@ import { moduleOn, PARCEL_CLOSED } from "../services.js";
 import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
-import { isTableToken, tableAddress } from "../tables.js";
+import { applyZone, isTableToken, tableAddress, zoneRules, type ZoneRule } from "../tables.js";
 import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, nextKioskNumber } from "../kiosk.js";
 import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
@@ -314,7 +314,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const { id: _id, active: _a, temporarilyClosed: _t, closedUntil: _c, menuItems: allItems, ...rest } = restaurant;
     // Plats « sur place uniquement » (vin, etc.) : montrés seulement sur la carte ouverte depuis le QR code d'une table.
     const onSite = req.query.surPlace === "1";
-    const menuItems = onSite ? allItems : allItems.filter((m) => !m.onSiteOnly);
+    // Carte ouverte depuis une table rangée dans une zone (ex. Rooftop) : plats et prix de la zone, lus à chaque visite.
+    const tableToken = onSite && isTableToken(req.query.table) ? req.query.table : null;
+    const seat = tableToken ? await prisma.restaurantTable.findUnique({ where: { token: tableToken }, select: { restaurantId: true, zoneId: true } }).catch(() => null) : null;
+    const rules = await zoneRules(prisma, seat?.restaurantId === _id ? seat.zoneId : null).catch(() => new Map<string, ZoneRule>());
+    const menuItems = applyZone(onSite ? allItems : allItems.filter((m) => !m.onSiteOnly), rules);
     const rating = stats?._count.restaurantRating ? { avg: Math.round((stats._avg.restaurantRating ?? 0) * 10) / 10, count: stats._count.restaurantRating } : null;
     // Prix barrés seulement pour qui peut avoir la remise (audit du 15 décembre 2026) : code épuisé, ou réservé aux
     // comptes (perCustomer) pour un visiteur sans compte. Lu à chaque visite, hors du cache de la carte.
@@ -477,7 +481,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       input.tableToken === undefined
         ? null
         : isTableToken(input.tableToken)
-          ? await prisma.restaurantTable.findUnique({ where: { token: input.tableToken }, include: { restaurant: { select: { slug: true } } } })
+          ? await prisma.restaurantTable.findUnique({ where: { token: input.tableToken }, include: { restaurant: { select: { slug: true } }, zone: { select: { name: true } } } })
           : null;
     if (input.tableToken !== undefined && (!table || table.restaurant.slug !== input.restaurantSlug)) {
       res.status(400).json({ error: "Ce QR code de table n'est plus valable : demandez-en un nouveau au restaurant." });
@@ -564,7 +568,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
 
-    const menuItems = await prisma.menuItem.findMany({
+    const found = await prisma.menuItem.findMany({
       where: { restaurantId: restaurant.id, available: true, id: { in: input.items.map((i) => i.menuItemId) } },
       select: {
         id: true,
@@ -578,6 +582,14 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         onSiteOnly: true,
       },
     });
+    // Table rangée dans une zone : plats retirés de cette zone refusés, prix de la zone (plat et variantes).
+    const rules = await zoneRules(prisma, table?.zoneId);
+    const notInZone = found.find((m) => rules.get(m.id)?.hidden);
+    if (notInZone) {
+      res.status(400).json({ error: `« ${notInZone.name} » n'est pas proposé à votre table${table?.zone?.name ? ` (${table.zone.name})` : ""} : retirez-le du panier.` });
+      return;
+    }
+    const menuItems = applyZone(found, rules);
     // Plat « sur place uniquement » : seul un client assis à table (QR code) peut le commander.
     const onSiteItem = table || (kiosk && input.kioskMode === "SUR_PLACE") ? undefined : menuItems.find((m) => m.onSiteOnly);
     if (onSiteItem) {
@@ -710,7 +722,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       tableNumber: table?.number ?? null,
       kioskNumber,
       address: table
-        ? tableAddress(table.number, restaurant.name)
+        ? tableAddress(table.number, restaurant.name, table.zone?.name)
         : kiosk
         ? kioskAddress(input.kioskMode, restaurant.name)
         : !delivery
@@ -821,13 +833,22 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
   // QR code d'une table : restaurant et numéro, pour ouvrir la carte en mode « sur place ».
   router.get("/tables/:token", async (req, res) => {
     const table = isTableToken(req.params.token)
-      ? await prisma.restaurantTable.findUnique({ where: { token: req.params.token }, select: { number: true, restaurant: { select: { slug: true, name: true, active: true, tableCallsEnabled: true } } } })
+      ? await prisma.restaurantTable.findUnique({
+          where: { token: req.params.token },
+          select: { number: true, zone: { select: { name: true } }, restaurant: { select: { slug: true, name: true, active: true, tableCallsEnabled: true } } },
+        })
       : null;
     if (!table || !table.restaurant.active) {
       res.status(404).json({ error: "Table introuvable" });
       return;
     }
-    res.json({ number: table.number, restaurant: { slug: table.restaurant.slug, name: table.restaurant.name }, calls: table.restaurant.tableCallsEnabled !== false });
+    res.json({
+      number: table.number,
+      // Zone de la table (ex. « Rooftop »), affichée sur la carte ; absente sans zone.
+      ...(table.zone?.name ? { zone: table.zone.name } : {}),
+      restaurant: { slug: table.restaurant.slug, name: table.restaurant.name },
+      calls: table.restaurant.tableCallsEnabled !== false,
+    });
   });
 
   // Borne de commande : restaurant de la borne, pour ouvrir la carte en mode borne.

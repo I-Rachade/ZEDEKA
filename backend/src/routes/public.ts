@@ -9,7 +9,7 @@ import { z } from "zod";
 import { foodDeliveryFee, PARCEL_ZONE_ID, priceGrid, timeSurcharge, pricingMode, zoneForPoint } from "../delivery.js";
 import { foodRoadKm, roadKmFrom } from "../roadDistance.js";
 import { availability, parseHours } from "../openingHours.js";
-import { foodDetails, formatFcfa, normalizeCode, priceOrder, whatsappMessage, whatsappUrl } from "../pricing.js";
+import { foodDetails, formatFcfa, normalizeCode, optionGroups, priceOrder, whatsappMessage, whatsappUrl } from "../pricing.js";
 import { fold } from "../customer.js";
 import { cuisinesOf } from "../cuisines.js";
 import { freeDeliveryCredits, isSponsored, plusActive, plusDiscount } from "../loyalty.js";
@@ -318,7 +318,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const tableToken = onSite && isTableToken(req.query.table) ? req.query.table : null;
     const seat = tableToken ? await prisma.restaurantTable.findUnique({ where: { token: tableToken }, select: { restaurantId: true, zoneId: true } }).catch(() => null) : null;
     const rules = await zoneRules(prisma, seat?.restaurantId === _id ? seat.zoneId : null).catch(() => new Map<string, ZoneRule>());
-    const menuItems = applyZone(onSite ? allItems : allItems.filter((m) => !m.onSiteOnly), rules);
+    // Choix du client : réponses disponibles dans values, épuisées dans off (grisées dans la fiche du plat).
+    const menuItems = applyZone(onSite ? allItems : allItems.filter((m) => !m.onSiteOnly), rules).map((m) => ({ ...m, options: optionGroups(m.options) }));
     const rating = stats?._count.restaurantRating ? { avg: Math.round((stats._avg.restaurantRating ?? 0) * 10) / 10, count: stats._count.restaurantRating } : null;
     // Prix barrés seulement pour qui peut avoir la remise (audit du 15 décembre 2026) : code épuisé, ou réservé aux
     // comptes (perCustomer) pour un visiteur sans compte. Lu à chaque visite, hors du cache de la carte.

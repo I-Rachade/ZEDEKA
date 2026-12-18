@@ -236,8 +236,34 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
   const [addonIds, setAddonIds] = useState(item.addons.map((a) => a.id).filter((id) => !addons.find((x) => x.id === id)?.allItems));
   // Questions sans prix : obligatoire ou facultative, une seule réponse ou plusieurs (au plus max, vide : sans limite).
   const [groups, setGroups] = useState(
-    (item.options ?? []).map((g) => ({ name: g.name, values: g.values.join(", "), optional: !!g.optional, multiple: !!g.multiple, max: g.max ? String(g.max) : "" })),
+    (item.options ?? []).map((g) => ({ name: g.name, values: g.values.join(", "), optional: !!g.optional, multiple: !!g.multiple, max: g.max ? String(g.max) : "", off: g.off ?? [] })),
   );
+  type Group = (typeof groups)[number];
+  const valuesOf = (g: Group) => [...new Set(g.values.split(",").map((v) => v.trim()).filter(Boolean))];
+  const saveChoices = (gs: Group[]) =>
+    run(async () => {
+      const options = gs
+        .filter((g) => g.name.trim())
+        .map((g) => {
+          const values = valuesOf(g);
+          return {
+            name: g.name.trim(),
+            values,
+            optional: g.optional,
+            multiple: g.multiple,
+            max: g.multiple && Number(g.max) > 0 ? Number(g.max) : null,
+            off: g.off.filter((v) => values.includes(v)),
+          };
+        });
+      await fetcher(`/items/${item.id}`, { method: "PATCH", body: { options } });
+      await reload();
+    });
+  // « Épuisé » sur une réponse (ex. plus de khom blanc) : enregistré tout de suite, comme le bouton Épuisé du plat.
+  const toggleOff = (i: number, v: string) => {
+    const next = groups.map((g, j) => (j === i ? { ...g, off: g.off.includes(v) ? g.off.filter((x) => x !== v) : [...g.off, v] } : g));
+    setGroups(next);
+    void saveChoices(next);
+  };
   // Règles de chaque rubrique de suppléments, gardées en texte pendant la saisie. Rangées en base comme avant :
   // obligatoire et un seul choix → requiredGroups ; le reste → choiceLimits (au moins, au plus).
   const [rules, setRules] = useState<Record<string, Rule>>(() => rulesOf(item));
@@ -329,31 +355,36 @@ function ItemOptions({ item, addons, run, reload, fetcher }: { item: AdminMenuIt
             <button type="button" onClick={() => setGroups((gs) => gs.filter((_, j) => j !== i))} className="px-2 text-red-700" aria-label={t("Supprimer le choix")}>
               ×
             </button>
+            {valuesOf(g).length > 0 && (
+              <div className="flex w-full flex-wrap items-center gap-1">
+                <span className="text-xs text-stone-500">{t("Touchez une réponse pour la mettre épuisée :")}</span>
+                {valuesOf(g).map((v) => {
+                  const off = g.off.includes(v);
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => toggleOff(i, v)}
+                      aria-pressed={off}
+                      className={`rounded-full border px-2 py-0.5 text-xs ${off ? "border-stone-300 bg-stone-200 text-stone-500 line-through" : "border-emerald-300 bg-emerald-50 text-emerald-800"}`}
+                    >
+                      {v} · {off ? t("Épuisé") : t("Disponible")}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ))}
         <div className="flex gap-2">
           {groups.length < 5 && (
-            <button type="button" onClick={() => setGroups((gs) => [...gs, { name: "", values: "", optional: false, multiple: false, max: "" }])} className={buttonGhost}>
+            <button type="button" onClick={() => setGroups((gs) => [...gs, { name: "", values: "", optional: false, multiple: false, max: "", off: [] }])} className={buttonGhost}>
               {t("+ Choix")}
             </button>
           )}
           <button
             type="button"
-            onClick={() =>
-              run(async () => {
-                const options = groups
-                  .filter((g) => g.name.trim())
-                  .map((g) => ({
-                    name: g.name.trim(),
-                    values: [...new Set(g.values.split(",").map((v) => v.trim()).filter(Boolean))],
-                    optional: g.optional,
-                    multiple: g.multiple,
-                    max: g.multiple && Number(g.max) > 0 ? Number(g.max) : null,
-                  }));
-                await fetcher(`/items/${item.id}`, { method: "PATCH", body: { options } });
-                await reload();
-              })
-            }
+            onClick={() => saveChoices(groups)}
             className={button}
           >
             {t("Enregistrer les choix")}

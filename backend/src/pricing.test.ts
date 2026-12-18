@@ -120,6 +120,14 @@ describe("priceOrder", () => {
     expect(() => priceOrder([{ menuItemId: "f", quantity: 1, variantId: "g", choices: ["Gombo", "Fort"] }], [fufu], 0)).toThrow("Choisissez « Sauce »");
   });
 
+  it("refuse une réponse épuisée et garde les autres", () => {
+    const khom = { id: "k", name: "Khom", price: 100, variants: [], addons: [], options: [{ name: "Type de khom", values: ["Khom rouge", "Khom blanc"], off: ["Khom blanc"] }], stock: null };
+    expect(() => priceOrder([{ menuItemId: "k", quantity: 1, choices: ["Khom blanc"] }], [khom], 0)).toThrow("« Khom blanc » est épuisé");
+    expect(priceOrder([{ menuItemId: "k", quantity: 1, choices: ["Khom rouge"] }], [khom], 0).lines[0].variantName).toBe("Type de khom : Khom rouge");
+    const none = { ...khom, options: [{ name: "Type de khom", values: ["Khom rouge", "Khom blanc"], off: ["Khom rouge", "Khom blanc"] }] };
+    expect(() => priceOrder([{ menuItemId: "k", quantity: 1, choices: [""] }], [none], 0)).toThrow("« Type de khom » est épuisé");
+  });
+
   it("accepte une question facultative laissée vide, et plusieurs réponses quand le restaurant le permet", () => {
     const burger = {
       id: "b",

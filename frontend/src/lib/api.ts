@@ -34,7 +34,8 @@ export type MenuItem = {
 };
 
 // optional : le client peut ne rien choisir ; multiple : plusieurs réponses, au plus max (absent : sans limite).
-export type OptionGroup = { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number };
+// off : réponses épuisées pour le moment, montrées grisées (values ne garde que les réponses disponibles).
+export type OptionGroup = { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number; off?: string[] };
 
 // Plusieurs réponses à une même question : envoyées dans une seule chaîne, séparées par des virgules.
 export const joinChoice = (values: string[]) => values.join(", ");

@@ -30,7 +30,8 @@ export default function ItemDialog({
   const groups = item.options ?? [];
   // Réponses par question ; plusieurs réponses : séparées par des virgules. Une seule réponse possible et obligatoire :
   // cochée d'office.
-  const [choices, setChoices] = useState<string[]>(groups.map((g) => (g.values.length === 1 && !g.optional ? g.values[0] : "")));
+  // Question obligatoire à un seul choix : la première réponse disponible est déjà cochée, le client la change d'un geste.
+  const [choices, setChoices] = useState<string[]>(groups.map((g) => (!g.optional && !g.multiple && g.values.length ? g.values[0] : "")));
   const toggleChoice = (gi: number, v: string) =>
     setChoices((cs) =>
       cs.map((c, j) => {
@@ -188,6 +189,13 @@ export default function ItemDialog({
                       </label>
                     );
                   })}
+                  {/* Réponses épuisées pour le moment : visibles, mais pas sélectionnables. */}
+                  {(g.off ?? []).map((v) => (
+                    <div key={`off-${v}`} className="flex min-h-11 items-center justify-between gap-2 px-4 py-3 text-[17px] text-stone-400">
+                      <span className="flex-1 line-through">{v}</span>
+                      <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[12px] font-semibold text-stone-600">{t("Épuisé")}</span>
+                    </div>
+                  ))}
                 </div>
               </fieldset>
             ))}
@@ -302,7 +310,9 @@ export default function ItemDialog({
                   : needsVariant
                     ? t("Choisissez une taille")
                     : missingChoice
-                      ? t("Choisissez : {name}", { name: missingChoice.name })
+                      ? missingChoice.values.length
+                        ? t("Choisissez : {name}", { name: missingChoice.name })
+                        : t("Épuisé")
                       : missingGroup
                         ? t("Choisissez : {name}", { name: missingGroup.name })
                         : shortGroup

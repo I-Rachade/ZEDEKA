@@ -198,6 +198,7 @@ const en: Record<string, string> = {
   "Rangez les suppléments par rubrique (ex. Boissons, Accompagnement, Fromage) : le client les voit groupés dans la fiche du plat. « Tous les plats » : proposé sur toute la carte (ex. les boissons). Sinon, cochez-le plat par plat dans « Options ». Touchez le carré à gauche pour ajouter une photo : elle s'affiche en petit à côté du supplément.": "Sort add-ons into sections (e.g. Drinks, Sides, Cheese): customers see them grouped on the dish page. “All dishes”: offered across the whole menu (e.g. drinks). Otherwise, tick it dish by dish under “Options”. Tap the square on the left to add a photo: it shows small next to the add-on.",
   "(tous les plats)": "(all dishes)",
   "Tous les plats": "All dishes",
+  "Touchez une réponse pour la mettre épuisée :": "Tap an answer to mark it sold out:",
   "Rubriques obligatoires": "Required sections",
   "(le client doit choisir un supplément de la rubrique, ex. Accompagnement)": "(the customer must pick one add-on from the section, e.g. Side)",
   "{name} : choix obligatoire": "{name}: required choice",

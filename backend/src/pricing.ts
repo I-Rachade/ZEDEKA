@@ -5,9 +5,11 @@ export type CartLine = { menuItemId: string; quantity: number; variantId?: strin
 
 // optional : le client peut ne rien choisir (absent : obligatoire, comme avant).
 // multiple : le client peut cocher plusieurs réponses (absent : un seul choix) ; max : au plus tant de réponses.
-export type OptionGroup = { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number };
+// off : réponses épuisées pour le moment (ex. plus de khom blanc), retirées de values par optionGroups.
+export type OptionGroup = { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number; off?: string[] };
 
 // Groupes de choix d'un plat, tels que gardés en base (JSON) : on ignore ce qui n'a pas la bonne forme.
+// values ne garde que les réponses disponibles ; les réponses épuisées passent dans off (montrées grisées au client).
 export function optionGroups(raw: unknown): OptionGroup[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((g) => {
@@ -15,13 +17,17 @@ export function optionGroups(raw: unknown): OptionGroup[] {
     const o = g as Record<string, unknown>;
     if (typeof o.name !== "string" || !Array.isArray(o.values)) return [];
     const max = o.multiple === true && typeof o.max === "number" && o.max >= 1 ? Math.floor(o.max) : undefined;
+    const all = o.values.filter((v): v is string => typeof v === "string");
+    const offList = Array.isArray(o.off) ? o.off.filter((v): v is string => typeof v === "string") : [];
+    const off = all.filter((v) => offList.includes(v));
     return [
       {
         name: o.name,
-        values: o.values.filter((v): v is string => typeof v === "string"),
+        values: all.filter((v) => !off.includes(v)),
         ...(o.optional === true ? { optional: true } : {}),
         ...(o.multiple === true ? { multiple: true } : {}),
         ...(max ? { max } : {}),
+        ...(off.length ? { off } : {}),
       },
     ];
   });
@@ -44,7 +50,11 @@ export function checkChoice(g: OptionGroup, raw: string | undefined | null): str
 
 // Message à montrer quand checkChoice refuse les réponses.
 export function choiceError(g: OptionGroup, raw: string | undefined | null, itemName: string): string {
-  const n = splitChoice(raw).length;
+  const picked = splitChoice(raw);
+  const n = picked.length;
+  const gone = picked.find((v) => g.off?.includes(v));
+  if (gone) return `« ${gone} » est épuisé pour « ${itemName} »`;
+  if (!g.optional && g.values.length === 0) return `« ${g.name} » est épuisé pour « ${itemName} »`;
   if (n > 1 && !g.multiple) return `Un seul choix « ${g.name} » pour « ${itemName} »`;
   if (g.max && n > g.max) return `Au plus ${g.max} « ${g.name} » pour « ${itemName} »`;
   return `Choisissez « ${g.name} » pour « ${itemName} »`;

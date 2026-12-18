@@ -111,6 +111,8 @@ export const menuItemInput = z.object({
           optional: z.boolean().optional(),
           multiple: z.boolean().optional(),
           max: z.number().int().min(1).max(12).nullish(),
+          // Réponses épuisées pour le moment : gardées dans la liste, mais le client ne peut pas les choisir.
+          off: z.array(z.string().trim().max(40)).max(12).optional(),
         })
         // Une question obligatoire à un seul choix et une seule réponse ne demande rien au client.
         .refine((g) => g.values.length >= 2 || g.optional || g.multiple, "Un choix obligatoire propose au moins 2 réponses")
@@ -120,6 +122,7 @@ export const menuItemInput = z.object({
           ...(g.optional ? { optional: true } : {}),
           ...(g.multiple ? { multiple: true } : {}),
           ...(g.multiple && g.max && g.max < g.values.length ? { max: g.max } : {}),
+          ...(g.off?.some((v) => g.values.includes(v)) ? { off: g.values.filter((v) => g.off!.includes(v)) } : {}),
         })),
     )
     .max(5, "5 choix au maximum")

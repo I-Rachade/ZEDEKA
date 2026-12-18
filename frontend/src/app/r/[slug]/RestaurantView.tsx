@@ -175,7 +175,8 @@ export default function RestaurantView({
       (item.requiredGroups ?? []).some((r) => item.addons.some((a) => a.group?.trim() === r)) ||
       (item.choiceLimits ?? []).some((l) => l.min > 0 && item.addons.some((a) => a.group?.trim() === l.group)) ||
       !!item.unitName;
-    if (soldOut(item) || mustPick || groups.some((g) => g.values.length > 1)) return setOpened(item);
+    // Une seule réponse encore disponible : prise d'office ; aucune (toutes épuisées) : la fiche le montre.
+    if (soldOut(item) || mustPick || groups.some((g) => g.values.length !== 1)) return setOpened(item);
     const variant = item.variants.length ? item.variants.reduce((a, v) => (v.price < a.price ? v : a)) : undefined;
     const label = variant && item.variants.length > 1 ? `${item.name} (${variant.name})` : item.name;
     if (cart.add(item, variant?.id, [], 1, groups.map((g) => g.values[0]))) {

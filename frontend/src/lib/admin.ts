@@ -317,7 +317,7 @@ export type AdminMenuItem = {
   price: number;
   imageUrl: string | null;
   imageUrls?: string[];
-  options?: { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number }[];
+  options?: { name: string; values: string[]; optional?: boolean; multiple?: boolean; max?: number; off?: string[] }[];
   requiredGroups?: string[]; // rubriques de suppléments où le client doit en choisir un
   choiceLimits?: { group: string; min: number; max: number | null }[]; // nombre de choix par rubrique
   unitName?: string | null; // plat à composer : pièce choisie en nombre (ex. « boule »)

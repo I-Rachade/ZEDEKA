@@ -17,6 +17,11 @@ describe("journal des erreurs", () => {
     expect(cleanMessage("Échec https://api.exemple.tg/x?token=abc envoi à ama@exemple.tg")).toBe("Échec <lien> envoi à <e-mail>");
     expect(cleanMessage("Client cm1x2y3z4abcdefghijk absent")).toBe("Client <id> absent");
     expect(cleanMessage("")).toBe("Erreur sans message");
+    // Le numéro d'une erreur React minifiée est gardé ; les autres chiffres restent masqués.
+    expect(
+      cleanMessage(new Error("Minified React error #418; visit https://react.dev/errors/418?args[]=22890112233 for the full message")),
+    ).toBe("Minified React error #418; visit <lien> for the full message");
+    expect(cleanMessage("Minified React error #31 pour +22890112233")).toBe("Minified React error #31 pour +#");
     expect(cleanMessage("trop long ".repeat(40))).toHaveLength(160);
   });
 

@@ -22,9 +22,12 @@ const COLUMNS = ["bucket", "fingerprint", "source", "route", "status", "message"
 const ROWS_PER_STATEMENT = Math.floor(100 / COLUMNS.length);
 
 // Message lisible et sans donnée personnelle : liens, adresses e-mail, nombres (téléphones, montants, ids) et longs
-// identifiants remplacés, espaces resserrés.
+// identifiants remplacés, espaces resserrés. Seule exception : le numéro d'une erreur React minifiée (« Minified React
+// error #418 »), qui n'est pas une donnée personnelle et dit seul ce qui a cassé.
+const REACT_ERROR = /Minified React error #(\d{1,4})\b/;
 export function cleanMessage(raw: unknown): string {
   const text = raw instanceof Error ? raw.message || raw.name : typeof raw === "string" ? raw : String(raw ?? "");
+  const reactCode = REACT_ERROR.exec(text)?.[1];
   const cleaned = text
     .slice(0, 2000)
     .replace(/https?:\/\/\S+/gi, "<lien>")
@@ -32,7 +35,8 @@ export function cleanMessage(raw: unknown): string {
     .replace(/\b[0-9a-z]{20,}\b/gi, "<id>")
     .replace(/\d+/g, "#")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace("Minified React error ##", reactCode ? `Minified React error #${reactCode}` : "Minified React error ##");
   return (cleaned || "Erreur sans message").slice(0, MESSAGE_MAX);
 }
 

@@ -15,7 +15,7 @@
 import { Router, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { firstError } from "./util.js";
+import { effectiveCommissionRate, firstError, MIN_COMMISSION_RATE } from "./util.js";
 import { normalizePhone } from "./customer.js";
 import { checkChoice, choiceError, joinChoice, optionGroups, requiredGroupsOf } from "./pricing.js";
 import type { CatRestaurant, FoodLine, LiveCartFound } from "./whatsappFood.js";
@@ -37,8 +37,10 @@ export const liveTermsOf = (r: { liveFeeMode: string; liveCommissionRate: number
   monthlyFee: r.liveMonthlyFee,
 });
 
-// Commission prélevée sur une commande venue d'un panier de live : rien en forfait mensuel.
-export const liveCommission = (terms: LiveTerms, subtotal: number) => (terms.mode === "FIXED" ? 0 : Math.round((subtotal * terms.commissionRate) / 100));
+// Commission prélevée sur une commande venue d'un panier de live. Forfait mensuel : la commission obligatoire de 5 %
+// s'ajoute au forfait (décision du 22 décembre 2026, src/util.ts).
+export const liveCommission = (terms: LiveTerms, subtotal: number) =>
+  Math.round((subtotal * (terms.mode === "FIXED" ? MIN_COMMISSION_RATE : effectiveCommissionRate(terms.commissionRate))) / 100);
 
 // Forfaits mensuels du live (tarif FIXED, module ouvert) des restaurants et des boutiques : jamais prélevés sur les
 // ventes, donc listés à facturer avec les abonnements (Comptabilité, audit du 15 décembre 2026).

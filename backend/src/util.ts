@@ -74,11 +74,27 @@ export class DuplicateOrderError extends Error {
   }
 }
 
+// Commission obligatoire (décision de Rachade du 22 décembre 2026) : chaque restaurant et chaque marchand paie au
+// moins 5 % du prix des plats ou des articles, abonnés compris, sur toutes ses commandes (livraison, retrait, sur
+// place, comptoir, live, boutique, colis contre-remboursement). Un taux réglé plus haut reste appliqué.
+export const MIN_COMMISSION_RATE = 5;
+export const minCommission = (subtotal: number) => Math.round((Math.max(0, subtotal) * MIN_COMMISSION_RATE) / 100);
+// Taux appliqué pour un taux réglé (anciens commerces à 0 % compris).
+export const effectiveCommissionRate = (rate: number | null | undefined) => Math.max(rate ?? 0, MIN_COMMISSION_RATE);
+
+// Commission d'une commande d'un restaurant ou d'un marchand : jamais sous le minimum. Commande d'un particulier
+// (colis sans marchand, course) : inchangée.
+export function withMinCommission<T extends { restaurantId?: string | null; merchantId?: string | null; subtotal: number; commission?: number }>(data: T): T {
+  if (!data.restaurantId && !data.merchantId) return data;
+  return { ...data, commission: Math.max(data.commission ?? 0, minCommission(data.subtotal)) };
+}
+
 // Le code peut (très rarement) entrer en collision : on réessaie.
 export async function createOrderWithCode(
   prisma: PrismaClient,
-  data: Omit<Prisma.OrderUncheckedCreateInput, "code">,
+  input: Omit<Prisma.OrderUncheckedCreateInput, "code">,
 ) {
+  const data = withMinCommission(input);
   for (let attempt = 0; ; attempt++) {
     try {
       return await prisma.order.create({ data: { ...data, code: orderCode() } });

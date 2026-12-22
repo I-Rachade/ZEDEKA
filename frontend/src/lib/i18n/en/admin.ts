@@ -1,6 +1,6 @@
 const en: Record<string, string> = {
   "Abonnement Pro (FCFA)": "Pro subscription (FCFA)",
-  "Palier Pro : sans commission, livreur salarié dédié au service du midi. Appliqué quand l'équipe passe un commerce en Pro dans sa fiche.": "Pro tier: no commission, a salaried rider dedicated to the lunch service. Applied when the team switches a business to Pro in its record.",
+  "Palier Pro : commission minimum de 5 %, livreur salarié dédié au service du midi. Appliqué quand l'équipe passe un commerce en Pro dans sa fiche.": "Pro tier: 5% minimum commission, a salaried rider dedicated to the lunch service. Applied when the team switches a business to Pro in its record.",
   "Palier Pro conseillé au-delà de (commandes livrées par mois)": "Pro tier advised above (delivered orders per month)",
   "Un commerce Standard qui dépasse ce nombre ce mois-ci est signalé « Pro conseillé » dans la liste. 0 pour ne rien signaler.": "A Standard business above this number this month is flagged \"Pro advised\" in the list. 0 to flag nothing.",
   "Tarif boutique : après (colis du mois)": "Shop rate: after (parcels this month)",
@@ -10,7 +10,7 @@ const en: Record<string, string> = {
   "Palier": "Tier",
   "Abonnement Standard (FCFA)": "Standard subscription (FCFA)",
   "Free, livraisons à la course": "Free, deliveries paid per trip",
-  "Free : 0 F, sans commission ; chaque livraison est une course demandée au numéro Zedeka.": "Free: 0 F, no commission; each delivery is a trip requested on the Zedeka number.",
+  "Free : 0 F d'abonnement, commission minimum 5 % ; chaque livraison est une course demandée au numéro Zedeka.": "Free: 0 F subscription, 5% minimum commission; each delivery is a trip requested on the Zedeka number.",
   "Pro conseillé": "Pro advised",
   "{n} commandes livrées ce mois (seuil Standard : {limit})": "{n} orders delivered this month (Standard limit: {limit})",
   "Changer de palier applique son prix : {essentiel}/mois en Standard, {pro}/mois en Pro.": "Changing tier applies its price: {essentiel}/month for Standard, {pro}/month for Pro.",

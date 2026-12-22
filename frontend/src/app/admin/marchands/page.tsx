@@ -83,7 +83,7 @@ export default function MerchantsAdminPage() {
     }
   }
   const liveLabel = (m: MerchantRow) =>
-    !m.liveEnabled ? t("Non") : m.liveFeeMode === "FIXED" ? `${m.liveMonthlyFee != null ? fcfa(m.liveMonthlyFee) : "–"} / ${t("mois")}` : `${m.liveCommissionRate} %`;
+    !m.liveEnabled ? t("Non") : m.liveFeeMode === "FIXED" ? `${m.liveMonthlyFee != null ? fcfa(m.liveMonthlyFee) : "–"} / ${t("mois")}` : `${Math.max(m.liveCommissionRate, 5)} %`;
 
   return (
     <div>
@@ -142,7 +142,7 @@ export default function MerchantsAdminPage() {
             <div className="grid grid-cols-2 gap-2">
               <label>
                 {t("Commission (%)")}
-                <input name="liveCommissionRate" type="number" min={0} max={50} defaultValue={liveEdit.liveCommissionRate} className={input} />
+                <input name="liveCommissionRate" type="number" min={5} max={50} defaultValue={Math.max(liveEdit.liveCommissionRate, 5)} className={input} />
               </label>
               <label>
                 {t("Forfait (F / mois)")}

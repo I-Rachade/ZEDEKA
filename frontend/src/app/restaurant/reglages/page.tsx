@@ -126,7 +126,7 @@ export default function RestaurantSettingsPage() {
         </div>
         {!owner && <p className="mt-2 text-xs text-stone-500">{t("Le numéro, l'adresse et le logo sont réservés au gérant.")}</p>}
         <p className="mt-2 text-xs text-stone-500">
-          {t("Commission Zedeka : {rate} % · Zone : {zone} · Page client : /r/{slug}", { rate: data.commissionRate ?? 0, zone: data.zone?.name ?? t("non définie"), slug: data.slug })}
+          {t("Commission Zedeka : {rate} % · Zone : {zone} · Page client : /r/{slug}", { rate: Math.max(data.commissionRate ?? 0, 5), zone: data.zone?.name ?? t("non définie"), slug: data.slug })}
         </p>
       </Card>
 

@@ -173,7 +173,7 @@ export function CommerceKindFields({
           <input
             name="liveCommissionRate"
             type="number"
-            min={0}
+            min={5}
             max={50}
             defaultValue={initial?.liveCommissionRate ?? 10}
             className={input}
@@ -226,7 +226,7 @@ export function pricing(r: AdminRestaurant, t: T) {
     r.plan === "FREE" && t("Free, livraisons à la course"),
     r.subscriptionFee !== null && t("abonnement {amount}/mois", { amount: fcfa(r.subscriptionFee) }),
     r.proAdvised && t("Pro conseillé"),
-    (r.commissionRate > 0 || r.subscriptionFee === null) && t("commission {rate} %", { rate: r.commissionRate }),
+    t("commission {rate} %", { rate: Math.max(r.commissionRate, 5) }),
   ];
   return parts.filter(Boolean).join(" · ");
 }

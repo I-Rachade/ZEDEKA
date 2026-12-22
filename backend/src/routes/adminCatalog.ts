@@ -14,7 +14,7 @@ import { depositBalance } from "../deposit.js";
 import { formatFcfa } from "../pricing.js";
 import { openingHoursInput } from "../openingHours.js";
 import { issueRestaurantLink, restaurantLocationLink, restaurantLocationState } from "../locationRequest.js";
-import { getSettings, optionalEmail, phone, webUrl } from "../util.js";
+import { getSettings, MIN_COMMISSION_RATE, optionalEmail, phone, webUrl } from "../util.js";
 import { payoutPhoneInput } from "../customer.js";
 import { HttpError, write } from "./adminWrite.js";
 import { invalidateServices } from "../services.js";
@@ -38,7 +38,9 @@ const restaurantInput = z.object({
   address: z.string().trim().min(2),
   // Numéro mobile money pour les reversements des relevés.
   payoutPhone: payoutPhoneInput.default(null),
-  commissionRate: z.number().int().min(0).max(50).default(0), // abonnement fixe par défaut, sans commission
+  // Taux réglé. Toute commande paie au moins 5 % (commission obligatoire du 22 décembre 2026, src/util.ts), même si
+  // un ancien commerce garde ici un taux plus bas.
+  commissionRate: z.number().int().min(0).max(50).default(MIN_COMMISSION_RATE),
   subscriptionFee: z.number().int().min(0).max(1_000_000).nullable().optional(),
   // Palier d'abonnement : en changer applique son prix des réglages (sauf prix saisi à la main).
   plan: z.enum(PLANS).default("ESSENTIEL"),
@@ -86,7 +88,10 @@ export const bannerInput = z.object({
 
 // Création : la position est obligatoire. L'admin la place sur la carte, ou la demande au gérant par un lien ;
 // dans ce cas le restaurant reste masqué aux clients jusqu'à ce qu'elle arrive.
-const newRestaurantInput = restaurantInput.extend({ requestLocation: z.boolean().default(false) });
+const newRestaurantInput = restaurantInput.extend({
+  requestLocation: z.boolean().default(false),
+  commissionRate: z.number().int().min(MIN_COMMISSION_RATE, `Commission minimum : ${MIN_COMMISSION_RATE} %`).max(50).default(MIN_COMMISSION_RATE),
+});
 
 const NO_POSITION = "Placez le restaurant sur la carte, ou demandez sa position au gérant.";
 const HIDDEN_WITHOUT_POSITION = "Le restaurant n'a pas encore de position : placez-le sur la carte avant de le rendre visible.";

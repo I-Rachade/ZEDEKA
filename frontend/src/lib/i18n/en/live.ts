@@ -7,7 +7,7 @@ const en: Record<string, string> = {
   "Commission sur les ventes du live": "Commission on live sales",
   "Forfait mensuel": "Monthly flat fee",
   "Forfait (F / mois)": "Flat fee (F / month)",
-  "Tarif : forfait de {fee} par mois.": "Fee: flat {fee} per month.",
+  "Tarif : forfait de {fee} par mois, plus 5 % des ventes commandées via le live.": "Fee: flat {fee} per month, plus 5% of sales ordered through the live.",
   "Tarif : {rate} % des ventes commandées via le live.": "Fee: {rate}% of sales ordered through the live.",
   "Terminer le live": "End the live",
   "Lancer un live": "Start a live",

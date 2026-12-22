@@ -7,7 +7,7 @@ import { availability } from "./openingHours.js";
 import { formatFcfa, priceOrder, type CartLine } from "./pricing.js";
 import { withShopAddons } from "./menuRelations.js";
 import { OutOfStock, takeStock } from "./stock.js";
-import { createOrderWithCode, getSettings } from "./util.js";
+import { createOrderWithCode, effectiveCommissionRate, getSettings } from "./util.js";
 import { billingError } from "./companies.js";
 
 // Repas planifiés : le client commande à l'avance pour une heure donnée (ONCE, jusqu'à 7 jours), ou prend une
@@ -262,7 +262,7 @@ export async function placeFoodOrder(prisma: PrismaClient, notifier: Notifier, i
     subtotal: priced.subtotal,
     deliveryFee: priced.deliveryFee,
     total: priced.total,
-    commission: Math.round((priced.subtotal * restaurant.commissionRate) / 100),
+    commission: Math.round((priced.subtotal * effectiveCommissionRate(restaurant.commissionRate)) / 100),
     items: { create: priced.lines },
   }).catch(async (e) => {
     await restore();

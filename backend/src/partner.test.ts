@@ -44,10 +44,12 @@ describe("planOrderEdit", () => {
 describe("scaledCommission (audit du 15 décembre 2026)", () => {
   it("suit le nouveau sous-total en proportion, arrondie", () => {
     expect(scaledCommission(1000, 10000, 7000)).toBe(700);
-    expect(scaledCommission(333, 10000, 5000)).toBe(167);
+    expect(scaledCommission(1500, 10000, 5000)).toBe(750);
   });
-  it("une commande sans commission (comptoir, borne, table, live) reste à 0", () => {
-    expect(scaledCommission(0, 10000, 7000)).toBe(0);
-    expect(scaledCommission(500, 0, 7000)).toBe(0);
+  it("jamais sous la commission obligatoire de 5 % (22 décembre 2026)", () => {
+    expect(scaledCommission(333, 10000, 5000)).toBe(250);
+    expect(scaledCommission(0, 10000, 7000)).toBe(350);
+    expect(scaledCommission(500, 0, 7000)).toBe(350);
+    expect(scaledCommission(500, 10000, 0)).toBe(0);
   });
 });

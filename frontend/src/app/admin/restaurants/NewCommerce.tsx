@@ -89,7 +89,7 @@ export function NewCommerce({ kind, onClose }: { kind: CommerceKind; onClose: ()
         <input name="address" required placeholder={t("Quartier, Lomé")} className={input} />
         <label className="flex items-center gap-2 text-sm">
           {t("Commission (%)")}
-          <input name="commissionRate" type="number" min={0} max={50} defaultValue={0} className={`${input} w-20`} />
+          <input name="commissionRate" type="number" min={5} max={50} defaultValue={5} className={`${input} w-20`} />
         </label>
         <label className="flex items-center gap-2 text-sm">
           {t("Abonnement (FCFA/mois)")}

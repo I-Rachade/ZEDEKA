@@ -1,20 +1,35 @@
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PrismaBetterSQLite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "@prisma/client";
+import Database from "better-sqlite3";
 
-// Base SQLite en mémoire avec TOUTES les migrations (dossier migrations/), pour les tests où l'argent est en jeu :
+// Base SQLite avec TOUTES les migrations (dossier migrations/), pour les tests où l'argent est en jeu :
 // les déclencheurs et contraintes de la base comptent autant que le code (PORTEFEUILLE.md §5). Réservé aux tests.
+// Les migrations sont jouées une seule fois par fichier de test ; chaque test reçoit une copie neuve de cette base.
+// Rejouer les 120 migrations à chaque test dépassait le délai de 10 s sur la machine de build de Cloudflare.
 const DIR = new URL("../../migrations/", import.meta.url);
 
-export async function realDb(): Promise<PrismaClient> {
-  const file = `file:memdb${randomUUID().replaceAll("-", "")}?mode=memory&cache=shared`;
-  const prisma = new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: file }) });
+let template: Buffer | undefined;
+
+function migratedTemplate(): Buffer {
+  if (template) return template;
+  const db = new Database(":memory:");
   for (const name of readdirSync(DIR).filter((f) => f.endsWith(".sql")).sort()) {
-    const sql = readFileSync(new URL(name, DIR), "utf8");
-    for (const stmt of splitSql(sql)) await prisma.$executeRawUnsafe(stmt);
+    for (const stmt of splitSql(readFileSync(new URL(name, DIR), "utf8"))) db.exec(stmt);
   }
-  return prisma;
+  const bytes = db.serialize();
+  db.close();
+  template = bytes;
+  return bytes;
+}
+
+export async function realDb(): Promise<PrismaClient> {
+  const path = join(tmpdir(), `zedeka-test-${randomUUID()}.db`);
+  writeFileSync(path, migratedTemplate());
+  return new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: `file:${path}` }) });
 }
 
 // Découpe un fichier de migration en instructions, sans couper le corps d'un déclencheur (BEGIN … END;).

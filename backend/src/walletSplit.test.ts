@@ -45,6 +45,17 @@ describe("part du restaurant", () => {
     expect(shareOf({ total: 500, deliveryFee: 500, extraFee: 0, commission: 250 }, 500)).toBe(0);
   });
 
+  it("livraison offerte par Zedeka (Zedeka+, parrainage, points) : la part du restaurant ne baisse pas", () => {
+    const base = { total: 5000, deliveryFee: 500, extraFee: 0, commission: 250, discount: 500 };
+    expect(shareOf({ ...base, plusApplied: true }, 5000)).toBe(4750);
+    expect(shareOf({ ...base, referralCredit: true }, 5000)).toBe(4750);
+    expect(shareOf({ ...base, loyaltyRedeemed: 300 }, 5000)).toBe(4750);
+    // Zedeka+ partiel : seule la part offerte de la livraison est rendue au restaurant.
+    expect(shareOf({ ...base, total: 5250, discount: 250, plusApplied: true }, 5250)).toBe(4750);
+    // Code promo (même payé par Zedeka) : toujours à la charge du restaurant.
+    expect(shareOf({ ...base }, 5000)).toBe(4250);
+  });
+
   it("créditée au paiement mais bloquée, sortie des relevés", async () => {
     const o = await foodOrder("o1", { subtotal: 5000, deliveryFee: 500, commission: 250 });
     await pay(o);

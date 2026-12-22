@@ -24,6 +24,10 @@ type SplitOrder = {
   deliveryFee: number;
   extraFee: number;
   commission: number;
+  discount: number;
+  referralCredit: boolean;
+  plusApplied: boolean;
+  loyaltyRedeemed: number;
   restaurantId: string | null;
   merchantId: string | null;
   walletSplitAt: Date | null;
@@ -37,6 +41,10 @@ const SPLIT_SELECT = {
   deliveryFee: true,
   extraFee: true,
   commission: true,
+  discount: true,
+  referralCredit: true,
+  plusApplied: true,
+  loyaltyRedeemed: true,
   restaurantId: true,
   merchantId: true,
   walletSplitAt: true,
@@ -62,8 +70,17 @@ export function ownerOf(o: { restaurantId: string | null; merchantId: string | n
 }
 
 // Part du pro : jamais plus que ce que le client a payé avec son solde (moins ce qui lui a été rendu), jamais négative.
-export function shareOf(o: Pick<SplitOrder, "total" | "deliveryFee" | "extraFee" | "commission">, paidNet: number) {
-  return Math.max(0, Math.min(o.total, paidNet) - o.deliveryFee - o.extraFee - o.commission);
+type ShareInput = Pick<SplitOrder, "total" | "deliveryFee" | "extraFee" | "commission"> &
+  Partial<Pick<SplitOrder, "discount" | "referralCredit" | "plusApplied" | "loyaltyRedeemed">>;
+
+// Livraison offerte par Zedeka (Zedeka+, parrainage, points de fidélité) : payée par Zedeka, elle ne baisse pas la part
+// du restaurant (décision du 22 décembre 2026). Les codes promo, eux, restent à la charge du restaurant.
+export function zedekaDeliveryGift(o: ShareInput) {
+  return o.referralCredit || o.plusApplied || (o.loyaltyRedeemed ?? 0) > 0 ? Math.min(o.discount ?? 0, o.deliveryFee) : 0;
+}
+
+export function shareOf(o: ShareInput, paidNet: number) {
+  return Math.max(0, Math.min(o.total, paidNet) + zedekaDeliveryGift(o) - o.deliveryFee - o.extraFee - o.commission);
 }
 
 async function paidNetOf(prisma: PrismaClient, orderId: string) {

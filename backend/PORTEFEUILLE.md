@@ -21,7 +21,7 @@ Le code est coupé par défaut (`walletEnabled`, `walletSplitEnabled`) : rien n'
 |---|---|---|
 | 1 | Quand le restaurant ou le marchand touche sa part | Créditée au paiement, **retirable après la livraison** |
 | 2 | Comment il retire | Bouton **« Retirer »** dans son appli |
-| 3 | Calcul de sa part | **Montant payé − livraison − commission** (les remises, y compris les promos Zedeka, sont à sa charge) |
+| 3 | Calcul de sa part | **Montant payé − livraison − commission** (les codes promo, même de Zedeka, sont à sa charge ; une livraison offerte par Zedeka ne baisse pas sa part, décision du 22 déc. 2026) |
 | 4 | Frais SEMOA (3,5 % par recharge) | **Payés par Zedeka** : le client reçoit tout ce qu'il a payé |
 | 5 | Quels marchands | **Tous** : boutiques en ligne, ventes en live, et colis contre-remboursement |
 | 6 | Livreurs | **Oui**, leurs gains vont sur un solde |
@@ -169,9 +169,10 @@ restaurant ou du marchand (décision n° 3).
 En pratique : part = total payé − livraison − frais en plus (colis) − commission, jamais plus que ce que le client a
 réellement payé avec son solde (moins ce qui lui a été rendu), jamais négative. Si elle est nulle, rien n'est crédité.
 
-**À confirmer par la direction** : une livraison offerte par Zedeka (Zedeka+, parrainage, points de fidélité) entre
-dans la remise. Avec la règle n° 3 telle qu'écrite, elle baisse aussi la part du restaurant. Le réglage reste coupé
-tant que ce point n'est pas validé.
+**Livraison offerte par Zedeka** (Zedeka+, parrainage, points de fidélité) : c'est Zedeka qui la paie, elle ne baisse
+pas la part du restaurant (décision du 22 décembre 2026). Exemple : plats 5 000 F, livraison 500 F offerte, commission
+250 F. Le client paie 5 000 F ; part du restaurant : 5 000 + 500 − 500 − 250 = **4 750 F**. Les codes promo restent à la
+charge du restaurant.
 
 Une commande créditée ainsi porte `walletSplitAt` : elle sort des relevés des restaurants et des reversements de colis
 (jamais payée deux fois). Ordre des écritures : la commande est d'abord marquée, puis le solde crédité ; le rattrapage

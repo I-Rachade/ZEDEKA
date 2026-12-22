@@ -73,7 +73,7 @@ describe("borne de commande", () => {
     await request(app).get("/api/borne/n-importe-quoi").expect(404);
   });
 
-  it("à emporter, sans prénom ni numéro : payé au comptoir, numéro d'appel, ni minimum ni commission", async () => {
+  it("à emporter, sans prénom ni numéro : payé au comptoir, numéro d'appel, sans minimum, commission obligatoire de 5 %", async () => {
     const { app, state } = db(6);
     const res = await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN }).expect(201);
     expect(res.body).toMatchObject({ total: 2000, kioskNumber: 7 });
@@ -86,7 +86,7 @@ describe("borne de commande", () => {
       customerPhone: "",
       customerId: null,
       deliveryFee: 0,
-      commission: 0,
+      commission: 100, // commission obligatoire de 5 % (22 décembre 2026)
       address: "Borne, à emporter chez Chez Ama",
     });
   });

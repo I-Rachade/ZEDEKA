@@ -7,11 +7,11 @@ const shots = (name: string) => `test-results/restaurants-boutiques/${name}.png`
 test("restaurants et boutiques sont sur deux pages séparées", async ({ actor, admin }) => {
   const id = Date.now().toString(36);
   const resto = await admin.post<{ id: string }>("/admin/restaurants", {
-    name: `Maquis Séparé ${id}`, slug: `maquis-separe-${id}`, phone: "90112201", address: "Bè, Lomé", commissionRate: 0,
+    name: `Maquis Séparé ${id}`, slug: `maquis-separe-${id}`, phone: "90112201", address: "Bè, Lomé", commissionRate: 5,
     kind: "RESTAURANT", latitude: 6.13, longitude: 1.22,
   });
   const shop = await admin.post<{ id: string }>("/admin/restaurants", {
-    name: `Boutique Séparée ${id}`, slug: `boutique-separee-${id}`, phone: "90112202", address: "Tokoin, Lomé", commissionRate: 0,
+    name: `Boutique Séparée ${id}`, slug: `boutique-separee-${id}`, phone: "90112202", address: "Tokoin, Lomé", commissionRate: 5,
     kind: "SHOP", shopCategory: "mode", latitude: 6.14, longitude: 1.21,
   });
   expect(resto.id && shop.id).toBeTruthy();

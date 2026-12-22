@@ -297,7 +297,7 @@ const EN: Record<string, string> = {
 
   // Formule partenaire (page « Devenir partenaire »)
   Abonnement: "Subscription",
-  "Un prix fixe chaque mois, aucune commission sur vos ventes.": "A fixed price each month, no commission on your sales.",
+  "Un prix fixe chaque mois, et 5 % de commission sur vos ventes.": "A fixed price each month, and 5% commission on your sales.",
   "Page commerce et QR code": "Business page and QR code",
   "Commandes reçues sur votre espace partenaire": "Orders received in your partner area",
   "Livraison par les livreurs Zedeka": "Delivery by Zedeka drivers",

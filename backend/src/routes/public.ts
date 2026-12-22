@@ -14,7 +14,7 @@ import { fold } from "../customer.js";
 import { cuisinesOf } from "../cuisines.js";
 import { freeDeliveryCredits, isSponsored, plusActive, plusDiscount } from "../loyalty.js";
 import { livePromoWhere, normalizeCode as normalizePromoCode, promoDiscount, promoLabel, promoUses } from "../promo.js";
-import { createOrderWithCode, DuplicateOrderError, firstError, getSettings, phone, zedekaWhatsapp } from "../util.js";
+import { createOrderWithCode, DuplicateOrderError, effectiveCommissionRate, firstError, getSettings, phone, zedekaWhatsapp } from "../util.js";
 import { OutOfStock, restoreOrderStock, takeStock } from "../stock.js";
 import { linkedCustomerId } from "./customer.js";
 import { priceParcel } from "../parcel.js";
@@ -746,8 +746,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       referralCredit,
       plusApplied,
       loyaltyRedeemed,
-      // Sur place : pas de commission, le restaurant paie déjà son abonnement mensuel.
-      commission: onSite ? 0 : live ? liveCommission(live.terms, priced.subtotal) : Math.round((priced.subtotal * restaurant.commissionRate) / 100),
+      // Sur place : commission obligatoire de 5 % seulement (décision du 22 décembre 2026), posée à la création.
+      commission: onSite ? 0 : live ? liveCommission(live.terms, priced.subtotal) : Math.round((priced.subtotal * effectiveCommissionRate(restaurant.commissionRate)) / 100),
       items: { create: priced.lines },
     }).catch(async (e) => {
       await restoreStock();

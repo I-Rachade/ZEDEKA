@@ -3,21 +3,21 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { RESTAURANT_SECRETS } from "../pin.js";
 import { HttpError, write } from "./adminWrite.js";
-import { getSettings } from "../util.js";
+import { getSettings, MIN_COMMISSION_RATE } from "../util.js";
 import type { FileStore } from "../storage.js";
 
 // Admin : examen des candidatures partenaires reçues avant la fermeture de l'inscription en ligne.
 // Les nouveaux commerces sont créés directement par l'admin (Restaurants) ; la validation d'une ancienne
 // candidature crée encore le restaurant avec l'accès du gérant.
 
-// Formule unique : un abonnement mensuel fixe, sans commission sur les commandes.
+// Formule unique : un abonnement mensuel fixe, plus la commission obligatoire de 5 % (22 décembre 2026).
 // Le prix se règle dans l'admin (Réglages > vendorSubscriptionFee), en FCFA.
 export function vendorPlan(monthlyFee: number) {
   return {
     id: "SUBSCRIPTION" as const,
     name: "Abonnement",
-    description: "Un prix fixe chaque mois, aucune commission sur vos ventes.",
-    commissionPercent: 0,
+    description: "Un prix fixe chaque mois, et 5 % de commission sur vos ventes.",
+    commissionPercent: MIN_COMMISSION_RATE,
     monthlyFee,
     features: [
       "Page commerce et QR code",
@@ -96,7 +96,7 @@ export function adminVendorsRouter(prisma: PrismaClient, config: { files: FileSt
 
   router.post(
     "/vendor-applications/:id/approve",
-    write(z.object({ commissionRate: z.number().int().min(0).max(50).optional() }), async (data, id) => {
+    write(z.object({ commissionRate: z.number().int().min(MIN_COMMISSION_RATE, `Commission minimum : ${MIN_COMMISSION_RATE} %`).max(50).optional() }), async (data, id) => {
       const a = await prisma.vendorApplication.findUnique({ where: { id } });
       if (!a) throw new HttpError(404, "Candidature introuvable");
       if (a.status !== "PENDING") throw new HttpError(409, "Cette candidature a déjà été traitée");
@@ -126,7 +126,7 @@ export function adminVendorsRouter(prisma: PrismaClient, config: { files: FileSt
             zoneId: a.zoneId,
             deliveryTimeMin: a.deliveryTimeMin,
             deliveryTimeMax: a.deliveryTimeMax,
-            commissionRate: data.commissionRate ?? 0,
+            commissionRate: data.commissionRate ?? MIN_COMMISSION_RATE,
             subscriptionFee,
             // même domaine que le site
             logoUrl: `/api/partner-logos/${a.reference}`,

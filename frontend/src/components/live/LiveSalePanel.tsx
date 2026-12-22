@@ -141,8 +141,8 @@ export function LiveSalePanel({ fetcher, merchant = false, header = true, onAuth
   const wa = prettyPhone(data.whatsapp);
   const tariff =
     terms.mode === "FIXED"
-      ? t("Tarif : forfait de {fee} par mois.", { fee: terms.monthlyFee !== null ? fcfa(terms.monthlyFee) : t("à confirmer") })
-      : t("Tarif : {rate} % des ventes commandées via le live.", { rate: terms.commissionRate });
+      ? t("Tarif : forfait de {fee} par mois, plus 5 % des ventes commandées via le live.", { fee: terms.monthlyFee !== null ? fcfa(terms.monthlyFee) : t("à confirmer") })
+      : t("Tarif : {rate} % des ventes commandées via le live.", { rate: Math.max(terms.commissionRate, 5) });
 
   const start = (e: React.FormEvent) => {
     e.preventDefault();

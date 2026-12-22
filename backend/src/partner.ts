@@ -1,3 +1,5 @@
+import { minCommission } from "./util.js";
+
 // Règles communes aux espaces restaurant et loueur : fermeture temporaire, modification d'une commande.
 
 export type CloseDuration = "30m" | "1h" | "tomorrow" | "indefinite";
@@ -27,11 +29,11 @@ export type EditPlan = {
 // Calcule une modification : on ne peut que retirer ou baisser une quantité, et remplacer les unités retirées
 // par un plat au même prix ou moins cher. Les prix viennent toujours de la commande et de la carte, pas du client.
 // Commission après modification d'une commande (audit du 15 décembre 2026) : la commission déjà fixée suit le
-// nouveau sous-total en proportion. Une commande sans commission (table, comptoir, borne, vente en live) le reste ;
-// le taux du restaurant n'est pas réappliqué.
+// nouveau sous-total en proportion, jamais sous la commission obligatoire de 5 % (src/util.ts). Le taux du restaurant
+// n'est pas réappliqué.
 export function scaledCommission(commission: number, oldSubtotal: number, newSubtotal: number): number {
-  if (commission <= 0 || oldSubtotal <= 0) return 0;
-  return Math.round((commission * Math.max(0, newSubtotal)) / oldSubtotal);
+  const scaled = commission <= 0 || oldSubtotal <= 0 ? 0 : Math.round((commission * Math.max(0, newSubtotal)) / oldSubtotal);
+  return Math.max(scaled, minCommission(newSubtotal));
 }
 
 export function planOrderEdit(items: EditableItem[], edits: EditChange[], replacements: Replacement[]): EditPlan {

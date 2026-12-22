@@ -213,7 +213,7 @@ const VENDOR_FIELDS: typeof FIELDS = [
   {
     key: "proSubscriptionFee",
     label: "Abonnement Pro (FCFA)",
-    help: "Palier Pro : sans commission, livreur salarié dédié au service du midi. Appliqué quand l'équipe passe un commerce en Pro dans sa fiche.",
+    help: "Palier Pro : commission minimum de 5 %, livreur salarié dédié au service du midi. Appliqué quand l'équipe passe un commerce en Pro dans sa fiche.",
     max: 1_000_000,
   },
   {

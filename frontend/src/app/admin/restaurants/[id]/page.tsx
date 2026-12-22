@@ -290,7 +290,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
           </label>
           <label className="flex items-center gap-2">
             {t("Commission (%)")}
-            <input name="commissionRate" type="number" min={0} max={50} disabled={!director} defaultValue={data.commissionRate} className={`${input} w-20`} />
+            <input name="commissionRate" type="number" min={5} max={50} disabled={!director} defaultValue={Math.max(data.commissionRate, 5)} className={`${input} w-20`} />
           </label>
           <label className="flex items-center gap-2">
             {t("Palier")}
@@ -308,7 +308,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
                 ? t("Plus de {limit} commandes livrées ce mois : proposez-lui le palier Pro.", { limit: data.planPrices.limit })
                 : t("Changer de palier applique son prix : {essentiel}/mois en Standard, {pro}/mois en Pro.", { essentiel: fcfa(data.planPrices.ESSENTIEL), pro: fcfa(data.planPrices.PRO) })}
               {" "}
-              {t("Free : 0 F, sans commission ; chaque livraison est une course demandée au numéro Zedeka.")}
+              {t("Free : 0 F d'abonnement, commission minimum 5 % ; chaque livraison est une course demandée au numéro Zedeka.")}
             </p>
           )}
           <label className="flex items-center gap-2">

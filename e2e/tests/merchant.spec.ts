@@ -60,7 +60,7 @@ test("marchand : boutique, envoi groupé avec contre-remboursement, livraison et
     await expect(page.getByRole("link", { name: "Envoyer le suivi sur WhatsApp" })).toBeVisible();
   });
 
-  const parcels = await call<{ id: string; code: string; recipientName: string; total: number; fees: number; codAmount: number }[]>("GET", "/marchand/parcels?filter=open", token);
+  const parcels = await call<{ id: string; code: string; recipientName: string; total: number; fees: number; codAmount: number; net: number }[]>("GET", "/marchand/parcels?filter=open", token);
   expect(parcels).toHaveLength(2);
   const kossi = parcels.find((p) => p.recipientName === "Kossi Agbo")!;
   // La boutique paie la livraison : le livreur n'encaisse que les articles.
@@ -83,7 +83,9 @@ test("marchand : boutique, envoi groupé avec contre-remboursement, livraison et
     await admin.post("/admin/finance/cash", { driverId: driver.id });
   });
 
-  const net = 8000 - kossi.fees;
+  // Ce qui revient à la boutique : contre-remboursement moins la livraison et la commission (5 % minimum, 22 déc. 2026).
+  const net = kossi.net;
+  expect(net).toBeLessThan(8000 - kossi.fees);
   await test.step("la boutique voit son solde, le directeur reverse", async () => {
     await page.goto("/marchand/argent");
     await expect(page.getByText(fcfa(net)).first()).toBeVisible();

@@ -95,6 +95,8 @@ const ACCOUNTANT_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["ANY", /^\/(accounting|finance)(\/|$)/],
   // Remboursements dus aux clients : en lecture (la route réserve le marquage à la direction et aux managerins).
   ["GET", /^\/refunds$/],
+  // Portefeuilles (PORTEFEUILLE.md §12) : en lecture.
+  ["GET", /^\/wallets(\/|$)/],
   ["GET", /^\/report$/],
   // Indicateurs (KPI) : revenus, abonnements et volume, en lecture.
   ["GET", /^\/kpi$/],

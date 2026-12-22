@@ -7,6 +7,8 @@ import type { Settlement } from "@/lib/restaurant";
 import { useRestaurant } from "../useRestaurant";
 import { currentLang, dateLocale } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
+import { ProWalletLink } from "@/components/wallet/ProWalletPanel";
+import { restaurantFetch } from "@/lib/restaurant";
 
 type Movement = { kind: "DEPOSIT" | "ORDER"; id: string; at: string; amount: number; note: string | null; code: string | null };
 type Deposit = { active: boolean; deposited: number; consumed: number; balance: number; low: boolean; threshold: number; movements: Movement[] };
@@ -29,6 +31,7 @@ export default function RestaurantSettlementsPage() {
   return (
     <div className="space-y-4">
       <PageHeader icon="wallet" title="Relevés" count={data.settlements.length} description="Ce que Zedeka vous doit pour les commandes livrées, et les versements déjà faits. Les retraits payés au comptoir n'y figurent pas : vous les avez encaissés." />
+      <ProWalletLink fetcher={restaurantFetch} href="/restaurant/solde" />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="Commandes à régler" value={data.pending.orders} hint="livrées, pas encore versées" />

@@ -7,6 +7,7 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import { merchantFetch, type Dashboard, type MerchantParcel, type Payout } from "@/lib/merchant";
 import { useMerchant } from "../MerchantShell";
 import { Hero, ParcelRow, shortDate } from "../ui";
+import { ProWalletLink } from "@/components/wallet/ProWalletPanel";
 
 // Argent de la boutique : solde à recevoir (contre-remboursements moins la livraison), colis concernés, reversements.
 export default function MoneyPage() {
@@ -30,6 +31,7 @@ export default function MoneyPage() {
     <div>
       <TopBar title="Mon argent" />
       <div className="space-y-5 px-4 pb-6 pt-4">
+        <ProWalletLink fetcher={merchantFetch} href="/marchand/solde" />
         <Hero>
           <p className="text-[13px] font-medium text-white/80">{data && data.balance < 0 ? t("Frais de livraison à régler") : t("À recevoir de Zedeka")}</p>
           <p className="mt-1 text-[34px] font-bold tracking-tight">{data ? fcfa(Math.abs(data.balance)) : "…"}</p>

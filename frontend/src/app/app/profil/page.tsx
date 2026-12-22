@@ -12,6 +12,7 @@ import { card, input, primary, TopBar } from "../ui";
 import { CustomerPushSetting } from "@/components/CustomerPush";
 import Security from "./Security";
 import { useUnreadMessages } from "../messages/unread";
+import { useCustomerWallet } from "@/lib/wallet";
 
 const INFO: { href: string; label: string; icon: IconName }[] = [
   { href: "/app/aide", label: "Aide et contact", icon: "help" },
@@ -48,6 +49,7 @@ export default function ProfilePage() {
   const hydrated = useHydrated();
   const session = useSession();
   const unread = useUnreadMessages(Boolean(session));
+  const wallet = useCustomerWallet();
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +137,7 @@ export default function ProfilePage() {
             <Row href="/app/adresses" label="Mes adresses" icon="pin" />
             <Row href="/app/repas-planifies" label="Repas planifiés et formule cantine" icon="clock" />
             <Row href="/app/commandes" label="Mes commandes" icon="orders" />
+            {wallet?.enabled && <Row href="/app/solde" label="Mon solde Zedeka" icon="wallet" />}
             <Row href="/app/messages" label="Messages" icon="chat" badge={unread} />
             <Row href="/app/fidelite" label="Fidélité et Zedeka+" icon="tag" />
             <Row href="/app/parrainage" label="Parrainage : livraisons offertes" icon="heart" />

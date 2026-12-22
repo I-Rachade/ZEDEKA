@@ -6,6 +6,7 @@ import { fcfa } from "@/lib/api";
 import { driverFetch } from "@/lib/driver";
 import { currentLang, dateLocale } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
+import { ProWalletLink } from "@/components/wallet/ProWalletPanel";
 
 type Earnings = {
   today: number;
@@ -69,6 +70,7 @@ export default function EarningsPage() {
     <div>
       <TopBar title={staff ? t("Mon activité") : t("Mes gains")} />
       <div className="space-y-4 px-4 py-4">
+        {!staff && <ProWalletLink fetcher={driverFetch} href="/livreur/solde" />}
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {!data ? (
           !error && <Skeleton rows={3} />

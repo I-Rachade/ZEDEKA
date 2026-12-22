@@ -218,6 +218,17 @@ const settingsInput = z.object({
   freeCancellationMinutes: z.number().int().min(0).max(240),
   cancellationFeePercent: percent,
   vendorSubscriptionFee: z.number().int().min(0).max(1_000_000),
+  // Portefeuille (PORTEFEUILLE.md §11) : coupé tant que SEMOA n'a pas dit oui par écrit et que la sandbox n'est pas passée.
+  walletEnabled: z.boolean(),
+  walletSplitEnabled: z.boolean(),
+  walletTopupMin: z.number().int().min(100).max(1_000_000),
+  walletTopupMax: z.number().int().min(100).max(2_000_000),
+  walletMaxBalance: z.number().int().min(1000).max(2_000_000),
+  walletDailyTopupMax: z.number().int().min(1000).max(2_000_000),
+  walletDailyTopupCount: z.number().int().min(1).max(50),
+  walletPayoutMin: z.number().int().min(100).max(1_000_000),
+  walletDailyPayoutCount: z.number().int().min(1).max(20),
+  walletAdjustMax: z.number().int().min(100).max(1_000_000),
   proSubscriptionFee: z.number().int().min(0).max(1_000_000),
   essentialOrderLimit: z.number().int().min(0).max(100_000),
   merchantFlatFee: z.number().int().min(0).max(1_000_000),
@@ -770,8 +781,10 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
     write(
       settingsInput,
       async (data) => {
-        await getSettings(prisma);
-        const saved = await prisma.settings.update({ where: { id: 1 }, data });
+        const before = await getSettings(prisma);
+        // Première ouverture de la part des pros : date gardée, les gains livreurs passent au solde à partir d'elle.
+        const since = data.walletSplitEnabled && !before.walletSplitSince ? { walletSplitSince: new Date() } : {};
+        const saved = await prisma.settings.update({ where: { id: 1 }, data: { ...data, ...since } });
         invalidateServices(); // « Mode Zed » et couleur du bouton : la feuille Services les reprend tout de suite
         return shownSettings(saved);
       },

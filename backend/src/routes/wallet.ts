@@ -5,8 +5,7 @@ import type { Notifier } from "../notify.js";
 import { NETWORK_LABEL, NETWORKS, type PaymentProvider, guessNetwork, togoPhone } from "../payments/provider.js";
 import { checkPin, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt } from "../pin.js";
 import { normalizeCode } from "../pricing.js";
-import { getSettings } from "../util.js";
-import { available, walletOf, WalletError } from "../wallet.js";
+import { available, walletOf, WalletError, getWalletConfig } from "../wallet.js";
 import { payOrderFromWallet, refreshTopup, startTopup } from "../walletCustomer.js";
 import { linkedCustomerId } from "./customer.js";
 
@@ -38,7 +37,7 @@ export function walletRouter(prisma: PrismaClient, config: Config) {
   router.get("/wallet", async (req, res) => {
     try {
       const customerId = await me(req);
-      const settings = await getSettings(prisma);
+      const settings = await getWalletConfig(prisma);
       const on = settings.walletEnabled && !!provider;
       const wallet = await walletOf(prisma, "CUSTOMER", customerId);
       const [entries, pending] = await Promise.all([
@@ -74,7 +73,7 @@ export function walletRouter(prisma: PrismaClient, config: Config) {
       const phone = togoPhone(parsed.data.phone);
       if (!phone) throw new WalletError(400, "Numéro togolais invalide (8 chiffres)");
       const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, name: true } });
-      const topup = await startTopup(prisma, provider, await getSettings(prisma), customer!, { amount: parsed.data.amount, phone, network: parsed.data.network });
+      const topup = await startTopup(prisma, provider, await getWalletConfig(prisma), customer!, { amount: parsed.data.amount, phone, network: parsed.data.network });
       res.status(201).json({ id: topup.id, status: topup.status, amount: topup.amount, phone: topup.phone, network: topup.network });
     } catch (e) {
       fail(res, e);
@@ -107,7 +106,7 @@ export function walletRouter(prisma: PrismaClient, config: Config) {
         select: { id: true, code: true, total: true, status: true, paymentStatus: true, customerId: true },
       });
       if (!order) throw new WalletError(404, "Commande introuvable");
-      const entry = await payOrderFromWallet(prisma, config.notifier, await getSettings(prisma), customerId, order);
+      const entry = await payOrderFromWallet(prisma, config.notifier, await getWalletConfig(prisma), customerId, order);
       const wallet = await walletOf(prisma, "CUSTOMER", customerId);
       res.status(201).json({ paid: true, amount: -entry.amount, balance: wallet.balance });
     } catch (e) {

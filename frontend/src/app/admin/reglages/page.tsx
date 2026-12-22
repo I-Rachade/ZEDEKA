@@ -8,6 +8,7 @@ import { Icon } from "@/components/panel/icons";
 import { ZED_COLORS, type ZedColor } from "@/lib/zed";
 import { useT } from "@/lib/i18n/client";
 import { DriverSignupRules, type SignupRules } from "./DriverSignupRules";
+import WalletSettings from "./WalletSettings";
 
 type Settings = {
   parcelDriverCommission: number;
@@ -40,17 +41,6 @@ type Settings = {
   dayStartHour: number;
   nightStartHour: number;
   mobileMoneyEnabled: boolean;
-  walletEnabled: boolean;
-  walletSplitEnabled: boolean;
-  walletSplitSince: string | null;
-  walletTopupMin: number;
-  walletTopupMax: number;
-  walletMaxBalance: number;
-  walletDailyTopupMax: number;
-  walletDailyTopupCount: number;
-  walletPayoutMin: number;
-  walletDailyPayoutCount: number;
-  walletAdjustMax: number;
   depositAmount: number;
   depositLowThreshold: number;
   zedEnabled: boolean;
@@ -247,18 +237,6 @@ const VENDOR_FIELDS: typeof FIELDS = [
   },
 ];
 
-// Garde-fous du solde Zedeka (backend/PORTEFEUILLE.md §11), acceptés par la direction le 22 décembre 2026.
-const WALLET_FIELDS: typeof FIELDS = [
-  { key: "walletTopupMin", label: "Recharge minimum (FCFA)", help: "Plus petite recharge du solde client.", max: 1_000_000 },
-  { key: "walletTopupMax", label: "Recharge maximum (FCFA)", help: "Plus grosse recharge en une fois.", max: 2_000_000 },
-  { key: "walletMaxBalance", label: "Solde client maximum (FCFA)", help: "Une recharge qui dépasserait ce solde est refusée.", max: 2_000_000 },
-  { key: "walletDailyTopupMax", label: "Recharges par jour : total (FCFA)", help: "Total des recharges d'un client sur une journée.", max: 2_000_000 },
-  { key: "walletDailyTopupCount", label: "Recharges par jour : nombre", help: "Nombre de recharges d'un client sur une journée.", max: 50 },
-  { key: "walletPayoutMin", label: "Retrait minimum (FCFA)", help: "Restaurants, marchands et livreurs.", max: 1_000_000 },
-  { key: "walletDailyPayoutCount", label: "Retraits par jour et par titulaire", help: "Au-delà, le retrait est refusé jusqu'au lendemain.", max: 20 },
-  { key: "walletAdjustMax", label: "Correction manuelle maximum (FCFA)", help: "Plafond d'une correction faite par le directeur dans Portefeuilles.", max: 1_000_000 },
-];
-
 type ModeKey = "foodPricingMode" | "parcelPricingMode" | "zedPricingMode";
 
 // Grille par tranches de distance, commune aux repas, aux colis et à la course demandée (mode « Grille »).
@@ -273,7 +251,7 @@ const GRID_FIELDS: typeof FIELDS = [
   { key: "dayStartHour", label: "Début du tarif de jour (h)", help: "Contrat : 8 h. Avant cette heure, c'est la nuit.", max: 23 },
   { key: "nightStartHour", label: "Début du tarif de nuit (h)", help: "Contrat : 20 h.", max: 24 },
 ];
-type NumberKey = Exclude<keyof Settings, "plusEnabled" | "staffRainStreak" | "mobileMoneyEnabled" | "walletEnabled" | "walletSplitEnabled" | "walletSplitSince" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | "driverSignupRules" | ModeKey>;
+type NumberKey = Exclude<keyof Settings, "plusEnabled" | "staffRainStreak" | "mobileMoneyEnabled" | "zedEnabled" | "zedPaymentNumber" | "zedekaWhatsapp" | "zedButtonColor" | "driverSignupRules" | ModeKey>;
 
 const PARCEL_FIELDS: typeof FIELDS = [
   {
@@ -446,40 +424,7 @@ export default function SettingsPage() {
           </span>
         </label>
       </Card>
-      <Card title="Solde Zedeka (portefeuille)">
-        <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          {t("N'ouvrir qu'après l'accord écrit de SEMOA et le test complet dans leur sandbox (backend/PORTEFEUILLE.md §17).")}
-        </p>
-        {(
-          [
-            ["walletEnabled", "Solde client : recharge et paiement", "Les clients rechargent par mobile money et paient leurs commandes avec leur code PIN. Ils ne retirent jamais."],
-            ["walletSplitEnabled", "Part des pros et retraits", "La part des restaurants et marchands, et les gains des livreurs indépendants, arrivent sur leur solde ; ils retirent avec le bouton « Retirer »."],
-          ] as const
-        ).map(([key, label, help]) => (
-          <label key={key} className="mb-3 flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              checked={data[key]}
-              onChange={async (e) => {
-                const on = e.target.checked;
-                const ok = await action.run(async () => {
-                  await adminFetch("/settings", { method: "PATCH", body: { [key]: on } });
-                  await reload();
-                });
-                setSaved(ok ? key : null);
-              }}
-              className="mt-1 h-4 w-4 accent-emerald-600"
-            />
-            <span>
-              <span className="font-medium">{t(label)}</span>
-              <span className="block text-stone-500">{t(help)}</span>
-              {saved === key && <span className="text-emerald-700">{t("Enregistré")}</span>}
-            </span>
-          </label>
-        ))}
-        {data.walletSplitSince && <p className="text-xs text-stone-500">{t("Gains des livreurs sur le solde depuis le {date}.", { date: new Date(data.walletSplitSince).toLocaleDateString("fr-FR", { timeZone: "UTC" }) })}</p>}
-      </Card>
-      {section("Garde-fous du solde Zedeka", WALLET_FIELDS)}
+      <WalletSettings />
       <Card title="Mode Zed (moto-taxi)">
         <label className="flex items-start gap-3 text-sm">
           <input

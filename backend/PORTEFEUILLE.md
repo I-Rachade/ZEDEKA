@@ -208,7 +208,7 @@ Un remboursement client va **toujours sur son solde**, jamais vers un numéro mo
 
 | Réglage | Valeur de départ |
 |---|---|
-| `walletEnabled` (solde client, recharge, paiement) | coupé |
+| `walletEnabled` (solde client, recharge, paiement ; table `WalletConfig`) | coupé |
 | `walletSplitEnabled` (part des pros au paiement, retraits) | coupé, ouvert après le « oui » de SEMOA |
 | Recharge minimum / maximum | 500 F / 50 000 F |
 | Solde client maximum | 100 000 F |

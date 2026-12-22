@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient, Settings } from "@prisma/client";
+import type { Prisma, PrismaClient, WalletConfig } from "@prisma/client";
 import type { Notifier } from "./notify.js";
 import { formatFcfa } from "./pricing.js";
 import { postEntry, type OwnerType, WALLET_PROVIDER, walletOf, WalletError } from "./wallet.js";
@@ -72,7 +72,7 @@ async function paidNetOf(prisma: PrismaClient, orderId: string) {
 }
 
 // Crédite la part d'une commande payée par le solde (appelé au paiement, puis par le rattrapage).
-export async function creditSale(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<Settings, "walletSplitEnabled">, orderId: string, now = new Date()) {
+export async function creditSale(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<WalletConfig, "walletSplitEnabled">, orderId: string, now = new Date()) {
   if (!settings.walletSplitEnabled) return null;
   const { count } = await prisma.order.updateMany({ where: { id: orderId, ...SPLITTABLE }, data: { walletSplitAt: now } });
   if (!count) {
@@ -119,7 +119,7 @@ export async function settleSplit(prisma: PrismaClient, notifier: Notifier | nul
 }
 
 // Rattrapage (chaque minute) : nouvelles commandes à créditer, ventes à ajuster, débloquer ou annuler.
-export async function sweepSplits(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<Settings, "walletSplitEnabled">, now = new Date()) {
+export async function sweepSplits(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<WalletConfig, "walletSplitEnabled">, now = new Date()) {
   const ids = new Set<string>();
   if (settings.walletSplitEnabled) {
     const fresh = await prisma.order.findMany({ where: { ...SPLITTABLE, createdAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, select: { id: true }, take: 100 });
@@ -153,7 +153,7 @@ export async function sweepSplits(prisma: PrismaClient, notifier: Notifier | nul
 // À la livraison, sa part (Order.driverEarning, primes comprises) est créditée sur son solde, disponible tout de suite
 // (EARNING:<commande>:<n>). Seulement pour les courses livrées depuis l'ouverture (walletSplitSince) : les anciennes
 // restent payées comme avant, jamais deux fois. Un salarié n'a pas de part par course (driverEarning = 0).
-export async function sweepEarnings(prisma: PrismaClient, settings: Pick<Settings, "walletSplitEnabled" | "walletSplitSince">, now = new Date()) {
+export async function sweepEarnings(prisma: PrismaClient, settings: Pick<WalletConfig, "walletSplitEnabled" | "walletSplitSince">, now = new Date()) {
   if (!settings.walletSplitEnabled || !settings.walletSplitSince) return 0;
   const since = new Date(Math.max(settings.walletSplitSince.getTime(), now.getTime() - 7 * 86_400_000));
   const orders = await prisma.order.findMany({

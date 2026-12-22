@@ -4,8 +4,7 @@ import { z } from "zod";
 import type { Notifier } from "../notify.js";
 import { formatFcfa } from "../pricing.js";
 import { isDeputy, isDirector, staffName } from "../team.js";
-import { getSettings } from "../util.js";
-import { available, freezeWallet, OWNER_TYPES, postEntry, unfreezeWallet, WalletError } from "../wallet.js";
+import { available, freezeWallet, OWNER_TYPES, postEntry, unfreezeWallet, WalletError, getWalletConfig } from "../wallet.js";
 import { resolvePayout } from "../walletPayout.js";
 import { HttpError, write } from "./adminWrite.js";
 
@@ -28,6 +27,37 @@ const asHttp = async <T>(fn: () => Promise<T>) => {
 
 export function adminWalletsRouter(prisma: PrismaClient, config: Config) {
   const router = Router();
+
+  // Réglages du solde (§11) : sous /settings, donc directeur seul (team.ts) ; vérifié aussi ici.
+  router.get("/settings/wallet", async (_req, res) => {
+    res.set("Cache-Control", "no-store").json(await getWalletConfig(prisma));
+  });
+  router.patch(
+    "/settings/wallet",
+    write(
+      z.object({
+        // Coupé tant que SEMOA n'a pas dit oui par écrit et que la sandbox n'est pas passée.
+        walletEnabled: z.boolean(),
+        walletSplitEnabled: z.boolean(),
+        walletTopupMin: z.number().int().min(100).max(1_000_000),
+        walletTopupMax: z.number().int().min(100).max(2_000_000),
+        walletMaxBalance: z.number().int().min(1000).max(2_000_000),
+        walletDailyTopupMax: z.number().int().min(1000).max(2_000_000),
+        walletDailyTopupCount: z.number().int().min(1).max(50),
+        walletPayoutMin: z.number().int().min(100).max(1_000_000),
+        walletDailyPayoutCount: z.number().int().min(1).max(20),
+        walletAdjustMax: z.number().int().min(100).max(1_000_000),
+      }),
+      async (data, _id, res) => {
+        if (!isDirector(res)) throw new HttpError(403, "Réglages du solde : directeur seul");
+        const before = await getWalletConfig(prisma);
+        // Première ouverture de la part des pros : date gardée, les gains livreurs passent au solde à partir d'elle.
+        const since = data.walletSplitEnabled && !before.walletSplitSince ? { walletSplitSince: new Date() } : {};
+        return prisma.walletConfig.update({ where: { id: 1 }, data: { ...data, ...since } });
+      },
+      { partial: true },
+    ),
+  );
 
   // Liste : soldes, totaux par titulaire, retraits à trancher, recharges du jour.
   router.get("/wallets", async (req, res) => {
@@ -70,7 +100,7 @@ export function adminWalletsRouter(prisma: PrismaClient, config: Config) {
       z.object({ amount: z.number().int().refine((n) => n !== 0, "Montant non nul"), note: z.string().trim().min(5, "Motif de 5 caractères au moins").max(200), idempotencyKey: z.string().min(8).max(80) }),
       async (data, id, res) => {
         if (!isDirector(res)) throw new HttpError(403, "Correction : directeur seul");
-        const settings = await getSettings(prisma);
+        const settings = await getWalletConfig(prisma);
         if (Math.abs(data.amount) > settings.walletAdjustMax) throw new HttpError(400, `Correction limitée à ${formatFcfa(settings.walletAdjustMax)}`);
         const by = staffName(res) ?? "Directeur";
         const { entry, created } = await asHttp(() => postEntry(prisma, { walletId: id, kind: "ADJUST", amount: data.amount, key: `ADJUST:${data.idempotencyKey}`, note: data.note, createdBy: by }));

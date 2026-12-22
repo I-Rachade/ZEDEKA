@@ -1,4 +1,4 @@
-import type { PrismaClient, Settings } from "@prisma/client";
+import type { PrismaClient, WalletConfig } from "@prisma/client";
 import type { Notifier } from "./notify.js";
 import { type CollectStatus, type Network, type PaymentProvider, ProviderError } from "./payments/provider.js";
 import { formatFcfa } from "./pricing.js";
@@ -13,7 +13,7 @@ export const TOPUP_WINDOW_MS = 15 * 60_000;
 // ne comptent pas comme argent reçu en comptabilité : l'argent est entré à la recharge.
 export { WALLET_PROVIDER };
 
-type WalletSettings = Pick<Settings, "walletEnabled" | "walletTopupMin" | "walletTopupMax" | "walletMaxBalance" | "walletDailyTopupMax" | "walletDailyTopupCount">;
+type TopupSettings = Pick<WalletConfig, "walletEnabled" | "walletTopupMin" | "walletTopupMax" | "walletMaxBalance" | "walletDailyTopupMax" | "walletDailyTopupCount">;
 
 // Début du jour à Lomé (UTC+0).
 const dayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -21,7 +21,7 @@ const dayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getU
 export async function startTopup(
   prisma: PrismaClient,
   provider: PaymentProvider,
-  settings: WalletSettings,
+  settings: TopupSettings,
   customer: { id: string; name: string | null },
   input: { amount: number; phone: string; network: Network },
   now = new Date(),
@@ -103,7 +103,7 @@ export async function refreshTopup(prisma: PrismaClient, provider: PaymentProvid
 type PayableOrder = { id: string; code: string; total: number; status: string; paymentStatus: string; customerId: string | null };
 
 // Le PIN est vérifié par la route avant l'appel. Le solde paie tout le total ou rien.
-export async function payOrderFromWallet(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<Settings, "walletEnabled"> & Partial<Pick<Settings, "walletSplitEnabled">>, customerId: string, order: PayableOrder, now = new Date()) {
+export async function payOrderFromWallet(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<WalletConfig, "walletEnabled"> & Partial<Pick<WalletConfig, "walletSplitEnabled">>, customerId: string, order: PayableOrder, now = new Date()) {
   if (!settings.walletEnabled) throw new WalletError(400, "Le solde Zedeka n'est pas encore disponible");
   if (order.customerId !== customerId) throw new WalletError(403, "Payez depuis le compte qui a commandé");
   if (order.status === "CANCELLED") throw new WalletError(409, "Commande annulée : rien à payer");

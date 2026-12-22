@@ -1,4 +1,4 @@
-import type { PrismaClient, Settings } from "@prisma/client";
+import type { PrismaClient, WalletConfig } from "@prisma/client";
 import type { Notifier } from "./notify.js";
 import { guessNetwork, type Network, type PaymentProvider, ProviderError, togoPhone, type TransferStatus } from "./payments/provider.js";
 import { formatFcfa } from "./pricing.js";
@@ -23,7 +23,7 @@ export type PayoutOwner = {
   phoneChangedAt: Date | null;
 };
 
-type PayoutSettings = Pick<Settings, "walletSplitEnabled" | "walletPayoutMin" | "walletDailyPayoutCount">;
+type PayoutSettings = Pick<WalletConfig, "walletSplitEnabled" | "walletPayoutMin" | "walletDailyPayoutCount">;
 
 const startOfDay = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())); // Lomé = UTC
 

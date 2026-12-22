@@ -888,17 +888,6 @@ model Settings {
   // dérivée du secret de l'admin, valable jusqu'au premier renouvellement.
   photoSyncKeyHash         String?
   // Portefeuille (PORTEFEUILLE.md §11) : tout coupé au départ ; garde-fous acceptés le 22 décembre 2026.
-  walletEnabled            Boolean @default(false) // solde client : recharge et paiement des commandes
-  walletSplitEnabled       Boolean @default(false) // part des pros au paiement et retraits, après le « oui » de SEMOA
-  walletSplitSince         DateTime? // posée à la première ouverture : gains livreurs sur le solde à partir de là
-  walletTopupMin           Int     @default(500)
-  walletTopupMax           Int     @default(50000)
-  walletMaxBalance         Int     @default(100000)
-  walletDailyTopupMax      Int     @default(100000)
-  walletDailyTopupCount    Int     @default(5)
-  walletPayoutMin          Int     @default(1000)
-  walletDailyPayoutCount   Int     @default(3)
-  walletAdjustMax          Int     @default(50000)
 }
 
 // Espèces remises par un livreur à Zedeka.
@@ -3141,4 +3130,22 @@ model WalletPayout {
   @@index([walletId, createdAt])
   @@index([status, createdAt])
   @@index([provider, providerRef])
+}
+
+// Réglages du solde Zedeka (PORTEFEUILLE.md §11), une seule ligne (id 1). À part de Settings, proche de la limite de
+// colonnes de D1.
+model WalletConfig {
+  id                     Int       @id @default(1)
+  walletEnabled          Boolean   @default(false) // solde client : recharge et paiement
+  walletSplitEnabled     Boolean   @default(false) // part des pros au paiement et retraits, après le « oui » de SEMOA
+  walletSplitSince       DateTime? // posée à la première ouverture : gains livreurs sur le solde à partir de là
+  walletTopupMin         Int       @default(500)
+  walletTopupMax         Int       @default(50000)
+  walletMaxBalance       Int       @default(100000)
+  walletDailyTopupMax    Int       @default(100000)
+  walletDailyTopupCount  Int       @default(5)
+  walletPayoutMin        Int       @default(1000)
+  walletDailyPayoutCount Int       @default(3)
+  walletAdjustMax        Int       @default(50000)
+  updatedAt              DateTime  @default(now()) @updatedAt
 }

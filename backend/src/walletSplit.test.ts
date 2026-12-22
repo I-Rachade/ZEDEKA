@@ -30,7 +30,7 @@ const resto = () => walletOf(prisma, "RESTAURANT", "r1");
 
 beforeEach(async () => {
   prisma = await realDb();
-  await prisma.settings.upsert({ where: { id: 1 }, update: { walletEnabled: true, walletSplitEnabled: true }, create: { id: 1, walletEnabled: true, walletSplitEnabled: true } });
+  await prisma.walletConfig.update({ where: { id: 1 }, data: { walletEnabled: true, walletSplitEnabled: true } });
   await prisma.zone.create({ data: { id: "z1", name: "Bè", deliveryFee: 500 } });
   await prisma.customer.create({ data: { id: "c1", phone: "+22890112233", name: "Ama" } });
   await prisma.restaurant.create({ data: { id: "r1", slug: "chez-ama", name: "Chez Ama", phone: "+22890000001", address: "Bè", payoutPhone: "+22890000001", pinHash: await hashPin("4826") } });
@@ -55,7 +55,7 @@ describe("part du restaurant", () => {
   });
 
   it("réglage coupé : rien sur le solde du restaurant, la commande reste dans les relevés", async () => {
-    await prisma.settings.update({ where: { id: 1 }, data: { walletSplitEnabled: false } });
+    await prisma.walletConfig.update({ where: { id: 1 }, data: { walletSplitEnabled: false } });
     const o = await foodOrder("o1", { subtotal: 5000, deliveryFee: 500, commission: 250 });
     await payOrderFromWallet(prisma, null, { walletEnabled: true, walletSplitEnabled: false }, "c1", { ...o, status: "PENDING", paymentStatus: "UNPAID", customerId: "c1" }, NOW);
     await sweepSplits(prisma, null, { walletSplitEnabled: false }, NOW);

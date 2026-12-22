@@ -178,3 +178,8 @@ export async function reconcileWallets(prisma: PrismaClient, notifier: Notifier 
   }
   return { checked: wallets.length, mismatched };
 }
+
+// Réglages du solde (ligne unique, créée par la migration ; recréée si elle manque).
+export async function getWalletConfig(prisma: PrismaClient) {
+  return (await prisma.walletConfig.findUnique({ where: { id: 1 } })) ?? prisma.walletConfig.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+}

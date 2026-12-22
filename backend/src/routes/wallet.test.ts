@@ -17,7 +17,7 @@ const token = (id = "c1") => `Bearer ${issueToken(SECRET, Date.now(), "customer"
 
 beforeEach(async () => {
   prisma = await realDb();
-  await prisma.settings.upsert({ where: { id: 1 }, update: { walletEnabled: true }, create: { id: 1, walletEnabled: true } });
+  await prisma.walletConfig.update({ where: { id: 1 }, data: { walletEnabled: true } });
   await prisma.zone.create({ data: { id: "z1", name: "Bè", deliveryFee: 500 } });
   await prisma.customer.create({ data: { id: "c1", phone: "+22890112233", name: "Ama", pinHash: await hashPin("4826") } });
   await prisma.customer.create({ data: { id: "c2", phone: "+22890445566", name: "Kofi", pinHash: await hashPin("4826") } });

@@ -148,17 +148,24 @@ BEGIN
     SELECT RAISE(ABORT, 'WALLET_NO_DELETE');
 END;
 
--- Réglages : tout est coupé au départ. Garde-fous acceptés par la direction le 22 décembre 2026.
-ALTER TABLE "Settings" ADD COLUMN "walletEnabled" BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE "Settings" ADD COLUMN "walletSplitEnabled" BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE "Settings" ADD COLUMN "walletTopupMin" INTEGER NOT NULL DEFAULT 500;
-ALTER TABLE "Settings" ADD COLUMN "walletTopupMax" INTEGER NOT NULL DEFAULT 50000;
-ALTER TABLE "Settings" ADD COLUMN "walletMaxBalance" INTEGER NOT NULL DEFAULT 100000;
-ALTER TABLE "Settings" ADD COLUMN "walletDailyTopupMax" INTEGER NOT NULL DEFAULT 100000;
-ALTER TABLE "Settings" ADD COLUMN "walletDailyTopupCount" INTEGER NOT NULL DEFAULT 5;
-ALTER TABLE "Settings" ADD COLUMN "walletPayoutMin" INTEGER NOT NULL DEFAULT 1000;
-ALTER TABLE "Settings" ADD COLUMN "walletDailyPayoutCount" INTEGER NOT NULL DEFAULT 3;
-ALTER TABLE "Settings" ADD COLUMN "walletAdjustMax" INTEGER NOT NULL DEFAULT 50000;
+-- Réglages du solde, dans leur propre table : « Settings » est près de la limite de colonnes de D1 (100).
+-- Tout est coupé au départ. Garde-fous acceptés par la direction le 22 décembre 2026.
+CREATE TABLE "WalletConfig" (
+    "id" INTEGER NOT NULL PRIMARY KEY DEFAULT 1 CHECK ("id" = 1),
+    "walletEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "walletSplitEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "walletSplitSince" DATETIME,
+    "walletTopupMin" INTEGER NOT NULL DEFAULT 500,
+    "walletTopupMax" INTEGER NOT NULL DEFAULT 50000,
+    "walletMaxBalance" INTEGER NOT NULL DEFAULT 100000,
+    "walletDailyTopupMax" INTEGER NOT NULL DEFAULT 100000,
+    "walletDailyTopupCount" INTEGER NOT NULL DEFAULT 5,
+    "walletPayoutMin" INTEGER NOT NULL DEFAULT 1000,
+    "walletDailyPayoutCount" INTEGER NOT NULL DEFAULT 3,
+    "walletAdjustMax" INTEGER NOT NULL DEFAULT 50000,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO "WalletConfig" ("id") VALUES (1);
 
 -- Part des restaurants et marchands sur leur solde (PORTEFEUILLE.md §8) : une commande créditée ainsi n'entre plus dans
 -- les relevés ni les reversements de colis, pour ne jamais être payée deux fois.
@@ -189,6 +196,3 @@ END;
 -- Un seul retrait en cours (en attente ou à l'état inconnu) par solde, imposé par la base (§10).
 CREATE UNIQUE INDEX "WalletPayout_one_open" ON "WalletPayout"("walletId") WHERE "status" IN ('PENDING', 'UNKNOWN');
 
--- Date d'ouverture de la part des pros : les gains des livreurs indépendants passent sur leur solde pour les courses
--- livrées à partir de cette date seulement (les plus anciennes restent payées comme avant). Posée par l'admin.
-ALTER TABLE "Settings" ADD COLUMN "walletSplitSince" DATETIME;

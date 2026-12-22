@@ -42,7 +42,7 @@ import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
 import { runPartnerApi } from "./partnerApi.js";
 import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
-import { reconcileWallets } from "./wallet.js";
+import { getWalletConfig, reconcileWallets } from "./wallet.js";
 import { sweepCustomerWallets } from "./walletCustomer.js";
 import { birdSender, birdTemplateSender } from "./bird.js";
 import { birdTemplates, DEFAULT_DAILY_LIMIT, runBroadcasts } from "./broadcasts.js";
@@ -406,7 +406,7 @@ export default {
       // déblocage à la livraison, annulation (PORTEFEUILLE.md §8, §9).
       sweepCustomerWallets(prisma, payments, notifier)
         .catch(cronFailed("portefeuille clients"))
-        .then(() => getSettings(prisma))
+        .then(() => getWalletConfig(prisma))
         .then(async (s) => {
           await sweepSplits(prisma, notifier, s);
           // Gains des livreurs indépendants sur leur solde, à la livraison.

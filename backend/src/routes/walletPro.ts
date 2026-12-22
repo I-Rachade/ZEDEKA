@@ -5,8 +5,7 @@ import { z } from "zod";
 import type { Notifier } from "../notify.js";
 import { NETWORKS, type PaymentProvider } from "../payments/provider.js";
 import { checkPin, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt } from "../pin.js";
-import { getSettings } from "../util.js";
-import { available, walletOf, WalletError } from "../wallet.js";
+import { available, walletOf, WalletError, getWalletConfig } from "../wallet.js";
 import { type PayoutOwner, startPayout } from "../walletPayout.js";
 
 // Solde des restaurants, marchands et livreurs : lecture et bouton « Retirer » (PORTEFEUILLE.md §8, §10).
@@ -35,7 +34,7 @@ export function proWalletRouter(prisma: PrismaClient, config: Config, access: Pr
   router.get("/wallet", async (req, res) => {
     try {
       const owner = await access.owner(req, res);
-      const settings = await getSettings(prisma);
+      const settings = await getWalletConfig(prisma);
       const wallet = await walletOf(prisma, owner.type, owner.id);
       const [entries, payouts] = await Promise.all([
         prisma.walletEntry.findMany({ where: { walletId: wallet.id }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, kind: true, amount: true, heldDelta: true, balanceAfter: true, orderId: true, note: true, createdAt: true } }),
@@ -65,7 +64,7 @@ export function proWalletRouter(prisma: PrismaClient, config: Config, access: Pr
       if (!parsed.success) throw new WalletError(400, "Montant ou code invalide");
       await access.checkSecret(owner, parsed.data.secret);
       await access.beforePayout?.(owner);
-      const payout = await startPayout(prisma, config.provider, config.notifier, await getSettings(prisma), owner, { amount: parsed.data.amount, network: parsed.data.network, requestedBy: owner.requestedBy });
+      const payout = await startPayout(prisma, config.provider, config.notifier, await getWalletConfig(prisma), owner, { amount: parsed.data.amount, network: parsed.data.network, requestedBy: owner.requestedBy });
       res.status(201).json({ id: payout.id, status: payout.status, amount: payout.amount, phone: payout.phone });
     } catch (e) {
       fail(res, e);

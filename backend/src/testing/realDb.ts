@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaBetterSQLite3 } from "@prisma/adapter-better-sqlite3";
@@ -13,6 +13,8 @@ import Database from "better-sqlite3";
 const DIR = new URL("../../migrations/", import.meta.url);
 
 let template: Buffer | undefined;
+// Dossier privé (créé avec mkdtemp) pour les copies de la base de test.
+let dir: string | undefined;
 
 function migratedTemplate(): Buffer {
   if (template) return template;
@@ -27,7 +29,8 @@ function migratedTemplate(): Buffer {
 }
 
 export async function realDb(): Promise<PrismaClient> {
-  const path = join(tmpdir(), `zedeka-test-${randomUUID()}.db`);
+  dir ??= mkdtempSync(join(tmpdir(), "zedeka-test-"));
+  const path = join(dir, `${randomUUID()}.db`);
   writeFileSync(path, migratedTemplate());
   return new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: `file:${path}` }) });
 }

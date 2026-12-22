@@ -18,7 +18,8 @@ type Data = {
   payouts: { id: string; amount: number; phone: string; status: string; failure: string | null; createdAt: string }[];
 };
 
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
+// Clé aléatoire forte (crypto.randomUUID, disponible dans les navigateurs récents et en HTTPS).
+const newKey = () => crypto.randomUUID();
 
 export default function WalletDetailPage() {
   const t = useT();

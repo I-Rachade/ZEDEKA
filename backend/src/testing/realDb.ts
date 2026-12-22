@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { PrismaBetterSQLite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "@prisma/client";
@@ -7,7 +8,7 @@ import { PrismaClient } from "@prisma/client";
 const DIR = new URL("../../migrations/", import.meta.url);
 
 export async function realDb(): Promise<PrismaClient> {
-  const file = `file:memdb${Math.random().toString(36).slice(2)}?mode=memory&cache=shared`;
+  const file = `file:memdb${randomUUID().replaceAll("-", "")}?mode=memory&cache=shared`;
   const prisma = new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: file }) });
   for (const name of readdirSync(DIR).filter((f) => f.endsWith(".sql")).sort()) {
     const sql = readFileSync(new URL(name, DIR), "utf8");

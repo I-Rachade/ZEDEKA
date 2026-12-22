@@ -8,6 +8,7 @@ describe("reversements des boutiques", () => {
       merchantId: "m1",
       status: "DELIVERED",
       merchantPayoutId: null,
+      walletSplitAt: null,
       OR: [{ cashCollectionId: { not: null } }, { paymentStatus: "PAID" }, { total: 0 }],
     });
     expect(unpaidWhere().merchantId).toEqual({ not: null });

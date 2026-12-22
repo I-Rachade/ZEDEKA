@@ -41,6 +41,10 @@ Le code est coupé par défaut (`walletEnabled`, `walletSplitEnabled`) : rien n'
 
 Les livreurs salariés n'ont pas de solde (ils ont un salaire).
 
+Gains des indépendants : crédités à la livraison, pour les courses livrées depuis `walletSplitSince` (date posée à la
+première ouverture du réglage). Les gains plus anciens restent payés comme avant. **Après l'ouverture, ne plus verser
+de gains à la main** (Finances > versement livreur) pour ces courses : ce serait payer deux fois.
+
 ## 4. Données
 
 ### `Wallet` : un par titulaire
@@ -162,7 +166,16 @@ Exemple : plats 5 000 F, livraison 1 000 F, commission 10 % (500 F), code promo 
 Part du restaurant : 5 000 − 1 000 − 500 = **3 500 F**. Les remises (même celles de Zedeka) sont à la charge du
 restaurant ou du marchand (décision n° 3).
 
-Si la part calculée est nulle ou négative, rien n'est crédité et la commande est signalée aux finances.
+En pratique : part = total payé − livraison − frais en plus (colis) − commission, jamais plus que ce que le client a
+réellement payé avec son solde (moins ce qui lui a été rendu), jamais négative. Si elle est nulle, rien n'est crédité.
+
+**À confirmer par la direction** : une livraison offerte par Zedeka (Zedeka+, parrainage, points de fidélité) entre
+dans la remise. Avec la règle n° 3 telle qu'écrite, elle baisse aussi la part du restaurant. Le réglage reste coupé
+tant que ce point n'est pas validé.
+
+Une commande créditée ainsi porte `walletSplitAt` : elle sort des relevés des restaurants et des reversements de colis
+(jamais payée deux fois). Ordre des écritures : la commande est d'abord marquée, puis le solde crédité ; le rattrapage
+termine le crédit après une coupure. Solde du pro gelé : la part attend, la finance est prévenue.
 
 ## 9. Livraison, annulation, remboursement
 

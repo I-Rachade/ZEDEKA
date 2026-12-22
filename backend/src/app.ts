@@ -153,6 +153,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use(["/api/orders", "/api/parcels", "/api/maps-link"], limitFor(["POST"], limits.forms));
   app.use("/api/shops", limitFor(["POST"], limits.forms));
   app.use("/api/wallet", limitFor(["POST"], limits.forms), limitFor(["GET"], limits.lookup));
+  // Retraits des pros : même limite que les formulaires, en plus du compteur de PIN du compte.
+  app.use(["/api/restaurant/wallet", "/api/marchand/wallet", "/api/livreur/wallet"], limitFor(["POST"], limits.forms));
   // Liens de prospection (/terrain/<jeton>) : fiches et comptes créés sur le terrain.
   app.use("/api/terrain", limitFor(["POST", "PATCH"], limits.forms), limitFor(["GET"], limits.lookup));
   // Liens d'édition de la carte (/edition-plats/<jeton>) : un opérateur enregistre plat après plat et envoie ses photos,
@@ -260,7 +262,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
       notifier,
       routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs },
     }));
-  app.use("/api/livreur", driverAppRouter(prisma, { secret, notifier, verifier: config.phoneVerifier, devCodes, dispatchPhone: config.zedekaWhatsapp ?? "", email: config.emailSender, files, routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs }));
+  app.use("/api/livreur", driverAppRouter(prisma, { secret, notifier, payments: config.payments ?? null, verifier: config.phoneVerifier, devCodes, dispatchPhone: config.zedekaWhatsapp ?? "", email: config.emailSender, files, routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs }));
 
   // API des partenaires (Asigame Live) : clé secrète dans l'en-tête Authorization (src/routes/partnerApi.ts).
   app.use("/api/partenaires/v1", limitFor(["GET", "POST"], limits.partner ?? limits.lookup), partnerApiRouter(prisma, { notifier }));
@@ -279,6 +281,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   );
 
   app.use("/api/marchand", merchantAppRouter(prisma, {
+    payments: config.payments ?? null,
       secret,
       notifier,
       frontendOrigin: config.frontendOrigin,
@@ -289,7 +292,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
       liveAnalyzer: config.liveAnalyzer ?? null,
     }));
 
-  app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null, liveReader: config.liveReader ?? null, liveAnalyzer: config.liveAnalyzer ?? null }));
+  app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, payments: config.payments ?? null, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null, liveReader: config.liveReader ?? null, liveAnalyzer: config.liveAnalyzer ?? null }));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     // Envoi refusé avant la route (JSON illisible, corps trop gros) : réponse 4xx sans détail, ce n'est pas une panne.

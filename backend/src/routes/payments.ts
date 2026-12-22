@@ -10,6 +10,7 @@ import { linkedCustomerId } from "./customer.js";
 import { guessNetwork, NETWORK_LABEL, NETWORKS, type PaymentProvider, ProviderError, togoPhone } from "../payments/provider.js";
 import { applyCollect, applyTransfer, PaymentRuleError, refreshPayment, startPayment } from "../payments/service.js";
 import { refreshTopup } from "../walletCustomer.js";
+import { refreshPayout } from "../walletPayout.js";
 
 // Paiement mobile money côté client (page de suivi) et notifications du fournisseur.
 // Sans fournisseur configuré (secrets absents) ou réglage « mobile money » coupé : rien n'est proposé.
@@ -117,6 +118,10 @@ export function paymentsRouter(prisma: PrismaClient, config: Config) {
       if (transfer) {
         const r = await provider.transferStatus(event.providerRef).catch(() => null);
         if (r) await applyTransfer(prisma, config.notifier, transfer.id, r.status, r.detail);
+      } else {
+        // Retrait du solde d'un pro (src/walletPayout.ts) : relu chez le fournisseur avant d'être tranché.
+        const payout = await prisma.walletPayout.findFirst({ where: { provider: provider.name, providerRef: event.providerRef } });
+        if (payout) await refreshPayout(prisma, provider, config.notifier, payout.id);
       }
     }
     res.json({ ok: true });

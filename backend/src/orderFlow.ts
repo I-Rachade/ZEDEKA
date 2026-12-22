@@ -56,6 +56,8 @@ const COLLECTED_BY_RESTAURANT: Prisma.OrderWhereInput = { fulfillment: "PICKUP",
 export const SETTLED_BY_STATEMENT: Prisma.OrderWhereInput = {
   paidFromDeposit: false,
   paidByDriver: false,
+  // Part déjà créditée sur le solde du restaurant (PORTEFEUILLE.md §8) : jamais payée une seconde fois par relevé.
+  walletSplitAt: null,
   OR: [OWED_TO_RESTAURANT, { ...COLLECTED_BY_RESTAURANT, commission: { gt: 0 }, deliveredAt: { gte: COUNTER_COMMISSION_FROM } }],
 };
 

@@ -2,7 +2,8 @@ import type { PrismaClient, Settings } from "@prisma/client";
 import type { Notifier } from "./notify.js";
 import { type CollectStatus, type Network, type PaymentProvider, ProviderError } from "./payments/provider.js";
 import { formatFcfa } from "./pricing.js";
-import { available, postEntry, walletOf, WalletError } from "./wallet.js";
+import { available, postEntry, WALLET_PROVIDER, walletOf, WalletError } from "./wallet.js";
+import { creditSale } from "./walletSplit.js";
 
 // Solde client (PORTEFEUILLE.md §6, §7, §9) : recharge par mobile money, paiement d'une commande, remboursement.
 // Aucune fonction ne sort de l'argent vers un numéro : un client n'a jamais de retrait (la base le refuse aussi).
@@ -10,7 +11,7 @@ import { available, postEntry, walletOf, WalletError } from "./wallet.js";
 export const TOPUP_WINDOW_MS = 15 * 60_000;
 // Paiement par le solde, noté aussi dans MobilePayment pour le suivi de la commande (fournisseur « wallet »). Ces lignes
 // ne comptent pas comme argent reçu en comptabilité : l'argent est entré à la recharge.
-export const WALLET_PROVIDER = "wallet";
+export { WALLET_PROVIDER };
 
 type WalletSettings = Pick<Settings, "walletEnabled" | "walletTopupMin" | "walletTopupMax" | "walletMaxBalance" | "walletDailyTopupMax" | "walletDailyTopupCount">;
 
@@ -102,7 +103,7 @@ export async function refreshTopup(prisma: PrismaClient, provider: PaymentProvid
 type PayableOrder = { id: string; code: string; total: number; status: string; paymentStatus: string; customerId: string | null };
 
 // Le PIN est vérifié par la route avant l'appel. Le solde paie tout le total ou rien.
-export async function payOrderFromWallet(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<Settings, "walletEnabled">, customerId: string, order: PayableOrder, now = new Date()) {
+export async function payOrderFromWallet(prisma: PrismaClient, notifier: Notifier | null, settings: Pick<Settings, "walletEnabled"> & Partial<Pick<Settings, "walletSplitEnabled">>, customerId: string, order: PayableOrder, now = new Date()) {
   if (!settings.walletEnabled) throw new WalletError(400, "Le solde Zedeka n'est pas encore disponible");
   if (order.customerId !== customerId) throw new WalletError(403, "Payez depuis le compte qui a commandé");
   if (order.status === "CANCELLED") throw new WalletError(409, "Commande annulée : rien à payer");
@@ -115,7 +116,10 @@ export async function payOrderFromWallet(prisma: PrismaClient, notifier: Notifie
 
   // Débit d'abord (atomique, une seule fois par commande), puis la commande passe payée.
   const { entry } = await postEntry(prisma, { walletId: wallet.id, kind: "PAYMENT", amount: -order.total, key: `PAY:${order.id}`, orderId: order.id, createdBy: "client" });
-  await markPaidByWallet(prisma, notifier, order.id, -entry.amount, now);
+  const paid = await markPaidByWallet(prisma, notifier, order.id, -entry.amount, now);
+  // Part du restaurant ou du marchand, bloquée jusqu'à la livraison. Une erreur ici n'annule pas le paiement du client :
+  // le rattrapage de chaque minute la crédite.
+  if (paid && settings.walletSplitEnabled) await creditSale(prisma, notifier, { walletSplitEnabled: true }, order.id, now).catch((e) => console.error("part au solde", order.id, e));
   return entry;
 }
 

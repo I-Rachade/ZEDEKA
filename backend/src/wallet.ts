@@ -6,6 +6,9 @@ import { formatFcfa } from "./pricing.js";
 // les déclencheurs de la migration 0129 l'appliquent dans la même instruction que la ligne, refusent un disponible
 // négatif, un solde gelé ou un mouvement qui ne va pas avec le titulaire, et rendent le journal non modifiable.
 
+// Fournisseur noté sur les paiements de commande faits avec le solde (MobilePayment.provider).
+export const WALLET_PROVIDER = "wallet";
+
 export const OWNER_TYPES = ["CUSTOMER", "RESTAURANT", "MERCHANT", "DRIVER"] as const;
 export type OwnerType = (typeof OWNER_TYPES)[number];
 export const ENTRY_KINDS = ["TOPUP", "PAYMENT", "REFUND", "SALE", "RELEASE", "REVERSAL", "EARNING", "PAYOUT", "PAYOUT_BACK", "ADJUST"] as const;

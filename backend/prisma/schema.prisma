@@ -70,6 +70,7 @@ model Restaurant {
   pinLockedUntil      DateTime?
   // Numéro mobile money pour les reversements des relevés (choisi par le gérant ou l'équipe).
   payoutPhone         String?
+  payoutPhoneChangedAt DateTime? // posé par la base : retraits du solde bloqués 24 h
   deletedAt           DateTime? // supprimé depuis l'admin : masqué partout, gardé pour l'historique des commandes
   menuItems           MenuItem[]
   addons              Addon[]
@@ -439,6 +440,7 @@ model Order {
   // Repas payé à Zedeka et réglé sur le dépôt du restaurant (au lieu d'un relevé) : fixé à la livraison.
   paidFromDeposit     Boolean               @default(false)
   paidByDriver        Boolean               @default(false) // livreur indépendant qui a payé les plats au restaurant sur place
+  walletSplitAt       DateTime? // part du restaurant ou du marchand créditée sur son solde (PORTEFEUILLE.md §8)
   // Commande sur place, passée depuis le QR code d'une table (fulfillment PICKUP, sans livreur) : numéro copié.
   tableNumber         Int?
   // Commande passée à la borne du restaurant (fulfillment PICKUP, payée au comptoir) : numéro d'appel du jour.
@@ -504,6 +506,7 @@ model Order {
 
   mobilePayments MobilePayment[]
 
+  @@index([walletSplitAt])
   @@index([restaurantId, createdAt])
   @@index([restaurantId, status])
   @@index([status, createdAt])
@@ -590,6 +593,7 @@ model Driver {
   sessionsValidFrom DateTime?
   // Code PIN à 4 chiffres (haché), comme les clients : choisi à la candidature, ou donné par le directeur.
   pinHash           String?
+  phoneChangedAt    DateTime? // posé par la base : retraits du solde bloqués 24 h
   pinAttempts       Int                     @default(0)
   pinLockedUntil    DateTime?
   // Après un code SMS vérifié : nouveau PIN sans l'ancien pendant quelques minutes.
@@ -886,6 +890,7 @@ model Settings {
   // Portefeuille (PORTEFEUILLE.md §11) : tout coupé au départ ; garde-fous acceptés le 22 décembre 2026.
   walletEnabled            Boolean @default(false) // solde client : recharge et paiement des commandes
   walletSplitEnabled       Boolean @default(false) // part des pros au paiement et retraits, après le « oui » de SEMOA
+  walletSplitSince         DateTime? // posée à la première ouverture : gains livreurs sur le solde à partir de là
   walletTopupMin           Int     @default(500)
   walletTopupMax           Int     @default(50000)
   walletMaxBalance         Int     @default(100000)
@@ -1365,6 +1370,7 @@ model Merchant {
   pickupDays           String            @default("") // jours du ramassage habituel : « 1,3,5 » (0 = dimanche)
   pickupTime           String? // « 10:00 »
   payoutPhone          String? // mobile money pour les reversements
+  payoutPhoneChangedAt DateTime? // posé par la base : retraits du solde bloqués 24 h
   active               Boolean           @default(true) // suspendu par l'équipe : plus d'envois
   pickupRequestedAt    DateTime? // dernier « Venez ramasser » envoyé à l'équipe
   createdAt            DateTime          @default(now())

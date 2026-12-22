@@ -42,6 +42,8 @@ import { firstError } from "../util.js";
 import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt, RESTAURANT_SECRETS } from "../pin.js";
 import { menuRelations } from "../menuRelations.js";
 import { restaurantReelsRouter } from "./reels.js";
+import type { PaymentProvider } from "../payments/provider.js";
+import { proWalletRouter, restaurantWalletAccess } from "./walletPro.js";
 
 // Espace restaurant : chaque route ne voit que les données du restaurant connecté.
 
@@ -109,7 +111,7 @@ const editInput = z.object({
     .max(30),
 });
 
-type Config = { secret: string; notifier: Notifier; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender; zedekaWhatsapp?: string; liveInvite?: LiveInvite | null; liveReader?: LiveReaderFactory | null; liveAnalyzer?: LiveAnalyzer | null };
+type Config = { secret: string; notifier: Notifier; payments?: PaymentProvider | null; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender; zedekaWhatsapp?: string; liveInvite?: LiveInvite | null; liveReader?: LiveReaderFactory | null; liveAnalyzer?: LiveAnalyzer | null };
 
 // Étapes du restaurant annoncées à l'équipe (refus et commande prête : alarme pour la répartition).
 const RESTAURANT_STEP: Partial<Record<string, { title: string; alarm: boolean }>> = {
@@ -227,6 +229,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     (req, res, next) => (res.locals.restaurantMemberId ? next() : ownerSessions(req, res, next)),
     restaurantActorGuard(prisma, (req) => tokenIssuedAt(req, config.secret)),
   );
+  // Solde du commerce et bouton « Retirer » (PORTEFEUILLE.md §8, §10) : gérant seulement.
+  router.use(proWalletRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }, restaurantWalletAccess(prisma)));
 
   // Mot de passe et sessions d'un membre de l'équipe : les siens, jamais ceux du gérant.
   router.post("/password", async (req, res, next) => {

@@ -8,7 +8,7 @@ const MIGRATION = readFileSync(new URL("../migrations/0129_portefeuille.sql", im
 
 function db() {
   const d = new DatabaseSync(":memory:");
-  d.exec(`CREATE TABLE "Settings" ("id" INTEGER PRIMARY KEY);`);
+  d.exec(`CREATE TABLE "Settings" ("id" INTEGER PRIMARY KEY); CREATE TABLE "Order" ("id" TEXT PRIMARY KEY); CREATE TABLE "Restaurant" ("id" TEXT PRIMARY KEY, "payoutPhone" TEXT); CREATE TABLE "Merchant" ("id" TEXT PRIMARY KEY, "payoutPhone" TEXT); CREATE TABLE "Driver" ("id" TEXT PRIMARY KEY, "phone" TEXT NOT NULL DEFAULT '');`);
   d.exec(MIGRATION);
   for (const [id, type] of [["c1", "CUSTOMER"], ["r1", "RESTAURANT"], ["m1", "MERCHANT"], ["d1", "DRIVER"]]) {
     d.prepare(`INSERT INTO "Wallet" ("id", "ownerType", "ownerId") VALUES (?, ?, ?)`).run(id, type, `${id}-owner`);

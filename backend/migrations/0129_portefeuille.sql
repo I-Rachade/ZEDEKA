@@ -159,3 +159,36 @@ ALTER TABLE "Settings" ADD COLUMN "walletDailyTopupCount" INTEGER NOT NULL DEFAU
 ALTER TABLE "Settings" ADD COLUMN "walletPayoutMin" INTEGER NOT NULL DEFAULT 1000;
 ALTER TABLE "Settings" ADD COLUMN "walletDailyPayoutCount" INTEGER NOT NULL DEFAULT 3;
 ALTER TABLE "Settings" ADD COLUMN "walletAdjustMax" INTEGER NOT NULL DEFAULT 50000;
+
+-- Part des restaurants et marchands sur leur solde (PORTEFEUILLE.md §8) : une commande créditée ainsi n'entre plus dans
+-- les relevés ni les reversements de colis, pour ne jamais être payée deux fois.
+ALTER TABLE "Order" ADD COLUMN "walletSplitAt" DATETIME;
+CREATE INDEX "Order_walletSplitAt_idx" ON "Order"("walletSplitAt");
+
+-- Numéro de retrait changé : retraits bloqués 24 h (§10). La date est posée par la base, quel que soit l'écran qui change
+-- le numéro.
+ALTER TABLE "Restaurant" ADD COLUMN "payoutPhoneChangedAt" DATETIME;
+ALTER TABLE "Merchant" ADD COLUMN "payoutPhoneChangedAt" DATETIME;
+ALTER TABLE "Driver" ADD COLUMN "phoneChangedAt" DATETIME;
+CREATE TRIGGER "Restaurant_payoutPhone_changed" AFTER UPDATE OF "payoutPhone" ON "Restaurant"
+WHEN COALESCE(NEW."payoutPhone", '') <> COALESCE(OLD."payoutPhone", '')
+BEGIN
+    UPDATE "Restaurant" SET "payoutPhoneChangedAt" = CURRENT_TIMESTAMP WHERE "id" = NEW."id";
+END;
+CREATE TRIGGER "Merchant_payoutPhone_changed" AFTER UPDATE OF "payoutPhone" ON "Merchant"
+WHEN COALESCE(NEW."payoutPhone", '') <> COALESCE(OLD."payoutPhone", '')
+BEGIN
+    UPDATE "Merchant" SET "payoutPhoneChangedAt" = CURRENT_TIMESTAMP WHERE "id" = NEW."id";
+END;
+CREATE TRIGGER "Driver_phone_changed" AFTER UPDATE OF "phone" ON "Driver"
+WHEN NEW."phone" <> OLD."phone"
+BEGIN
+    UPDATE "Driver" SET "phoneChangedAt" = CURRENT_TIMESTAMP WHERE "id" = NEW."id";
+END;
+
+-- Un seul retrait en cours (en attente ou à l'état inconnu) par solde, imposé par la base (§10).
+CREATE UNIQUE INDEX "WalletPayout_one_open" ON "WalletPayout"("walletId") WHERE "status" IN ('PENDING', 'UNKNOWN');
+
+-- Date d'ouverture de la part des pros : les gains des livreurs indépendants passent sur leur solde pour les courses
+-- livrées à partir de cette date seulement (les plus anciennes restent payées comme avant). Posée par l'admin.
+ALTER TABLE "Settings" ADD COLUMN "walletSplitSince" DATETIME;

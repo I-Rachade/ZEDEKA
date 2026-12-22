@@ -18,6 +18,9 @@ type Data = {
   payouts: { id: string; amount: number; phone: string; status: string; failure: string | null; createdAt: string }[];
 };
 
+// États des recharges et des retraits, en clair.
+const STATUS: Record<string, string> = { PENDING: "En cours", SENT: "Envoyé", FAILED: "Non parti, recrédité", UNKNOWN: "En vérification", APPROVED: "Reçue", DECLINED: "Refusée", EXPIRED: "Expirée" };
+
 // Clé aléatoire forte (crypto.randomUUID, disponible dans les navigateurs récents et en HTTPS).
 const newKey = () => crypto.randomUUID();
 
@@ -77,8 +80,8 @@ export default function WalletDetailPage() {
 
       {director && (
         <Card title="Correction (directeur)" icon="edit">
-          <form onSubmit={adjust} className="grid gap-2 md:grid-cols-[160px_1fr_auto]">
-            <input name="amount" inputMode="numeric" placeholder={t("Montant (-500 pour retirer)")} className={input} required />
+          <form onSubmit={adjust} className="grid gap-2 md:grid-cols-[200px_1fr_auto]">
+            <input name="amount" inputMode="numeric" placeholder={t("Montant (ex. -500)")} className={input} required />
             <input name="note" placeholder={t("Motif (5 caractères au moins)")} minLength={5} className={input} required />
             <button className={button}>{t("Corriger")}</button>
           </form>
@@ -116,7 +119,7 @@ export default function WalletDetailPage() {
                   <span className="block text-xs text-stone-500">{when(x.createdAt)}</span>
                 </span>
                 <span>
-                  {fcfa(x.amount)} · {x.status}
+                  {fcfa(x.amount)} · {t(STATUS[x.status] ?? x.status)}
                 </span>
               </li>
             ))}
@@ -130,7 +133,7 @@ export default function WalletDetailPage() {
                   </span>
                 </span>
                 <span>
-                  {fcfa(x.amount)} · {x.status}
+                  {fcfa(x.amount)} · {t(STATUS[x.status] ?? x.status)}
                 </span>
               </li>
             ))}

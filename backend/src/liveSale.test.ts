@@ -56,9 +56,10 @@ describe("prix d'un panier de live", () => {
     expect(liveSellable(MENU[4] as never)).toBe(false);
   });
 
-  it("commission du module : 10 % des ventes, rien en forfait mensuel", () => {
+  it("commission du module : 10 % des ventes ; forfait mensuel ou taux bas : 5 % obligatoires", () => {
     expect(liveCommission({ mode: "COMMISSION", commissionRate: 10, monthlyFee: null }, 25000)).toBe(2500);
-    expect(liveCommission({ mode: "FIXED", commissionRate: 10, monthlyFee: 5000 }, 25000)).toBe(0);
+    expect(liveCommission({ mode: "FIXED", commissionRate: 10, monthlyFee: 5000 }, 25000)).toBe(1250);
+    expect(liveCommission({ mode: "COMMISSION", commissionRate: 0, monthlyFee: null }, 25000)).toBe(1250);
   });
 
   it("code ZK libre", async () => {

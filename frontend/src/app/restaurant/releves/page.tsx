@@ -37,7 +37,7 @@ export default function RestaurantSettlementsPage() {
         <StatTile label="Commandes à régler" value={data.pending.orders} hint="livrées, pas encore versées" />
         <StatTile label="Ventes" value={fcfa(data.pending.sales)} />
         {data.plan === "FREE" && data.pending.commission === 0 ? (
-          <StatTile label="Formule Free" value={`${fcfa(0)}/${t("mois")}`} hint="sans commission, livraisons payées à la course" />
+          <StatTile label="Formule Free" value={`${fcfa(0)}/${t("mois")}`} hint="5 % de commission, livraisons payées à la course" />
         ) : data.pending.commission > 0 || !data.subscriptionFee ? (
           <StatTile label="Commission Zedeka" value={fcfa(data.pending.commission)} />
         ) : (

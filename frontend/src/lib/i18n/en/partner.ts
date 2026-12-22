@@ -301,7 +301,7 @@ const en: Record<string, string> = {
   "Trois colonnes en direct (nouvelles, en cuisine, prêtes), un chrono par commande et les retards en haut, sur une tablette ou une télé en cuisine.": "Three live columns (new, cooking, ready), a timer per order and late orders on top, on a tablet or TV in the kitchen.",
   "Vos commandes restent toutes dans l'onglet « Historique ». Pour passer au Pro, appelez Zedeka au +228 78 27 87 44.": "All your orders stay in the \"History\" tab. To switch to Pro, call Zedeka on +228 78 27 87 44.",
   "Appeler Zedeka": "Call Zedeka",
-  "sans commission, livraisons payées à la course": "no commission, deliveries paid per trip",
+  "5 % de commission, livraisons payées à la course": "5% commission, deliveries paid per trip",
   "mois": "month",
   "aucune commission sur vos ventes": "no commission on your sales",
   "À vous verser": "Owed to you",

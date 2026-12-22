@@ -19,7 +19,7 @@ import { foodDetails, formatFcfa, optionGroups, priceOrder } from "../pricing.js
 import { moduleOn, PARCEL_CLOSED } from "../services.js";
 import { OutOfStock, takeStock } from "../stock.js";
 import { staffName } from "../team.js";
-import { createOrderWithCode, firstError, getSettings, phone } from "../util.js";
+import { createOrderWithCode, effectiveCommissionRate, firstError, getSettings, phone } from "../util.js";
 import { advanceRide, MAX_SCHEDULED, RIDE_OPEN, RIDE_SCHEDULED, rideCode, scheduleError } from "../zed.js";
 import { HttpError } from "./adminWrite.js";
 import { quoteTrip, type RoutingConfig } from "./zedApp.js";
@@ -323,7 +323,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         subtotal: priced.subtotal,
         deliveryFee: priced.deliveryFee,
         total: priced.total,
-        commission: Math.round((priced.subtotal * restaurant.commissionRate) / 100),
+        commission: Math.round((priced.subtotal * effectiveCommissionRate(restaurant.commissionRate)) / 100),
         items: { create: priced.lines },
       }).catch(async (e) => {
         await restoreStock();

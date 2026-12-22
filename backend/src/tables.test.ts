@@ -77,7 +77,7 @@ describe("commande à table", () => {
     await request(app).get("/api/tables/inconnu").expect(404);
   });
 
-  it("sur place : sans livraison ni commission, sans numéro de téléphone, table gardée", async () => {
+  it("sur place : sans livraison, commission obligatoire de 5 %, sans numéro de téléphone, table gardée", async () => {
     const { app, state } = db();
     const res = await request(app).post("/api/orders").send({ ...order, tableToken: TOKEN, fulfillment: "DELIVERY" }).expect(201);
     expect(res.body).toMatchObject({ total: 4000, tableNumber: 5 });
@@ -85,7 +85,7 @@ describe("commande à table", () => {
       fulfillment: "PICKUP",
       tableNumber: 5,
       deliveryFee: 0,
-      commission: 0,
+      commission: 200, // commission obligatoire de 5 % (22 décembre 2026)
       customerPhone: "",
       address: "Sur place, table 5 chez Chez Ama",
     });

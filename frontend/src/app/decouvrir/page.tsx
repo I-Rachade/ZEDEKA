@@ -36,7 +36,7 @@ const icones = {
 const APPLIS = [
   { id: "client", web: "/app", nom: "Zedeka", pour: "Pour les clients", texte: "Commande un repas, envoie un colis, achète en boutique.", principal: true },
   { id: "livreur", web: "/livreur", nom: "Zedeka Livreur", pour: "Pour les livreurs", texte: "Reçois les courses près de toi, suis tes gains. Moto électrique au jour." },
-  { id: "restaurant", web: "/restaurant", nom: "Zedeka Restaurant", pour: "Pour les restaurants", texte: "Recevez les commandes, gérez votre menu et vos horaires. 0 % de commission." },
+  { id: "restaurant", web: "/restaurant", nom: "Zedeka Restaurant", pour: "Pour les restaurants", texte: "Recevez les commandes, gérez votre menu et vos horaires. 5 % de commission seulement." },
   { id: "marchand", web: "/marchand", nom: "Zedeka Marchand", pour: "Pour les boutiques et vendeuses", texte: "Ouvrez votre boutique en ligne, envoyez vos colis en groupe, suivez votre argent." },
 ] as const;
 
@@ -128,7 +128,7 @@ export default function Decouvrir() {
               <div className={s.chiffres}>
                 <span>Livraison dès 500 F</span>
                 <span>1 500 F maximum</span>
-                <span>0 % de commission</span>
+                <span>5 % de commission seulement</span>
               </div>
             </div>
             <div className={s.ticket} aria-label="Grille des prix de livraison">
@@ -253,9 +253,9 @@ export default function Decouvrir() {
                     <>
                       <Formules
                         formules={[
-                          { nom: "Free", prix: "0 F", tag: "0 % de commission", avantages: ["Vous recevez vos commandes vous-même", "Pour chaque livraison, appelez Zedeka au +228 78 27 87 44", "Donnez le nom, le numéro et la localisation du client, et une note pour le livreur", "Chaque livraison est une course payée par votre client, dès 500 F", "Zedeka partage le suivi de la livraison avec votre client"] },
-                          { nom: "Standard", prix: "15 000 F", tag: "0 % de commission", avantages: ["Page restaurant et menu en ligne dans l'appli Zedeka", "Commandes reçues sur l'appli Zedeka Restaurant, sans limite", "Livraison par les livreurs Zedeka", "Caisse sur place et QR code sur les tables", "Plusieurs comptes pour votre équipe et mise en avant sur l'accueil de l'appli"] },
-                          { nom: "Pro", prix: "25 000 F", tag: "0 % de commission", avantages: ["Tout Standard", "Un livreur salarié dédié au service du midi", "Écran de cuisine avec les commandes en direct", "Bilan du mois : ventes et plats les plus commandés"] },
+                          { nom: "Free", prix: "0 F", tag: "5 % de commission", avantages: ["Vous recevez vos commandes vous-même", "Pour chaque livraison, appelez Zedeka au +228 78 27 87 44", "Donnez le nom, le numéro et la localisation du client, et une note pour le livreur", "Chaque livraison est une course payée par votre client, dès 500 F", "Zedeka partage le suivi de la livraison avec votre client"] },
+                          { nom: "Standard", prix: "15 000 F", tag: "5 % de commission", avantages: ["Page restaurant et menu en ligne dans l'appli Zedeka", "Commandes reçues sur l'appli Zedeka Restaurant, sans limite", "Livraison par les livreurs Zedeka", "Caisse sur place et QR code sur les tables", "Plusieurs comptes pour votre équipe et mise en avant sur l'accueil de l'appli"] },
+                          { nom: "Pro", prix: "25 000 F", tag: "5 % de commission", avantages: ["Tout Standard", "Un livreur salarié dédié au service du midi", "Écran de cuisine avec les commandes en direct", "Bilan du mois : ventes et plats les plus commandés"] },
                         ]}
                       />
                       <p className={s.note}>
@@ -328,7 +328,7 @@ export default function Decouvrir() {
             </div>
             <div className={s.card}>
               <h3>Restaurant ou boutique ?</h3>
-              <p>Vous voulez recevoir des commandes sans commission ? Écrivez « PARTENAIRE » sur WhatsApp, l&apos;équipe vous rappelle.</p>
+              <p>Vous voulez recevoir des commandes pour 5 % de commission seulement ? Écrivez « PARTENAIRE » sur WhatsApp, l&apos;équipe vous rappelle.</p>
               <a className={s.btnLigne} style={{ color: "#fff" }} href={`${WA}?text=PARTENAIRE`}>Devenir partenaire</a>
             </div>
           </div>

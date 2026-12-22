@@ -42,7 +42,7 @@ describe("caisse comptoir", () => {
     expect(counterLabels({ mode: "SUR_PLACE", customerName: "" }, "Chez Ama").customerName).toBe("Comptoir, sur place");
   });
 
-  it("encaissée tout de suite : en cuisine, payée, sans frais ni commission, qui a encaissé gardé", async () => {
+  it("encaissée tout de suite : en cuisine, payée, sans frais, commission obligatoire de 5 %, qui a encaissé gardé", async () => {
     const { prisma, orders } = db();
     const now = new Date("2026-12-11T12:00:00Z");
     await createCounterOrder(prisma, "r1", cashier, { ...base, paid: true }, now);
@@ -60,7 +60,7 @@ describe("caisse comptoir", () => {
       subtotal: 4000,
       total: 4000,
       deliveryFee: 0,
-      commission: 0,
+      commission: 200, // commission obligatoire de 5 % (22 décembre 2026)
       customerPhone: "",
     });
   });

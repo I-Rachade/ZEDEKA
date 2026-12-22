@@ -43,11 +43,14 @@ import { foodDeliveryFee, parcelDeliveryFee } from "../delivery.js";
 import { roadKm } from "../roadDistance.js";
 import { positionProblem, wrongPointPrice, type WrongPointResult } from "../wrongPoint.js";
 import { feeSummary } from "../driverFee.js";
+import type { PaymentProvider } from "../payments/provider.js";
+import { driverWalletAccess, proWalletRouter } from "./walletPro.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
 
 type Config = {
+  payments?: PaymentProvider | null;
   secret: string;
   notifier: Notifier;
   devCodes: boolean;
@@ -516,6 +519,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     await driverLifeSign(prisma, res.locals.driverId, driver.autoOfflineAt);
     next();
   });
+  // Solde des gains et bouton « Retirer » (PORTEFEUILLE.md §10) : refusé tant que des espèces ne sont pas remises.
+  router.use(proWalletRouter(prisma, { notifier, provider: config.payments ?? null }, driverWalletAccess(prisma)));
 
   pushRoutes(router, prisma, notifier, "driver", (res) => res.locals.driverId, "/livreur", config.secret);
   // Messagerie écrite avec le client de la course (src/chat.ts).

@@ -8,6 +8,7 @@ import { Icon } from "@/components/panel/icons";
 import { ZED_COLORS, type ZedColor } from "@/lib/zed";
 import { useT } from "@/lib/i18n/client";
 import { DriverSignupRules, type SignupRules } from "./DriverSignupRules";
+import WalletSettings from "./WalletSettings";
 
 type Settings = {
   parcelDriverCommission: number;
@@ -423,6 +424,7 @@ export default function SettingsPage() {
           </span>
         </label>
       </Card>
+      <WalletSettings />
       <Card title="Mode Zed (moto-taxi)">
         <label className="flex items-start gap-3 text-sm">
           <input

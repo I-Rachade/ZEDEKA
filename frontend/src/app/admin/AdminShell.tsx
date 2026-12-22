@@ -84,7 +84,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   // Le dispatcheur ou la managerin qui ouvre un écran du directeur revient au tableau de bord ;
   // le dispatcheur n'a pas non plus les demandes ni la liste des partenaires.
-  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|partenaires-api|zones|finances|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile)(\/|$)/.test(pathname);
+  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|partenaires-api|zones|finances|portefeuilles|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile)(\/|$)/.test(pathname);
   const managerOnly = /^\/admin\/(demandes|partenaires)(\/|$)/.test(pathname);
   useEffect(() => {
     if (login) return;
@@ -136,6 +136,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               items: [
                 { href: "/admin/comptabilite", label: "Comptabilité", icon: "receipt", count: counts?.payrollToPay, badges: badges.accounting },
                 { href: "/admin/finances", label: "Finances", icon: "wallet", count: counts?.cashOrders, badges: badges.finances },
+                { href: "/admin/portefeuilles", label: "Portefeuilles", icon: "wallet" },
                 { href: "/admin/rapport", label: "Rapport", icon: "chart" },
                 { href: "/admin/indicateurs", label: "Indicateurs (KPI)", icon: "chart" },
                 { href: "/admin/leasing", label: "Leasing motos", icon: "rider", count: counts?.leasePayments, badges: badges.lease },
@@ -198,6 +199,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       ]),
       group("Argent et chiffres", [
         { href: "/admin/finances", label: "Finances", icon: "wallet", count: counts?.cashOrders, badges: badges.finances, show: director },
+        { href: "/admin/portefeuilles", label: "Portefeuilles", icon: "wallet", show: director },
         { href: "/admin/comptabilite", label: "Comptabilité", icon: "receipt", count: counts?.payrollToPay, badges: badges.accounting, show: director },
         { href: "/admin/rapport", label: "Rapport", icon: "chart", show: director },
         { href: "/admin/indicateurs", label: "Indicateurs (KPI)", icon: "chart", show: director },

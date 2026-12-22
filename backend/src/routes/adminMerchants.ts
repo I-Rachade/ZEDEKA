@@ -16,6 +16,8 @@ export const unpaidWhere = (merchantId?: string) => ({
   ...(merchantId ? { merchantId } : { merchantId: { not: null } }),
   status: "DELIVERED" as const,
   merchantPayoutId: null,
+  // Part déjà créditée sur le solde du marchand (PORTEFEUILLE.md §8) : pas de second reversement.
+  walletSplitAt: null,
   OR: [{ cashCollectionId: { not: null } }, { paymentStatus: "PAID" as const }, { total: 0 }],
 });
 const moneySelect = { merchantId: true, cashCollected: true, total: true, deliveryFee: true, extraFee: true, discount: true, codAmount: true, storeSale: true, subtotal: true, commission: true } as const;

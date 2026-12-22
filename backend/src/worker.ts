@@ -42,6 +42,8 @@ import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
 import { runPartnerApi } from "./partnerApi.js";
 import { fedapayProvider } from "./payments/fedapay.js";
 import { sweepPayments } from "./payments/service.js";
+import { getWalletConfig, reconcileWallets } from "./wallet.js";
+import { sweepCustomerWallets } from "./walletCustomer.js";
 import { birdSender, birdTemplateSender } from "./bird.js";
 import { birdTemplates, DEFAULT_DAILY_LIMIT, runBroadcasts } from "./broadcasts.js";
 import type { BroadcastConfig } from "./routes/adminBroadcasts.js";
@@ -50,6 +52,9 @@ import { TiktokLive, tiktokReader } from "./liveReader.js";
 import { claudeAnalyzer } from "./liveIntent.js";
 import { parseBotMode } from "./routes/birdWebhook.js";
 import { pointFromLink } from "./places.js";
+import { sweepPayouts } from "./walletPayout.js";
+import { sweepEarnings, sweepSplits } from "./walletSplit.js";
+import { getSettings } from "./util.js";
 
 // Classe du serveur d'itinéraires (Cloudflare Containers), déclarée dans wrangler.jsonc.
 export { Osrm };
@@ -396,6 +401,22 @@ export default {
       watchStuckOrders(prisma, notifier).catch(cronFailed("commandes bloquées")),
       // Paiements mobile money en attente vérifiés ; commandes non payées après 15 min repassées en espèces.
       payments ? sweepPayments(prisma, payments, notifier).catch(cronFailed("paiements mobile money")) : null,
+      // Solde client : recharges en attente, crédits manqués, commandes payées au solde annulées ou modifiées.
+      // Puis la part des restaurants et marchands (après les remboursements, dont elle dépend) : crédit, ajustement,
+      // déblocage à la livraison, annulation (PORTEFEUILLE.md §8, §9).
+      sweepCustomerWallets(prisma, payments, notifier)
+        .catch(cronFailed("portefeuille clients"))
+        .then(() => getWalletConfig(prisma))
+        .then(async (s) => {
+          await sweepSplits(prisma, notifier, s);
+          // Gains des livreurs indépendants sur leur solde, à la livraison.
+          await sweepEarnings(prisma, s);
+        })
+        .catch(cronFailed("part des pros au solde")),
+      // Retraits des pros en cours : relus chez le fournisseur, échecs recrédités.
+      sweepPayouts(prisma, payments, notifier).catch(cronFailed("retraits du solde")),
+      // Rapprochement des soldes avec leur journal, chaque heure (PORTEFEUILLE.md §13).
+      minute === 15 ? reconcileWallets(prisma, notifier).catch(cronFailed("rapprochement des soldes")) : null,
       remindTableCalls(prisma, notifier).catch(cronFailed("sonnerie de table")),
       // Propositions expirées d'abord, puis attribution automatique (si activée) des courses revenues.
       // Retraits réservés (rappel 45 min avant, début ou retrait 30 min avant) avant l'attribution, pour qu'une course

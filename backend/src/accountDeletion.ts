@@ -4,6 +4,7 @@ import { OPEN } from "./orderFlow.js";
 import { REQUEST_OPEN, REQUEST_WITH_PROVIDER } from "./serviceRequests.js";
 import type { FileStore } from "./storage.js";
 import { RIDE_OPEN, RIDE_SCHEDULED, RIDE_WITH_DRIVER } from "./zed.js";
+import { freezeWallet } from "./wallet.js";
 
 // Suppression des comptes : ce qui est effacé, ce qui reste pour la comptabilité (10 ans, Acte uniforme OHADA)
 // et sans plus aucun lien avec la personne. Promis par la politique de confidentialité et la page
@@ -66,6 +67,11 @@ export async function deleteCustomerAccount(prisma: PrismaClient, id: string): P
     ...(prisma.serviceRequest ? [prisma.serviceRequest.updateMany({ where: { customerId: id }, data: { address: "", latitude: null, longitude: null, note: null, details: "{}", ratingComment: null } })] : []),
     prisma.customer.update({ where: { id }, data: { phone: `supprime:${id}`, name: null, email: null, pinHash: null, deletedAt: new Date() } }),
   ]);
+  // Solde Zedeka : gelé, gardé pour la comptabilité (PORTEFEUILLE.md §15). Le reste est listé dans l'admin.
+  if (prisma.wallet) {
+    const w = await prisma.wallet.findUnique({ where: { ownerType_ownerId: { ownerType: "CUSTOMER", ownerId: id } } });
+    if (w) await freezeWallet(prisma, w.id, "Compte supprimé", "Client");
+  }
   for (const reelId of reelIds) {
     const [likes, comments] = await Promise.all([prisma.reelLike.count({ where: { reelId } }), prisma.reelComment.count({ where: { reelId, hidden: false } })]);
     await prisma.reel.update({ where: { id: reelId }, data: { likeCount: likes, commentCount: comments } }).catch(() => {});

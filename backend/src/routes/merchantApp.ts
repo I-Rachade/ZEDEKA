@@ -42,6 +42,8 @@ import type { FileStore } from "../storage.js";
 import { liveSaleRouter, type LiveInvite, type LiveReaderFactory } from "../liveSale.js";
 import type { LiveAnalyzer } from "../liveIntent.js";
 import { zedekaWhatsapp } from "../util.js";
+import type { PaymentProvider } from "../payments/provider.js";
+import { merchantWalletAccess, proWalletRouter } from "./walletPro.js";
 
 // Appli marchand (/marchand) : boutiques en ligne qui envoient surtout des colis. Le marchand se connecte avec
 // son compte client (numéro ou e-mail et PIN) et y ajoute un profil boutique : point de ramassage, ramassage
@@ -50,6 +52,7 @@ import { zedekaWhatsapp } from "../util.js";
 // articles chez le destinataire, et Zedeka le reverse au marchand, moins la livraison s'il la paie.
 
 type Config = {
+  payments?: PaymentProvider | null;
   secret: string;
   notifier: Notifier;
   frontendOrigin: string;
@@ -291,6 +294,8 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
     res.locals.merchant = customer.merchant;
     next();
   });
+  // Solde de la boutique et bouton « Retirer » (PORTEFEUILLE.md §8, §10), avec le PIN du compte.
+  router.use(proWalletRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }, merchantWalletAccess(prisma)));
 
   const merchantOf = (res: Response) =>
     res.locals.merchant as MerchantRow | null;
@@ -412,6 +417,7 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
             merchantId: m.id,
             status: "DELIVERED",
             merchantPayoutId: null,
+            walletSplitAt: null, // déjà sur le solde (PORTEFEUILLE.md §8)
           },
           select: {
             cashCollected: true,

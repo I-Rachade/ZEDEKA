@@ -106,6 +106,7 @@ describe("relevés des restaurants", () => {
     expect(SETTLED_BY_STATEMENT).toEqual({
       paidFromDeposit: false,
       paidByDriver: false,
+      walletSplitAt: null,
       OR: [OWED_TO_RESTAURANT, { fulfillment: "PICKUP", paymentMethod: "CASH", commission: { gt: 0 }, deliveredAt: { gte: COUNTER_COMMISSION_FROM } }],
     });
   });

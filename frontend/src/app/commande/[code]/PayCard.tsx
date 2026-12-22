@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { input, primary } from "@/app/app/ui";
 import { fcfa, payOrder, placedHere, readPayment, type MobileNetwork, type OrderPayment } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
+import PinField from "@/components/PinField";
+import { payWithWallet, useCustomerWallet } from "@/lib/wallet";
 
 const NETWORKS: { id: MobileNetwork; label: string }[] = [
   { id: "MIXX", label: "Mixx by Yas" },
@@ -22,6 +24,7 @@ export default function PayCard({ code }: { code: string }) {
   const [network, setNetwork] = useState<MobileNetwork>("MIXX");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const wallet = useCustomerWallet();
 
   const load = useCallback(async () => {
     const p = await readPayment(code);
@@ -101,7 +104,53 @@ export default function PayCard({ code }: { code: string }) {
         </button>
       </form>
       <p className="mt-2 text-xs text-stone-500">{t("Sans paiement dans les 15 minutes, vous payez en espèces à la livraison.")}</p>
+      {wallet?.enabled && !wallet.frozen && !waiting && <WalletPay code={code} total={state.total} available={wallet.available} onPaid={load} />}
       {error && <p className="mt-1 text-sm text-red-700">{error}</p>}
     </section>
+  );
+}
+
+// Payer avec le solde Zedeka : code PIN du compte à chaque paiement, tout le total ou rien (backend/PORTEFEUILLE.md §7).
+function WalletPay({ code, total, available, onPaid }: { code: string; total: number; available: number; onPaid: () => Promise<unknown> }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const enough = available >= total;
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const pin = String(new FormData(e.currentTarget).get("pin") ?? "");
+    setBusy(true);
+    setError("");
+    try {
+      await payWithWallet(code, pin);
+      await onPaid();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-stone-100 pt-3">
+      <p className="text-sm font-semibold">{t("Ou avec votre solde Zedeka : {amount} disponibles", { amount: fcfa(available) })}</p>
+      {!enough ? (
+        <p className="text-xs text-stone-500">{t("Solde insuffisant pour cette commande. Rechargez dans Profil, Mon solde.")}</p>
+      ) : !open ? (
+        <button type="button" onClick={() => setOpen(true)} className="mt-2 w-full rounded-[10px] border border-emerald-600 px-3 py-2 text-sm font-semibold text-emerald-800">
+          {t("Payer {amount} avec mon solde", { amount: fcfa(total) })}
+        </button>
+      ) : (
+        <form onSubmit={submit} className="mt-2 space-y-2">
+          <PinField name="pin" label={t("Votre code PIN")} autoFocus />
+          <button disabled={busy} className={`${primary} w-full`}>
+            {busy ? t("Envoi…") : t("Confirmer le paiement")}
+          </button>
+        </form>
+      )}
+      {error && <p className="mt-1 text-sm text-red-700">{error}</p>}
+    </div>
   );
 }

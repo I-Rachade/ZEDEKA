@@ -95,7 +95,7 @@ export default function WalletPage() {
           <>
             <section className="deep-green rounded-[12px] p-4 text-white">
               <p className="text-[13px] text-white/80">{t("Solde disponible")}</p>
-              <p className="font-display text-[34px] font-extrabold">{fcfa(w.available)}</p>
+              <p className="font-display text-[34px] font-extrabold">{fcfa(w.available).replace(/\u202f/g, "\u00a0")}</p>
               <p className="text-[13px] text-white/80">{t("Pour payer vos commandes sur Zedeka, avec votre code PIN.")}</p>
               {w.test && <p className="mt-2 rounded-lg bg-white/15 px-3 py-1 text-xs font-semibold">{t("Mode test : aucun argent réel n'est prélevé.")}</p>}
               {w.frozen && <p className="mt-2 rounded-lg bg-white/15 px-3 py-1 text-xs font-semibold">{t("Ce solde est bloqué. Contactez Zedeka au +228 78 27 87 44.")}</p>}

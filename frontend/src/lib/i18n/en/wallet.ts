@@ -1,5 +1,8 @@
 // Solde Zedeka (portefeuille) : client, pros et page « Portefeuilles » de l'admin. backend/PORTEFEUILLE.md.
 const en: Record<string, string> = {
+  "N'ouvrir qu'après l'accord écrit de SEMOA et le test complet dans leur sandbox (backend/PORTEFEUILLE.md §17).": "Only turn on after SEMOA's written approval and the full test in their sandbox (backend/PORTEFEUILLE.md §17).",
+  "Gains des livreurs sur le solde depuis le {date}.": "Rider earnings go to the balance since {date}.",
+  "Expirée": "Expired",
   "Aucun numéro mobile money enregistré pour les retraits. Demandez à Zedeka de l'ajouter.": "No mobile money number saved for withdrawals. Ask Zedeka to add it.",
   "Ce solde est bloqué. Contactez Zedeka au +228 78 27 87 44.": "This balance is frozen. Contact Zedeka on +228 78 27 87 44.",
   "Confirmer le paiement": "Confirm payment",
@@ -16,7 +19,7 @@ const en: Record<string, string> = {
   "Le solde Zedeka n'est pas encore ouvert. Vos paiements continuent comme avant.": "The Zedeka balance is not open yet. Your payments continue as before.",
   "Mon solde Zedeka": "My Zedeka balance",
   "Mon solde Zedeka : {amount} disponibles": "My Zedeka balance: {amount} available",
-  "Montant (-500 pour retirer)": "Amount (-500 to take off)",
+  "Montant (ex. -500)": "Amount (e.g. -500)",
   "Montant (de {min} à {max})": "Amount ({min} to {max})",
   "Motif (5 caractères au moins)": "Reason (at least 5 characters)",
   "Motif du dégel ?": "Reason for unfreezing?",

@@ -883,6 +883,17 @@ model Settings {
   // Bibliothèque photos : empreinte SHA-256 de la clé de synchronisation tirée par le directeur. Vide : ancienne clé
   // dérivée du secret de l'admin, valable jusqu'au premier renouvellement.
   photoSyncKeyHash         String?
+  // Portefeuille (PORTEFEUILLE.md §11) : tout coupé au départ ; garde-fous acceptés le 22 décembre 2026.
+  walletEnabled            Boolean @default(false) // solde client : recharge et paiement des commandes
+  walletSplitEnabled       Boolean @default(false) // part des pros au paiement et retraits, après le « oui » de SEMOA
+  walletTopupMin           Int     @default(500)
+  walletTopupMax           Int     @default(50000)
+  walletMaxBalance         Int     @default(100000)
+  walletDailyTopupMax      Int     @default(100000)
+  walletDailyTopupCount    Int     @default(5)
+  walletPayoutMin          Int     @default(1000)
+  walletDailyPayoutCount   Int     @default(3)
+  walletAdjustMax          Int     @default(50000)
 }
 
 // Espèces remises par un livreur à Zedeka.
@@ -3035,4 +3046,93 @@ model OrderRefund {
   refundedBy String?
 
   @@index([refundedAt, dueAt])
+}
+
+// Portefeuille Zedeka (PORTEFEUILLE.md, migration 0129) : un solde par client, restaurant, marchand et livreur
+// indépendant. Le solde ne bouge QUE par une ligne de WalletEntry : des déclencheurs SQLite l'appliquent dans la même
+// instruction et refusent un disponible négatif, un solde gelé ou un mouvement qui ne va pas avec le titulaire.
+// balance : total ; held : partie bloquée jusqu'à la livraison ; disponible = balance - held.
+model Wallet {
+  id           String         @id @default(cuid())
+  ownerType    String // CUSTOMER, RESTAURANT, MERCHANT, DRIVER
+  ownerId      String
+  balance      Int            @default(0)
+  held         Int            @default(0)
+  frozenAt     DateTime?
+  frozenReason String?
+  frozenBy     String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @default(now())
+  entries      WalletEntry[]
+  topups       WalletTopup[]
+  payouts      WalletPayout[]
+
+  @@unique([ownerType, ownerId])
+  @@index([frozenAt])
+}
+
+// Journal en ajout seul. key : clé d'idempotence unique (TOPUP:<recharge>, PAY:<commande>, SALE:<commande>…).
+model WalletEntry {
+  id           String   @id @default(cuid())
+  wallet       Wallet   @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  walletId     String
+  kind         String // TOPUP, PAYMENT, REFUND, SALE, RELEASE, REVERSAL, EARNING, PAYOUT, PAYOUT_BACK, ADJUST
+  amount       Int      @default(0)
+  heldDelta    Int      @default(0)
+  balanceAfter Int?
+  heldAfter    Int?
+  key          String   @unique
+  orderId      String?
+  topupId      String?
+  payoutId     String?
+  note         String?
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([orderId])
+}
+
+// Recharge d'un solde client par mobile money.
+model WalletTopup {
+  id          String    @id @default(cuid())
+  wallet      Wallet    @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  walletId    String
+  provider    String
+  providerRef String?
+  network     String
+  phone       String
+  amount      Int
+  status      String    @default("PENDING") // PENDING, APPROVED, DECLINED, EXPIRED
+  failure     String?
+  approvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([walletId, createdAt])
+  @@index([status, createdAt])
+  @@index([provider, providerRef])
+}
+
+// Retrait d'un restaurant, d'un marchand ou d'un livreur vers son numéro de reversement.
+model WalletPayout {
+  id          String    @id @default(cuid())
+  wallet      Wallet    @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  walletId    String
+  provider    String
+  providerRef String?
+  network     String
+  phone       String
+  name        String
+  amount      Int
+  status      String    @default("PENDING") // PENDING, SENT, FAILED, UNKNOWN
+  failure     String?
+  requestedBy String
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([walletId, createdAt])
+  @@index([status, createdAt])
+  @@index([provider, providerRef])
 }

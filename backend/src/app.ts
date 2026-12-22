@@ -20,6 +20,7 @@ import type { PhoneVerifier } from "./otp.js";
 import { publicRouter } from "./routes/public.js";
 import { feedbackPublicRouter } from "./feedback.js";
 import { paymentsRouter } from "./routes/payments.js";
+import { walletRouter } from "./routes/wallet.js";
 import { birdWebhookRouter, type BirdBotConfig } from "./routes/birdWebhook.js";
 import type { PaymentProvider } from "./payments/provider.js";
 import { fieldLinkRouter } from "./routes/fieldLinks.js";
@@ -151,6 +152,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // créés dans l'admin. Les livreurs s'inscrivent en ligne (limites ci-dessus).
   app.use(["/api/orders", "/api/parcels", "/api/maps-link"], limitFor(["POST"], limits.forms));
   app.use("/api/shops", limitFor(["POST"], limits.forms));
+  app.use("/api/wallet", limitFor(["POST"], limits.forms), limitFor(["GET"], limits.lookup));
   // Liens de prospection (/terrain/<jeton>) : fiches et comptes créés sur le terrain.
   app.use("/api/terrain", limitFor(["POST", "PATCH"], limits.forms), limitFor(["GET"], limits.lookup));
   // Liens d'édition de la carte (/edition-plats/<jeton>) : un opérateur enregistre plat après plat et envoie ses photos,
@@ -234,6 +236,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", feedbackPublicRouter(prisma));
   app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog, mobileMoneyReady: config.payments === undefined ? undefined : !!config.payments }));
   app.use("/api", paymentsRouter(prisma, { secret, notifier, provider: config.payments ?? null }));
+  // Solde client (PORTEFEUILLE.md) : recharge, paiement d'une commande avec PIN. Coupé tant que walletEnabled est faux.
+  app.use("/api", walletRouter(prisma, { secret, notifier, provider: config.payments ?? null }));
   if (config.whatsappBot) {
     // Limité par adresse IP (Cloudflare) : toutes les notifications viennent des serveurs de Bird, d'où le plafond
     // large des serveurs partenaires (600 par minute) plutôt que celui des visiteurs.

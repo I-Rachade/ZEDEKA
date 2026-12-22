@@ -9,6 +9,7 @@ import { liveMonthlyFees } from "../liveSale.js";
 import { isDirector, staffName } from "../team.js";
 import { firstError, sendPrismaError, patchOf } from "../util.js";
 import { HttpError } from "./adminWrite.js";
+import { WALLET_PROVIDER } from "../walletCustomer.js";
 
 // Admin : comptabilité (src/accounting.ts). Comptes de trésorerie, journal des recettes et dépenses (jamais effacé :
 // une erreur s'annule avec son motif), virements entre comptes, paiement des salaires validés par les RH, chiffres
@@ -408,10 +409,12 @@ export function adminAccountingRouter(prisma: PrismaClient) {
       ]);
       const stores = await prisma.merchant.aggregate({ _sum: { storeSubscriptionFee: true }, where: { storeStatus: "ONLINE", storeSubscriptionFee: { not: null } } });
       // Autres flux d'argent de la plateforme (audit du 15 décembre 2026). Champs ajoutés, les anciens ne changent pas.
-      const [merchantPayouts, transfersSent, paymentsIn, plus, sponsors, driverSubs, bags, rewards, partnerCod, live] = await Promise.all([
+      const [merchantPayouts, transfersSent, paymentsIn, walletTopupsIn, plus, sponsors, driverSubs, bags, rewards, partnerCod, live] = await Promise.all([
         prisma.merchantPayout.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
         prisma.mobileTransfer.groupBy({ by: ["kind"], _sum: { amount: true }, _count: { _all: true }, where: { status: "SENT", sentAt: inPeriod } }),
-        prisma.mobilePayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { status: "APPROVED", approvedAt: inPeriod } }),
+        // Paiements par le solde Zedeka exclus : cet argent est entré à la recharge (comptée à part ci-dessous).
+        prisma.mobilePayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { status: "APPROVED", approvedAt: inPeriod, provider: { not: WALLET_PROVIDER } } }),
+        prisma.walletTopup.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { status: "APPROVED", approvedAt: inPeriod } }),
         prisma.plusPayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
         prisma.sponsorPayment.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
         prisma.driverSubscription.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { createdAt: inPeriod } }),
@@ -456,6 +459,9 @@ export function adminAccountingRouter(prisma: PrismaClient) {
           mobileTransferCount: transfersSent.reduce((s, t) => s + t._count._all, 0),
           mobilePaymentsIn: paymentsIn._sum.amount ?? 0,
           mobilePaymentCount: paymentsIn._count._all,
+          // Recharges du solde Zedeka reçues (frais SEMOA à la charge de Zedeka, PORTEFEUILLE.md §6).
+          walletTopupsIn: walletTopupsIn._sum.amount ?? 0,
+          walletTopupCount: walletTopupsIn._count._all,
           plusCollected: plus._sum.amount ?? 0,
           plusPayments: plus._count._all,
           sponsorsCollected: sponsors._sum.amount ?? 0,

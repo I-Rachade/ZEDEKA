@@ -9,6 +9,7 @@ import { getSettings } from "../util.js";
 import { linkedCustomerId } from "./customer.js";
 import { guessNetwork, NETWORK_LABEL, NETWORKS, type PaymentProvider, ProviderError, togoPhone } from "../payments/provider.js";
 import { applyCollect, applyTransfer, PaymentRuleError, refreshPayment, startPayment } from "../payments/service.js";
+import { refreshTopup } from "../walletCustomer.js";
 
 // Paiement mobile money côté client (page de suivi) et notifications du fournisseur.
 // Sans fournisseur configuré (secrets absents) ou réglage « mobile money » coupé : rien n'est proposé.
@@ -106,6 +107,10 @@ export function paymentsRouter(prisma: PrismaClient, config: Config) {
       if (payment) {
         const status = await provider.collectStatus(event.providerRef).catch(() => null);
         if (status) await applyCollect(prisma, config.notifier, payment.id, status);
+      } else {
+        // Recharge du solde Zedeka (src/walletCustomer.ts) : même relecture chez le fournisseur avant le crédit.
+        const topup = await prisma.walletTopup.findFirst({ where: { provider: provider.name, providerRef: event.providerRef } });
+        if (topup) await refreshTopup(prisma, provider, config.notifier, topup.id);
       }
     } else if (event?.kind === "TRANSFER") {
       const transfer = await prisma.mobileTransfer.findFirst({ where: { provider: provider.name, providerRef: event.providerRef } });

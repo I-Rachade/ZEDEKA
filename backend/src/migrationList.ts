@@ -2,4 +2,4 @@
 // en ligne (table d1_migrations). Un test vérifie que ces deux valeurs suivent le dossier : à mettre à jour avec
 // chaque nouvelle migration.
 export const MIGRATION_COUNT = 123;
-export const LATEST_MIGRATION = "1501_restaurant_vu.sql";
+export const LATEST_MIGRATION = "0131_restaurant_vu.sql";

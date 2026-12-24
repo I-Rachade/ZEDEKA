@@ -64,6 +64,14 @@
 - Mobile money refusé à la caisse (client et admin) quand aucun fournisseur de paiement n'est configuré, même si le réglage est ouvert.
 - Commande facturée à une entreprise et clôturée par l'équipe : le livreur n'a plus à remettre des espèces qu'il n'a pas reçues (0 F encaissé à la clôture).
 
+### Contrôles automatiques : tests de l'API avant chaque merge, workflows en lecture seule
+
+- Nouveau contrôle « API (types et tests) » sur chaque PR et chaque merge (backend.yml) : vérification des types et plus de 1 100 tests. À rendre obligatoire dans les réglages de la branche (DEPLOIEMENT.md, « Contrôles avant merge »). Le site vérifie aussi ses types avant de se construire.
+- Carte du Togo : une PR qui touche carte.yml vérifie la découpe mais ne remplace plus la carte en ligne. Outil pmtiles figé (1.31.2) et vérifié par sa somme SHA-256.
+- Release : les 7 APK (dont marchand, borne et avis) sont signés en version release, avec la clé du Play Store. Le Play Store construit aussi marchand, borne et avis.
+- Tous les workflows ont des droits limités (lecture seule ; écriture seulement pour le job qui publie). Semgrep et Gitleaks figés et vérifiés. Audit npm étendu à borne et avis.
+- Migration additive 0130 : index sur CashCollection.driverId, RestaurantSettlement.restaurantId, OrderItem.menuItemId, DriverIssue.driverId. schema.prisma aligné sur la base (index de 0071, zone des tables, valeurs par défaut des tarifs), avec un test qui bloque tout nouvel écart. Aucune donnée touchée.
+
 ### Robot WhatsApp : repas envoyés vers l'appli
 
 - Plus de commande de repas sur WhatsApp (décision de Rachade, 13 déc. 2026). Le bouton « Un repas » disparaît de l'accueil. À « repas », « menu » ou « commander », le robot donne le lien de l'appli, sans alerte à l'équipe.

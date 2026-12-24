@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
-import { createFcmSender, parseServiceAccount, type ServiceAccount } from "./fcm.js";
+import { createFcmSender, fcmTtl, parseServiceAccount, type ServiceAccount } from "./fcm.js";
 import { fromB64url } from "./webPush.js";
 import { createNotifier, NATIVE_PREFIX } from "./notify.js";
 
@@ -57,7 +57,7 @@ describe("FCM", () => {
       token: "jeton-appareil",
       notification: { title: "Nouvelle course", body: "60 secondes" },
       data: { url: "/livreur", tag: "offer-1" },
-      android: { priority: "HIGH", notification: { channel_id: "alertes" } },
+      android: { priority: "HIGH", ttl: "900s", notification: { channel_id: "alertes" } },
       apns: { payload: { aps: { "interruption-level": "time-sensitive" } } },
     });
 
@@ -95,5 +95,12 @@ describe("FCM", () => {
     expect(await notifier.push("driver", "d1", { title: "t", body: "b", url: "/livreur" })).toBe(1);
     expect(fcm.mock.calls.map(([t]) => t).sort()).toEqual(["mort", "vivant"]);
     expect(deleted).toEqual(["b"]);
+  });
+
+  it("garde une alarme 15 min pour un téléphone hors réseau, une offre de course seulement son délai", () => {
+    expect(fcmTtl({ alarm: true })).toBe("900s");
+    expect(fcmTtl({})).toBe("3600s");
+    expect(fcmTtl({ alarm: true, expiresIn: 60 })).toBe("60s");
+    expect(fcmTtl({ alarm: true, expiresIn: 0 })).toBe("900s");
   });
 });

@@ -5,7 +5,15 @@
 import { b64url } from "./webPush.js";
 
 export type ServiceAccount = { project_id: string; client_email: string; private_key: string };
-export type FcmMessage = { title: string; body: string; url: string; tag?: string; alarm?: boolean };
+// expiresIn : durée de validité en secondes, pour ce qui ne sert plus passé un délai (offre de course à accepter en 60 s).
+export type FcmMessage = { title: string; body: string; url: string; tag?: string; alarm?: boolean; expiresIn?: number };
+
+// Durée pendant laquelle Firebase garde une notification pour un téléphone hors réseau. Une alarme (nouvelle commande,
+// commande prête) doit arriver même après une coupure de quelques minutes : 15 min (avant : 60 s, alarme perdue).
+export function fcmTtl(m: Pick<FcmMessage, "alarm" | "expiresIn">): string {
+  if (m.expiresIn) return `${Math.max(1, Math.round(m.expiresIn))}s`;
+  return m.alarm ? "900s" : "3600s";
+}
 export type FcmSender = (token: string, message: FcmMessage) => Promise<"sent" | "gone">;
 
 // Canal Android des alertes (créé par l'application) : importance maximale, son et vibration.
@@ -68,7 +76,7 @@ export function createFcmSender(account: ServiceAccount, fetchFn: typeof fetch =
       data: { url: m.url, ...(m.tag ? { tag: m.tag } : {}) },
       android: {
         priority: "HIGH",
-        ttl: m.alarm ? "60s" : "3600s",
+        ttl: fcmTtl(m),
         notification: { channel_id: ALARM_CHANNEL, sound: "default", ...(m.tag ? { tag: m.tag } : {}) },
       },
       apns: {

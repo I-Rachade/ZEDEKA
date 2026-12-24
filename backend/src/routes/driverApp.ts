@@ -304,13 +304,16 @@ export async function assignDriver(
     return;
   }
   await prisma.driverAssignment.create({ data: { orderId: order.id, driverId, assignedBy } });
-  const minutes = slot ? Math.max(1, Math.round((await slotOfferSeconds(prisma)) / 60)) : 0;
+  const slotSeconds = slot ? await slotOfferSeconds(prisma) : 0;
+  const minutes = Math.max(1, Math.round(slotSeconds / 60));
   await notifier.push("driver", driverId, {
     title: slot ? `Retrait programmé ${order.code} à ${hhmm(pickupAt!)}` : `Nouvelle course ${order.code}`,
     body: slot ? `Réservez-le : vous restez libre jusqu'à l'heure. Répondez dans les ${minutes} min.` : "Acceptez ou refusez dans les 60 secondes.",
     url: "/livreur",
     tag: `offer-${order.id}`,
     alarm: true,
+    // Offre à accepter dans un délai : inutile de la délivrer après (les autres alarmes sont gardées 15 min).
+    expiresIn: offerTimeoutMs(pickupAt, now, slotSeconds || undefined) / 1000,
   });
 }
 

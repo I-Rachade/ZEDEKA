@@ -2,7 +2,7 @@ import { releaseMotorbike } from "../fleet.js";
 import { Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { hashPin, newPinInput, RESTAURANT_SECRETS, withoutPin } from "../pin.js";
+import { hashPin, newPinInput, PIN_CLEAR, RESTAURANT_SECRETS, withoutPin } from "../pin.js";
 import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, isDeputy, isDirector, lockedFieldsChanged } from "../team.js";
 import { z } from "zod";
 import { parseSignupRules, signupRulesInput } from "../driverSignup.js";
@@ -207,7 +207,7 @@ const driverInput = z.object({
 });
 
 // Le PIN est haché ; un nouveau PIN débloque aussi le compte après trop d'essais.
-const pinData = async (pin: string | undefined) => (pin ? { pinHash: await hashPin(pin), pinAttempts: 0, pinLockedUntil: null } : {});
+const pinData = async (pin: string | undefined) => (pin ? { pinHash: await hashPin(pin), ...PIN_CLEAR } : {});
 
 const parcelCategoryInput = z.object({
   name: z.string().trim().min(2),
@@ -414,7 +414,7 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
     write(z.object({ pin: newPinInput.nullable() }), async (data, id) => {
       await prisma.restaurant.update({
         where: { id },
-        data: { pinHash: data.pin ? await hashPin(data.pin) : null, pinAttempts: 0, pinLockedUntil: null },
+        data: { pinHash: data.pin ? await hashPin(data.pin) : null, ...PIN_CLEAR },
       });
       return { hasPin: !!data.pin };
     }),

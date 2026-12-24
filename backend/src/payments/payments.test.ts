@@ -12,6 +12,9 @@ type Row = Record<string, unknown> & { id: string };
 // Faux Prisma : tables en mémoire et filtres utilisés par src/payments.
 function match(row: Row, where: Record<string, unknown> = {}, db?: Db): boolean {
   return Object.entries(where).every(([k, cond]) => {
+    if (k === "OR") return (cond as Record<string, unknown>[]).some((w) => match(row, w, db));
+    // Filtre sur la commande liée (paiements d'une commande annulée) : ignoré par cette fausse base.
+    if (k === "order") return false;
     if (k === "mobilePayments") {
       const none = (cond as { none: { status: { in: string[] } } }).none;
       return !db!.mobilePayment.some((p) => p.orderId === row.id && none.status.in.includes(String(p.status)));
@@ -24,7 +27,8 @@ function match(row: Row, where: Record<string, unknown> = {}, db?: Db): boolean 
       if ("not" in c) return v !== c.not;
       if (c.lt) return (v as Date) < c.lt;
     }
-    return v === cond;
+    // Champ absent de la ligne = null en base.
+    return (v ?? null) === cond;
   });
 }
 type Db = Record<"order" | "mobilePayment" | "mobileTransfer" | "restaurantSettlement" | "settings" | "orderRefund", Row[]>;

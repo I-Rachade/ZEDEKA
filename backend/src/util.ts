@@ -1,5 +1,5 @@
 import type { Response } from "express";
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Order, Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { orderCode } from "./pricing.js";
 
@@ -71,6 +71,39 @@ export async function zedekaWhatsapp(prisma: PrismaClient, fallback: string): Pr
 export class DuplicateOrderError extends Error {
   constructor() {
     super("Commande déjà reçue");
+  }
+}
+
+// Clé anti-doublon d'un écran de saisie (caisse, livraison du restaurant, colis du marchand, commande de l'admin) :
+// la même pour tous les essais d'un envoi (appui deux fois en 3G, réponse perdue). Même format que la commande en
+// ligne (src/routes/public.ts) ; facultative pour les anciens écrans.
+export const CLIENT_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+// Crée la commande une seule fois par clé (revue du 24 décembre 2026). Envoi déjà reçu de CE titulaire (`owner` :
+// son restaurant, sa boutique…) : la commande existante est renvoyée, rien n'est recréé. La clé d'un autre
+// titulaire ne révèle rien : refus. `create` n'est appelé que pour un nouvel envoi.
+export async function createOrderOnceByKey(
+  prisma: PrismaClient,
+  clientKey: string | null | undefined,
+  owner: Prisma.OrderWhereInput,
+  create: () => Promise<Order>,
+): Promise<{ order: Order; duplicate: boolean }> {
+  const before = clientKey ? await prisma.order.findFirst({ where: { clientKey, ...owner } }) : null;
+  if (before) return { order: before, duplicate: true };
+  try {
+    return { order: await create(), duplicate: false };
+  } catch (e) {
+    if (!(e instanceof DuplicateOrderError) || !clientKey) throw e;
+    const again = await prisma.order.findFirst({ where: { clientKey, ...owner } });
+    if (!again) throw new ClientKeyTakenError();
+    return { order: again, duplicate: true };
+  }
+}
+
+export class ClientKeyTakenError extends Error {
+  readonly status = 409;
+  constructor() {
+    super("Envoi déjà reçu : rechargez la page");
   }
 }
 

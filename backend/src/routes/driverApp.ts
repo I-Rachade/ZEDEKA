@@ -14,7 +14,7 @@ import { stampOnce } from "../orderTrack.js";
 import { offerSelect, offerView } from "../driverOffer.js";
 import { HttpError } from "./adminWrite.js";
 import { requestEmailOtp, requestOtp, verifyOtp, type PhoneVerifier } from "../otp.js";
-import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, PIN_RESET_WINDOW_MS, reservePinAttempt } from "../pin.js";
+import { checkPin, checkPinAttempt, hashPin, newPinInput, PIN_CLEAR, PIN_RESET_WINDOW_MS, pinAlertSms, type PinTable, waitText } from "../pin.js";
 import { pushRoutes } from "./partnerAccount.js";
 import type { EmailSender } from "../email.js";
 import { langOf } from "../i18n.js";
@@ -404,7 +404,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     // Code SMS vérifié : le livreur peut choisir un nouveau PIN sans l'ancien pendant quelques minutes.
-    await prisma.driver.update({ where: { id: driver.id }, data: { pinAttempts: 0, pinLockedUntil: null, pinResetUntil: new Date(Date.now() + PIN_RESET_WINDOW_MS) } });
+    await prisma.driver.update({ where: { id: driver.id }, data: { ...PIN_CLEAR, pinResetUntil: new Date(Date.now() + PIN_RESET_WINDOW_MS) } });
     open(res, driver);
   });
 
@@ -428,26 +428,17 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: "Pas encore de code PIN pour ce compte. Recevez un code par SMS pour le créer, ou demandez-le à la répartition.", noPin: true });
       return;
     }
-    // Essai réservé avant la comparaison : des essais en rafale ne contournent plus le blocage.
-    const reserved = await reservePinAttempt(driver, {
-      clearExpired: (until) => prisma.driver.updateMany({ where: { id: driver.id, pinLockedUntil: until }, data: { pinAttempts: 0, pinLockedUntil: null } }),
-      bump: () => prisma.driver.update({ where: { id: driver.id }, data: { pinAttempts: { increment: 1 } }, select: { pinAttempts: true, pinLockedUntil: true } }),
-      lock: () => prisma.driver.update({ where: { id: driver.id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } }),
-    });
-    if (!reserved.ok) {
-      res.status(429).json({ error: `Trop d'essais. Réessayez dans ${reserved.minutes} min ou choisissez « Code PIN oublié ».` });
+    // Essai réservé avant la comparaison, blocage croissant, SMS au livreur après 10 essais faux (src/pin.ts).
+    const pinHash = driver.pinHash;
+    const checked = await checkPinAttempt(prisma.driver as unknown as PinTable, driver.id, driver, () => checkPin(parsed.data.pin, pinHash), (n) =>
+      config.notifier.sms(driver.phone, pinAlertSms(n)),
+    );
+    if (!checked.ok) {
+      if (!checked.locked) res.status(400).json({ error: wrong });
+      else if (checked.untilCode) res.status(429).json({ error: "Code PIN bloqué après trop d'essais. Choisissez « Code PIN oublié » pour recevoir un code SMS et le débloquer.", locked: true });
+      else res.status(429).json({ error: `Trop d'essais. Réessayez dans ${waitText(checked.minutes)} ou choisissez « Code PIN oublié ».` });
       return;
     }
-    if (!(await checkPin(parsed.data.pin, driver.pinHash))) {
-      if (reserved.attempts >= PIN_MAX_ATTEMPTS) {
-        await prisma.driver.update({ where: { id: driver.id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } });
-        res.status(429).json({ error: "Trop d'essais. Réessayez dans 15 min ou choisissez « Code PIN oublié »." });
-        return;
-      }
-      res.status(400).json({ error: wrong });
-      return;
-    }
-    await prisma.driver.update({ where: { id: driver.id }, data: { pinAttempts: 0, pinLockedUntil: null } });
     open(res, driver);
   });
 
@@ -498,7 +489,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: "Code expiré. Demandez-en un nouveau." });
       return;
     }
-    await prisma.driver.update({ where: { id: driver.id }, data: { pinAttempts: 0, pinLockedUntil: null, pinResetUntil: new Date(Date.now() + PIN_RESET_WINDOW_MS) } });
+    await prisma.driver.update({ where: { id: driver.id }, data: { ...PIN_CLEAR, pinResetUntil: new Date(Date.now() + PIN_RESET_WINDOW_MS) } });
     open(res, driver);
   });
 
@@ -580,7 +571,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     const now = Date.now();
     await prisma.driver.update({
       where: { id: driverId },
-      data: { pinHash: await hashPin(parsed.data.pin), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, sessionsValidFrom: new Date(now) },
+      data: { pinHash: await hashPin(parsed.data.pin), ...PIN_CLEAR, pinResetUntil: null, sessionsValidFrom: new Date(now) },
     });
     res.json({ ok: true, hasPin: true, token: issueToken(config.secret, now, "driver", driverId, CUSTOMER_TOKEN_TTL_MS) });
   });

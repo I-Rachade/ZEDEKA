@@ -3,7 +3,8 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { Notifier } from "../notify.js";
 import { NETWORK_LABEL, NETWORKS, type PaymentProvider, guessNetwork, togoPhone } from "../payments/provider.js";
-import { checkPin, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt } from "../pin.js";
+import { checkPin, type PinTable } from "../pin.js";
+import { checkWithCounter } from "./walletPro.js";
 import { normalizeCode } from "../pricing.js";
 import { available, walletOf, WalletError, getWalletConfig } from "../wallet.js";
 import { payOrderFromWallet, refreshTopup, startTopup } from "../walletCustomer.js";
@@ -120,20 +121,8 @@ export function walletRouter(prisma: PrismaClient, config: Config) {
 // Même compteur que la connexion : un essai est réservé avant la comparaison, des essais en rafale ne contournent pas
 // le blocage.
 export async function verifyPin(prisma: PrismaClient, customerId: string, pin: string) {
-  const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, pinHash: true, pinAttempts: true, pinLockedUntil: true } });
+  const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, pinHash: true, pinAttempts: true, pinLockedUntil: true, pinFailTotal: true } });
   if (!customer?.pinHash) throw new WalletError(400, "Choisissez d'abord un code PIN dans votre profil");
-  const reserved = await reservePinAttempt(customer, {
-    clearExpired: (until) => prisma.customer.updateMany({ where: { id: customerId, pinLockedUntil: until }, data: { pinAttempts: 0, pinLockedUntil: null } }),
-    bump: () => prisma.customer.update({ where: { id: customerId }, data: { pinAttempts: { increment: 1 } }, select: { pinAttempts: true, pinLockedUntil: true } }),
-    lock: () => prisma.customer.update({ where: { id: customerId }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } }),
-  });
-  if (!reserved.ok) throw new WalletError(429, `Trop d'essais. Réessayez dans ${reserved.minutes} min.`);
-  if (!(await checkPin(pin, customer.pinHash))) {
-    if (reserved.attempts >= PIN_MAX_ATTEMPTS) {
-      await prisma.customer.update({ where: { id: customerId }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } });
-      throw new WalletError(429, "Trop d'essais. Réessayez dans 15 min.");
-    }
-    throw new WalletError(400, "Code PIN incorrect");
-  }
-  await prisma.customer.update({ where: { id: customerId }, data: { pinAttempts: 0, pinLockedUntil: null } });
+  const pinHash = customer.pinHash;
+  await checkWithCounter(prisma.customer as unknown as PinTable, customerId, customer, () => checkPin(pin, pinHash), "Code PIN incorrect");
 }

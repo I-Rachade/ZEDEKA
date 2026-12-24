@@ -4,7 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { Notifier } from "../notify.js";
 import { NETWORKS, type PaymentProvider } from "../payments/provider.js";
-import { checkPin, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt } from "../pin.js";
+import { checkPin, checkPinAttempt, type PinState, type PinTable, waitText } from "../pin.js";
 import { available, walletOf, WalletError, getWalletConfig } from "../wallet.js";
 import { type PayoutOwner, startPayout } from "../walletPayout.js";
 
@@ -74,29 +74,13 @@ export function proWalletRouter(prisma: PrismaClient, config: Config, access: Pr
   return router;
 }
 
-// ——— Vérification du PIN ou du mot de passe, avec le compteur d'essais du compte (5 essais puis 15 min) ———
+// ——— Vérification du PIN ou du mot de passe, avec le compteur d'essais du compte (blocage croissant, src/pin.ts) ———
 
-type Counter = { pinAttempts: number; pinLockedUntil: Date | null };
-type CounterTable = {
-  updateMany(args: { where: { id: string; pinLockedUntil: Date }; data: { pinAttempts: number; pinLockedUntil: null } }): Promise<unknown>;
-  update(args: { where: { id: string }; data: object; select?: { pinAttempts: true; pinLockedUntil: true } }): Promise<unknown>;
-};
-
-export async function checkWithCounter(table: CounterTable, id: string, row: Counter, matches: () => Promise<boolean>) {
-  const reserved = await reservePinAttempt(row, {
-    clearExpired: (until) => table.updateMany({ where: { id, pinLockedUntil: until }, data: { pinAttempts: 0, pinLockedUntil: null } }),
-    bump: () => table.update({ where: { id }, data: { pinAttempts: { increment: 1 } }, select: { pinAttempts: true, pinLockedUntil: true } }) as Promise<Counter>,
-    lock: () => table.update({ where: { id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } }),
-  });
-  if (!reserved.ok) throw new WalletError(429, `Trop d'essais. Réessayez dans ${reserved.minutes} min.`);
-  if (!(await matches())) {
-    if (reserved.attempts >= PIN_MAX_ATTEMPTS) {
-      await table.update({ where: { id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } });
-      throw new WalletError(429, "Trop d'essais. Réessayez dans 15 min.");
-    }
-    throw new WalletError(400, "Code incorrect");
-  }
-  await table.update({ where: { id }, data: { pinAttempts: 0, pinLockedUntil: null } });
+export async function checkWithCounter(table: PinTable, id: string, row: PinState, matches: () => Promise<boolean>, wrong = "Code incorrect") {
+  const checked = await checkPinAttempt(table, id, row, matches);
+  if (checked.ok) return;
+  if (!checked.locked) throw new WalletError(400, wrong);
+  throw new WalletError(429, checked.untilCode ? "Code bloqué après trop d'essais : choisissez un nouveau code PIN pour le débloquer." : `Trop d'essais. Réessayez dans ${waitText(checked.minutes)}.`);
 }
 
 // ——— Titulaires ———
@@ -111,11 +95,11 @@ export function restaurantWalletAccess(prisma: PrismaClient): ProWalletAccess {
       return { type: "RESTAURANT", id: r.id, name: r.name, phone: r.payoutPhone, phoneChangedAt: r.payoutPhoneChangedAt, requestedBy: `Gérant ${r.name}` };
     },
     checkSecret: async (owner, secret) => {
-      const r = await prisma.restaurant.findUnique({ where: { id: owner.id }, select: { pinHash: true, ownerPasswordHash: true, pinAttempts: true, pinLockedUntil: true } });
+      const r = await prisma.restaurant.findUnique({ where: { id: owner.id }, select: { pinHash: true, ownerPasswordHash: true, pinAttempts: true, pinLockedUntil: true, pinFailTotal: true } });
       if (!r) throw new WalletError(404, "Commerce introuvable");
       const usePin = /^\d{4}$/.test(secret) && !!r.pinHash;
       if (!usePin && !r.ownerPasswordHash) throw new WalletError(400, "Choisissez d'abord un mot de passe ou un code PIN");
-      await checkWithCounter(prisma.restaurant as unknown as CounterTable, owner.id, r, () => (usePin ? checkPin(secret, r.pinHash!) : bcrypt.compare(secret, r.ownerPasswordHash!)));
+      await checkWithCounter(prisma.restaurant as unknown as PinTable, owner.id, r, () => (usePin ? checkPin(secret, r.pinHash!) : bcrypt.compare(secret, r.ownerPasswordHash!)));
     },
   };
 }
@@ -131,10 +115,16 @@ export function merchantWalletAccess(prisma: PrismaClient): ProWalletAccess {
     },
     // PIN du compte client du marchand.
     checkSecret: async (owner, secret) => {
-      const m = await prisma.merchant.findUnique({ where: { id: owner.id }, select: { customer: { select: { id: true, pinHash: true, pinAttempts: true, pinLockedUntil: true } } } });
+      const m = await prisma.merchant.findUnique({ where: { id: owner.id }, select: { customer: { select: { id: true, pinHash: true, pinAttempts: true, pinLockedUntil: true, pinFailTotal: true } } } });
       const c = m?.customer;
       if (!c?.pinHash) throw new WalletError(400, "Choisissez d'abord un code PIN dans votre profil");
-      await checkWithCounter(prisma.customer as unknown as CounterTable, c.id, c, () => checkPin(secret, c.pinHash!));
+      await checkWithCounter(prisma.customer as unknown as PinTable, c.id, c, () => checkPin(secret, c.pinHash!));
+    },
+    // Boutique suspendue par l'équipe : solde visible, mais plus de retrait (revue du 24 décembre 2026), le temps
+    // de régler ce qui a motivé la suspension (colis perdus, contre-remboursements à vérifier).
+    beforePayout: async (owner) => {
+      const row = await prisma.merchant.findUnique({ where: { id: owner.id }, select: { active: true } });
+      if (!row?.active) throw new WalletError(403, "Votre boutique est suspendue : retrait impossible, contactez Zedeka");
     },
   };
 }
@@ -147,9 +137,9 @@ export function driverWalletAccess(prisma: PrismaClient): ProWalletAccess {
       return { type: "DRIVER", id: d.id, name: d.name, phone: d.phone, phoneChangedAt: d.phoneChangedAt, requestedBy: `Livreur ${d.name}` };
     },
     checkSecret: async (owner, secret) => {
-      const d = await prisma.driver.findUnique({ where: { id: owner.id }, select: { pinHash: true, pinAttempts: true, pinLockedUntil: true } });
+      const d = await prisma.driver.findUnique({ where: { id: owner.id }, select: { pinHash: true, pinAttempts: true, pinLockedUntil: true, pinFailTotal: true } });
       if (!d?.pinHash) throw new WalletError(400, "Choisissez d'abord un code PIN");
-      await checkWithCounter(prisma.driver as unknown as CounterTable, owner.id, d, () => checkPin(secret, d.pinHash!));
+      await checkWithCounter(prisma.driver as unknown as PinTable, owner.id, d, () => checkPin(secret, d.pinHash!));
     },
     beforePayout: async (owner) => {
       const cash = await prisma.order.count({ where: { driverId: owner.id, status: "DELIVERED", paymentMethod: "CASH", cashCollectionId: null } });

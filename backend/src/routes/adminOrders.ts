@@ -214,7 +214,7 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
         const { count } = await prisma.order.updateMany({ where: { id, ...guard }, data: update as Prisma.OrderUncheckedUpdateManyInput });
         if (!count) throw new HttpError(409, "La commande vient de changer : rechargez-la");
         if (plan) await plan.commit();
-        if (data.status === "CANCELLED" && current.status !== "CANCELLED") await afterCancelled(prisma, id);
+        if (data.status === "CANCELLED" && current.status !== "CANCELLED") await afterCancelled(prisma, id, new Date(), notifier);
         const saved = await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude });
         if (update.paidFromDeposit && current.restaurantId) void alertLowDeposit(prisma, notifier, current.restaurantId);
         if (data.status && data.status !== current.status) notifyCustomer(notifier, saved, data.status);

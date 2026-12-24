@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { ApiPartner, Prisma, PrismaClient } from "@prisma/client";
 import { cashDue } from "../driver.js";
 import type { Notifier } from "../notify.js";
-import { OPEN } from "../orderFlow.js";
+import { afterCancelled, OPEN } from "../orderFlow.js";
 import { priceParcel } from "../parcel.js";
 import { formatFcfa } from "../pricing.js";
 import { hashPartnerToken, KEY_PREFIX, newPartnerToken, newWebhookSecret, partnerStatement, partnerView } from "../partnerApi.js";
@@ -44,6 +44,18 @@ const statusInput = z
   .merge(point.partial());
 // Codes faux avant blocage de la clôture par le partenaire (Zedeka la termine alors).
 export const PARTNER_CODE_MAX_FAILS = 5;
+
+// Code de remise envoyé par le partenaire : l'essai est compté par la base AVANT la comparaison, comme
+// tryDeliveryCode pour nos livreurs. Renvoie "OK", "LOCKED" (déjà 5 codes faux), ou le nombre de codes faux.
+export async function tryPartnerCode(prisma: Pick<PrismaClient, "partnerOrder">, linkId: string, expected: string, given: string): Promise<"OK" | "LOCKED" | number> {
+  const { count } = await prisma.partnerOrder.updateMany({ where: { id: linkId, codeFails: { lt: PARTNER_CODE_MAX_FAILS } }, data: { codeFails: { increment: 1 } } });
+  if (!count) return "LOCKED";
+  if (codeMatches(expected, given)) {
+    await prisma.partnerOrder.updateMany({ where: { id: linkId, codeFails: { gt: 0 } }, data: { codeFails: { decrement: 1 } } });
+    return "OK";
+  }
+  return (await prisma.partnerOrder.findUnique({ where: { id: linkId }, select: { codeFails: true } }))?.codeFails ?? PARTNER_CODE_MAX_FAILS;
+}
 
 const partnerSettings = z.object({
   name: z.string().trim().min(2).max(80),
@@ -174,6 +186,8 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
       data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: `Annulée par ${p.name}${reason ? ` : ${reason}` : ""}` },
     });
     if (!count) return send(res, 409, "Livraison déjà récupérée, livrée ou annulée");
+    // Propositions retirées aux livreurs, et paiement éventuel noté « à rembourser », comme toute annulation.
+    await afterCancelled(prisma, o.id, new Date(), config.notifier);
     if (o.driverId) void config.notifier.push("driver", o.driverId, { title: `Course ${o.code} annulée`, body: `${p.name} a annulé la livraison`, url: "/livreur", tag: `order-${o.id}` });
     const fresh = await findDelivery(p.id, link.ref!);
     res.json(view(fresh!, p));
@@ -260,11 +274,13 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
       // Code de remise exigé (audit du 15 décembre 2026) : sans lui, le partenaire pourrait clôturer une course pas
       // remise. 5 codes faux : bloqué, l'équipe Zedeka est prévenue et termine la course.
       if (job.deliveryCode) {
-        if (link.codeFails >= PARTNER_CODE_MAX_FAILS) return send(res, 423, "Trop de codes faux : la clôture est bloquée, appelez le support Zedeka");
-        if (!codeMatches(job.deliveryCode, parsed.data.code)) {
-          if (!parsed.data.code) return send(res, 400, "Code de remise requis : demandez au client le code affiché dans son suivi");
-          const fails = link.codeFails + 1;
-          await prisma.partnerOrder.update({ where: { id: link.id }, data: { codeFails: { increment: 1 } } });
+        if (!parsed.data.code) return send(res, 400, "Code de remise requis : demandez au client le code affiché dans son suivi");
+        // Essai réservé AVANT la comparaison, par la base (revue du 24 décembre 2026, modèle tryDeliveryCode) : des
+        // envois en rafale ne dépassent plus la limite de 5 codes faux.
+        const tried = await tryPartnerCode(prisma, link.id, job.deliveryCode, parsed.data.code);
+        if (tried === "LOCKED") return send(res, 423, "Trop de codes faux : la clôture est bloquée, appelez le support Zedeka");
+        if (tried !== "OK") {
+          const fails = tried;
           if (fails >= PARTNER_CODE_MAX_FAILS) {
             void config.notifier.staff("ORDERS", {
               title: `${job.code} : codes faux (${p.name})`,

@@ -25,7 +25,7 @@ import { reservationsRouter } from "../reservations.js";
 import { feedbackPanelRouter } from "../feedback.js";
 import { activeTableCalls, tableCallPanelRouter } from "../tableCalls.js";
 import { alertLowDeposit, depositBalance, depositMovements } from "../deposit.js";
-import { createOrderWithCode, getSettings, phone, webUrl, zedekaWhatsapp } from "../util.js";
+import { CLIENT_KEY_PATTERN, ClientKeyTakenError, createOrderOnceByKey, createOrderWithCode, getSettings, phone, webUrl, zedekaWhatsapp } from "../util.js";
 import { addonInput, bannerInput, itemAddonsInput, MAX_BANNERS, menuItemInput, variantsInput } from "./adminCatalog.js";
 import { listInclude, listWhere } from "./adminOrders.js";
 import { HttpError, write } from "./adminWrite.js";
@@ -39,7 +39,7 @@ import type { EmailSender } from "../email.js";
 import { newPassword, partnerPrivateRoutes, partnerPublicRouter, sessionGuard, type PartnerStore } from "./partnerAccount.js";
 import { actorOf, mayManageMember, OWNER_SETTINGS_FIELDS, restaurantActorGuard } from "../restaurantTeam.js";
 import { firstError } from "../util.js";
-import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, reservePinAttempt, RESTAURANT_SECRETS } from "../pin.js";
+import { checkPin, checkPinAttempt, hashPin, newPinInput, PIN_CLEAR, pinAlertSms, type PinTable, RESTAURANT_SECRETS, waitText } from "../pin.js";
 import { menuRelations } from "../menuRelations.js";
 import { restaurantReelsRouter } from "./reels.js";
 import type { PaymentProvider } from "../payments/provider.js";
@@ -100,6 +100,8 @@ export const deliveryInput = z
     amount: z.number().int().min(0).max(5_000_000),
     note: z.string().trim().max(300).optional(),
     route: z.enum(DISPATCH_ROUTES),
+    // Anti-doublon : même clé pour tous les essais d'un envoi (appui deux fois en 3G, réponse perdue).
+    clientKey: z.string().regex(CLIENT_KEY_PATTERN).optional(),
   })
   .refine((p) => (p.latitude === undefined) === (p.longitude === undefined), { message: "Position du client incomplète" });
 
@@ -175,7 +177,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   });
 
   // Le gérant peut aussi se connecter avec le numéro du commerce et son code PIN (donné par l'équipe ou choisi
-  // dans « Mon compte »). Même réponse pour un numéro inconnu ou un PIN faux ; 5 essais faux puis 15 min de blocage.
+  // dans « Mon compte »). Même réponse pour un numéro inconnu ou un PIN faux ; 5 essais faux puis blocage croissant
+  // (15 min, 1 h, 24 h, puis jusqu'au déblocage par l'équipe ou un nouveau PIN choisi après connexion par e-mail).
   router.post("/pin/login", async (req, res) => {
     const parsed = z.object({ phone: z.string().max(30), pin: z.string().regex(/^\d{4}$/, "Le code PIN a 4 chiffres") }).safeParse(req.body);
     if (!parsed.success) {
@@ -191,31 +194,30 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     // Le numéro du commerce est enregistré tel que saisi : on compare les 8 derniers chiffres.
     const tail = phoneTail(phone);
     const candidates = (
-      await prisma.restaurant.findMany({ where: { deletedAt: null, pinHash: { not: null }, phone: { contains: tail.slice(-4) } }, select: { id: true, name: true, phone: true, pinHash: true, pinAttempts: true, pinLockedUntil: true } })
+      await prisma.restaurant.findMany({ where: { deletedAt: null, pinHash: { not: null }, phone: { contains: tail.slice(-4) } }, select: { id: true, name: true, phone: true, pinHash: true, pinAttempts: true, pinLockedUntil: true, pinFailTotal: true } })
     ).filter((r) => r.phone.replace(/\D/g, "").endsWith(tail));
     let lockedFor = 0;
+    let untilUnlock = false;
     for (const r of candidates) {
-      const reserved = await reservePinAttempt(r, {
-        clearExpired: (until) => prisma.restaurant.updateMany({ where: { id: r.id, pinLockedUntil: until }, data: { pinAttempts: 0, pinLockedUntil: null } }),
-        bump: () => prisma.restaurant.update({ where: { id: r.id }, data: { pinAttempts: { increment: 1 } }, select: { pinAttempts: true, pinLockedUntil: true } }),
-        lock: () => prisma.restaurant.update({ where: { id: r.id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } }),
-      });
-      if (!reserved.ok) {
-        lockedFor = Math.max(lockedFor, reserved.minutes);
-        continue;
-      }
-      if (r.pinHash && (await checkPin(parsed.data.pin, r.pinHash))) {
-        await prisma.restaurant.update({ where: { id: r.id }, data: { pinAttempts: 0, pinLockedUntil: null } });
+      const pinHash = r.pinHash;
+      const checked = await checkPinAttempt(prisma.restaurant as unknown as PinTable, r.id, r, async () => !!pinHash && (await checkPin(parsed.data.pin, pinHash)), (n) =>
+        config.notifier.sms(r.phone, pinAlertSms(n)),
+      );
+      if (checked.ok) {
         res.json({ token: issueToken(config.secret, Date.now(), "restaurant", r.id), name: r.name, role: "OWNER" });
         return;
       }
-      if (reserved.attempts >= PIN_MAX_ATTEMPTS) {
-        await prisma.restaurant.update({ where: { id: r.id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } });
-        lockedFor = Math.max(lockedFor, PIN_LOCK_MS / 60_000);
+      if (checked.locked) {
+        if (checked.untilCode) untilUnlock = true;
+        else lockedFor = Math.max(lockedFor, checked.minutes);
       }
     }
+    if (untilUnlock && !lockedFor) {
+      res.status(429).json({ error: "Code PIN bloqué après trop d'essais. Connectez-vous avec l'e-mail et le mot de passe pour en choisir un nouveau, ou appelez Zedeka.", locked: true });
+      return;
+    }
     if (lockedFor) {
-      res.status(429).json({ error: `Trop d'essais. Réessayez dans ${lockedFor} min, ou connectez-vous avec l'e-mail et le mot de passe.` });
+      res.status(429).json({ error: `Trop d'essais. Réessayez dans ${waitText(lockedFor)}, ou connectez-vous avec l'e-mail et le mot de passe.` });
       return;
     }
     res.status(401).json({ error: wrong });
@@ -310,7 +312,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: "Mot de passe ou code PIN actuel incorrect" });
       return;
     }
-    await prisma.restaurant.update({ where: { id: me(res) }, data: { pinHash: await hashPin(parsed.data.pin), pinAttempts: 0, pinLockedUntil: null } });
+    await prisma.restaurant.update({ where: { id: me(res) }, data: { pinHash: await hashPin(parsed.data.pin), ...PIN_CLEAR } });
     res.json({ hasPin: true });
   });
 
@@ -496,7 +498,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         const { count } = await prisma.order.updateMany({ where: { id, status: current.status }, data: update as never });
         if (!count) throw new HttpError(409, "La commande vient de changer : rechargez-la");
         // Refus ou annulation : propositions retirées aux livreurs, stock des plats rendu (audit du 15 déc. 2026).
-        if (data.status === "CANCELLED") await afterCancelled(prisma, id);
+        if (data.status === "CANCELLED") await afterCancelled(prisma, id, new Date(), config.notifier);
         const order = await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude });
         if (update.paidFromDeposit) void alertLowDeposit(prisma, config.notifier, me(res));
         notifyCustomer(config.notifier, order, data.status as OrderStatus);
@@ -716,10 +718,11 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       }
       const now = new Date();
       const actor = actorOf(res);
-      const order = await createOrderWithCode(prisma, {
+      const once = await createOrderOnceByKey(prisma, input.clientKey, { restaurantId: me(res) }, () => createOrderWithCode(prisma, {
         type: "FOOD",
         fulfillment: "DELIVERY",
         source: "RESTAURANT",
+        clientKey: input.clientKey ?? null,
         dispatchRoute: input.route,
         restaurantId: me(res),
         zoneId: p.zone.id,
@@ -740,9 +743,13 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         readyAt: now,
         confirmedBy: actor.name,
         confirmedByRole: actor.role,
+      })).catch((e) => {
+        throw e instanceof ClientKeyTakenError ? new HttpError(e.status, e.message) : e;
       });
-      if (input.route === "FAVORITE") await favoriteDispatch(prisma, config.notifier, now, { restaurantId: me(res) });
-      void config.notifier.staff("RESTAURANTS", {
+      const order = once.order;
+      // Envoi déjà reçu : la livraison existante est renvoyée, sans nouvelle alerte ni nouvel envoi au livreur.
+      if (!once.duplicate && input.route === "FAVORITE") await favoriteDispatch(prisma, config.notifier, now, { restaurantId: me(res) });
+      if (!once.duplicate) void config.notifier.staff("RESTAURANTS", {
         title: `Livraison du restaurant : ${order.code}`,
         body: `${p.restaurant.name} · ${input.route === "FAVORITE" ? "à son livreur favori" : "demande ouverte"} · à encaisser ${formatFcfa(p.toCollect)}`,
         url: `/admin/commandes/${order.id}`,

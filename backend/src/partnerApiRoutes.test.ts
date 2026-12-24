@@ -13,14 +13,23 @@ describe("API partenaires : sécurité des routes", () => {
   const appWith = (opts: { linkFound?: boolean; updateCount?: number; deliveryCode?: string | null; codeFails?: number } = {}) => {
     const lookups: Record<string, unknown>[] = [];
     const writes: Record<string, unknown>[] = [];
+    // Codes faux comptés par la base : increment seulement sous la limite (where codeFails lt), comme SQLite.
+    let codeFails = opts.codeFails ?? 0;
     const prisma = {
       apiPartner: { findUnique: async ({ where }: { where: { keyHash: string } }) => (where.keyHash === partner.keyHash ? partner : null) },
       partnerOrder: {
         findFirst: async (args: Record<string, unknown>) => (
-          lookups.push(args), opts.linkFound === false ? null : { id: "l1", codeFails: opts.codeFails ?? 0, order: { id: "o1", code: "ZD-AAAA-BBBB", deliveryCode: opts.deliveryCode ?? null } }
+          lookups.push(args), opts.linkFound === false ? null : { id: "l1", codeFails, order: { id: "o1", code: "ZD-AAAA-BBBB", deliveryCode: opts.deliveryCode ?? null } }
         ),
+        findUnique: async () => ({ codeFails }),
         update: async (args: Record<string, unknown>) => (writes.push(args), {}),
-        updateMany: async (args: Record<string, unknown>) => (writes.push(args), { count: 1 }),
+        updateMany: async (args: { where: { codeFails?: { lt?: number; gt?: number } } } & Record<string, unknown>) => {
+          writes.push(args);
+          const limit = args.where.codeFails;
+          if (limit?.lt !== undefined) return codeFails < limit.lt ? (codeFails++, { count: 1 }) : { count: 0 };
+          if (limit?.gt !== undefined) return codeFails > limit.gt ? (codeFails--, { count: 1 }) : { count: 0 };
+          return { count: 1 };
+        },
       },
       order: {
         findFirst: async () => ({ id: "o1" }),

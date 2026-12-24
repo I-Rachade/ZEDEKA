@@ -5,7 +5,7 @@ import { PARCEL_ZONE_ID, zoneForPoint } from "./delivery.js";
 import { withShopAddons } from "./menuRelations.js";
 import { priceOrder } from "./pricing.js";
 import { OutOfStock, takeStock } from "./stock.js";
-import { createOrderWithCode, firstError } from "./util.js";
+import { CLIENT_KEY_PATTERN, ClientKeyTakenError, createOrderOnceByKey, createOrderWithCode, firstError } from "./util.js";
 import type { RestaurantActor } from "./restaurantTeam.js";
 
 // Caisse comptoir : la caissière (ou le gérant) saisit la commande d'un client présent au restaurant, sur place (avec
@@ -23,6 +23,8 @@ const counterInput = z.object({
   // Encaissé maintenant au comptoir, ou plus tard (bouton « Encaisser » de la caisse).
   paid: z.boolean().default(false),
   prepMinutes: z.number().int().min(1).max(180).default(COUNTER_PREP_MINUTES),
+  // Anti-doublon : même clé pour tous les essais d'une vente (appui deux fois, réponse perdue).
+  clientKey: z.string().regex(CLIENT_KEY_PATTERN).optional(),
   items: z
     .array(
       z.object({
@@ -70,6 +72,9 @@ export class CounterError extends Error {
 }
 
 export async function createCounterOrder(prisma: PrismaClient, restaurantId: string, actor: RestaurantActor, input: CounterInput, now = new Date()) {
+  // Vente déjà reçue (second appui, réponse perdue) : renvoyée telle quelle, sans reprendre le stock.
+  const sent = input.clientKey ? await prisma.order.findFirst({ where: { clientKey: input.clientKey, restaurantId } }) : null;
+  if (sent) return sent;
   const restaurant = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true, name: true, kind: true, zoneId: true, latitude: true, longitude: true } });
   if (!restaurant) throw new CounterError(404, "Restaurant introuvable");
   // Boutique : l'article est déjà en main, la vente est prête à remettre (pas de cuisine).
@@ -100,7 +105,7 @@ export async function createCounterOrder(prisma: PrismaClient, restaurantId: str
     throw e;
   }
   const labels = counterLabels(input, restaurant.name);
-  return createOrderWithCode(prisma, {
+  const create = () => createOrderWithCode(prisma, {
     type: "FOOD",
     source: "COUNTER",
     fulfillment: "PICKUP",
@@ -128,10 +133,17 @@ export async function createCounterOrder(prisma: PrismaClient, restaurantId: str
     confirmedBy: actor.name,
     confirmedByRole: actor.role,
     items: { create: priced.lines },
+    clientKey: input.clientKey ?? null,
   }).catch(async (e) => {
     await restore();
     throw e;
   });
+  try {
+    return (await createOrderOnceByKey(prisma, input.clientKey, { restaurantId }, create)).order;
+  } catch (e) {
+    if (e instanceof ClientKeyTakenError) throw new CounterError(e.status, e.message);
+    throw e;
+  }
 }
 
 // POST /api/restaurant/counter-orders (toute l'équipe, caissière comprise).

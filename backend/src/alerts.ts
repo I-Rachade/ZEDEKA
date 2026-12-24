@@ -137,7 +137,7 @@ export async function cancelUnanswered(prisma: PrismaClient, notifier: Notifier,
     const { count } = await prisma.order.updateMany({ where: { id: current.id, status: "PENDING" }, data: update as never });
     if (!count) continue;
     cancelled++;
-    await afterCancelled(prisma, current.id, now);
+    await afterCancelled(prisma, current.id, now, notifier);
     notifyCustomer(notifier, { ...current, cancellationReason: AUTO_CANCEL_REASON }, "CANCELLED");
     if (current.restaurantId) {
       void notifier

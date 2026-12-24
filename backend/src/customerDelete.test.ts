@@ -34,7 +34,7 @@ function setup() {
       upsert: async ({ where, update, create }: { where: Record<string, unknown>; update: Record<string, unknown>; create: Record<string, unknown> }) => {
         const found = customers.find((c) => match(c, where));
         if (found) return apply(found, update);
-        const row = { id: `c${++n}`, name: null, email: null, pinHash: null, pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, deletedAt: null, sessionsValidFrom: null, ...create };
+        const row = { id: `c${++n}`, name: null, email: null, pinHash: null, pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, pinResetUntil: null, deletedAt: null, sessionsValidFrom: null, ...create };
         customers.push(row);
         return row;
       },

@@ -25,7 +25,7 @@ function fakePrisma() {
       findUnique: async ({ where }: { where: Record<string, unknown> }) => drivers.find((d) => match(d, where)) ?? null,
       findUniqueOrThrow: async ({ where }: { where: Record<string, unknown> }) => drivers.find((d) => match(d, where))!,
       create: async ({ data }: { data: Record<string, unknown> }) => {
-        const row = { id: `d${++n}`, active: true, status: "APPROVED", pinHash: null, pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date(), ...data };
+        const row = { id: `d${++n}`, active: true, status: "APPROVED", pinHash: null, pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date(), ...data };
         drivers.push(row);
         return row;
       },
@@ -51,7 +51,7 @@ const appFor = (prisma: PrismaClient, emailSender?: EmailSender) =>
 // Livreur enregistré avant la fermeture des candidatures en ligne (ou créé dans l'admin, en attente).
 const pendingDriver = async (pin = "2580", email: string | null = null): Promise<Row> => ({
   id: "d1", name: "Kossi Agbeko", phone: "+22890123456", email, vehicle: "MOTO", status: "PENDING", active: false,
-  pinHash: await hashPin(pin), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date(),
+  pinHash: await hashPin(pin), pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date(),
 });
 
 describe("connexion des livreurs par code PIN", () => {
@@ -103,7 +103,7 @@ describe("connexion des livreurs par code PIN", () => {
   it("livreur ajouté sans PIN : invité au code SMS, puis choisit son PIN", async () => {
     const { prisma, drivers } = fakePrisma();
     const app = appFor(prisma);
-    drivers.push({ id: "d0", name: "Afi", phone: "+22890123456", status: "APPROVED", active: true, pinHash: null, pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date() });
+    drivers.push({ id: "d0", name: "Afi", phone: "+22890123456", status: "APPROVED", active: true, pinHash: null, pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date() });
     const res = await request(app).post("/api/livreur/pin/login").send({ phone: "90123456", pin: "2580" }).expect(400);
     expect(res.body.noPin).toBe(true);
     const sent = await request(app).post("/api/livreur/otp/request").send({ phone: "90123456" }).expect(200);
@@ -116,7 +116,7 @@ describe("connexion des livreurs par code PIN", () => {
   it("changer de PIN hors code SMS demande l'ancien", async () => {
     const { prisma, drivers } = fakePrisma();
     const app = appFor(prisma);
-    drivers.push({ id: "d0", name: "Afi", phone: "+22890123456", status: "APPROVED", active: true, pinHash: await hashPin("2580"), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date() });
+    drivers.push({ id: "d0", name: "Afi", phone: "+22890123456", status: "APPROVED", active: true, pinHash: await hashPin("2580"), pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date() });
     const { body } = await request(app).post("/api/livreur/pin/login").send({ phone: "90123456", pin: "2580" }).expect(200);
     const auth = { authorization: `Bearer ${body.token}` };
     await request(app).put("/api/livreur/me/pin").set(auth).send({ pin: "7042" }).expect(400);
@@ -143,7 +143,7 @@ describe("connexion des livreurs par code PIN", () => {
     const { prisma, drivers } = fakePrisma();
     const mails: { to: string; text: string }[] = [];
     const app = appFor(prisma, { send: async (to, _subject, text) => void mails.push({ to, text }) });
-    drivers.push({ id: "d0", name: "Afi", phone: "+22890123456", email: "afi@example.tg", status: "APPROVED", active: true, pinHash: await hashPin("2580"), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date() });
+    drivers.push({ id: "d0", name: "Afi", phone: "+22890123456", email: "afi@example.tg", status: "APPROVED", active: true, pinHash: await hashPin("2580"), pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date() });
     await request(app).post("/api/livreur/email/request").send({ email: "inconnu@example.tg" }).expect(200);
     expect(mails).toHaveLength(0);
     await request(app).post("/api/livreur/email/request").send({ email: "AFI@example.tg" }).expect(200);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { field } from "@/components/ContactFields";
 import TermsConsent from "@/components/legal/TermsConsent";
 import { Icon } from "@/components/panel/icons";
@@ -10,6 +10,7 @@ import { createKioskOrder, fcfa, type KioskMode, type Restaurant } from "@/lib/a
 import { clearCart } from "@/lib/cart";
 import { useHydrated } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
+import { newClientKey } from "@/lib/outbox";
 import { describe, unitPrice, useRestaurantCart } from "@/app/r/[slug]/useRestaurantCart";
 
 // Temps d'affichage du numéro d'appel avant que la borne revienne seule à la carte pour le client suivant.
@@ -30,6 +31,9 @@ export default function KioskCheckout({ restaurant, token }: { restaurant: Resta
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ number: number | null; total: number } | null>(null);
   const [left, setLeft] = useState(KIOSK_RESET_SECONDS);
+  // Clé anti-doublon de l'envoi en cours : un double appui ne crée pas deux commandes. Nouvelle clé après chaque
+  // commande réussie ; l'écran suivant (retour à la carte) repart avec une clé neuve.
+  const submission = useRef<string | null>(null);
   const menu = `/borne/${token}`;
 
   // Numéro affiché : compte à rebours, puis retour à la carte pour le client suivant.
@@ -80,9 +84,11 @@ export default function KioskCheckout({ restaurant, token }: { restaurant: Resta
     }
     setSubmitting(true);
     setError(null);
+    submission.current ??= newClientKey();
     try {
       const order = await createKioskOrder({
         acceptTerms: true,
+        clientKey: submission.current,
         kioskToken: token,
         kioskMode: mode,
         restaurantSlug: restaurant.slug,
@@ -92,6 +98,7 @@ export default function KioskCheckout({ restaurant, token }: { restaurant: Resta
         items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note, units: l.units })),
       });
       clearCart();
+      submission.current = null;
       setLeft(KIOSK_RESET_SECONDS);
       setCreated({ number: order.kioskNumber ?? null, total: order.total });
       window.scrollTo({ top: 0 });

@@ -8,6 +8,7 @@ import { Icon } from "@/components/panel/icons";
 import type { Point } from "@/components/MapPicker";
 import { apiGet, fcfa, type ParcelCategory } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
+import { useSubmitKey } from "@/lib/submitKey";
 import { useFavorites } from "@/components/FavoriteDrivers";
 import { merchantFetch, parsePastedList, type ParcelLine, type Quote, type Sent } from "@/lib/merchant";
 import { useMerchant } from "../MerchantShell";
@@ -91,6 +92,8 @@ export default function SendPage() {
   const [error, setError] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
+  // Anti-doublon : un second appui (ou un nouvel essai après une coupure) ne recrée pas les colis déjà créés.
+  const submitKey = useSubmitKey();
   // Livreur favori : « À mon favori » ou « À tous » (demande ouverte), proposé seulement s'il y a un favori.
   const { data: favs } = useFavorites(merchantFetch);
   const hasFavorite = !!favs?.favorites.some((f) => f.status === "ACTIVE");
@@ -168,7 +171,9 @@ export default function SendPage() {
     setBusy(true);
     setError(null);
     try {
-      setSent(await merchantFetch<Sent>("/parcels", { method: "POST", body: { parcels: rows.map(toLine), ...(chosenRoute ? { route: chosenRoute } : {}) } }));
+      const body = { parcels: rows.map(toLine), ...(chosenRoute ? { route: chosenRoute } : {}) };
+      setSent(await merchantFetch<Sent>("/parcels", { method: "POST", body: { ...body, clientKey: submitKey.keyFor(body) } }));
+      submitKey.reset();
       window.scrollTo({ top: 0 });
     } catch (e) {
       setError((e as Error).message);

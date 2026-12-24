@@ -147,6 +147,23 @@
 - Le quartier vient d'OpenStreetMap (recherche inverse), sinon de notre zone la plus proche. S'il reste inconnu, le lien Google Maps est gardé.
 - L'alerte envoyée à l'équipe garde les liens, utiles au livreur.
 
+### Argent, avant l'ouverture du mobile money (revue du 24 décembre 2026)
+
+- Paiement validé : passage à « payé » atomique. Une notification et une vérification simultanées ne notent plus deux remboursements.
+- Payé deux fois (seconde demande validée, solde, comptoir, espèces déjà remises au livreur) : la commande n'est pas repassée en mobile money, une ligne « Payée deux fois » est ajoutée à « À rembourser » et la direction est alertée.
+- Une seule demande de paiement en attente par commande, garantie par la base (index unique partiel). Une demande remplacée ou expirée validée plus tard est notée à rembourser. FedaPay n'offre pas d'annulation dans notre intégration : point d'accroche `cancelCollect` prévu.
+- Toute annulation (client, annulation automatique à 20 min, refus du restaurant, admin, marchand, partenaire) note le paiement mobile money validé dans « À rembourser », une seule fois par paiement. Le passage de chaque minute rattrape un oubli (coupure).
+- PIN à 4 chiffres (clients, livreurs, gérants, retraits) : blocage croissant 15 min, 1 h, 24 h, puis jusqu'au code SMS (gérant : nouveau PIN après connexion par e-mail, ou déblocage par l'équipe). Essais faux cumulés, remis à zéro seulement par une connexion réussie. SMS au titulaire après 10 et 20 essais faux.
+- Codes promo limités et livraisons offertes réservés avant la création de la commande : plusieurs commandes envoyées en même temps ne prennent plus la même remise. Rendus si la commande est annulée ou pas créée.
+- Clé anti-doublon (clientKey) acceptée par la caisse comptoir, la livraison saisie par le restaurant, l'envoi de colis du marchand et les commandes saisies par l'admin.
+- API partenaires : codes de remise faux comptés par la base avant la comparaison (au plus 5, même en rafale).
+- Boutique suspendue : solde visible, retrait refusé.
+- Jeton du directeur révocable : POST /api/admin/security/director-sessions/revoke.
+- Site : « Renvoyer la demande » grisé 60 s après une demande en attente (compte à rebours). Mobile money coupé : espèces d'office à la caisse. Point trop loin : bouton « Commander » bloqué avec « Trop loin pour la livraison ».
+- Textes de paiement alignés sur l'API : « Mixx by Yas ou Flooz » (au lieu de « T-Money ou Flooz ») ; « Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison. »
+- Clé anti-doublon envoyée par le QR de table, la borne, la caisse comptoir, la livraison du restaurant, l'envoi de colis du marchand et la commande saisie par l'admin.
+- Migration additive 0130 (index MobilePayment_orderId_pending_key, MobilePayment.refundNotedAt, pinFailTotal sur Customer, Driver, Restaurant, tables UsageClaim et AdminSecurity).
+
 ### Robot WhatsApp : liens share.google
 
 - Un lien share.google (bouton « Partager » de Google sur Android) mène souvent à une recherche Google sans coordonnées. Le robot ne lisait que les coordonnées et répondait « Je n'ai pas trouvé de position » (test de Rachade, 11 déc. 2026, 21 h 49).

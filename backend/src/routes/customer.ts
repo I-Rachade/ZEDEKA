@@ -7,7 +7,7 @@ import { ADDRESS_FROM_RECIPIENT } from "../locationRequest.js";
 import type { EmailSender } from "../email.js";
 import { langOf } from "../i18n.js";
 import { requestEmailOtp, requestOtp, verifyOtp, type OtpConfig } from "../otp.js";
-import { checkPin, hashPin, newPinInput, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, PIN_RESET_WINDOW_MS, reservePinAttempt } from "../pin.js";
+import { checkPin, checkPinAttempt, hashPin, newPinInput, PIN_CLEAR, PIN_RESET_WINDOW_MS, pinAlertSms, type PinTable, waitText } from "../pin.js";
 import { firstError, getSettings, sendPrismaError, isMissing, patchOf } from "../util.js";
 import { silentNotifier, type Notifier } from "../notify.js";
 import { pushRoutes } from "./partnerAccount.js";
@@ -156,7 +156,7 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
     const terms = acceptTerms && !current?.termsAcceptedAt ? { termsAcceptedAt: new Date() } : {};
     const customer = await prisma.customer.upsert({
       where: { phone },
-      update: { lastLoginAt: new Date(), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: resetUntil, ...(name ? { name } : {}), ...(email && !current?.email ? { email } : {}), ...terms },
+      update: { lastLoginAt: new Date(), ...PIN_CLEAR, pinResetUntil: resetUntil, ...(name ? { name } : {}), ...(email && !current?.email ? { email } : {}), ...terms },
       create: { phone, name: name ?? null, email: email ?? null, lastLoginAt: new Date(), pinResetUntil: resetUntil, ...terms },
     });
     await linkHistory(customer.id, phone);
@@ -187,26 +187,18 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: NO_PIN, noPin: true });
       return;
     }
-    // Essai réservé avant la comparaison : des essais en rafale ne contournent plus le blocage.
-    const reserved = await reservePinAttempt(customer, {
-      clearExpired: (until) => prisma.customer.updateMany({ where: { id: customer.id, pinLockedUntil: until }, data: { pinAttempts: 0, pinLockedUntil: null } }),
-      bump: () => prisma.customer.update({ where: { id: customer.id }, data: { pinAttempts: { increment: 1 } }, select: { pinAttempts: true, pinLockedUntil: true } }),
-      lock: () => prisma.customer.update({ where: { id: customer.id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } }),
-    });
-    if (!reserved.ok) {
-      res.status(429).json({ error: `Trop d'essais. Réessayez dans ${reserved.minutes} min ou choisissez « Code PIN oublié ».` });
+    // Essai réservé avant la comparaison, blocage croissant, SMS au titulaire après 10 essais faux (src/pin.ts).
+    const pinHash = customer.pinHash;
+    const checked = await checkPinAttempt(prisma.customer as unknown as PinTable, customer.id, customer, () => checkPin(parsed.data.pin, pinHash), (n) =>
+      config.notifier?.sms(customer.phone, pinAlertSms(n)),
+    );
+    if (!checked.ok) {
+      if (!checked.locked) res.status(400).json({ error: wrong });
+      else if (checked.untilCode) res.status(429).json({ error: "Code PIN bloqué après trop d'essais. Choisissez « Code PIN oublié » pour recevoir un code et le débloquer.", locked: true });
+      else res.status(429).json({ error: `Trop d'essais. Réessayez dans ${waitText(checked.minutes)} ou choisissez « Code PIN oublié ».` });
       return;
     }
-    if (!(await checkPin(parsed.data.pin, customer.pinHash))) {
-      if (reserved.attempts >= PIN_MAX_ATTEMPTS) {
-        await prisma.customer.update({ where: { id: customer.id }, data: { pinAttempts: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } });
-        res.status(429).json({ error: "Trop d'essais. Réessayez dans 15 min ou choisissez « Code PIN oublié »." });
-        return;
-      }
-      res.status(400).json({ error: wrong });
-      return;
-    }
-    const updated = await prisma.customer.update({ where: { id: customer.id }, data: { pinAttempts: 0, pinLockedUntil: null, lastLoginAt: new Date() } });
+    const updated = await prisma.customer.update({ where: { id: customer.id }, data: { lastLoginAt: new Date() } });
     res.json(session(updated));
   });
 
@@ -259,7 +251,7 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
     }
     const updated = await prisma.customer.update({
       where: { id: customer.id },
-      data: { lastLoginAt: new Date(), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: new Date(Date.now() + PIN_RESET_WINDOW_MS) },
+      data: { lastLoginAt: new Date(), ...PIN_CLEAR, pinResetUntil: new Date(Date.now() + PIN_RESET_WINDOW_MS) },
     });
     res.json(session(updated));
   });
@@ -368,7 +360,7 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
     const now = Date.now();
     await prisma.customer.update({
       where: { id: customer.id },
-      data: { pinHash: await hashPin(parsed.data.pin), pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, sessionsValidFrom: new Date(now) },
+      data: { pinHash: await hashPin(parsed.data.pin), ...PIN_CLEAR, pinResetUntil: null, sessionsValidFrom: new Date(now) },
     });
     res.json({ ok: true, hasPin: true, token: issueToken(config.secret, now, "customer", customer.id, CUSTOMER_TOKEN_TTL_MS) });
   });

@@ -29,6 +29,7 @@ import { merchantNet, orderTotal, priceParcel } from "../parcel.js";
 import { merchantFee, merchantParcelsThisMonth } from "../offers.js";
 import { formatFcfa, normalizeCode } from "../pricing.js";
 import {
+  DuplicateOrderError,
   createOrderWithCode,
   firstError,
   getSettings,
@@ -145,6 +146,9 @@ export const merchantParcelInput = z
 export const batchInput = z.object({
   // « À mon livreur favori » ou « Demande ouverte » ; absent : réglage « Mon favori d'abord » de la boutique.
   route: z.enum(DISPATCH_ROUTES).optional(),
+  // Anti-doublon : même clé pour tous les essais d'un envoi (appui deux fois en 3G, réponse perdue). Chaque colis
+  // reçoit « <clé>-<rang> » : un envoi repris après une coupure ne recrée pas les colis déjà créés.
+  clientKey: z.string().regex(/^[A-Za-z0-9_-]{16,60}$/).optional(),
   parcels: z
     .array(merchantParcelInput)
     .min(1, "Ajoutez au moins un colis")
@@ -579,6 +583,7 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
     const priced = await priceBatch(req.body, m, res);
     if (!priced) return;
     const route = batchInput.shape.route.safeParse(req.body?.route).data;
+    const batchKey = batchInput.shape.clientKey.safeParse(req.body?.clientKey).data;
     if (
       route === "FAVORITE" &&
       !(await prisma.favoriteDriver.count({
@@ -595,7 +600,24 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
     }
     const now = new Date();
     const created = [];
-    for (const { input, price, waiting, total, origin } of priced) {
+    let fresh = 0;
+    // Colis déjà créé par un essai précédent du même envoi : renvoyé tel quel (ni stock, ni alerte en double).
+    const already = async (key: string | null) => (key ? prisma.order.findFirst({ where: { clientKey: key, merchantId: m.id } }) : null);
+    const summary = (order: Awaited<ReturnType<typeof createOrderWithCode>>, fees: number, waiting: boolean, positionUrl: string | null) => ({
+      code: order.code,
+      recipientName: order.recipientName,
+      total: order.total,
+      fees,
+      awaitingPosition: waiting,
+      message: recipientMessage(config.frontendOrigin, m.shopName, order, positionUrl),
+    });
+    for (const [rank, { input, price, waiting, total, origin }] of priced.entries()) {
+      const key = batchKey ? `${batchKey}-${rank}` : null;
+      const sent = await already(key);
+      if (sent) {
+        created.push(summary(sent, price.fee + price.extraFee, waiting, null));
+        continue;
+      }
       // Colis depuis le stock : articles décomptés avant la création (refus si le stock manque).
       let stockLines: StockLine[] = [];
       try {
@@ -614,9 +636,11 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
           });
         return;
       }
+      let duplicate = false;
       const order = await createOrderWithCode(prisma, {
         type: "PARCEL",
         merchantId: m.id,
+        clientKey: key,
         customerId: res.locals.customerId as string,
         customerName: m.shopName,
         customerPhone: m.phone,
@@ -656,7 +680,18 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
           null,
         ).catch(() => {});
         throw e;
+      }).catch(async (e: unknown) => {
+        // Même colis reçu deux fois en même temps : celui du premier envoi (son stock rendu ci-dessus).
+        const again = e instanceof DuplicateOrderError ? await already(key) : null;
+        if (!again) throw e;
+        duplicate = true;
+        return again;
       });
+      if (duplicate) {
+        created.push(summary(order, price.fee + price.extraFee, waiting, null));
+        continue;
+      }
+      fresh++;
       if (stockLines.length)
         await recordMovements(prisma, m.id, stockLines, "SHIPMENT", {
           orderId: order.id,
@@ -667,21 +702,14 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
       const positionUrl = link
         ? `${config.frontendOrigin.replace(/\/$/, "")}/position/${link.token}`
         : null;
-      created.push({
-        code: order.code,
-        recipientName: order.recipientName,
-        total: order.total,
-        fees: price.fee + price.extraFee,
-        awaitingPosition: waiting,
-        message: recipientMessage(
-          config.frontendOrigin,
-          m.shopName,
-          order,
-          positionUrl,
-        ),
-      });
+      created.push(summary(order, price.fee + price.extraFee, waiting, positionUrl));
     }
     const fees = priced.reduce((s, p) => s + p.price.fee + p.price.extraFee, 0);
+    // Envoi entièrement déjà reçu : rien de neuf à signaler ni à proposer.
+    if (!fresh) {
+      res.status(200).json({ parcels: created, fees, duplicate: true });
+      return;
+    }
     void config.notifier.staff("ORDERS", {
       title:
         created.length > 1
@@ -748,7 +776,7 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     // Propositions faites aux livreurs retirées (et stock rendu s'il y en a).
-    await afterCancelled(prisma, o.id, now);
+    await afterCancelled(prisma, o.id, now, config.notifier);
     await prisma.driverAssignment.updateMany({
       where: { orderId: o.id, status: { in: ["SENT", "ACCEPTED"] } },
       data: { status: "WITHDRAWN", respondedAt: now },

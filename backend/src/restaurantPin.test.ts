@@ -9,7 +9,7 @@ type Row = { id: string; name: string; phone: string; kind: string; ownerEmail: 
 type Banner = { id: string; restaurantId: string; url: string; position: number; menuItemId: string | null };
 
 function setup() {
-  const shop: Row = { id: "r1", name: "Mode Ama", phone: "90 00 00 01", kind: "SHOP", ownerEmail: "ama@mode.tg", ownerPasswordHash: bcrypt.hashSync("motdepasse-2026", 4), pinHash: bcrypt.hashSync("4826", 4), pinAttempts: 0, pinLockedUntil: null, sessionsValidFrom: null };
+  const shop: Row = { id: "r1", name: "Mode Ama", phone: "90 00 00 01", kind: "SHOP", ownerEmail: "ama@mode.tg", ownerPasswordHash: bcrypt.hashSync("motdepasse-2026", 4), pinHash: bcrypt.hashSync("4826", 4), pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, sessionsValidFrom: null };
   const other: Row = { ...shop, id: "r2", name: "Autre", phone: "+228 91 00 00 02", ownerEmail: "autre@x.tg", pinHash: bcrypt.hashSync("5937", 4) };
   const rows = [shop, other];
   const banners: Banner[] = [{ id: "b2", restaurantId: "r2", url: "https://x/2.jpg", position: 0, menuItemId: null }];

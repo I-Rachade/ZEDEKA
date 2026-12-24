@@ -140,7 +140,12 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
   const savedAddress = addresses.find((a) => a.id === (addressChoice ?? place?.addressId));
 
   const [fulfillment, setFulfillment] = useState<"DELIVERY" | "PICKUP">("DELIVERY");
-  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY">(() => (readStored<string>(PAYMENT_KEY) === "MOBILE_MONEY" ? "MOBILE_MONEY" : "CASH"));
+  // Mobile money coupé dans les Réglages : espèces d'office, même si le dernier choix gardé était le mobile money
+  // (sinon l'API refuse la commande).
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY">(() => (mobileMoney && readStored<string>(PAYMENT_KEY) === "MOBILE_MONEY" ? "MOBILE_MONEY" : "CASH"));
+  useEffect(() => {
+    if (!mobileMoney) setPaymentMethod("CASH");
+  }, [mobileMoney]);
 
   // Point de livraison : ma position actuelle, placé sur la carte, tiré d'un lien Google Maps collé, ou partagé par
   // la personne livrée (lien à lui envoyer). Le repère écrit est facultatif.
@@ -382,6 +387,8 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
       </div>
     );
 
+  // Point au-delà de la distance maximale : l'API refuserait la commande livrée, le bouton le dit tout de suite.
+  const tooFar = delivery && quoted.tooFar;
   const confirmLabel = submitting
     ? t("Envoi…")
     : !restaurant.availability.open
@@ -390,12 +397,14 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
         : t("Restaurant fermé")
       : belowMinimum
         ? t("Minimum {amount}", { amount: fcfa(restaurant.minOrderAmount) })
-        : paymentMethod === "CASH"
+        : tooFar
+          ? t("Trop loin pour la livraison")
+          : paymentMethod === "CASH"
           ? t("Commander · payer à la livraison")
           : t("Commander · payer par mobile money");
   // Heure d'arrivée annoncée sur le bouton : maintenant + délai annoncé par le restaurant.
   const arrival = new Date(Date.now() + restaurant.deliveryTimeMax * 60_000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
-  const blockedReason = submitting || belowMinimum || !restaurant.availability.open;
+  const blockedReason = submitting || belowMinimum || !restaurant.availability.open || tooFar;
   const change = paymentMethod === "CASH" && feeKnown ? changeFor(total) : null;
   const missingNote =
     missing.length > 0 ? (
@@ -683,12 +692,12 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
                     className={`${option(paymentMethod === "MOBILE_MONEY")} flex items-center gap-3`}
                   >
                     <span className="flex shrink-0 -space-x-2" aria-hidden="true">
-                      <span className="grid h-9 w-9 place-items-center rounded-lg bg-sun text-xs font-extrabold text-ink-deep ring-2 ring-white">T</span>
+                      <span className="grid h-9 w-9 place-items-center rounded-lg bg-sun text-xs font-extrabold text-ink-deep ring-2 ring-white">M</span>
                       <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#0369a1] text-xs font-extrabold text-white ring-2 ring-white">F</span>
                     </span>
                     <span>
                       {t("Mobile money")}
-                      <span className="block text-xs font-normal text-stone-600">{t("T-Money ou Flooz")}</span>
+                      <span className="block text-xs font-normal text-stone-600">{t("Mixx by Yas ou Flooz")}</span>
                     </span>
                   </button>
                 )}
@@ -719,7 +728,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
           <p className="flex items-start gap-2 rounded-[12px] bg-emerald-50 p-3 text-[14px] text-emerald-900">
             <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Vous ne payez rien maintenant : vous réglez à la livraison.") : t("Vous payez par mobile money une fois la commande acceptée.")}{" "}
+              {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Vous ne payez rien maintenant : vous réglez à la livraison.") : t("Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison.")}{" "}
               {cancellation && <CancellationNote {...cancellation} />}
             </span>
           </p>

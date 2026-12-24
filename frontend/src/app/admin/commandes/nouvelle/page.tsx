@@ -8,6 +8,7 @@ import type { Point } from "@/components/MapPicker";
 import { fcfa } from "@/lib/api";
 import { adminFetch, CHANNEL_LABEL, formatTime, type ManualChannel } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
+import { useSubmitKey } from "@/lib/submitKey";
 import { useLiveRefresh } from "@/lib/live";
 import { button, buttonGhost, Card, ErrorNote, input, Loading, PageHeader } from "../../ui";
 import { useAction, useAdmin } from "../../useAdmin";
@@ -106,6 +107,8 @@ export default function NewOrderPage() {
   const [lines, setLines] = useState<Line[]>([]);
   const [price, setPrice] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
+  // Anti-doublon des colis et repas saisis : un second appui renvoie la commande déjà créée.
+  const submitKey = useSubmitKey();
   const [busy, setBusy] = useState(false);
   const { error, run } = useAction();
 
@@ -193,7 +196,10 @@ export default function NewOrderPage() {
     setBusy(true);
     await run(async () => {
       const { path, data } = body();
-      const r = await adminFetch<Omit<Created, "kind">>(path, { method: "POST", body: data });
+      // La course Zed n'a pas de commande : pas de clé (son API ne la lit pas).
+      const sent = kind === "RIDE" ? data : { ...data, clientKey: submitKey.keyFor({ path, data }) };
+      const r = await adminFetch<Omit<Created, "kind">>(path, { method: "POST", body: sent });
+      submitKey.reset();
       setCreated({ ...r, kind });
       setForm(emptyForm);
       setPoints({ pickup: null, drop: null });

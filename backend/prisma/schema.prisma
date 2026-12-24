@@ -69,6 +69,7 @@ model Restaurant {
   pinHash             String?
   pinAttempts         Int                    @default(0)
   pinLockedUntil      DateTime?
+  pinFailTotal        Int                    @default(0) // essais faux cumulés (src/pin.ts)
   // Numéro mobile money pour les reversements des relevés (choisi par le gérant ou l'équipe).
   payoutPhone         String?
   payoutPhoneChangedAt DateTime? // posé par la base : retraits du solde bloqués 24 h
@@ -600,6 +601,7 @@ model Driver {
   phoneChangedAt    DateTime? // posé par la base : retraits du solde bloqués 24 h
   pinAttempts       Int                     @default(0)
   pinLockedUntil    DateTime?
+  pinFailTotal      Int                     @default(0) // essais faux cumulés (src/pin.ts)
   // Après un code SMS vérifié : nouveau PIN sans l'ancien pendant quelques minutes.
   pinResetUntil     DateTime?
   // Supprimé depuis l'admin alors qu'il avait des courses : compte fermé, coordonnées effacées, nom gardé pour l'historique.
@@ -1023,6 +1025,7 @@ model Customer {
   pinHash           String?
   pinAttempts       Int               @default(0)
   pinLockedUntil    DateTime?
+  pinFailTotal      Int               @default(0) // essais faux cumulés (src/pin.ts)
   // Après un code SMS ou e-mail vérifié : le PIN peut être choisi sans l'ancien jusqu'à cette heure.
   pinResetUntil     DateTime?
   addresses         CustomerAddress[]
@@ -2761,9 +2764,13 @@ model MobilePayment {
   status      String    @default("PENDING")
   failure     String?
   approvedAt  DateTime?
+  // Noté « à rembourser » (commande annulée, ou payée deux fois) : une seule fois par paiement.
+  refundNotedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  // Migration 0130 : index unique partiel « MobilePayment_orderId_pending_key » sur orderId WHERE status = 'PENDING'
+  // (une seule demande en attente par commande). Prisma ne décrit pas les index partiels : il vit dans la migration.
   @@index([orderId, createdAt])
   @@index([status, createdAt])
   @@index([provider, providerRef])
@@ -3041,6 +3048,22 @@ model WhatsappOptOut {
 
 // Remboursement dû à un client (audit du 15 décembre 2026) : commande annulée mais payée en mobile money, ou
 // modifiée après paiement. À part de "Order" (D1 limite une table à 100 colonnes). Marqué remboursé par la direction.
+// Utilisation réservée d'un code promo ou d'une livraison offerte avant la création de la commande (src/usageClaim.ts).
+// La clé unique empêche deux commandes simultanées de prendre la même utilisation ; libérée si la commande est annulée.
+model UsageClaim {
+  key       String   @id
+  orderId   String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// Sécurité de l'admin, à part de "Settings" (100 colonnes, limite de D1). Une seule ligne (id 1).
+model AdminSecurity {
+  id                     Int       @id @default(1)
+  adminSessionsValidFrom DateTime? // jetons du directeur (ADMIN_PASSWORD) émis avant : refusés
+}
+
 model OrderRefund {
   order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   orderId    String    @id

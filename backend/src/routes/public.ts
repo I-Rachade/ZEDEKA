@@ -1,7 +1,8 @@
 import { liveCommission, liveOrderTerms, markLiveOrdered } from "../liveSale.js";
 import { popularItemIds } from "../popularItems.js";
 import { issueLiveTicket } from "../live.js";
-import { OPEN, statusUpdate } from "../orderFlow.js";
+import { afterCancelled, OPEN, statusUpdate } from "../orderFlow.js";
+import { attachClaims, claimSlot, dropClaims } from "../usageClaim.js";
 import { driverPhotoFor } from "../driverDocuments.js";
 import { type NextFunction, type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
@@ -15,7 +16,7 @@ import { cuisinesOf } from "../cuisines.js";
 import { freeDeliveryCredits, isSponsored, plusActive, plusDiscount } from "../loyalty.js";
 import { livePromoWhere, normalizeCode as normalizePromoCode, promoDiscount, promoLabel, promoUses } from "../promo.js";
 import { createOrderWithCode, DuplicateOrderError, effectiveCommissionRate, firstError, getSettings, phone, zedekaWhatsapp } from "../util.js";
-import { OutOfStock, restoreOrderStock, takeStock } from "../stock.js";
+import { OutOfStock, takeStock } from "../stock.js";
 import { linkedCustomerId } from "./customer.js";
 import { priceParcel } from "../parcel.js";
 import type { Notifier } from "../notify.js";
@@ -633,6 +634,12 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const owner = kiosk ? null : await customerId(req);
     // Code promo : vérifié et calculé ici, quel que soit l'aperçu montré à la caisse.
     let promo: { id: string; code: string; payer: string; discount: number } | null = null;
+    // Utilisations réservées (code promo, livraison offerte) : rendues si la commande n'est pas créée.
+    const claims: string[] = [];
+    const refuse = async (status: number, error: string | null) => {
+      await dropClaims(prisma, claims);
+      res.status(status).json({ error });
+    };
     if (input.promoCode) {
       const code = normalizePromoCode(input.promoCode);
       const rule = await prisma.promo.findUnique({ where: { code } });
@@ -651,6 +658,14 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         res.status(400).json({ error: PROMO_DELIVERY_ONLY });
         return;
       }
+      // Utilisation réservée avant la création (revue du 24 décembre 2026) : deux commandes envoyées en même temps ne
+      // prennent pas toutes les deux un code « 1 par client » ou la dernière utilisation d'un code limité.
+      const taken = await claimPromo(prisma, rule, uses, owner, now);
+      if (!taken) {
+        res.status(409).json({ error: "Ce code vient d'être utilisé par une autre commande" });
+        return;
+      }
+      claims.push(...taken);
       promo = { id: rule.id, code: rule.code, payer: rule.payer, discount: r.discount };
     }
     // Livraison offerte : du parrainage d'abord, sinon payée en points de fidélité. Seulement en livraison, sans code
@@ -672,11 +687,20 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
               ? "Vous n'avez pas de livraison offerte disponible"
               : null;
       if (error || !credits) {
-        res.status(400).json({ error });
+        await refuse(400, error);
         return;
       }
       referralCredit = credits.referral > 0;
       if (!referralCredit) loyaltyRedeemed = credits.loyaltyCost;
+      // Livraison offerte réservée avant la création : une seule commande la prend, même envoyée deux fois en même temps.
+      const used = await prisma.order.count({ where: { customerId: owner!, status: { not: "CANCELLED" }, ...(referralCredit ? { referralCredit: true } : { loyaltyRedeemed: { gt: 0 } }) } });
+      const left = referralCredit ? credits.referral : credits.loyalty;
+      const key = await claimSlot(prisma, `FREE:${referralCredit ? "REF" : "PTS"}:${owner}`, used + 1, used + left, now);
+      if (!key) {
+        await refuse(409, "Votre livraison offerte vient d'être utilisée par une autre commande");
+        return;
+      }
+      claims.push(key);
       promo = { id: "", code: referralCredit ? "PARRAINAGE" : "FIDELITE", payer: "ZEDEKA", discount: priced.deliveryFee };
     }
     // Zedeka+ : remise sur la livraison des abonnés, d'office, quand aucune autre remise ne s'applique.
@@ -694,7 +718,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       const who = owner ? await prisma.customer.findUnique({ where: { id: owner }, select: { phone: true } }) : null;
       const error = !delivery || table ? "La facturation entreprise vaut pour une commande livrée" : await billingError(prisma, input.companyId, who?.phone ?? null, priced.total - (promo?.discount ?? 0), now);
       if (error) {
-        res.status(400).json({ error });
+        await refuse(400, error);
         return;
       }
     }
@@ -703,8 +727,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     try {
       restoreStock = await takeStock(prisma, priced.lines, menuItems);
     } catch (e) {
-      if (!(e instanceof OutOfStock)) throw e;
-      res.status(409).json({ error: e.message });
+      if (!(e instanceof OutOfStock)) {
+        await dropClaims(prisma, claims);
+        throw e;
+      }
+      await refuse(409, e.message);
       return;
     }
     // Sans compte : clé de suivi pour cet appareil seulement (voir receiptAllowed).
@@ -752,8 +779,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       items: { create: priced.lines },
     }).catch(async (e) => {
       await restoreStock();
+      await dropClaims(prisma, claims);
       throw e;
     });
+    await attachClaims(prisma, claims, order.id);
 
     // La demande de position suit la commande (coordonnées effacées 30 jours après la livraison, comme pour les colis).
     if (request) await prisma.locationRequest.update({ where: { id: request.id }, data: { orderId: order.id } });
@@ -1343,10 +1372,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       update.cancellationFee = 0;
       const { count } = await prisma.order.updateMany({ where: { id: order.id, status: order.status }, data: update as never });
       if (!count) throw new HttpError(409, "La commande vient de changer : rechargez la page");
-      const now = new Date();
-      await prisma.driverAssignment.updateMany({ where: { orderId: order.id, status: { in: ["SENT", "ACCEPTED"] } }, data: { status: "WITHDRAWN", respondedAt: now } });
-      // Stock des plats rendu, une seule fois (audit du 15 décembre 2026).
-      await restoreOrderStock(prisma, order.id, now).catch((e) => console.error("stock", e));
+      // Propositions retirées, stock rendu (une seule fois), paiement mobile money noté « à rembourser ».
+      await afterCancelled(prisma, order.id, new Date(), config.notifier);
       if (order.restaurantId) {
         void config.notifier.push("restaurant", order.restaurantId, { title: `Commande ${order.code} annulée`, body: "Le client a annulé : ne la préparez pas.", url: `/restaurant/commandes/${order.id}`, tag: `order-${order.id}` });
       }
@@ -1417,6 +1444,32 @@ export function zedekaPromoRefused(payer: string, o: { onSite: boolean; fulfillm
 // Clé d'envoi tirée au hasard par l'appli (k_ + 36 caractères) ou le robot (UUID) : assez longue pour ne pas se
 // deviner. Les anciennes clés du robot (« wa » + numéro + heure) sont plus courtes et ne prouvent rien.
 export const STRONG_CLIENT_KEY = 32;
+// Code promo limité (par client, ou en tout) : la place de cette commande est réservée avant sa création. Renvoie les
+// clés prises, ou null si une autre commande vient de prendre la dernière utilisation.
+async function claimPromo(
+  prisma: PrismaClient,
+  rule: { id: string; perCustomer: number; maxUses: number | null },
+  uses: { uses: number; customerUses: number },
+  owner: string | null,
+  now: Date,
+): Promise<string[] | null> {
+  const keys: string[] = [];
+  if (rule.perCustomer > 0 && owner) {
+    const key = await claimSlot(prisma, `PROMO:${rule.id}:${owner}`, uses.customerUses + 1, rule.perCustomer, now);
+    if (!key) return null;
+    keys.push(key);
+  }
+  if (rule.maxUses !== null) {
+    const key = await claimSlot(prisma, `PROMO:${rule.id}`, uses.uses + 1, rule.maxUses, now);
+    if (!key) {
+      await dropClaims(prisma, keys);
+      return null;
+    }
+    keys.push(key);
+  }
+  return keys;
+}
+
 export function freshRetry(clientKey: string, createdAt: Date, now = new Date()): boolean {
   return clientKey.length >= STRONG_CLIENT_KEY && now.getTime() - createdAt.getTime() < 24 * 60 * 60_000;
 }

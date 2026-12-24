@@ -20,7 +20,7 @@ function fakePrisma(rules: string | null = null) {
       findMany: async ({ where }: { where: { phone: { endsWith: string } } }) => drivers.filter((d) => String(d.phone).endsWith(where.phone.endsWith)),
       findUnique: async ({ where }: { where: Record<string, unknown> }) => drivers.find((d) => match(d, where)) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
-        const row = { id: `d${++n}`, active: true, status: "APPROVED", pinHash: null, pinAttempts: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date(), ...data };
+        const row = { id: `d${++n}`, active: true, status: "APPROVED", pinHash: null, pinAttempts: 0, pinFailTotal: 0, pinLockedUntil: null, pinResetUntil: null, createdAt: new Date(), ...data };
         drivers.push(row);
         return row;
       },

@@ -51,7 +51,9 @@ describe("schema.prisma aligné sur les migrations", () => {
       for (const m of body.matchAll(/^\s*(\w+)\s+\S+.*@unique\b/gm)) declared.add(`${model}_${m[1]}_key`);
     }
     // Index partiels (WHERE ...) : Prisma ne sait pas les décrire, ils vivent seulement dans les migrations.
-    const partial = new Set(["Order_restaurantId_restaurantRating_rated_idx"]);
+    const partial = new Set(
+      (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql LIKE '% WHERE %'").all() as { name: string }[]).map((r) => r.name),
+    );
     const undeclared = [...indexes].filter(
       (n) => !n.startsWith("sqlite_") && /_(idx|key)$/.test(n) && !declared.has(n) && !partial.has(n),
     );

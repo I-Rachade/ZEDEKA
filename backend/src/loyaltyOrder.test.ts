@@ -24,6 +24,7 @@ const restaurant = {
 
 function db({ plusUntil = null as Date | null, spent = 0, redeemed = 0, referral = 0 } = {}) {
   const orders: Record<string, unknown>[] = [];
+  const claims = new Set<string>();
   const prisma = {
     settings: {
       findFirst: async () => ({
@@ -46,6 +47,13 @@ function db({ plusUntil = null as Date | null, spent = 0, redeemed = 0, referral
     },
     restaurant: { findFirst: async () => restaurant, findMany: async () => [] },
     zone: { findMany: async () => [zone], findUnique: async () => zone, findFirst: async () => zone },
+    // Livraison offerte réservée avant la commande (src/usageClaim.ts).
+    usageClaim: {
+      create: async ({ data }: { data: { key: string } }) => (claims.add(data.key), data),
+      findUnique: async () => null,
+      updateMany: async () => ({ count: 1 }),
+      deleteMany: async () => ({ count: 0 }),
+    },
     menuItem: { findMany: async () => [{ id: "m1", name: "Riz sauce", price: 2000, variants: [], addons: [] }] },
     order: {
       count: async () => 0,

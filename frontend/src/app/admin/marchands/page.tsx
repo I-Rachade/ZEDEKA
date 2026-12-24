@@ -12,6 +12,7 @@ import { input } from "@/components/panel/ui";
 import { button, buttonGhost, Card, ErrorNote, Loading, PageHeader, StatTile, Tabs } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
 import { kindLabel, pricing } from "../restaurants/CommerceKind";
+import { ReachBadges } from "../restaurants/ReachBadges";
 import { NewCommerce } from "../restaurants/NewCommerce";
 
 type MerchantRow = {
@@ -186,6 +187,7 @@ export default function MerchantsAdminPage() {
                             {r.locationState === "REQUESTED" ? t("Position demandée") : t("Position manquante")}
                           </span>
                         )}
+                        <ReachBadges r={r} />
                       </p>
                       <p className="text-sm text-stone-500">
                         {kindLabel(r, t)} · {r.address}

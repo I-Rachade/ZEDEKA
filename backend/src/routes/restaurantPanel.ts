@@ -12,6 +12,7 @@ import { z } from "zod";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { issueToken, requireRestaurant, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
+import { markSeen } from "../restaurantReach.js";
 import { restaurantPromoCost } from "./adminFinance.js";
 import { afterCancelled, canRestaurantMove, owedSubtotal, SETTLED_BY_STATEMENT, STATUSES, statusUpdate, stepView } from "../orderFlow.js";
 import { startOfDayUtc } from "../stats.js";
@@ -432,6 +433,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   // complètes que quand « version » change. Une lecture de la base pour les commandes en cours, une pour les appels.
   router.get("/pulse", async (_req, res) => {
     const now = Date.now();
+    // Écran ouvert : le commerce est joignable (heure notée au plus une fois par minute ; une erreur n'empêche pas le pouls).
+    const seen = markSeen(prisma, me(res), new Date(now)).catch(() => {});
     const [active, calls] = await Promise.all([
       prisma.order.findMany({
         where: { restaurantId: me(res), status: { in: [...ACTIVE_STATUSES] } },
@@ -439,6 +442,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         select: { id: true, status: true, paymentStatus: true, driverId: true, total: true, restaurantMessageAt: true },
       }),
       activeTableCalls(prisma, me(res), now),
+      seen,
     ]);
     const counts = Object.fromEntries(ACTIVE_STATUSES.map((s) => [s, active.filter((o) => o.status === s).length]));
     res.json({ counts, version: pulseVersion(active), calls });

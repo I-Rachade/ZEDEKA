@@ -1222,6 +1222,14 @@ const en: Record<string, string> = {
   // Audit du 15 décembre 2026
   "Distance maximale de livraison (km)": "Maximum delivery distance (km)",
   "Au-delà, la commande livrée est refusée et le restaurant affiche « Trop loin pour la livraison ». 0 pour aucune limite.": "Beyond this, delivery orders are refused and the restaurant shows “Too far for delivery”. 0 for no limit.",
+  "{n} restaurant(s) en ligne ne voient pas leurs commandes": "{n} live restaurant(s) can't see their orders",
+  "Personne n'a d'accès à l'espace commerce : à chaque commande, l'équipe doit les appeler. Ouvrez la fiche, bloc « Accès restaurant », pour créer l'accès.": "Nobody there can sign in: the team has to call them for every order. Open the restaurant, “Restaurant access” block, to create the access.",
+  "Sans accès : à appeler": "No access: call them",
+  "Voir la liste": "Show the list",
+  "Notifications non activées": "Notifications off",
+  "Écran fermé : à appeler": "Screen closed: call them",
+  "Écran vu le {time}": "Screen last seen {time}",
+  "Écran jamais ouvert": "Screen never opened",
 };
 
 export default en;

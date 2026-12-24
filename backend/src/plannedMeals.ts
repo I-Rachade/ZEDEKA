@@ -3,6 +3,7 @@ import { z } from "zod";
 import { foodDeliveryFee, zoneForPoint } from "./delivery.js";
 import { foodRoadKm } from "./roadDistance.js";
 import type { Notifier } from "./notify.js";
+import { staffNewOrder } from "./restaurantReach.js";
 import { availability } from "./openingHours.js";
 import { formatFcfa, priceOrder, type CartLine } from "./pricing.js";
 import { withShopAddons } from "./menuRelations.js";
@@ -275,7 +276,7 @@ export async function placeFoodOrder(prisma: PrismaClient, notifier: Notifier, i
     tag: `order-${order.id}`,
     alarm: true,
   });
-  void notifier.staff("ORDERS", { title: `Commande ${order.code} (${input.label.toLowerCase()})`, body: `${restaurant.name} · ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `order-${order.id}` });
+  void staffNewOrder(prisma, notifier, restaurant.id, order, { title: `Commande ${order.code} (${input.label.toLowerCase()})`, body: `${restaurant.name} · ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `order-${order.id}` });
   if (input.notifyCustomer)
     void notifier.push("customer", input.customerId, {
       title: `${input.label} : commande ${order.code} envoyée`,

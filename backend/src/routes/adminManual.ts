@@ -13,6 +13,7 @@ import { normalizePhone } from "../customer.js";
 import { foodDeliveryFee, zoneForPoint } from "../delivery.js";
 import { foodRoadKm } from "../roadDistance.js";
 import type { Notifier } from "../notify.js";
+import { staffNewOrder } from "../restaurantReach.js";
 import { availability } from "../openingHours.js";
 import { priceParcel } from "../parcel.js";
 import { foodDetails, formatFcfa, optionGroups, priceOrder } from "../pricing.js";
@@ -363,7 +364,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         tag: `order-${order.id}`,
         alarm: true,
       });
-      void notifier.staff("ORDERS", {
+      void staffNewOrder(prisma, notifier, restaurant.id, order, {
         title: `Commande ${order.code} (${CHANNEL_LABEL[input.channel]})`,
         body: `${restaurant.name} · saisie par ${author(res)} · ${formatFcfa(order.total)}`,
         url: `/admin/commandes/${order.id}`,

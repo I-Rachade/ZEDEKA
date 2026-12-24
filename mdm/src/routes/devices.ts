@@ -4,6 +4,7 @@ import type { AppEnv } from "../env";
 import { canAccessDevice, requireAdmin, requireUser } from "../lib/auth";
 import { decryptJson } from "../lib/crypto";
 import { createCommand, lastLocations } from "../lib/services";
+import { isOwnership } from "../lib/security";
 import { audit, clientIp, HttpError } from "../lib/util";
 import { COMMANDS } from "../providers";
 import { deviceUnlockSecret, hourCounter, unlockCode } from "../lib/unlock";
@@ -60,10 +61,17 @@ deviceRoutes.get("/devices/:id", async (c) => {
 
 deviceRoutes.patch("/devices/:id", requireAdmin, async (c) => {
   const d = await loadDevice(c, c.req.param("id"));
-  const b = await c.req.json<{ name?: string; owner_user_id?: number | null; ownership?: string }>();
+  const b = await c.req.json<{ name?: string; owner_user_id?: number | null; ownership?: string; reason?: string }>();
+  // Propriété : liste fermée, vérifiée avant toute écriture (elle décide si l'effacement d'usine est permis).
+  if (b.ownership !== undefined && !isOwnership(b.ownership)) throw new HttpError(422, "Propriété invalide : entreprise ou personnel");
   if (b.name) await c.env.DB.prepare("UPDATE devices SET name = ? WHERE id = ?").bind(b.name, d.id).run();
   if (b.owner_user_id !== undefined) await c.env.DB.prepare("UPDATE devices SET owner_user_id = ? WHERE id = ?").bind(b.owner_user_id, d.id).run();
-  if (b.ownership) await c.env.DB.prepare("UPDATE devices SET ownership = ? WHERE id = ?").bind(b.ownership, d.id).run();
+  if (b.ownership && b.ownership !== d.ownership) {
+    await c.env.DB.prepare("UPDATE devices SET ownership = ? WHERE id = ?").bind(b.ownership, d.id).run();
+    // Entrée d'audit dédiée : un passage « personnel » → « entreprise » rend l'effacement d'usine possible.
+    await audit(c.env, c.get("user").email, "changement_propriete", `${d.name} (${d.id})`,
+      `${d.ownership} → ${b.ownership}${b.reason?.trim() ? ` : ${b.reason.trim().slice(0, 300)}` : ""}`, clientIp(c));
+  }
   await audit(c.env, c.get("user").email, "modification_appareil", d.id, JSON.stringify(b), clientIp(c));
   return c.json({ ok: true });
 });

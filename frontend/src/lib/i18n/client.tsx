@@ -1,29 +1,52 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { dateLocale, LANG_COOKIE, tFor, type Lang, type T } from ".";
+import { createContext, use, useCallback, useContext, useMemo, useState } from "react";
+import { dateLocale, hasEnglish, LANG_COOKIE, setEnglish, tFor, type Lang, type T } from ".";
 
 type Ctx = { lang: Lang; setLang: (lang: Lang) => void; t: T; locale: string };
 
 const I18n = createContext<Ctx>({ lang: "fr", setLang: () => {}, t: tFor("fr"), locale: dateLocale("fr") });
 
+// Dictionnaire anglais : un fichier JavaScript à part (import dynamique), téléchargé une fois puis gardé en cache par le
+// navigateur. Jamais dans le HTML ni renvoyé à chaque router.refresh() (suivi d'une commande : chaque minute).
+// Échec (réseau) : false, les textes restent en français ; le prochain clic sur EN réessaie.
+let loading: Promise<boolean> | null = null;
+function loadEnglish(): Promise<boolean> {
+  loading ??= import("./en").then(
+    (m) => (setEnglish(m.EN), true),
+    () => false,
+  );
+  return loading;
+}
+
 // La langue vient du cookie, lu par la mise en page racine : la page arrive déjà dans la bonne langue.
 export function I18nProvider({ lang: initial, children }: { lang: Lang; children: React.ReactNode }) {
   const [lang, setState] = useState<Lang>(initial);
+  // Page arrivée en anglais : le HTML l'est déjà (rendu serveur). L'hydratation attend le dictionnaire, sinon le
+  // premier rendu du navigateur serait en français (textes qui changent, calculs faits avec le mauvais t).
+  if (lang === "en" && !hasEnglish()) use(loadEnglish());
   const router = useRouter();
   const setLang = useCallback(
     (next: Lang) => {
-      // Un an, pour tout le site : l'API lit aussi ce cookie pour ses messages.
-      document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
-      document.documentElement.lang = next;
-      setState(next);
-      // Pages rendues côté serveur : à refaire dans la nouvelle langue.
-      router.refresh();
+      void (async () => {
+        // Passage à l'anglais : dictionnaire chargé avant de changer de langue, jamais de français affiché entre-temps.
+        if (next === "en" && !hasEnglish() && !(await loadEnglish())) loading = null;
+        // Un an, pour tout le site : l'API lit aussi ce cookie pour ses messages.
+        document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+        document.documentElement.lang = next;
+        setState(next);
+        // Pages rendues côté serveur : à refaire dans la nouvelle langue.
+        router.refresh();
+      })();
     },
     [router],
   );
-  const value = useMemo(() => ({ lang, setLang, t: tFor(lang), locale: dateLocale(lang) }), [lang, setLang]);
+  // `english` dans les dépendances : t change d'identité quand le dictionnaire arrive, et les calculs faits avec
+  // [t] (useMemo, useCallback) sont refaits en anglais.
+  const english = lang === "en" && hasEnglish();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `english` : lu par tFor via le dictionnaire du module.
+  const value = useMemo(() => ({ lang, setLang, t: tFor(lang), locale: dateLocale(lang) }), [lang, setLang, english]);
   return <I18n.Provider value={value}>{children}</I18n.Provider>;
 }
 

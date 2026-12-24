@@ -5,27 +5,36 @@ import { notifyCustomer } from "./customerNotify.js";
 import { afterCancelled, statusUpdate } from "./orderFlow.js";
 import { notStamped, stampOnce, type TrackStamp } from "./orderTrack.js";
 import { getSettings } from "./util.js";
+import { canSignIn, openSpaceSms } from "./restaurantReach.js";
 
-// Commandes restées sans réponse : l'admin est prévenu (push) et le partenaire relancé par SMS.
+// Commandes restées sans réponse : l'admin est prévenu (push) et le partenaire relancé par SMS. Une commande déjà
+// signalée à son arrivée (commerce non joignable, src/restaurantReach.ts) a déjà alertedAdminAt : pas de 2e alarme.
 export const RESTAURANT_ALERT_MS = 3 * 60_000;
 
 export async function escalateUnanswered(prisma: PrismaClient, notifier: Notifier, now = new Date()) {
   const orders = await prisma.order.findMany({
     where: { type: "FOOD", status: "PENDING", alertedAdminAt: null, createdAt: { lt: new Date(now.getTime() - RESTAURANT_ALERT_MS) } },
-    select: { id: true, code: true, total: true, restaurant: { select: { name: true, phone: true } } },
+    select: {
+      id: true,
+      code: true,
+      total: true,
+      restaurant: { select: { name: true, phone: true, ownerEmail: true, ownerPasswordHash: true, pinHash: true, staff: { where: { active: true }, select: { id: true } } } },
+    },
   });
   for (const o of orders) {
     // Marquée d'abord : une seule alerte même si deux boucles tournent en même temps.
     const { count } = await prisma.order.updateMany({ where: { id: o.id, alertedAdminAt: null }, data: { alertedAdminAt: now } });
     if (!count) continue;
+    // Sans accès (retiré depuis la commande) : pas de SMS « ouvrez votre espace », l'équipe doit appeler.
+    const access = !!o.restaurant && canSignIn(o.restaurant);
     await notifier.staff("ORDERS", {
       title: `Sans réponse : ${o.code}`,
-      body: `${o.restaurant?.name ?? "Restaurant"} n'a pas accepté depuis 3 min · ${formatFcfa(o.total)}`,
+      body: `${o.restaurant?.name ?? "Restaurant"} n'a pas accepté depuis 3 min${o.restaurant && !access ? ` (pas d'accès à l'appli : appelez le ${o.restaurant.phone})` : ""} · ${formatFcfa(o.total)}`,
       url: `/admin/commandes/${o.id}`,
       tag: `late-${o.id}`,
       alarm: true,
     });
-    if (o.restaurant) await notifier.sms(o.restaurant.phone, `Zedeka : la commande ${o.code} attend votre réponse depuis 3 minutes. Ouvrez votre espace restaurant.`);
+    if (o.restaurant && access) await notifier.sms(o.restaurant.phone, openSpaceSms(o.code, true));
   }
 
   return { orders: orders.length };

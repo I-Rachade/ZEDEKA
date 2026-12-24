@@ -120,6 +120,9 @@ final class Policies {
             restrict(dpm, admin, UserManager.DISALLOW_USB_FILE_TRANSFER, !r.optBoolean("usb_file_transfer", true));
             restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, !r.optBoolean("unknown_sources", true));
             if (Build.VERSION.SDK_INT >= 26) restrict(dpm, admin, UserManager.DISALLOW_BLUETOOTH, !r.optBoolean("bluetooth", true));
+            // Débogage USB toujours interdit sur un téléphone d'entreprise (aussi posé par Protection.apply) :
+            // sinon un câble suffit pour lire les secrets de l'agent ou sortir du mode perdu.
+            restrict(dpm, admin, UserManager.DISALLOW_DEBUGGING_FEATURES, true);
             out.put("imposé", true);
         } catch (Exception e) {
             out.put("erreur", e.getMessage());
@@ -187,7 +190,7 @@ final class Policies {
             String pkg = a.optString("identifier");
             if (pkg.isEmpty() || Inventory.isInstalled(c, pkg)) continue;
             missing.put(pkg);
-            Installer.offerOrInstall(c, pkg, a.optString("name", pkg), a.optString("download_url", ""));
+            Installer.offerOrInstall(c, pkg, a.optString("name", pkg), a.optString("download_url", ""), a.optString("sha256", ""));
         }
         out.put("manquantes", missing);
         return out;

@@ -20,6 +20,7 @@ import { OutOfStock, takeStock } from "../stock.js";
 import { linkedCustomerId } from "./customer.js";
 import { priceParcel } from "../parcel.js";
 import type { Notifier } from "../notify.js";
+import { staffNewOrder } from "../restaurantReach.js";
 import { answerReceipt, newReceiptKey, RECEIPT_KEY_HEADER, receiptAllowed, receiptState } from "../receipt.js";
 import { HttpError } from "./adminWrite.js";
 import { ownsOrder } from "../receiptAccess.js";
@@ -795,7 +796,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       tag: `order-${order.id}`,
       alarm: true,
     });
-    void config.notifier.staff("ORDERS", { title: `Commande ${order.code}`, body: `${restaurant.name} · ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `order-${order.id}` });
+    void staffNewOrder(prisma, config.notifier, restaurant.id, order, { title: `Commande ${order.code}`, body: `${restaurant.name} · ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `order-${order.id}` });
 
     const message = whatsappMessage({
       ...order,

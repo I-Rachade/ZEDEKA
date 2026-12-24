@@ -12,5 +12,7 @@ NETWORK_TOKEN=
 # AMA_SERVICE_ACCOUNT={"client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----\n..."}
 # Optionnel : Apple MDM (APNs) — voir docs
 # APPLE_MDM_TOPIC=com.apple.mgmt.External.xxxxxxxx
+# Routes /mdm/apple/* : coupées par défaut (aucune authentification de l'appareil). "1" seulement en développement.
+# APPLE_MDM_ENABLED=1
 # Secret partagé avec le back-office Zedeka (= MDM_SSO_SECRET de zedeka-api), au moins 32 caractères
 SSO_SECRET=

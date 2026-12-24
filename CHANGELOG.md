@@ -78,6 +78,15 @@
 - Lecture des commentaires en arrière-plan : la tâche planifiée (chaque minute) lit les lives ouverts, même onglet fermé (`syncOpenLives`). Un curseur partagé évite les paniers en double.
 - Migration additive `0120_interesses_du_live.sql` (`contactedAt`, `contactedBy` sur `LiveCart` et `LiveComment`).
 
+### Parc mobile (MDM) : revue de sécurité, décembre 2026
+
+- Effacement complet refusé par le serveur sur un téléphone personnel. Propriété limitée à « entreprise » ou « personnel », chaque changement inscrit au journal d'audit.
+- Jeton d'enrôlement consommé en une seule opération (deux enrôlements simultanés ne passent plus). Jeton réseau comparé en temps constant, « % » et « _ » sans effet dans l'identifiant Wi-Fi.
+- Routes MDM Apple coupées tant qu'elles n'authentifient pas l'appareil (APPLE_MDM_ENABLED). Erreur SQL corrigée : un CheckOut Apple pouvait retirer un appareil Android.
+- Installation d'applis : URL en https et empreinte SHA-256 obligatoires ; l'agent vérifie l'empreinte et le nom du paquet avant d'installer. Migration additive mdm 0003 (apps.sha256).
+- Agent Android : plus aucune version release signée avec la clé de test publique ; la CI publie la version release (refus d'un APK de débogage) ; débogage USB bloqué sur les téléphones d'entreprise.
+- À faire par un humain : créer la clé de production, poser les secrets GitHub ZEDEKA_MDM_*, remplacer mdm/public/agent-mdm.apk et AGENT_APK_CHECKSUM, réenrôler le téléphone (mobile/agent-mdm/README.md, « Clé de production »).
+
 ### Vente en live pour les marchands de colis
 
 - Le module « Vente en live » est aussi proposé aux boutiques de l'appli marchand (choix de Rachade, 12 déc. 2026). Zedeka l'allume par boutique dans le backoffice (Marchands, bouton « Live »), avec son tarif : commission sur les ventes du live (10 % par défaut) ou forfait mensuel.

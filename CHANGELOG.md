@@ -2,14 +2,14 @@
 
 ## 2.0.0 (en cours)
 
-### Liens morts et pages qui plantent : une explication et une suite
+### Site et appli client deux fois plus légers à l'ouverture
 
-- Avant : page blanche en anglais (« This page could not be found. »), sans bouton. Journal des erreurs en ligne : 5 plantages sur une page restaurant le 9 décembre, 7 sur le suivi d'une commande le 18 décembre 2026.
-- Page introuvable en français ou en anglais, selon le cas : commerce introuvable (lien ancien ou mal recopié), commande introuvable (le suivi demande le code et le téléphone), QR code de table retiré, tablette d'avis plus reliée, lien de prospection périmé, autre lien. Sur une borne, une tablette d'avis ou un lien de prospection, aucun lien vers le reste du site ; dans un espace (admin, restaurant, livreur, marchand, écran du bureau), retour à cet espace.
-- Page qui plante : « Réessayer » recharge la page, et le plantage part à l'écran technique avec son « digest » (seule trace d'une erreur du serveur en ligne).
-- Lecture de l'API coupée ou en 502/503/504 : refaite une fois avant d'afficher une erreur. Une 500 n'est pas refaite, pour ne pas doubler la charge pendant une panne.
-- Suivi d'une commande, validation d'une commande (lien, QR de table) et envoi de colis : la page s'affiche même si les réglages (aide, délai d'annulation, mobile money) ne répondent pas ; l'échec est noté dans les journaux.
-- Nouveau test sans navigateur : `e2e/tests/pages-erreur-logique.spec.ts` (textes selon l'adresse, réessai).
+- Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.
+- Maintenant : le dictionnaire est un fichier à part (environ 134 Ko compressés), téléchargé seulement par les visiteurs qui ont choisi l'anglais, puis gardé en cache par le navigateur. Il n'est jamais dans le HTML ni renvoyé à chaque rafraîchissement (suivi d'une commande : chaque minute).
+- Page ouverte en anglais : le HTML arrive déjà en anglais, le navigateur attend le dictionnaire avant de prendre la main (pas de passage par le français).
+- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'espace restaurant de 254 Ko à 121 Ko. Plus rapide en 3G à Lomé, moins de données consommées.
+- Passer de FR à EN, sans rechargement : le dictionnaire est chargé avant le changement de langue, aucun texte ne reste en français (y compris les textes calculés une fois, comme les titres des rangées de l'accueil). Test : `e2e/tests/i18n.spec.ts`.
+- Carte ouverte au scan d'un QR code de table (/t/…) : la table n'est plus lue deux fois par l'API (titre et carte), une seule lecture partagée.
 
 ### Appli livreur et admin : réponses de l'API plus rapides
 
@@ -24,6 +24,15 @@
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.
 - Le manifeste client est maintenant une route déclarée dans le cadre du site. Chaque espace (restaurant, livreur, marchand, admin mobile) donne de nouveau le sien.
 - Sur iPhone, une icône déjà posée garde l'ancienne adresse : il faut la supprimer et la poser de nouveau.
+
+### Liens morts et pages qui plantent : une explication et une suite
+
+- Avant : page blanche en anglais (« This page could not be found. »), sans bouton. Journal des erreurs en ligne : 5 plantages sur une page restaurant le 9 décembre, 7 sur le suivi d'une commande le 18 décembre 2026.
+- Page introuvable en français ou en anglais, selon le cas : commerce introuvable (lien ancien ou mal recopié), commande introuvable (le suivi demande le code et le téléphone), QR code de table retiré, tablette d'avis plus reliée, lien de prospection périmé, autre lien. Sur une borne, une tablette d'avis ou un lien de prospection, aucun lien vers le reste du site ; dans un espace (admin, restaurant, livreur, marchand, écran du bureau), retour à cet espace.
+- Page qui plante : « Réessayer » recharge la page, et le plantage part à l'écran technique avec son « digest » (seule trace d'une erreur du serveur en ligne).
+- Lecture de l'API coupée ou en 502/503/504 : refaite une fois avant d'afficher une erreur. Une 500 n'est pas refaite, pour ne pas doubler la charge pendant une panne.
+- Suivi d'une commande, validation d'une commande (lien, QR de table) et envoi de colis : la page s'affiche même si les réglages (aide, délai d'annulation, mobile money) ne répondent pas ; l'échec est noté dans les journaux.
+- Nouveau test sans navigateur : `e2e/tests/pages-erreur-logique.spec.ts` (textes selon l'adresse, réessai).
 
 ### Restaurants : zones de tables et plats sur place
 

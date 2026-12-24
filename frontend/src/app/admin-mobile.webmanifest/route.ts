@@ -1,5 +1,4 @@
-import { getLang } from "@/lib/i18n/server";
-import { translate } from "@/lib/i18n";
+import { getLang, translate } from "@/lib/i18n/server";
 
 // Appli mobile de l'admin (/admin/mobile) : les écrans, les chiffres et les alertes critiques sur le téléphone du
 // directeur. Hors de /admin pour que le navigateur puisse lire le manifeste sans passer par Cloudflare Access.

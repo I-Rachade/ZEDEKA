@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### Site et appli client deux fois plus légers à l'ouverture
+
+- Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.
+- Maintenant : le dictionnaire est un fichier à part (environ 134 Ko compressés), téléchargé seulement par les visiteurs qui ont choisi l'anglais, puis gardé en cache par le navigateur. Il n'est jamais dans le HTML ni renvoyé à chaque rafraîchissement (suivi d'une commande : chaque minute).
+- Page ouverte en anglais : le HTML arrive déjà en anglais, le navigateur attend le dictionnaire avant de prendre la main (pas de passage par le français).
+- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'espace restaurant de 254 Ko à 121 Ko. Plus rapide en 3G à Lomé, moins de données consommées.
+- Passer de FR à EN, sans rechargement : le dictionnaire est chargé avant le changement de langue, aucun texte ne reste en français (y compris les textes calculés une fois, comme les titres des rangées de l'accueil). Test : `e2e/tests/i18n.spec.ts`.
+- Carte ouverte au scan d'un QR code de table (/t/…) : la table n'est plus lue deux fois par l'API (titre et carte), une seule lecture partagée.
+
 ### Appli livreur et admin : réponses de l'API plus rapides
 
 - Temps avant ce changement (page Performance) : l'écran d'accueil du livreur (`GET /api/livreur/current`, appelé toutes les 10 s) répondait en 525 ms en moyenne, et les compteurs du menu de l'admin (`GET /api/admin/nav`) en 304 ms. Le temps après sera mesuré une fois en ligne.

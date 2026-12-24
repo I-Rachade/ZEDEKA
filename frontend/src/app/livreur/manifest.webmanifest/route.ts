@@ -1,5 +1,4 @@
-import { getLang } from "@/lib/i18n/server";
-import { translate } from "@/lib/i18n";
+import { getLang, translate } from "@/lib/i18n/server";
 
 // Application installable du livreur : s'ouvre sur les courses, dans la langue choisie.
 export async function GET() {

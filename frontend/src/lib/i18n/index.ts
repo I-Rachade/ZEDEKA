@@ -1,5 +1,3 @@
-import { EN } from "./en";
-
 // Deux langues : le français (par défaut, Togo) et l'anglais. Le texte français sert de clé : t("Ajouter")
 // renvoie « Add » en anglais. Une phrase absente du dictionnaire reste en français (voir scripts/check-i18n.mjs).
 
@@ -11,6 +9,23 @@ export type Vars = Record<string, string | number>;
 export type T = (fr: string, vars?: Vars) => string;
 
 export const isLang = (v: unknown): v is Lang => v === "fr" || v === "en";
+
+// Dictionnaire anglais (environ 130 Ko compressés) : il n'est pas dans le JavaScript des pages.
+// État global du module, partagé par tout le processus :
+// - serveur : server.ts le pose une fois, à son import. Il est le même pour toutes les requêtes et ne dépend pas du
+//   visiteur (la langue est toujours passée à translate) : rien ne passe d'une requête à l'autre ;
+// - navigateur : client.tsx le charge comme un fichier à part (import dynamique, gardé en cache), seulement quand la
+//   langue est l'anglais. Les clients en français, presque tous, ne le téléchargent jamais.
+// Mot absent ou dictionnaire pas encore là : français.
+let EN: Record<string, string> = {};
+let english = false;
+
+export function setEnglish(dict: Record<string, string>) {
+  EN = dict;
+  english = true;
+}
+
+export const hasEnglish = () => english;
 
 export function translate(lang: Lang, fr: string, vars?: Vars): string {
   const text = lang === "en" ? (EN[fr] ?? fr) : fr;

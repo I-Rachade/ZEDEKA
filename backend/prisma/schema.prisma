@@ -64,6 +64,7 @@ model Restaurant {
   ownerEmail          String?                @unique
   ownerPasswordHash   String?
   sessionsValidFrom   DateTime? // « se déconnecter partout » : les jetons émis avant sont refusés
+  lastSeenAt          DateTime? // dernier pouls d'un écran du commerce (au plus une écriture par minute), src/restaurantReach.ts
   // Connexion du gérant par numéro et code PIN (4 chiffres, haché), en plus de l'e-mail et du mot de passe.
   pinHash             String?
   pinAttempts         Int                    @default(0)

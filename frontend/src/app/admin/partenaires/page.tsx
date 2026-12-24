@@ -4,6 +4,7 @@ import { useState } from "react";
 import { type AdminRestaurant, type SupportRequest } from "@/lib/admin";
 import { useT } from "@/lib/i18n/client";
 import { ContactButtons } from "../ContactButtons";
+import { ReachBadges } from "../restaurants/ReachBadges";
 import { Empty, ErrorNote, input, Loading, PageHeader, Tabs } from "../ui";
 import { useAdmin } from "../useAdmin";
 
@@ -50,6 +51,7 @@ export default function PartnersPage() {
                 <div>
                   <p className="font-semibold">
                     {r.name} {!r.active && <span className="text-sm font-normal text-stone-500">{t("(inactif)")}</span>}
+                    <ReachBadges r={r} />
                   </p>
                   <p className="text-sm text-stone-500">
                     {r.address}

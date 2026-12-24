@@ -6,6 +6,9 @@ import { hasDeposit, paidByDriverOnSite, settlesOnDeposit } from "./deposit.js";
 import { newDeliveryCode } from "./receipt.js";
 import { HttpError } from "./routes/adminWrite.js";
 import { restoreOrderStock } from "./stock.js";
+import type { Notifier } from "./notify.js";
+import { refundCancelledPayments } from "./payments/service.js";
+import { releaseClaims } from "./usageClaim.js";
 import { getSettings } from "./util.js";
 
 // Cycle de vie d'une commande, partagé par l'admin et l'espace restaurant.
@@ -178,11 +181,16 @@ export async function withdrawOffers(prisma: PrismaClient, orderId: string, now 
   return count;
 }
 
-// Après toute annulation : propositions retirées et stock des plats rendu (une seule fois). Ne fait jamais échouer
-// l'annulation déjà écrite.
-export async function afterCancelled(prisma: PrismaClient, orderId: string, now = new Date()) {
+// Suites de toute annulation (client, restaurant, annulation automatique, admin, marchand, partenaire) : propositions
+// retirées aux livreurs, stock des plats rendu (une seule fois), paiement mobile money déjà validé noté « à
+// rembourser » (revue du 24 décembre 2026 : avant, l'argent du client n'était noté nulle part), code promo et
+// livraison offerte rendus. Ne fait jamais échouer l'annulation déjà écrite : un remboursement pas noté ici (coupure)
+// est repris par sweepPayments.
+export async function afterCancelled(prisma: PrismaClient, orderId: string, now = new Date(), notifier: Notifier | null = null) {
   await withdrawOffers(prisma, orderId, now).catch((e) => console.error("propositions", e));
   await restoreOrderStock(prisma, orderId, now).catch((e) => console.error("stock", e));
+  await refundCancelledPayments(prisma, notifier, orderId, now).catch((e) => console.error("remboursement", e));
+  await releaseClaims(prisma, orderId).catch((e) => console.error("réservations", e));
 }
 
 // Retient sur une course ce qui manque pour payer la journée d'abonnement du livreur, et l'enregistre comme

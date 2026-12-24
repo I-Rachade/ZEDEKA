@@ -25,6 +25,15 @@
 - Le manifeste client est maintenant une route déclarée dans le cadre du site. Chaque espace (restaurant, livreur, marchand, admin mobile) donne de nouveau le sien.
 - Sur iPhone, une icône déjà posée garde l'ancienne adresse : il faut la supprimer et la poser de nouveau.
 
+### Liens morts et pages qui plantent : une explication et une suite
+
+- Avant : page blanche en anglais (« This page could not be found. »), sans bouton. Journal des erreurs en ligne : 5 plantages sur une page restaurant le 9 décembre, 7 sur le suivi d'une commande le 18 décembre 2026.
+- Page introuvable en français ou en anglais, selon le cas : commerce introuvable (lien ancien ou mal recopié), commande introuvable (le suivi demande le code et le téléphone), QR code de table retiré, tablette d'avis plus reliée, lien de prospection périmé, autre lien. Sur une borne, une tablette d'avis ou un lien de prospection, aucun lien vers le reste du site ; dans un espace (admin, restaurant, livreur, marchand, écran du bureau), retour à cet espace.
+- Page qui plante : « Réessayer » recharge la page, et le plantage part à l'écran technique avec son « digest » (seule trace d'une erreur du serveur en ligne).
+- Lecture de l'API coupée ou en 502/503/504 : refaite une fois avant d'afficher une erreur. Une 500 n'est pas refaite, pour ne pas doubler la charge pendant une panne.
+- Suivi d'une commande, validation d'une commande (lien, QR de table) et envoi de colis : la page s'affiche même si les réglages (aide, délai d'annulation, mobile money) ne répondent pas ; l'échec est noté dans les journaux.
+- Nouveau test sans navigateur : `e2e/tests/pages-erreur-logique.spec.ts` (textes selon l'adresse, réessai).
+
 ### Restaurants : zones de tables et plats sur place
 
 - Les tables se regroupent en zones (ex. tables 1 à 5 « Entrée », 6 à 10 « Rooftop »). Écran Tables et QR codes, côté restaurant et admin.
@@ -41,6 +50,14 @@
 - Le candidat voit les pièces à apporter. L'équipe les vérifie au bureau et valide dans Livreurs. Les candidatures Zed restent dans Zed.
 - Migration additive 0127 (Settings.driverSignupRules, Driver.signupDocuments).
 
+### Suivi d'une commande : plus d'erreur React ; livreur : bandeau juste, sonnerie, étapes hors ligne jamais perdues
+
+- L'heure d'arrivée était écrite « 09:15 PM » par le serveur et « 21:15 » par le téléphone : React refaisait toute la page, avec une erreur dans le journal. Heure et date dans la langue de la page, à l'heure de Lomé (aussi pour la fin d'une offre).
+- L'heure d'arrivée prévue ne saute plus d'une minute avant le départ du livreur. L'horloge du suivi garde l'écart entre l'heure du serveur et celle du téléphone (souvent fausse) au lieu de repasser à l'heure du téléphone après une seconde.
+- Livreur : le téléphone ne devine plus quelle course est « attribuée par le dispatch ». GET /livreur/current renvoie `forced` pour chaque course en cours : vrai seulement pour une course attribuée d'office à un salarié (affectation créée déjà acceptée, à la même heure), faux pour une course acceptée par le livreur et pour un retrait réservé à l'avance qui commence. Le bandeau ne revient donc plus si la réponse à « Accepter » se perd, ni au retour sur l'accueil : il est effacé pour de bon dès que la course est ouverte, ou si la répartition la retire.
+- Course attribuée d'office : la sonnerie retentit (comme pour une proposition) jusqu'à « Voir » ou la fermeture du bandeau ; avant, une seule vibration.
+- Étapes validées sans réseau (récupérée, livrée, espèces reçues) : la file n'est plus effacée quand la session expire (401). Chaque étape garde le numéro du livreur qui l'a validée et repart quand ce livreur se reconnecte ; l'écran de connexion affiche « N étape(s) en attente, reconnectez-vous pour les envoyer ». Une étape envoyée pendant une session expirée, un serveur indisponible (5xx) ou trop de demandes (429) est mise en file au lieu d'être perdue, avec un nouvel essai toutes les 30 s. Le serveur ignore une étape déjà enregistrée : un renvoi n'encaisse pas deux fois (test ajouté).
+
 ### Audit approfondi du 15 décembre 2026 : toutes les fautes corrigées
 
 - Livreurs : heure de remise limitée (pas d'antidatage), code de livraison bloqué après 5 erreurs, « mauvais point » vérifié contre la position du livreur, primes et retenues comptées une seule fois, propositions sans adresse ni commission, acceptation refusée après annulation, stock rendu à l'annulation.
@@ -55,6 +72,14 @@
 - Mobile money refusé à la caisse (client et admin) quand aucun fournisseur de paiement n'est configuré, même si le réglage est ouvert.
 - Commande facturée à une entreprise et clôturée par l'équipe : le livreur n'a plus à remettre des espèces qu'il n'a pas reçues (0 F encaissé à la clôture).
 
+### Contrôles automatiques : tests de l'API avant chaque merge, workflows en lecture seule
+
+- Nouveau contrôle « API (types et tests) » sur chaque PR et chaque merge (backend.yml) : vérification des types et plus de 1 100 tests. À rendre obligatoire dans les réglages de la branche (DEPLOIEMENT.md, « Contrôles avant merge »). Le site vérifie aussi ses types avant de se construire.
+- Carte du Togo : une PR qui touche carte.yml vérifie la découpe mais ne remplace plus la carte en ligne. Outil pmtiles figé (1.31.2) et vérifié par sa somme SHA-256.
+- Release : les 7 APK (dont marchand, borne et avis) sont signés en version release, avec la clé du Play Store. Le Play Store construit aussi marchand, borne et avis.
+- Tous les workflows ont des droits limités (lecture seule ; écriture seulement pour le job qui publie). Semgrep et Gitleaks figés et vérifiés. Audit npm étendu à borne et avis.
+- Migration additive 0130 : index sur CashCollection.driverId, RestaurantSettlement.restaurantId, OrderItem.menuItemId, DriverIssue.driverId. schema.prisma aligné sur la base (index de 0071, zone des tables, valeurs par défaut des tarifs), avec un test qui bloque tout nouvel écart. Aucune donnée touchée.
+
 ### Robot WhatsApp : repas envoyés vers l'appli
 
 - Plus de commande de repas sur WhatsApp (décision de Rachade, 13 déc. 2026). Le bouton « Un repas » disparaît de l'accueil. À « repas », « menu » ou « commander », le robot donne le lien de l'appli, sans alerte à l'équipe.
@@ -68,6 +93,15 @@
 - Rapport du live du vendeur : paniers sans numéro (bouton « Copier le message » avec le code), intéressés sans panier, lien vers le profil TikTok, bouton « Contacté ». Zedeka ne voit pas cette liste ; si un acheteur écrit à Zedeka, Zedeka répond.
 - Lecture des commentaires en arrière-plan : la tâche planifiée (chaque minute) lit les lives ouverts, même onglet fermé (`syncOpenLives`). Un curseur partagé évite les paniers en double.
 - Migration additive `0120_interesses_du_live.sql` (`contactedAt`, `contactedBy` sur `LiveCart` et `LiveComment`).
+
+### Parc mobile (MDM) : revue de sécurité, décembre 2026
+
+- Effacement complet refusé par le serveur sur un téléphone personnel. Propriété limitée à « entreprise » ou « personnel », chaque changement inscrit au journal d'audit.
+- Jeton d'enrôlement consommé en une seule opération (deux enrôlements simultanés ne passent plus). Jeton réseau comparé en temps constant, « % » et « _ » sans effet dans l'identifiant Wi-Fi.
+- Routes MDM Apple coupées tant qu'elles n'authentifient pas l'appareil (APPLE_MDM_ENABLED). Erreur SQL corrigée : un CheckOut Apple pouvait retirer un appareil Android.
+- Installation d'applis : URL en https et empreinte SHA-256 obligatoires ; l'agent vérifie l'empreinte et le nom du paquet avant d'installer. Migration additive mdm 0003 (apps.sha256).
+- Agent Android : plus aucune version release signée avec la clé de test publique ; la CI publie la version release (refus d'un APK de débogage) ; débogage USB bloqué sur les téléphones d'entreprise.
+- À faire par un humain : créer la clé de production, poser les secrets GitHub ZEDEKA_MDM_*, remplacer mdm/public/agent-mdm.apk et AGENT_APK_CHECKSUM, réenrôler le téléphone (mobile/agent-mdm/README.md, « Clé de production »).
 
 ### Vente en live pour les marchands de colis
 
@@ -87,6 +121,16 @@
 - Si le compte n'est pas encore en direct ou si la connexion coupe : nouvel essai toutes les 30 secondes.
 - Migration additive `0118_lecture_du_live.sql` (colonnes du live et du panier, table `LiveComment`).
 
+### Commerces qui ne verront pas la commande : signalés et à appeler
+
+- Constat en ligne du 24 décembre 2026 : 13 restaurants actifs sur 18 et 10 boutiques actives sur 11 n'ont ni mot de passe, ni PIN, ni équipe. Et les 3 seules commandes annulées (18, 18 et 20 décembre) l'ont été chez des restaurants qui AVAIENT un accès : personne ne regardait l'écran.
+- « Joignable » ne veut plus dire « a des identifiants » : il faut un accès, et un écran vu depuis moins de 10 min (heure du dernier pouls, notée au plus une fois par minute, ou connexion d'un membre de l'équipe) ou des notifications activées depuis moins de 30 jours.
+- Nouvelle commande chez un commerce non joignable (appli, commande saisie, repas planifié, commande groupée) : l'équipe reçoit tout de suite l'alarme « Commerce à appeler » avec le numéro et la raison (« n'a pas d'accès » ou « écran fermé depuis 2 h »). Un commerce qui a un accès reçoit en même temps le SMS « ouvrez votre espace commerce ».
+- Une seule alarme par commande : une commande déjà signalée à son arrivée ne sonne plus une 2e fois à 3 min. Plus de SMS « ouvrez votre espace » vers un commerce sans accès.
+- Admin : bandeau du nombre de restaurants sans accès sur la page Restaurants ; pastilles « Sans accès : à appeler », « Écran fermé : à appeler » et « Notifications non activées » sur les pages Restaurants, Boutiques et Partenaires. Calculé dans la lecture de la liste existante, sans 2e lecture des commerces.
+- Base : colonne `Restaurant.lastSeenAt` (migration additive `0131_restaurant_vu.sql`).
+- Tests sur une vraie base : `src/restaurantReach.test.ts`.
+
 ### Vente en live (module en option, étape 1)
 
 - Nouveau module « Vente en live » (idée reprise de TackTack), à allumer par commerce dans le backoffice, restaurant ou boutique (décisions de Rachade, 12 déc. 2026, 6 h 56).
@@ -102,6 +146,23 @@
 - Le récapitulatif du colis et de la course montre les quartiers au lieu des liens : « Trajet : Agoè Assiyéyé vers Adidogomé » (demande de Rachade, 12 déc. 2026).
 - Le quartier vient d'OpenStreetMap (recherche inverse), sinon de notre zone la plus proche. S'il reste inconnu, le lien Google Maps est gardé.
 - L'alerte envoyée à l'équipe garde les liens, utiles au livreur.
+
+### Argent, avant l'ouverture du mobile money (revue du 24 décembre 2026)
+
+- Paiement validé : passage à « payé » atomique. Une notification et une vérification simultanées ne notent plus deux remboursements.
+- Payé deux fois (seconde demande validée, solde, comptoir, espèces déjà remises au livreur) : la commande n'est pas repassée en mobile money, une ligne « Payée deux fois » est ajoutée à « À rembourser » et la direction est alertée.
+- Une seule demande de paiement en attente par commande, garantie par la base (index unique partiel). Une demande remplacée ou expirée validée plus tard est notée à rembourser. FedaPay n'offre pas d'annulation dans notre intégration : point d'accroche `cancelCollect` prévu.
+- Toute annulation (client, annulation automatique à 20 min, refus du restaurant, admin, marchand, partenaire) note le paiement mobile money validé dans « À rembourser », une seule fois par paiement. Le passage de chaque minute rattrape un oubli (coupure).
+- PIN à 4 chiffres (clients, livreurs, gérants, retraits) : blocage croissant 15 min, 1 h, 24 h, puis jusqu'au code SMS (gérant : nouveau PIN après connexion par e-mail, ou déblocage par l'équipe). Essais faux cumulés, remis à zéro seulement par une connexion réussie. SMS au titulaire après 10 et 20 essais faux.
+- Codes promo limités et livraisons offertes réservés avant la création de la commande : plusieurs commandes envoyées en même temps ne prennent plus la même remise. Rendus si la commande est annulée ou pas créée.
+- Clé anti-doublon (clientKey) acceptée par la caisse comptoir, la livraison saisie par le restaurant, l'envoi de colis du marchand et les commandes saisies par l'admin.
+- API partenaires : codes de remise faux comptés par la base avant la comparaison (au plus 5, même en rafale).
+- Boutique suspendue : solde visible, retrait refusé.
+- Jeton du directeur révocable : POST /api/admin/security/director-sessions/revoke.
+- Site : « Renvoyer la demande » grisé 60 s après une demande en attente (compte à rebours). Mobile money coupé : espèces d'office à la caisse. Point trop loin : bouton « Commander » bloqué avec « Trop loin pour la livraison ».
+- Textes de paiement alignés sur l'API : « Mixx by Yas ou Flooz » (au lieu de « T-Money ou Flooz ») ; « Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison. »
+- Clé anti-doublon envoyée par le QR de table, la borne, la caisse comptoir, la livraison du restaurant, l'envoi de colis du marchand et la commande saisie par l'admin.
+- Migration additive 0130 (index MobilePayment_orderId_pending_key, MobilePayment.refundNotedAt, pinFailTotal sur Customer, Driver, Restaurant, tables UsageClaim et AdminSecurity).
 
 ### Robot WhatsApp : liens share.google
 

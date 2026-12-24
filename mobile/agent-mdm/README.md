@@ -23,7 +23,7 @@ Identifiant : `com.zedeka.mdm`. Android 8.0 minimum.
 | Verrouiller, effacer à distance | oui, si l'utilisateur active l'administration | oui |
 | Mode perdu | message + verrouillage + notification | écran bloquant, impossible d'en sortir |
 | Code de verrouillage | règles de base imposées, l'utilisateur est invité à renforcer son code | imposé, réinitialisable à distance |
-| Installer / désinstaller une appli | proposé à l'utilisateur (notification) | silencieux |
+| Installer / désinstaller une appli | proposé à l'utilisateur (notification) | silencieux (APK : empreinte SHA-256 et nom du paquet vérifiés avant installation) |
 | Applis interdites | l'utilisateur est invité à les désinstaller | masquées |
 | Restrictions (caméra, USB, Bluetooth…) | non | oui |
 | Redémarrer à distance | non | oui |
@@ -64,13 +64,33 @@ synchronise dès qu'une commande attend. Sur Xiaomi, Oppo, Huawei…, autoriser 
 
 ## Construire
 
-L'action GitHub « Agent MDM Android » construit l'APK à chaque changement de `mobile/agent-mdm/`
-(onglet Actions, rubrique « Artifacts »). En local : `cd mobile/agent-mdm && ./gradlew assembleDebug`
-(SDK Android 36, JDK 17+).
+L'action GitHub « Agent MDM Android » compile la version de débogage à chaque changement de `mobile/agent-mdm/`
+(sans la publier), puis, sur la branche principale ou à la main, construit la version **release** signée avec la clé
+de production (onglet Actions, rubrique « Artifacts » : `agent-mdm.apk` et `empreinte.txt`). En local :
+`cd mobile/agent-mdm && ./gradlew assembleDebug` (SDK Android 36, JDK 17+).
 
-L'APK de test est signé avec la clé de TEST du dépôt (`app/agent-test.keystore`) pour que chaque version
-s'installe par-dessus la précédente. Pour la production, fournir `ZEDEKA_KEYSTORE_FILE` (+ mot de passe et alias)
-comme pour les autres applications, puis `./gradlew assembleRelease`.
+La version de débogage est signée avec la clé de TEST du dépôt (`app/agent-test.keystore`). Le dépôt est public :
+cette clé et son mot de passe sont connus de tous. Elle ne sert qu'aux essais sur un téléphone de test, jamais pour
+`mdm/public/agent-mdm.apk` ni pour un téléphone de l'équipe. `./gradlew assembleRelease` échoue tant que
+`ZEDEKA_KEYSTORE_FILE`, `ZEDEKA_KEYSTORE_PASSWORD`, `ZEDEKA_KEY_ALIAS` et `ZEDEKA_KEY_PASSWORD` ne sont pas fournis.
+
+`./verifier-apk.sh fichier.apk` refuse un APK « debuggable » ou signé avec la clé de test, et affiche la valeur de
+`AGENT_APK_CHECKSUM`. À lancer avant de remplacer `mdm/public/agent-mdm.apk`.
+
+## Clé de production (à faire une fois, par un humain)
+
+1. Créer une clé propre à l'agent MDM, hors du dépôt, et la garder en lieu sûr (coffre de mots de passe) :
+   `keytool -genkeypair -v -keystore agent-mdm.jks -alias agent-mdm -keyalg RSA -keysize 4096 -validity 10000`
+2. GitHub > Settings > Secrets and variables > Actions : `ZEDEKA_MDM_KEYSTORE_BASE64` (`base64 -w0 agent-mdm.jks`),
+   `ZEDEKA_MDM_KEYSTORE_PASSWORD`, `ZEDEKA_MDM_KEY_ALIAS`, `ZEDEKA_MDM_KEY_PASSWORD`.
+3. Actions > « Agent MDM Android » > Run workflow. Récupérer `agent-mdm.apk` et `empreinte.txt` dans les Artifacts.
+4. Remplacer `mdm/public/agent-mdm.apk` par cet APK et mettre la valeur `AGENT_APK_CHECKSUM` d'`empreinte.txt` dans
+   `mdm/wrangler.jsonc` (même PR), puis déployer le MDM.
+5. Réenrôler chaque téléphone : Android refuse une mise à jour signée par une autre clé, et un propriétaire de
+   l'appareil ne se désinstalle pas. Console > appareil > « Code de déblocage » pour le libérer (ou effacement
+   d'usine), puis nouvelle mise en service avec le QR (Console > Enrôlement > « Téléphone d'entreprise verrouillé »).
+
+Perdre cette clé = plus aucune mise à jour possible de l'agent sans réenrôler tout le parc.
 
 ## Téléphone de l'entreprise (propriétaire de l'appareil) : vrai blocage
 
@@ -90,8 +110,8 @@ Android accepte de nommer un propriétaire de l'appareil sans remise à zéro, �
 3. Sur l'ordinateur (outils `adb`) : `adb shell dpm set-device-owner com.zedeka.mdm/.AdminReceiver`
 4. Remettre les comptes. Ouvrir Agent MDM : « Niveau de contrôle : Contrôle complet ».
 
-Le téléphone garde son enrôlement ; à la synchronisation suivante, la désinstallation, la remise à zéro et le
-démarrage sans échec sont bloqués.
+Le téléphone garde son enrôlement ; à la synchronisation suivante, la désinstallation, la remise à zéro, le
+démarrage sans échec et le débogage USB sont bloqués.
 
 ### Commandes manuelles
 
@@ -117,7 +137,8 @@ qui contient :
 }
 ```
 
-La somme de contrôle ci-dessus est celle de la clé de TEST ; elle change avec la clé de production. L'agent
+La somme de contrôle ci-dessus est celle de la clé de TEST (téléphone de test seulement) ; en production, prendre
+celle affichée par `verifier-apk.sh` pour l'APK release. L'agent
 devient propriétaire de l'appareil et s'enrôle seul avec le jeton.
 
 ## Limites connues

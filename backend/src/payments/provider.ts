@@ -47,6 +47,8 @@ export interface PaymentProvider {
   readonly live: boolean;
   collect(input: CollectInput): Promise<ProviderResult<CollectStatus>>;
   collectStatus(providerRef: string): Promise<CollectStatus>;
+  // Annule une demande encore en attente, si le fournisseur le permet (facultatif : FedaPay ne l'a pas ici).
+  cancelCollect?(providerRef: string): Promise<void>;
   transfer(input: TransferInput): Promise<ProviderResult<TransferStatus>>;
   transferStatus(providerRef: string): Promise<ProviderResult<TransferStatus>>;
   // Lève une erreur si la signature est fausse ; null pour un événement qui ne nous concerne pas.

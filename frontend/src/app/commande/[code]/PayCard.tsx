@@ -8,6 +8,9 @@ import { useT } from "@/lib/i18n/client";
 import PinField from "@/components/PinField";
 import { payWithWallet, useCustomerWallet } from "@/lib/wallet";
 
+// Même délai que le serveur (backend/src/payments/service.ts RETRY_AFTER_MS) : pas de nouvelle demande pendant 60 s.
+const RETRY_AFTER_MS = 60_000;
+
 const NETWORKS: { id: MobileNetwork; label: string }[] = [
   { id: "MIXX", label: "Mixx by Yas" },
   { id: "FLOOZ", label: "Flooz" },
@@ -50,6 +53,17 @@ export default function PayCard({ code }: { code: string }) {
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   }, [waiting, load]);
+  // Demande en attente : « Renvoyer » grisé pendant 60 s (revue du 24 décembre 2026), le temps que le client la
+  // valide ; un second appui ferait une seconde demande sur son téléphone. Compte à rebours chaque seconde.
+  const [now, setNow] = useState(() => Date.now());
+  const sentAt = waiting && state?.last ? new Date(state.last.at).getTime() : 0;
+  // Borné à 60 s : l'horloge du téléphone peut différer de celle du serveur.
+  const retryIn = waiting ? Math.min(RETRY_AFTER_MS / 1000, Math.max(0, Math.ceil((sentAt + RETRY_AFTER_MS - now) / 1000))) : 0;
+  useEffect(() => {
+    if (!retryIn) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [retryIn]);
 
   if (!state || !state.enabled || state.paymentMethod !== "MOBILE_MONEY") return null;
 
@@ -99,8 +113,8 @@ export default function PayCard({ code }: { code: string }) {
           ))}
         </div>
         <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder={t("Numéro mobile money")} className={input} required />
-        <button disabled={busy} className={`${primary} w-full`}>
-          {busy ? t("Envoi…") : waiting ? t("Renvoyer la demande") : t("Payer maintenant")}
+        <button disabled={busy || retryIn > 0} className={`${primary} w-full disabled:opacity-60`}>
+          {busy ? t("Envoi…") : retryIn > 0 ? t("Renvoyer la demande dans {seconds} s", { seconds: retryIn }) : waiting ? t("Renvoyer la demande") : t("Payer maintenant")}
         </button>
       </form>
       <p className="mt-2 text-xs text-stone-500">{t("Sans paiement dans les 15 minutes, vous payez en espèces à la livraison.")}</p>

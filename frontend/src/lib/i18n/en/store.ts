@@ -69,6 +69,7 @@ const en: Record<string, string> = {
   "dont {n} réservé(s) par des commandes en cours": "including {n} reserved by open orders",
   "Ajoutez au moins un produit avant de demander la mise en ligne.": "Add at least one product before asking to go online.",
   "Renvoyer la demande": "Send the request again",
+  "Renvoyer la demande dans {seconds} s": "Send the request again in {seconds} s",
   "Enregistrer sans envoyer": "Save without sending",
   // Bannières
   "Aperçu en haut de votre boutique": "Preview at the top of your shop",

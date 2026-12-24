@@ -2,6 +2,7 @@
 import type { Env } from "../env";
 import { COMMANDS, providerFor } from "../providers";
 import { decryptJson, encryptJson } from "./crypto";
+import { checkInstallParams, wipeFullAllowed } from "./security";
 import { agoIso, audit, closeAlert, distanceKm, getPolicy, HttpError, majorVersion, nowIso, openAlert } from "./util";
 
 export type Issue = { code: string; label: string; severity: "critique" | "haute" | "moyenne" };
@@ -49,6 +50,15 @@ export async function createCommand(env: Env, actor: string, device: Record<stri
   if (!def) throw new HttpError(400, `Commande inconnue : ${type}`);
   if (def.destructive && !reason) throw new HttpError(422, "Un motif est obligatoire pour un effacement");
   if (device.status === "effacé" || device.status === "retiré") throw new HttpError(409, "Appareil effacé ou retiré");
+  // Effacement d'usine : appareils de l'entreprise seulement, vérifié ici et pas seulement par l'agent.
+  if (type === "wipe_full" && !wipeFullAllowed(device.ownership))
+    throw new HttpError(422, "Effacement complet impossible sur un appareil personnel : utilisez l'effacement des données de l'entreprise");
+  // Installation Android : un APK téléchargé doit porter son empreinte SHA-256, vérifiée par l'agent avant installation.
+  if (type === "install_app" && device.platform === "android") {
+    const r = checkInstallParams(params);
+    if ("error" in r) throw new HttpError(422, r.error);
+    params = r.params;
+  }
 
   const row = await env.DB.prepare(
     "INSERT INTO commands (device_id, type, params, created_by, reason) VALUES (?, ?, ?, ?, ?) RETURNING id",
@@ -143,7 +153,7 @@ export async function runRetention(env: Env) {
 /** Politiques transmises à l'agent à chaque check-in. */
 export async function getPolicyBundle(env: Env, platform: string) {
   const { results: apps } = await env.DB.prepare(
-    "SELECT name, identifier, version, source, download_url, mandatory, blocked FROM apps WHERE platform = ? AND (mandatory = 1 OR blocked = 1)",
+    "SELECT name, identifier, version, source, download_url, sha256, mandatory, blocked FROM apps WHERE platform = ? AND (mandatory = 1 OR blocked = 1)",
   ).bind(platform).all<any>();
   return {
     passcode: await getPolicy(env, "passcode", platform),

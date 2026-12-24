@@ -102,6 +102,8 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
   await test.step("le livreur accepte, récupère et livre en encaissant les espèces", async () => {
     const app = await actor({ geolocation: { latitude: restaurant.latitude, longitude: restaurant.longitude } });
     await app.goto("/livreur/connexion");
+    // Badge de next dev (en bas à gauche) : il recouvre l'onglet « Courses » de la barre du bas.
+    await app.addStyleTag({ content: "nextjs-portal{display:none!important}" });
     // Connexion comme un client : numéro et code PIN (donné par l'admin à l'ajout du livreur).
     await app.getByLabel("Numéro de téléphone").fill(driver.phone);
     await app.getByLabel("Code PIN").fill(driver.pin);
@@ -109,9 +111,29 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
 
     const offer = app.getByRole("alertdialog", { name: `Nouvelle course ${code}` });
     await expect(offer).toBeVisible({ timeout: 30_000 });
+    // Réponse à l'acceptation perdue (réseau coupé au retour) : le serveur a bien enregistré l'acceptation.
+    await app.route("**/api/livreur/assignments/*/accept", async (route) => {
+      await route.fetch();
+      await route.abort("internetdisconnected");
+    });
     await offer.getByRole("button", { name: "Glisser pour accepter" }).press("Enter");
+    await expect(offer).toHaveCount(0);
+    await app.unrouteAll();
 
-    await app.getByText(code).first().click();
+    // Course acceptée par le livreur, sur l'accueil : jamais annoncée comme attribuée d'office.
+    const banner = app.getByText("Course attribuée par le dispatch :");
+    const card = app.getByRole("link", { name: new RegExp(code) }).first();
+    await expect(card).toBeVisible();
+    await expect(banner).toHaveCount(0);
+    // Course ouverte puis retour à l'accueil : le serveur est relu (toutes les 10 s), toujours pas de bandeau.
+    await card.click();
+    await expect(app).toHaveURL(/\/livreur\/course\//);
+    await app.getByRole("link", { name: "Courses", exact: true }).click();
+    await expect(app).toHaveURL(/\/livreur$/);
+    await app.waitForResponse((res) => res.url().endsWith("/api/livreur/current"), { timeout: 20_000 });
+    await expect(card).toBeVisible();
+    await expect(banner).toHaveCount(0);
+    await card.click();
     // Les boutons à glisser se valident aussi au clavier (Entrée), une fois actifs.
     const pickedUp = app.getByRole("button", { name: "Glisser : commande récupérée" });
     // Une étape à la fois : la livraison (adresse, appel du client) reste verrouillée avant le ramassage.
@@ -148,4 +170,52 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
     await page.reload();
     await expect(page.getByText("Livrée").first()).toBeVisible();
   });
+});
+
+// Livreur salarié : la répartition lui attribue la course d'office, sans proposition à accepter. Le bandeau l'annonce
+// (avec la sonnerie) jusqu'à « Voir », puis ne revient plus.
+test("course attribuée d'office à un livreur salarié : bandeau jusqu'à « Voir »", async ({ admin, api, actor, newRestaurant, newDriver, restaurantApi }) => {
+  test.setTimeout(120_000);
+  const restaurant = await newRestaurant();
+  const r = await restaurantApi(restaurant);
+  const { code } = await api.post<{ code: string }>("/orders", {
+    acceptTerms: true,
+    restaurantSlug: restaurant.slug,
+    customerName: "Afi K.",
+    customerPhone: `+228${uniquePhone().replace(/\s/g, "")}`,
+    paymentMethod: "CASH",
+    fulfillment: "DELIVERY",
+    latitude: restaurant.latitude + 0.02,
+    longitude: restaurant.longitude + 0.015,
+    address: "Bè, près du marché",
+    items: [{ menuItemId: restaurant.items[0].id, quantity: 1 }],
+  });
+  const [found] = await r.get<{ id: string }[]>(`/restaurant/orders?q=${code}`);
+  await r.post(`/restaurant/orders/${found.id}/status`, { status: "PREPARING", prepMinutes: 10 });
+  const driver = await newDriver({ employment: "STAFF" });
+
+  const app = await actor({ geolocation: { latitude: restaurant.latitude, longitude: restaurant.longitude } });
+  await app.goto("/livreur/connexion");
+  // Badge de next dev (en bas à gauche) : il recouvre l'onglet « Courses » de la barre du bas.
+  await app.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+  await app.getByLabel("Numéro de téléphone").fill(driver.phone);
+  await app.getByLabel("Code PIN").fill(driver.pin);
+  await app.getByRole("button", { name: "Se connecter" }).click();
+  await expect(app).toHaveURL(/\/livreur$/);
+  const banner = app.getByRole("alert").filter({ hasText: "Course attribuée par le dispatch :" });
+  await app.waitForResponse((res) => res.url().endsWith("/api/livreur/current"));
+  await expect(banner).toHaveCount(0);
+
+  await admin.patch(`/admin/orders/${found.id}`, { driverId: driver.id });
+  await expect(banner).toContainText(code, { timeout: 20_000 });
+  // Pas de proposition à accepter : la course est déjà à lui.
+  await expect(app.getByRole("alertdialog")).toHaveCount(0);
+  await banner.getByRole("link", { name: "Voir" }).click();
+  await expect(app).toHaveURL(new RegExp(`/livreur/course/${found.id}$`));
+  await expect(banner).toHaveCount(0);
+  // Retour à l'accueil : l'annonce ne revient pas.
+  await app.getByRole("link", { name: "Courses", exact: true }).click();
+  await app.waitForResponse((res) => res.url().endsWith("/api/livreur/current"), { timeout: 20_000 });
+  await expect(app.getByRole("link", { name: new RegExp(code) }).first()).toBeVisible();
+  await expect(banner).toHaveCount(0);
 });

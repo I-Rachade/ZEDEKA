@@ -15,19 +15,25 @@ concurrency:
   group: carte-togo
   cancel-in-progress: false
 
+# Lecture seule par défaut : seul le job « publication » écrit (release), et jamais sur une PR.
 permissions:
-  contents: write
+  contents: read
+
+env:
+  # Version figée de l'outil et somme SHA-256 de l'archive officielle (github.com/protomaps/go-pmtiles/releases).
+  # Pour monter de version : télécharger l'archive Linux_x86_64 de la nouvelle release, « sha256sum », remplacer les deux.
+  PMTILES_VERSION: "1.31.2"
+  PMTILES_SHA256: "3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f"
 
 jobs:
   carte:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Outil pmtiles
         run: |
-          gh release download --repo protomaps/go-pmtiles --pattern '*_Linux_x86_64.tar.gz' --output pmtiles.tar.gz
+          curl -sSfL -o pmtiles.tar.gz "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz"
+          echo "${PMTILES_SHA256}  pmtiles.tar.gz" | sha256sum -c -
           tar -xzf pmtiles.tar.gz pmtiles
           ./pmtiles version
       - name: Dernier export mondial
@@ -53,8 +59,29 @@ jobs:
           ./pmtiles tile togo.pmtiles 15 16495 15824 > lome.mvt
           test -s lome.mvt
           echo "Tuile de Lomé : $(stat -c %s lome.mvt) octets"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: togo-pmtiles
+          path: togo.pmtiles
+          retention-days: 7
+
+  # Une PR qui touche ce fichier vérifie la découpe ci-dessus mais ne remplace jamais la carte en production.
+  publication:
+    needs: carte
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: togo-pmtiles
       - name: Publication (release carte-togo)
         run: |
+          test -s togo.pmtiles
           if ! gh release view carte-togo --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create carte-togo --repo "$GITHUB_REPOSITORY" --target "${{ github.event.repository.default_branch }}" --latest=false \
               --title "Carte du Togo (fond de carte Zedeka)" \

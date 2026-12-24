@@ -86,7 +86,8 @@ final class Commands {
                 String pkg = p.optString("identifier");
                 if (pkg.isEmpty()) return Outcome.fail("Identifiant d'application manquant");
                 if (Inventory.isInstalled(c, pkg)) return new Outcome().with("installation", "déjà installée");
-                return new Outcome().with("installation", Installer.offerOrInstall(c, pkg, p.optString("name", pkg), p.optString("download_url", "")));
+                return new Outcome().with("installation", Installer.offerOrInstall(c, pkg, p.optString("name", pkg), p.optString("download_url", ""),
+                        p.optString("sha256", "")));
             }
             case "remove_app": {
                 String pkg = p.optString("identifier");

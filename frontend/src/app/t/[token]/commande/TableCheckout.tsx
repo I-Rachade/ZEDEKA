@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { field } from "@/components/ContactFields";
 import OrderCode from "@/components/OrderCode";
 import TermsConsent from "@/components/legal/TermsConsent";
@@ -11,6 +11,7 @@ import { clearCart } from "@/lib/cart";
 import { rememberContact, useContact } from "@/lib/customer";
 import { rememberOrder, useHydrated } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
+import { newClientKey } from "@/lib/outbox";
 import { describe, unitPrice, useRestaurantCart } from "@/app/r/[slug]/useRestaurantCart";
 import type { TableContext } from "@/app/r/[slug]/RestaurantView";
 
@@ -27,6 +28,8 @@ export default function TableCheckout({ restaurant, table, mobileMoney }: Props)
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY">("CASH");
+  // Clé anti-doublon de l'envoi en cours (voir submit).
+  const submission = useRef<string | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,9 +87,13 @@ export default function TableCheckout({ restaurant, table, mobileMoney }: Props)
     e.preventDefault();
     setSubmitting(true);
     setError(null);
+    // Même clé pour tous les essais de cet envoi (appui deux fois en 3G, réponse perdue) : le serveur renvoie la
+    // commande déjà créée au lieu d'en créer une seconde. Nouvelle clé après une commande réussie.
+    submission.current ??= newClientKey();
     try {
       const order = await createTableOrder({
         acceptTerms: true,
+        clientKey: submission.current,
         tableToken: table.token,
         restaurantSlug: restaurant.slug,
         customerName: name.trim(),
@@ -98,6 +105,7 @@ export default function TableCheckout({ restaurant, table, mobileMoney }: Props)
       rememberContact({ name: name.trim(), phone: phone.trim() || contact?.phone || "" });
       rememberOrder("FOOD", order.code);
       clearCart();
+      submission.current = null;
       setCreated({ code: order.code, total: order.total });
       window.scrollTo({ top: 0 });
     } catch (err) {

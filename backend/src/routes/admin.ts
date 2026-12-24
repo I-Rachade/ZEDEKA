@@ -120,7 +120,17 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(async (req, res, next) => {
     const subject = readToken(bearer(req), config.adminSecret)?.s ?? "";
     let staff: Staff = MASTER;
-    if (subject !== "admin") {
+    if (subject === "admin") {
+      // Jeton du directeur (mot de passe ADMIN_PASSWORD) : révocable (revue du 24 décembre 2026). Avant, un jeton
+      // volé restait valable jusqu'à son expiration, sans moyen de le couper.
+      // (Délégué absent seulement dans les fausses bases des tests : la vraie base a toujours la table, migration 0130.)
+      const security = await (prisma as Partial<PrismaClient>).adminSecurity?.findUnique({ where: { id: 1 } });
+      const issued = tokenIssuedAt(req, config.adminSecret) ?? 0;
+      if (security?.adminSessionsValidFrom && issued < security.adminSessionsValidFrom.getTime()) {
+        res.status(401).json({ error: "Session fermée : reconnectez-vous" });
+        return;
+      }
+    } else {
       const member = await prisma.teamMember.findUnique({ where: { id: subject }, select: { id: true, name: true, role: true, active: true, sessionsValidFrom: true } });
       // Session ouverte avant un changement de mot de passe : fermée.
       const issued = tokenIssuedAt(req, config.adminSecret) ?? 0;
@@ -140,6 +150,19 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
 
   router.get("/me", (_req, res) => {
     res.json(res.locals.staff);
+  });
+  // « Déconnecter le directeur partout » : tous les jetons du mot de passe directeur émis avant maintenant sont
+  // refusés (appareil perdu, mot de passe ADMIN_PASSWORD changé). Le directeur connecté par ce mot de passe reçoit un
+  // jeton neuf et garde la main sur cet appareil.
+  router.post("/security/director-sessions/revoke", async (_req, res) => {
+    const staff = res.locals.staff as Staff;
+    if (staff.role !== "DIRECTOR") {
+      res.status(403).json({ error: "Réservé au directeur" });
+      return;
+    }
+    const now = new Date();
+    await prisma.adminSecurity.upsert({ where: { id: 1 }, update: { adminSessionsValidFrom: now }, create: { id: 1, adminSessionsValidFrom: now } });
+    res.json({ revokedAt: now, token: staff.id === null ? issueToken(config.adminSecret, now.getTime() + 1) : null });
   });
   // Écran du bureau : liens des moniteurs et objectif du jour.
   router.use(adminScreensRouter(prisma, { frontendOrigin: config.frontendOrigin, online: config.online }));

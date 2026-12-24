@@ -18,13 +18,16 @@ on:
         required: true
         default: "1.0.0"
 
+permissions:
+  contents: read
+
 jobs:
   aab:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [client, livreur, restaurant, admin]
+        app: [client, livreur, restaurant, admin, marchand, borne, avis]
     defaults:
       run:
         working-directory: mobile/${{ matrix.app }}

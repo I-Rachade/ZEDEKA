@@ -13,13 +13,14 @@ import { normalizePhone } from "../customer.js";
 import { foodDeliveryFee, zoneForPoint } from "../delivery.js";
 import { foodRoadKm } from "../roadDistance.js";
 import type { Notifier } from "../notify.js";
+import { staffNewOrder } from "../restaurantReach.js";
 import { availability } from "../openingHours.js";
 import { priceParcel } from "../parcel.js";
 import { foodDetails, formatFcfa, optionGroups, priceOrder } from "../pricing.js";
 import { moduleOn, PARCEL_CLOSED } from "../services.js";
 import { OutOfStock, takeStock } from "../stock.js";
 import { staffName } from "../team.js";
-import { createOrderWithCode, effectiveCommissionRate, firstError, getSettings, phone } from "../util.js";
+import { CLIENT_KEY_PATTERN, ClientKeyTakenError, createOrderOnceByKey, createOrderWithCode, effectiveCommissionRate, firstError, getSettings, phone } from "../util.js";
 import { advanceRide, MAX_SCHEDULED, RIDE_OPEN, RIDE_SCHEDULED, rideCode, scheduleError } from "../zed.js";
 import { HttpError } from "./adminWrite.js";
 import { quoteTrip, type RoutingConfig } from "./zedApp.js";
@@ -39,6 +40,8 @@ const common = {
   customerPhone: phone,
   note: z.string().trim().max(300).optional(),
   preview: z.boolean().default(false),
+  // Anti-doublon : même clé pour tous les essais d'une saisie (appui deux fois, réponse perdue).
+  clientKey: z.string().regex(CLIENT_KEY_PATTERN).optional(),
 };
 
 const parcelInput = z
@@ -104,6 +107,21 @@ const PARCEL_SIZE = { SMALL: "petit", MEDIUM: "moyen", LARGE: "grand" } as const
 const MOBILE_MONEY_OFF = "Le paiement mobile money n'est pas encore disponible : choisissez les espèces.";
 
 // Message prêt à envoyer au client (WhatsApp), avec le lien de suivi quand il y en a un.
+// Saisie déjà reçue (même clé) : la commande existante, sans nouvelle alerte.
+function alreadySaved(res: Response, order: { id: string; code: string; total: number; customerName: string; customerPhone: string }, origin: string) {
+  res.status(200).json({
+    id: order.id,
+    code: order.code,
+    total: order.total,
+    duplicate: true,
+    message: customerMessage(order.customerName, order.customerPhone, `votre commande Zedeka ${order.code} est enregistrée. Suivez-la ici : ${origin}/commande/${order.code}`),
+  });
+}
+
+const keyTaken = (e: unknown) => {
+  throw e instanceof ClientKeyTakenError ? new HttpError(e.status, e.message) : e;
+};
+
 function customerMessage(name: string, to: string, text: string) {
   const hello = `Bonjour ${name.split(" ")[0]}, `;
   const full = hello + text;
@@ -212,8 +230,9 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         res.json({ deliveryFee: fee, extraFee, total, km, zone: zoneName, priceToConfirm });
         return;
       }
-      const order = await createOrderWithCode(prisma, {
+      const once = await createOrderOnceByKey(prisma, input.clientKey, { type: "PARCEL" }, async () => createOrderWithCode(prisma, {
         type: "PARCEL",
+        clientKey: input.clientKey ?? null,
         source: input.channel,
         createdBy: author(res),
         customerId: await accountFor(prisma, input.customerPhone),
@@ -241,7 +260,9 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         deliveryFee: fee,
         extraFee,
         total,
-      });
+      })).catch(keyTaken);
+      if (once.duplicate) return alreadySaved(res, once.order, origin);
+      const order = once.order;
       const where = [pickupAt ? `retrait le ${hhmm(pickupAt)}` : "", zoneName, km !== null ? `${km} km` : priceToConfirm ? "prix à confirmer" : ""].filter(Boolean).join(" · ");
       void notifier.staff("ORDERS", {
         title: `Colis ${order.code} (${CHANNEL_LABEL[input.channel]})`,
@@ -302,33 +323,39 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         res.json({ subtotal: priced.subtotal, deliveryFee: priced.deliveryFee, total: priced.total, km, zone: zone.name });
         return;
       }
-      const restoreStock = await takeStock(prisma, priced.lines, menuItems);
-      const order = await createOrderWithCode(prisma, {
-        type: "FOOD",
-        fulfillment: "DELIVERY",
-        source: input.channel,
-        createdBy: author(res),
-        customerId: await accountFor(prisma, input.customerPhone),
-        restaurantId: restaurant.id,
-        zoneId: zone.id,
-        customerName: input.customerName,
-        customerPhone: input.customerPhone,
-        address: input.address || "Position sur la carte",
-        latitude: drop.latitude,
-        longitude: drop.longitude,
-        locationSource: "SENDER",
-        distanceKm: km,
-        note: input.note || null,
-        paymentMethod: input.paymentMethod,
-        subtotal: priced.subtotal,
-        deliveryFee: priced.deliveryFee,
-        total: priced.total,
-        commission: Math.round((priced.subtotal * effectiveCommissionRate(restaurant.commissionRate)) / 100),
-        items: { create: priced.lines },
-      }).catch(async (e) => {
-        await restoreStock();
-        throw e;
-      });
+      // Stock pris seulement pour une saisie nouvelle (une saisie déjà reçue est renvoyée telle quelle).
+      const once = await createOrderOnceByKey(prisma, input.clientKey, { type: "FOOD" }, async () => {
+        const restoreStock = await takeStock(prisma, priced.lines, menuItems);
+        return createOrderWithCode(prisma, {
+          type: "FOOD",
+          fulfillment: "DELIVERY",
+          clientKey: input.clientKey ?? null,
+          source: input.channel,
+          createdBy: author(res),
+          customerId: await accountFor(prisma, input.customerPhone),
+          restaurantId: restaurant.id,
+          zoneId: zone.id,
+          customerName: input.customerName,
+          customerPhone: input.customerPhone,
+          address: input.address || "Position sur la carte",
+          latitude: drop.latitude,
+          longitude: drop.longitude,
+          locationSource: "SENDER",
+          distanceKm: km,
+          note: input.note || null,
+          paymentMethod: input.paymentMethod,
+          subtotal: priced.subtotal,
+          deliveryFee: priced.deliveryFee,
+          total: priced.total,
+          commission: Math.round((priced.subtotal * effectiveCommissionRate(restaurant.commissionRate)) / 100),
+          items: { create: priced.lines },
+        }).catch(async (e) => {
+          await restoreStock();
+          throw e;
+        });
+      }).catch(keyTaken);
+      if (once.duplicate) return alreadySaved(res, once.order, origin);
+      const order = once.order;
       // Alarme chez le restaurant, qui accepte la commande comme une commande de l'appli.
       void notifier.push("restaurant", restaurant.id, {
         title: `Nouvelle commande ${order.code}`,
@@ -337,7 +364,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         tag: `order-${order.id}`,
         alarm: true,
       });
-      void notifier.staff("ORDERS", {
+      void staffNewOrder(prisma, notifier, restaurant.id, order, {
         title: `Commande ${order.code} (${CHANNEL_LABEL[input.channel]})`,
         body: `${restaurant.name} · saisie par ${author(res)} · ${formatFcfa(order.total)}`,
         url: `/admin/commandes/${order.id}`,

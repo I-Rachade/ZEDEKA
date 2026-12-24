@@ -2,7 +2,8 @@ import { releaseMotorbike } from "../fleet.js";
 import { Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { hashPin, newPinInput, RESTAURANT_SECRETS, withoutPin } from "../pin.js";
+import { hashPin, newPinInput, PIN_CLEAR, RESTAURANT_SECRETS, withoutPin } from "../pin.js";
+import { pushByRestaurant, REACH_SELECT, reachOf } from "../restaurantReach.js";
 import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, isDeputy, isDirector, lockedFieldsChanged } from "../team.js";
 import { z } from "zod";
 import { parseSignupRules, signupRulesInput } from "../driverSignup.js";
@@ -207,7 +208,7 @@ const driverInput = z.object({
 });
 
 // Le PIN est haché ; un nouveau PIN débloque aussi le compte après trop d'essais.
-const pinData = async (pin: string | undefined) => (pin ? { pinHash: await hashPin(pin), pinAttempts: 0, pinLockedUntil: null } : {});
+const pinData = async (pin: string | undefined) => (pin ? { pinHash: await hashPin(pin), ...PIN_CLEAR } : {});
 
 const parcelCategoryInput = z.object({
   name: z.string().trim().min(2),
@@ -341,20 +342,24 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
       prisma.order.groupBy({ by: ["restaurantId"], _avg: { restaurantRating: true }, _count: { restaurantRating: true }, where: { restaurantRating: { not: null } } }).then((g) =>
         g.map((r) => ({ restaurantId: r.restaurantId, avg: r._avg.restaurantRating, count: r._count.restaurantRating })),
       ),
+      // Accès et écran du commerce lus dans la même lecture (src/restaurantReach.ts) : le mot de passe et le PIN hachés
+      // ne servent qu'à savoir s'ils existent et ne partent pas dans la réponse.
       prisma.restaurant.findMany({
         where: { deletedAt: null },
         orderBy: { name: "asc" },
-        omit: RESTAURANT_SECRETS,
-        include: { zone: { select: { name: true } }, _count: { select: { orders: true, menuItems: true } }, locationRequest },
+        omit: { ...RESTAURANT_SECRETS, ownerPasswordHash: false, pinHash: false },
+        include: { zone: { select: { name: true } }, _count: { select: { orders: true, menuItems: true } }, locationRequest, staff: REACH_SELECT.staff },
       }).then((list) => list.map((r) => withState(r))),
     ]);
     // Commandes livrées ce mois : le palier Pro est conseillé au-delà du seuil des réglages.
-    const [month, settings] = await Promise.all([deliveredThisMonth(), getSettings(prisma)]);
+    const [month, settings, push] = await Promise.all([deliveredThisMonth(), getSettings(prisma), pushByRestaurant(prisma)]);
+    const now = new Date();
     // Note moyenne donnée par les clients à la clôture de la livraison.
     res.json(
-      restaurants.map((r) => {
+      restaurants.map(({ ownerPasswordHash, pinHash, staff, ...r }) => {
         const delivered = month.get(r.id) ?? 0;
-        return { ...r, ...ratingOf(ratings.find((g) => g.restaurantId === r.id)), deliveredThisMonth: delivered, proAdvised: proAdvised(r.plan, delivered, settings.essentialOrderLimit) };
+        const reach = reachOf({ ...r, ownerPasswordHash, pinHash, staff }, push.get(r.id) ?? null, now);
+        return { ...r, ...ratingOf(ratings.find((g) => g.restaurantId === r.id)), ...reach, deliveredThisMonth: delivered, proAdvised: proAdvised(r.plan, delivered, settings.essentialOrderLimit) };
       }),
     );
   });
@@ -414,7 +419,7 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
     write(z.object({ pin: newPinInput.nullable() }), async (data, id) => {
       await prisma.restaurant.update({
         where: { id },
-        data: { pinHash: data.pin ? await hashPin(data.pin) : null, pinAttempts: 0, pinLockedUntil: null },
+        data: { pinHash: data.pin ? await hashPin(data.pin) : null, ...PIN_CLEAR },
       });
       return { hasPin: !!data.pin };
     }),

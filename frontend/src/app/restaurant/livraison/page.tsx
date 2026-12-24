@@ -8,6 +8,7 @@ import { Icon } from "@/components/panel/icons";
 import { button, buttonGhost, Card, ErrorNote, input, PageHeader } from "@/components/panel/ui";
 import { fcfa } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
+import { useSubmitKey } from "@/lib/submitKey";
 import { restaurantFetch } from "@/lib/restaurant";
 
 type Point = { latitude: number; longitude: number };
@@ -33,6 +34,8 @@ export default function NewDeliveryPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
+  // Anti-doublon : un second appui (ou un nouvel essai après une réponse perdue) renvoie la même livraison.
+  const submitKey = useSubmitKey();
 
   useEffect(() => {
     if (hasFavorite) setRoute("FAVORITE");
@@ -73,7 +76,9 @@ export default function NewDeliveryPage() {
     setBusy(true);
     setError(null);
     try {
-      setCreated(await restaurantFetch<Created>("/deliveries", { method: "POST", body: body() }));
+      const data = body();
+      setCreated(await restaurantFetch<Created>("/deliveries", { method: "POST", body: { ...data, clientKey: submitKey.keyFor(data) } }));
+      submitKey.reset();
       window.dispatchEvent(new Event("zedeka:orders-changed"));
     } catch (err) {
       setError((err as Error).message);

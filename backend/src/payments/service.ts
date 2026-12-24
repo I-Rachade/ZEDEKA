@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import type { Notifier } from "../notify.js";
+import { WALLET_PROVIDER } from "../wallet.js";
 import { formatFcfa } from "../pricing.js";
 import { type CollectStatus, type Network, NETWORK_LABEL, type PaymentProvider, ProviderError, type TransferStatus } from "./provider.js";
 
@@ -48,13 +49,21 @@ export async function startPayment(
   const last = await prisma.mobilePayment.findFirst({ where: { orderId: order.id }, orderBy: { createdAt: "desc" } });
   if (last?.status === "APPROVED") throw new PaymentRuleError(409, "Commande déjà payée");
   if (last?.status === "PENDING" && now.getTime() - last.createdAt.getTime() < RETRY_AFTER_MS) {
-    throw new PaymentRuleError(429, "Une demande est déjà envoyée sur votre téléphone : validez-la ou réessayez dans une minute");
+    throw new PaymentRuleError(429, PENDING_MESSAGE);
   }
-  if (last?.status === "PENDING") await prisma.mobilePayment.update({ where: { id: last.id }, data: { status: "EXPIRED", failure: "Remplacée par une nouvelle demande" } });
+  if (last?.status === "PENDING") await expirePayment(prisma, provider, last, "Remplacée par une nouvelle demande");
 
-  const payment = await prisma.mobilePayment.create({
-    data: { orderId: order.id, provider: provider.name, network: input.network, phone: input.phone, amount: order.total },
-  });
+  // Une seule demande en attente par commande (index unique partiel, migration 0130) : deux appuis ou deux écrans en
+  // même temps, la seconde demande est refusée au lieu de partir sur le téléphone du client.
+  let payment;
+  try {
+    payment = await prisma.mobilePayment.create({
+      data: { orderId: order.id, provider: provider.name, network: input.network, phone: input.phone, amount: order.total },
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2002") throw new PaymentRuleError(429, PENDING_MESSAGE);
+    throw e;
+  }
   try {
     const r = await provider.collect({
       reference: payment.id,
@@ -72,29 +81,90 @@ export async function startPayment(
   }
 }
 
+const PENDING_MESSAGE = "Une demande est déjà envoyée sur votre téléphone : validez-la ou réessayez dans une minute";
+
+// Demande laissée sans réponse (remplacée, ou délai passé) : expirée chez nous. L'annulation chez le fournisseur est
+// tentée s'il la propose (FedaPay ne la propose pas dans notre intégration : la demande y meurt seule). Si le client
+// la valide quand même plus tard, applyCollect la reçoit et note le remboursement (payée deux fois, ou annulée).
+async function expirePayment(prisma: PrismaClient, provider: PaymentProvider, p: { id: string; providerRef: string | null }, failure: string) {
+  const { count } = await prisma.mobilePayment.updateMany({ where: { id: p.id, status: "PENDING" }, data: { status: "EXPIRED", failure } });
+  if (count && p.providerRef && provider.cancelCollect) await provider.cancelCollect(p.providerRef).catch((e) => console.error("annulation de la demande", e));
+}
+
 // Résultat d'un paiement (notification ou vérification). Une commande n'est payée que si le montant confirmé couvre
 // son total au moment de la confirmation.
 export async function applyCollect(prisma: PrismaClient, notifier: Notifier | null, paymentId: string, status: CollectStatus, now = new Date()) {
-  const payment = await prisma.mobilePayment.findUnique({ where: { id: paymentId }, include: { order: { select: { id: true, code: true, total: true, paymentStatus: true, status: true } } } });
+  const payment = await prisma.mobilePayment.findUnique({ where: { id: paymentId }, include: { order: { select: { id: true, code: true, total: true } } } });
   if (!payment || payment.status === status || payment.status === "APPROVED") return payment;
   if (status === "PENDING") return payment;
   if (status === "DECLINED") {
-    return prisma.mobilePayment.update({ where: { id: payment.id }, data: { status: "DECLINED", failure: payment.failure ?? "Refusé ou annulé sur le téléphone" } });
+    await prisma.mobilePayment.updateMany({ where: { id: payment.id, status: { not: "APPROVED" } }, data: { status: "DECLINED", failure: payment.failure ?? "Refusé ou annulé sur le téléphone" } });
+    return prisma.mobilePayment.findUnique({ where: { id: payment.id } });
   }
-  const updated = await prisma.mobilePayment.update({ where: { id: payment.id }, data: { status: "APPROVED", approvedAt: now } });
+  // Passage à « payé » atomique (revue du 24 décembre 2026) : la notification du fournisseur et la vérification de la
+  // minute peuvent arriver ensemble ; une seule fait la suite (commande payée, remboursement noté).
+  const { count } = await prisma.mobilePayment.updateMany({ where: { id: payment.id, status: { not: "APPROVED" } }, data: { status: "APPROVED", approvedAt: now } });
+  const updated = await prisma.mobilePayment.findUnique({ where: { id: payment.id } });
+  if (count !== 1) return updated;
   const order = payment.order;
-  if (payment.amount >= order.total) {
-    // Payée même si elle était repassée en espèces entre-temps : le livreur n'a alors plus rien à encaisser.
-    await prisma.order.updateMany({ where: { id: order.id, paymentStatus: "UNPAID" }, data: { paymentStatus: "PAID", paymentMethod: "MOBILE_MONEY" } });
-    void notifier?.staff("FINANCE", { title: `Payée par ${NETWORK_LABEL[payment.network as Network] ?? "mobile money"} : ${order.code}`, body: formatFcfa(payment.amount), url: `/admin/commandes/${order.id}`, tag: `pay-${order.id}` });
-    if (order.status === "CANCELLED") {
-      await markRefundDue(prisma, order.id, payment.amount, "Commande annulée mais payée en mobile money", now);
-      void notifier?.staff("FINANCE", { title: `À rembourser : ${order.code}`, body: `Commande annulée mais payée ${formatFcfa(payment.amount)}`, url: `/admin/commandes/${order.id}`, tag: `refund-${order.id}` });
-    }
-  } else {
+  if (payment.amount < order.total) {
     void notifier?.staff("FINANCE", { title: `Paiement incomplet : ${order.code}`, body: `${formatFcfa(payment.amount)} reçus pour ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `pay-${order.id}` });
+    return updated;
   }
+  // Payée même si elle était repassée en espèces entre-temps, tant que le livreur n'a rien encaissé. Déjà réglée
+  // (autre demande validée, solde, comptoir, espèces remises au livreur) : le client a payé deux fois.
+  const { count: paid } = await prisma.order.updateMany({
+    where: { id: order.id, paymentStatus: "UNPAID", OR: [{ cashCollected: null }, { cashCollected: 0 }] },
+    data: { paymentStatus: "PAID", paymentMethod: "MOBILE_MONEY" },
+  });
+  if (!paid) {
+    await noteRefundForPayment(prisma, notifier, { ...payment, order }, "Payée deux fois", now);
+    return updated;
+  }
+  void notifier?.staff("FINANCE", { title: `Payée par ${NETWORK_LABEL[payment.network as Network] ?? "mobile money"} : ${order.code}`, body: formatFcfa(payment.amount), url: `/admin/commandes/${order.id}`, tag: `pay-${order.id}` });
+  // Étape relue APRÈS l'écriture : une annulation arrivée pendant le paiement est vue ici ou par afterCancelled
+  // (qui relit le paiement après l'annulation) ; la note est prise une seule fois par paiement.
+  const after = await prisma.order.findUnique({ where: { id: order.id }, select: { status: true } });
+  if (after?.status === "CANCELLED") await noteRefundForPayment(prisma, notifier, { ...payment, order }, CANCELLED_PAID, now);
   return updated;
+}
+
+const CANCELLED_PAID = "Commande annulée mais payée en mobile money";
+
+// Remboursement noté pour UN paiement mobile money, une seule fois (MobilePayment.refundNotedAt pris d'abord) :
+// la liste « À rembourser » des finances est remplie, et la direction prévenue.
+export async function noteRefundForPayment(
+  prisma: PrismaClient,
+  notifier: Notifier | null,
+  payment: { id: string; amount: number; order: { id: string; code: string } },
+  reason: string,
+  now = new Date(),
+) {
+  const { count } = await prisma.mobilePayment.updateMany({ where: { id: payment.id, status: "APPROVED", refundNotedAt: null }, data: { refundNotedAt: now } });
+  if (!count) return false;
+  await markRefundDue(prisma, payment.order.id, payment.amount, reason, now);
+  void notifier?.staff("FINANCE", {
+    title: `À rembourser : ${payment.order.code}`,
+    body: `${reason} · ${formatFcfa(payment.amount)}`,
+    url: `/admin/commandes/${payment.order.id}`,
+    tag: `refund-${payment.id}`,
+    alarm: true,
+  });
+  return true;
+}
+
+// Commande annulée (client, restaurant, annulation automatique, admin, partenaire) : chaque paiement mobile money
+// validé est noté « à rembourser ». Le solde Zedeka se rend tout seul (src/walletCustomer.ts), il n'est pas compté.
+export async function refundCancelledPayments(prisma: PrismaClient, notifier: Notifier | null, orderId: string, now = new Date()) {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, code: true, status: true } });
+  if (order?.status !== "CANCELLED") return 0;
+  const payments = await prisma.mobilePayment.findMany({
+    where: { orderId, status: "APPROVED", refundNotedAt: null, provider: { not: WALLET_PROVIDER } },
+    select: { id: true, amount: true },
+  });
+  let noted = 0;
+  for (const p of payments) if (await noteRefundForPayment(prisma, notifier, { ...p, order }, CANCELLED_PAID, now)) noted++;
+  return noted;
 }
 
 // Remboursement dû au client (audit du 15 décembre 2026) : noté pour la liste « À rembourser » des finances, en
@@ -135,7 +205,7 @@ export async function sweepPayments(prisma: PrismaClient, provider: PaymentProvi
   for (const p of pending) {
     const r = await refreshPayment(prisma, provider, notifier, p.id);
     if (r?.status === "PENDING" && now.getTime() - p.createdAt.getTime() > PAYMENT_WINDOW_MS) {
-      await prisma.mobilePayment.update({ where: { id: p.id }, data: { status: "EXPIRED", failure: "Pas de validation sur le téléphone" } });
+      await expirePayment(prisma, provider, r, "Pas de validation sur le téléphone");
     }
   }
   const cutoff = new Date(now.getTime() - PAYMENT_WINDOW_MS);
@@ -155,6 +225,9 @@ export async function sweepPayments(prisma: PrismaClient, provider: PaymentProvi
     if (!count) continue;
     void notifier?.staff("ORDERS", { title: `Paiement mobile non reçu : ${o.code}`, body: "Passée en espèces à la livraison", url: `/admin/commandes/${o.id}`, tag: `pay-${o.id}` });
   }
+  // Filet : paiement validé d'une commande annulée, pas encore noté « à rembourser » (coupure pendant l'annulation).
+  const missed = await prisma.mobilePayment.findMany({ where: { status: "APPROVED", refundNotedAt: null, provider: provider.name, order: { status: "CANCELLED" } }, select: { orderId: true }, take: 20 });
+  for (const m of missed) await refundCancelledPayments(prisma, notifier, m.orderId, now);
   const transfers = await prisma.mobileTransfer.findMany({ where: { status: { in: OPEN_TRANSFER }, provider: provider.name, providerRef: { not: null } }, select: { id: true }, take: 30 });
   for (const t of transfers) await refreshTransfer(prisma, provider, notifier, t.id);
 }

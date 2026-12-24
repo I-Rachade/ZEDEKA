@@ -41,7 +41,11 @@
     // Zone autorisée : Lomé, rayon de 700 km (tout le Togo et les pays voisins).
     "GEOFENCE": "6.1319,1.2228,700",
     "TOKEN_MINUTES": "60",
-    // Empreinte du certificat de l'APK Agent MDM (/agent-mdm.apk, clé de test du dépôt) pour le QR de mise en service.
+    // Empreinte du certificat de l'APK Agent MDM (/agent-mdm.apk) pour le QR de mise en service.
+    // ATTENTION : valeur actuelle = clé de TEST du dépôt (publique) ; l'APK servi est aussi une version de débogage.
+    // À remplacer dans la même PR que mdm/public/agent-mdm.apk : nouvelle clé → secrets GitHub ZEDEKA_MDM_* →
+    // APK release (Actions « Agent MDM Android ») → valeur affichée par verifier-apk.sh ici → réenrôlement des
+    // téléphones. Procédure complète : mobile/agent-mdm/README.md, « Clé de production ».
     "AGENT_APK_CHECKSUM": "ksbnPju8_tVEMY_s_ZSoo_sgkoArHqjnC-EvrLG7EL8"
   },
 

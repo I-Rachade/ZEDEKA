@@ -8,7 +8,8 @@
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../env";
 import { deviceFromToken } from "../lib/auth";
-import { encryptJson, randomToken, sha256 } from "../lib/crypto";
+import { encryptJson, randomToken, safeEqual, sha256 } from "../lib/crypto";
+import { escapeLike } from "../lib/security";
 import { completeCommand, evaluateCompliance, getPolicyBundle, locationAllowed, storeLocation } from "../lib/services";
 import { audit, closeAlert, escapeHtml, getPolicy, HttpError, nowIso, openAlert } from "../lib/util";
 import { appleCommand, buildPlist, parsePlist } from "../providers/apple-mdm";
@@ -19,10 +20,14 @@ export const agentRoutes = new Hono<AppEnv>();
 async function consumeEnrollmentToken(env: Env, token: string, platform: string) {
   const t = await env.DB.prepare("SELECT * FROM enrollment_tokens WHERE token_hash = ?").bind(await sha256(token ?? "")).first<any>();
   if (!t) throw new HttpError(401, "Jeton d'enrôlement invalide");
-  if (t.expires_at < new Date().toISOString()) throw new HttpError(401, "Jeton d'enrôlement expiré");
+  const now = new Date().toISOString();
+  if (t.expires_at < now) throw new HttpError(401, "Jeton d'enrôlement expiré");
   if (t.uses >= t.max_uses) throw new HttpError(401, "Jeton d'enrôlement déjà utilisé");
   if (t.platform !== "any" && t.platform !== platform) throw new HttpError(422, `Jeton réservé aux appareils ${t.platform}`);
-  await env.DB.prepare("UPDATE enrollment_tokens SET uses = uses + 1 WHERE id = ?").bind(t.id).run();
+  // Consommation atomique : deux enrôlements simultanés avec un jeton à usage unique ne passent pas tous les deux.
+  const r = await env.DB.prepare("UPDATE enrollment_tokens SET uses = uses + 1 WHERE id = ? AND uses < max_uses AND expires_at >= ?")
+    .bind(t.id, now).run();
+  if (r.meta.changes !== 1) throw new HttpError(401, "Jeton d'enrôlement déjà utilisé");
   return t;
 }
 
@@ -158,7 +163,9 @@ agentRoutes.post("/agent/unenroll", async (c) => {
  * (appareil inconnu → VLAN d'enrôlement + portail captif avec un jeton à usage unique).
  */
 agentRoutes.post("/api/network/events", async (c) => {
-  if (!c.env.NETWORK_TOKEN || c.req.header("x-network-token") !== c.env.NETWORK_TOKEN) throw new HttpError(401, "Jeton réseau invalide");
+  // Comparaison en temps constant : la durée de la réponse ne révèle rien du jeton.
+  if (!c.env.NETWORK_TOKEN || !(await safeEqual(c.req.header("x-network-token") ?? "", c.env.NETWORK_TOKEN)))
+    throw new HttpError(401, "Jeton réseau invalide");
   const ev = await c.req.json<{ mac: string; ip?: string; ssid?: string; username?: string }>();
   const mac = (ev.mac ?? "").toLowerCase();
   if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw new HttpError(422, "Adresse MAC invalide");
@@ -178,8 +185,10 @@ agentRoutes.post("/api/network/events", async (c) => {
     await c.env.DB.prepare("UPDATE devices SET last_seen = ? WHERE id = ?").bind(nowIso(), device.id).run();
   } else {
     decision = "enrôlement";
-    const owner = ev.username
-      ? await c.env.DB.prepare("SELECT id FROM users WHERE email = ? OR email LIKE ?").bind(ev.username.toLowerCase(), `${ev.username.toLowerCase()}@%`).first<{ id: number }>()
+    // % et _ échappés : un identifiant Wi-Fi comme « % » ne désigne pas n'importe quel compte.
+    const username = typeof ev.username === "string" ? ev.username.toLowerCase().slice(0, 200) : "";
+    const owner = username
+      ? await c.env.DB.prepare("SELECT id FROM users WHERE email = ? OR email LIKE ? ESCAPE '\\'").bind(username, `${escapeLike(username)}@%`).first<{ id: number }>()
       : null;
     const token = randomToken(24);
     await c.env.DB.prepare(
@@ -231,11 +240,23 @@ agentRoutes.get("/enroll", async (c) => {
 // ------------------------------------------------------------------ protocole MDM Apple
 const plistResponse = (body: string) => new Response(body, { headers: { "content-type": "application/xml" } });
 
+/**
+ * Coupé par défaut. Ces routes n'authentifient pas l'appareil (ni certificat client mTLS, ni jeton propre à
+ * l'appareil) : n'importe qui connaissant un UDID pourrait remplacer son jeton push (TokenUpdate), le retirer
+ * (CheckOut) ou lire ses commandes. À n'activer (APPLE_MDM_ENABLED = "1") qu'une fois cette authentification en
+ * place, ou sur un poste de développement.
+ */
+agentRoutes.use("/mdm/apple/*", async (c, next) => {
+  if (c.env.APPLE_MDM_ENABLED !== "1") return c.json({ error: "MDM Apple désactivé" }, 404);
+  await next();
+});
+
 agentRoutes.put("/mdm/apple/checkin", async (c) => {
   const msg = parsePlist(await c.req.text());
   const t = c.req.query("t") ?? "";
   const udid = String(msg.UDID ?? "");
-  const existing = await c.env.DB.prepare("SELECT * FROM devices WHERE management = 'apple_mdm' AND serial = ? OR id = ?")
+  // Parenthèses : sans elles, « OR id = ? » trouvait aussi un appareil Android (et CheckOut le retirait).
+  const existing = await c.env.DB.prepare("SELECT * FROM devices WHERE management = 'apple_mdm' AND (serial = ? OR id = ?)")
     .bind(msg.SerialNumber ?? "", udid).first<any>();
   if (msg.MessageType === "Authenticate") {
     if (!existing) {

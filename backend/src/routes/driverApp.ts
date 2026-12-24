@@ -719,13 +719,17 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   // État courant : courses proposées (à accepter) et courses acceptées en cours. Interrogé toutes les 10 s.
   router.get("/current", async (_req, res) => {
     const driverId: string = res.locals.driverId;
-    await expireAssignments(prisma, notifier);
     const now = new Date();
-    const [driver, offers, mine, awaiting, zed, docs, bike, slotSeconds, lease] = await Promise.all([
-      prisma.driver.findUniqueOrThrow({
-        where: { id: driverId },
-        select: { online: true, deliveries: true, zedStatus: true, zedAvailable: true, employment: true, serviceCodes: true, lastLatitude: true, lastLongitude: true },
-      }),
+    // Interrogé toutes les 10 s depuis la moto : les lectures sont lancées en parallèle au lieu de l'une après
+    // l'autre (chacune reste une requête à la base ; les missions attendent la fiche du livreur). Le retrait des
+    // propositions expirées tourne en même temps ; une proposition déjà hors délai est écartée ci-dessous, même si
+    // ce retrait n'a pas encore écrit.
+    const driverRow = prisma.driver.findUniqueOrThrow({
+      where: { id: driverId },
+      select: { online: true, deliveries: true, zedStatus: true, zedAvailable: true, employment: true, serviceCodes: true, lastLatitude: true, lastLongitude: true },
+    });
+    const [driver, sentOffers, mine, awaiting, zed, docs, bike, slotSeconds, lease, missions, favoriteInvites] = await Promise.all([
+      driverRow,
       // Propositions : vue réduite, sans numéros ni adresse exacte (src/driverOffer.ts).
       prisma.driverAssignment.findMany({ where: { driverId, status: "SENT" }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true, assignedBy: true, order: { select: offerSelect } } }),
       prisma.order.findMany({
@@ -755,16 +759,20 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       Promise.resolve()
         .then(() => leaseSummary(prisma, driverId, now))
         .catch(() => null),
+      // Missions de service (courses, gaz, lessive…) : seulement pour qui a un service dans son profil.
+      driverRow.then((d) => missionsSummary(prisma, driverId, d.serviceCodes)),
+      prisma.favoriteDriver.count({ where: { driverId, status: "INVITED" } }),
+      expireAssignments(prisma, notifier, now),
     ]);
     const emp = driver.employment === "STAFF" ? ("STAFF" as const) : ("FREELANCE" as const);
+    const offerEnds = (a: (typeof sentOffers)[number]) => a.createdAt.getTime() + offerTimeoutMs(a.order.pickupAt, a.createdAt, slotSeconds);
+    const offers = sentOffers.filter((a) => offerEnds(a) >= now.getTime());
     // Retraits réservés dont l'heure est encore loin (plus de 30 min) : à part, ils n'occupent pas le livreur.
     // forced : attribuée d'office, le téléphone l'annonce (bandeau et sonnerie) au lieu de le deviner.
     const view = ({ assignments, ...o }: (typeof mine)[number]) => ({ ...withCash(o, emp), forced: forcedAssignment(assignments[0], o.pickupAt) });
     const later = (o: (typeof mine)[number]) => o.status !== "PICKED_UP" && !!o.pickupAt && o.pickupAt.getTime() - now.getTime() > PICKUP_LEAD_MS;
     const active = mine.filter((o) => !later(o));
     const scheduled = mine.filter(later).sort((a, b) => a.pickupAt!.getTime() - b.pickupAt!.getTime());
-    // Missions de service (courses, gaz, lessive…) : seulement pour qui a un service dans son profil.
-    const missions = await missionsSummary(prisma, driverId, driver.serviceCodes);
     res.json({
       deliveries: driver.deliveries,
       missions,
@@ -777,7 +785,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       serverTime: new Date().toISOString(),
       offers: offers.map((a) => ({
         id: a.id,
-        expiresAt: new Date(a.createdAt.getTime() + offerTimeoutMs(a.order.pickupAt, a.createdAt, slotSeconds)).toISOString(),
+        expiresAt: new Date(offerEnds(a)).toISOString(),
         // Réservation d'un retrait programmé : le livreur reste libre jusqu'à l'heure.
         slot: isSlotOffer(a.order.pickupAt, a.createdAt),
         // Proposée parce que le livreur est le favori de ce restaurant ou de ce marchand.
@@ -785,7 +793,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
         order: offerView(a.order, emp, driver.lastLatitude != null && driver.lastLongitude != null ? { latitude: driver.lastLatitude, longitude: driver.lastLongitude } : null),
       })),
       active: active.map(view),
-      favoriteInvites: await prisma.favoriteDriver.count({ where: { driverId, status: "INVITED" } }),
+      favoriteInvites,
       scheduled: scheduled.map((o) => ({ ...view(o), releasableUntil: new Date(o.pickupAt!.getTime() - 60 * 60_000).toISOString() })),
     });
   });

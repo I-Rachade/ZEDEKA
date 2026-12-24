@@ -10,6 +10,14 @@
 - Course attribuée d'office : la sonnerie retentit (comme pour une proposition) jusqu'à « Voir » ou la fermeture du bandeau ; avant, une seule vibration.
 - Étapes validées sans réseau (récupérée, livrée, espèces reçues) : la file n'est plus effacée quand la session expire (401). Chaque étape garde le numéro du livreur qui l'a validée et repart quand ce livreur se reconnecte ; l'écran de connexion affiche « N étape(s) en attente, reconnectez-vous pour les envoyer ». Une étape envoyée pendant une session expirée, un serveur indisponible (5xx) ou trop de demandes (429) est mise en file au lieu d'être perdue, avec un nouvel essai toutes les 30 s. Le serveur ignore une étape déjà enregistrée : un renvoi n'encaisse pas deux fois (test ajouté).
 
+### Appli livreur et admin : réponses de l'API plus rapides
+
+- Temps avant ce changement (page Performance) : l'écran d'accueil du livreur (`GET /api/livreur/current`, appelé toutes les 10 s) répondait en 525 ms en moyenne, et les compteurs du menu de l'admin (`GET /api/admin/nav`) en 304 ms. Le temps après sera mesuré une fois en ligne.
+- Cause : plusieurs étapes de lecture faites l'une après l'autre (quatre pour le livreur, six pour l'admin). Les lectures sont maintenant lancées en parallèle ; chacune reste une requête à la base.
+- Fil des notifications de l'admin (`GET /api/admin/notifications`, 191 ms avant) : il écrivait dans la base à chaque lecture. Il lit maintenant réglages et fil en parallèle, sans écriture ; les non-lues sont comptées juste après.
+- Livreur : une proposition déjà hors délai n'est jamais montrée, même pendant son retrait.
+- Nouveau test sur une vraie base : `src/driverCurrent.test.ts`.
+
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.

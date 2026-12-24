@@ -25,6 +25,15 @@
 - Le manifeste client est maintenant une route déclarée dans le cadre du site. Chaque espace (restaurant, livreur, marchand, admin mobile) donne de nouveau le sien.
 - Sur iPhone, une icône déjà posée garde l'ancienne adresse : il faut la supprimer et la poser de nouveau.
 
+### Liens morts et pages qui plantent : une explication et une suite
+
+- Avant : page blanche en anglais (« This page could not be found. »), sans bouton. Journal des erreurs en ligne : 5 plantages sur une page restaurant le 9 décembre, 7 sur le suivi d'une commande le 18 décembre 2026.
+- Page introuvable en français ou en anglais, selon le cas : commerce introuvable (lien ancien ou mal recopié), commande introuvable (le suivi demande le code et le téléphone), QR code de table retiré, tablette d'avis plus reliée, lien de prospection périmé, autre lien. Sur une borne, une tablette d'avis ou un lien de prospection, aucun lien vers le reste du site ; dans un espace (admin, restaurant, livreur, marchand, écran du bureau), retour à cet espace.
+- Page qui plante : « Réessayer » recharge la page, et le plantage part à l'écran technique avec son « digest » (seule trace d'une erreur du serveur en ligne).
+- Lecture de l'API coupée ou en 502/503/504 : refaite une fois avant d'afficher une erreur. Une 500 n'est pas refaite, pour ne pas doubler la charge pendant une panne.
+- Suivi d'une commande, validation d'une commande (lien, QR de table) et envoi de colis : la page s'affiche même si les réglages (aide, délai d'annulation, mobile money) ne répondent pas ; l'échec est noté dans les journaux.
+- Nouveau test sans navigateur : `e2e/tests/pages-erreur-logique.spec.ts` (textes selon l'adresse, réessai).
+
 ### Restaurants : zones de tables et plats sur place
 
 - Les tables se regroupent en zones (ex. tables 1 à 5 « Entrée », 6 à 10 « Rooftop »). Écran Tables et QR codes, côté restaurant et admin.

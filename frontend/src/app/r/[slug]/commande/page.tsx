@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { type ParcelPricing, type Restaurant } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
-import { serverGet } from "@/lib/serverApi";
+import { serverGet, serverGetOptional } from "@/lib/serverApi";
 import Checkout from "./Checkout";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -16,7 +16,7 @@ export default async function CheckoutPage({ params }: Props) {
   const { slug } = await params;
   const [restaurant, policies] = await Promise.all([
     serverGet<Restaurant>(`/api/restaurants/${encodeURIComponent(slug)}`),
-    serverGet<{ mobileMoneyEnabled?: boolean; foodPricing?: ParcelPricing; freeCancellationMinutes?: number; cancellationFeePercent?: number }>("/api/policies"),
+    serverGetOptional<{ mobileMoneyEnabled?: boolean; foodPricing?: ParcelPricing; freeCancellationMinutes?: number; cancellationFeePercent?: number }>("/api/policies"),
   ]);
   if (!restaurant) notFound();
   const cancellation =

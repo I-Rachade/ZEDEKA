@@ -52,10 +52,10 @@ export function readToken(token: string, secret: string, now = Date.now()): Clai
 
 // Heure de connexion d'un jeton partenaire (durée standard), pour « se déconnecter partout ». Un jeton prolongé
 // garde l'heure de sa vraie connexion : le prolonger ne le fait pas échapper à une déconnexion demandée entre-temps.
-const loginTime = (claims: Claims) => claims.l ?? claims.e - TOKEN_TTL_MS;
+const sessionStart = (claims: Claims) => claims.l ?? claims.e - TOKEN_TTL_MS;
 export function tokenIssuedAt(req: Request, secret: string): number | null {
   const claims = readToken(bearer(req), secret);
-  return claims ? loginTime(claims) : null;
+  return claims ? sessionStart(claims) : null;
 }
 
 // Jeton neuf pour une session encore valable, passé la moitié de sa durée ; null s'il n'y a rien à prolonger (trop
@@ -63,7 +63,7 @@ export function tokenIssuedAt(req: Request, secret: string): number | null {
 export function renewToken(token: string, secret: string, now = Date.now()): string | null {
   const claims = readToken(token, secret, now);
   if (!claims || claims.e - now > TOKEN_TTL_MS / 2) return null;
-  const login = loginTime(claims);
+  const login = sessionStart(claims);
   const e = Math.min(now + TOKEN_TTL_MS, login + RENEWED_SESSION_MAX_MS);
   if (e <= claims.e) return null;
   const body = Buffer.from(JSON.stringify({ ...claims, e, l: login } satisfies Claims)).toString("base64url");

@@ -29,7 +29,7 @@ npx wrangler r2 bucket create zedeka-media
 Reporter le `database_id` dans `backend/wrangler.jsonc` (déjà fait pour `zedeka-db`), puis créer les tables :
 
 ```bash
-npm run db:migrate                       # applique migrations/0001_init.sql sur la base en ligne
+npm run db:migrate                       # applique toutes les migrations en attente (migrations/*.sql) sur la base en ligne
 ```
 
 ## 2. Secrets de l'API
@@ -71,9 +71,21 @@ cd backend && npm run deploy
 cd ../frontend && npm install && npm run deploy
 ```
 
+`npm run deploy` dans `backend/` met aussi en ligne le Worker MDM (`mdm/`, script `deploy:mdm`).
+
 **Depuis GitHub, sans ordinateur** : onglet Actions > « Déployer sur Cloudflare » > Run workflow
-(`.github/workflows/deploy.yml`). Il faut une fois les secrets du dépôt `CLOUDFLARE_API_TOKEN` (jeton créé dans
-My Profile > API Tokens, modèle « Edit Cloudflare Workers » plus D1 Edit) et `CLOUDFLARE_ACCOUNT_ID`.
+(`.github/workflows/deploy.yml` : tests de l'API, puis API + MDM, puis site). Il faut une fois les secrets du dépôt
+`CLOUDFLARE_ACCOUNT_ID` et `CLOUDFLARE_API_TOKEN` (jeton créé dans My Profile > API Tokens). Droits exacts du jeton
+**à confirmer** : au minimum Workers Scripts (Edit) et D1 (Edit) ; le déploiement touche aussi R2 (`zedeka-media`),
+le conteneur OSRM (Cloudflare Containers), les Durable Objects et les domaines personnalisés de `zedeka-web` et du
+MDM, qui peuvent demander Workers R2 Storage, Containers, Workers Routes et Zone DNS (Edit) sur poinderecharge.com.
+
+**Contrôles avant merge** : chaque PR lance « API (types et tests) » (`.github/workflows/backend.yml`) et
+« Construction du site » (`site.yml`, si `frontend/` change). Pour qu'un merge sur la branche de production soit
+impossible tant qu'ils ne sont pas verts (étape humaine, une fois) : GitHub > Settings > Branches (ou Rules >
+Rulesets) > règle sur `claude/project-thread-bkj77u` > « Require status checks to pass before merging » >
+ajouter « API (types et tests) » (et « Construction du site » ; ce dernier ne tourne que si `frontend/` change :
+ne l'exiger que si toutes les PR passent par lui, sinon la PR reste bloquée en attente).
 
 `frontend/wrangler.jsonc` déclare `zedeka.poinderecharge.com` comme domaine personnalisé : Cloudflare crée
 l'enregistrement DNS et le certificat dans la zone poinderecharge.com au premier déploiement.

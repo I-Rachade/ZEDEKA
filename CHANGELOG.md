@@ -120,7 +120,7 @@
 - Nouvelle commande chez un commerce non joignable (appli, commande saisie, repas planifié, commande groupée) : l'équipe reçoit tout de suite l'alarme « Commerce à appeler » avec le numéro et la raison (« n'a pas d'accès » ou « écran fermé depuis 2 h »). Un commerce qui a un accès reçoit en même temps le SMS « ouvrez votre espace commerce ».
 - Une seule alarme par commande : une commande déjà signalée à son arrivée ne sonne plus une 2e fois à 3 min. Plus de SMS « ouvrez votre espace » vers un commerce sans accès.
 - Admin : bandeau du nombre de restaurants sans accès sur la page Restaurants ; pastilles « Sans accès : à appeler », « Écran fermé : à appeler » et « Notifications non activées » sur les pages Restaurants, Boutiques et Partenaires. Calculé dans la lecture de la liste existante, sans 2e lecture des commerces.
-- Base : colonne `Restaurant.lastSeenAt` (migration additive `0130_restaurant_vu.sql`).
+- Base : colonne `Restaurant.lastSeenAt` (migration additive `0131_restaurant_vu.sql`).
 - Tests sur une vraie base : `src/restaurantReach.test.ts`.
 
 ### Vente en live (module en option, étape 1)

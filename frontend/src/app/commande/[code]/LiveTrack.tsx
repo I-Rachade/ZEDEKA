@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { TopBar } from "@/app/app/ui";
 import { Icon } from "@/components/panel/icons";
 import { readChat, readDetails, readLive, type GeoPoint, type OrderDetails } from "@/lib/api";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 
 const LiveMap = dynamic(() => import("./LiveMap"), { ssr: false, loading: () => <div className="skeleton h-full w-full" /> });
 
@@ -36,17 +36,18 @@ export type LiveTrackProps = {
   etaTo: string | null;
   help: string | null;
   stamp: string;
+  now: number; // heure du serveur : la page du navigateur commence à l'identique, puis l'horloge tourne
 };
 
 // Haut du suivi, comme sur la planche : carte en direct pendant le trajet, puis la feuille avec la pastille
 // « En direct », le titre, la case des minutes, la barre nommée et la carte du livreur avec sa plaque.
 export default function LiveTrack(p: LiveTrackProps) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const [d, setD] = useState<Pick<OrderDetails, "map" | "driver"> | null>(null);
   // Page ouverte par un lien partagé (pas le compte ni le téléphone qui a commandé) : carte et livreur seulement.
   const [guest, setGuest] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(p.now);
   // Numéro du livreur pour l'appel direct : seulement pour qui a commandé, pendant la course (sinon, appel par Zedeka).
   const [directPhone, setDirectPhone] = useState<string | null>(null);
 
@@ -87,7 +88,10 @@ export default function LiveTrack(p: LiveTrackProps) {
   const left = p.live && driverAt && to ? km(driverAt, to) : null;
   const minutes =
     left !== null ? Math.max(1, Math.round(left / KM_PER_MIN) + 1) : p.etaTo ? Math.max(1, Math.round((new Date(p.etaTo).getTime() - now) / 60_000)) : null;
-  const arrival = minutes !== null ? new Date(now + minutes * 60_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lome" }) : null;
+  // Heure prévue fixe tant que le livreur n'est pas en route : recalculée depuis les minutes, elle sautait d'une minute.
+  const arrivalAt = left === null && p.etaTo ? new Date(p.etaTo) : minutes !== null ? new Date(now + minutes * 60_000) : null;
+  // Langue de la page, jamais celle de l'appareil : le serveur écrivait « 09:15 PM », le téléphone « 21:15 ».
+  const arrival = arrivalAt ? arrivalAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lome" }) : null;
   const seconds = driverAt ? Math.max(0, Math.round((now - new Date(driverAt.at).getTime()) / 1000)) : null;
   const showMap = p.live && Boolean(d?.map && (d.map.to || d.map.from));
   const driver = d?.driver ?? null;

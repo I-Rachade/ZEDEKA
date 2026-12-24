@@ -14,7 +14,8 @@ import { useSecondsLeft } from "@/lib/useSecondsLeft";
 // Course proposée par la répartition : plein écran, sonnerie, 60 secondes pour accepter ou refuser (3 min pour la
 // réservation d'un retrait programmé : le livreur reste libre jusqu'à l'heure).
 // Le gain est le chiffre le plus grand ; le temps restant tourne en anneau ; on glisse pour accepter (pas d'acceptation dans la poche).
-export default function OfferAlarm({ offer, serverTime, onDone }: { offer: Offer; serverTime: string; onDone: () => Promise<void> }) {
+// onAccept : prévenu dès le geste (false si l'envoi échoue), pour que la course acceptée ne soit pas annoncée comme attribuée d'office.
+export default function OfferAlarm({ offer, serverTime, onAccept, onDone }: { offer: Offer; serverTime: string; onAccept: (orderId: string, accepted: boolean) => void; onDone: () => Promise<void> }) {
   const router = useRouter();
   const [offset] = useState(() => new Date(serverTime).getTime() - Date.now()); // horloge du téléphone parfois fausse
   const [rejecting, setRejecting] = useState(false);
@@ -38,6 +39,9 @@ export default function OfferAlarm({ offer, serverTime, onDone }: { offer: Offer
   async function answer(path: string, body?: unknown) {
     setBusy(true);
     setError(null);
+    // Réservation : la course ne démarre qu'à son heure, l'annonce sera alors utile.
+    const mine = path === "accept" && !offer.slot;
+    if (mine) onAccept(o.id, true);
     try {
       const r = await driverFetch<{ orderId?: string }>(`/assignments/${offer.id}/${path}`, { method: "POST", body });
       await onDone();
@@ -45,6 +49,7 @@ export default function OfferAlarm({ offer, serverTime, onDone }: { offer: Offer
       if (r.orderId && !offer.slot) router.push(`/livreur/course/${r.orderId}`);
     } catch (e) {
       setError((e as Error).message);
+      if (mine) onAccept(o.id, false);
       await onDone();
     } finally {
       setBusy(false);

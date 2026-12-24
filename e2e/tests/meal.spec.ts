@@ -117,6 +117,8 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
     // Une étape à la fois : la livraison (adresse, appel du client) reste verrouillée avant le ramassage.
     const locked = app.getByText("L'adresse et le contact du client s'afficheront une fois la commande récupérée.");
     await expect(locked).toBeVisible();
+    // Course acceptée par le livreur : pas annoncée en plus comme attribuée d'office.
+    await expect(app.getByText("Course attribuée par le dispatch :")).toHaveCount(0);
     await expect(app.getByRole("link", { name: "Client", exact: true })).toHaveCount(0);
     await expect(pickedUp).toHaveAttribute("aria-disabled", "false");
     await pickedUp.press("Enter");

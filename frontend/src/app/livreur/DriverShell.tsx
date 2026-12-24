@@ -70,6 +70,9 @@ export default function DriverShell({ children }: { children: React.ReactNode })
   const t = useT();
   const [assigned, setAssigned] = useState<{ id: string; code: string } | null>(null);
   const known = useRef<Set<string> | null>(null);
+  // Courses que le livreur a lui-même acceptées : pas annoncées comme attribuées d'office.
+  const accepted = useRef(new Set<string>());
+  const markAccepted = (id: string, yes: boolean) => void (yes ? accepted.current.add(id) : accepted.current.delete(id));
 
   useEffect(() => setReady(true), []);
   useEffect(() => {
@@ -120,7 +123,7 @@ export default function DriverShell({ children }: { children: React.ReactNode })
     if (!current) return;
     const ids = new Set(current.active.map((o) => o.id));
     if (known.current) {
-      const fresh = current.active.find((o) => !known.current!.has(o.id));
+      const fresh = current.active.find((o) => !known.current!.has(o.id) && !accepted.current.has(o.id));
       if (fresh) {
         setAssigned({ id: fresh.id, code: fresh.code });
         navigator.vibrate?.([300, 150, 300]);
@@ -162,7 +165,7 @@ export default function DriverShell({ children }: { children: React.ReactNode })
             </button>
           </div>
         )}
-        {assigned && (
+        {assigned && active.some((o) => o.id === assigned.id) && pathname !== `/livreur/course/${assigned.id}` && (
           <div role="alert" className="flex items-center gap-2 bg-emerald-600 px-4 py-3 text-sm text-white">
             <p className="flex-1">
               {t("Course attribuée par le dispatch :")} <strong>{assigned.code}</strong>
@@ -177,7 +180,7 @@ export default function DriverShell({ children }: { children: React.ReactNode })
         )}
         <main id="contenu">{children}</main>
         {current?.zed?.offer && !current.offers[0] && <ZedOfferAlarm key={current.zed.offer.id} offer={current.zed.offer} serverTime={current.serverTime} onDone={reload} />}
-        {current?.offers[0] && <OfferAlarm key={current.offers[0].id} offer={current.offers[0]} serverTime={current.serverTime} onDone={reload} />}
+        {current?.offers[0] && <OfferAlarm key={current.offers[0].id} offer={current.offers[0]} serverTime={current.serverTime} onAccept={markAccepted} onDone={reload} />}
         <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-surface pb-[env(safe-area-inset-bottom)]">
           <ul className={`mx-auto grid max-w-md ${current?.deliveries === false ? "grid-cols-3" : "grid-cols-4"}`}>
             {TABS.filter((tab) => current?.deliveries !== false || tab.href !== "/livreur/especes").map((tab) => (

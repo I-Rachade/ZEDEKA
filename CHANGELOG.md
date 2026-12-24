@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Suivi d'une commande : plus d'erreur React ; livreur : plus de faux bandeau
+
+- L'heure d'arrivée était écrite « 09:15 PM » par le serveur et « 21:15 » par le téléphone : React refaisait toute la page, avec une erreur dans le journal. Heure et date dans la langue de la page, à l'heure de Lomé (aussi pour la fin d'une offre).
+- L'heure d'arrivée prévue ne saute plus d'une minute avant le départ du livreur.
+- Livreur : le bandeau « Course attribuée par le dispatch » ne s'affiche plus pour une course qu'il vient d'accepter. Il reste pour les courses attribuées d'office, et disparaît une fois la course ouverte ou finie.
+
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.

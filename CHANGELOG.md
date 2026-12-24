@@ -6,7 +6,7 @@
 
 - Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.
 - Maintenant : le dictionnaire reste sur le serveur. Il n'est envoyé qu'aux visiteurs qui ont choisi l'anglais, avec la page.
-- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'admin de 250 Ko à 122 Ko environ. Plus rapide en 3G à Lomé, moins de données consommées.
+- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'espace restaurant de 254 Ko à 121 Ko. Plus rapide en 3G à Lomé, moins de données consommées.
 - Rien ne change à l'écran. Passer de FR à EN marche comme avant.
 - Carte ouverte au scan d'un QR code de table (/t/…) : la table n'est plus lue deux fois par l'API (titre et carte), une seule lecture partagée.
 

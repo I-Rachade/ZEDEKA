@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
+import { issueToken } from "./auth.js";
 
 // Compteurs du menu latéral de l'admin : livreurs libres / en course, restaurants ouverts / fermés, etc.
 describe("compteurs du menu admin", () => {
@@ -72,5 +73,32 @@ describe("compteurs du menu admin", () => {
     expect(free).toMatchObject({ active: true, status: "APPROVED", deletedAt: null, orders: { none: {} } });
     const busy = driverWheres.find((w) => !w.online && w.status === "APPROVED");
     expect(busy).toMatchObject({ active: true, deletedAt: null, orders: { some: {} } });
+  });
+
+  // RH et paie : comptés seulement pour le directeur et l'administrateur adjoint, dans la même étape que les autres.
+  const withStaff = (role: string) =>
+    createApp(
+      {
+        ...prisma,
+        teamMember: { findUnique: async () => ({ id: "m1", name: "Koffi", role, active: true, sessionsValidFrom: null }) },
+        employeeLeave: { count: count(4) },
+        payslip: { count: count(6) },
+      } as unknown as PrismaClient,
+      { frontendOrigin: "", zedekaWhatsapp: "", ...STRONG },
+    );
+  const navAs = (role: string) =>
+    request(withStaff(role))
+      .get("/api/admin/nav")
+      .set({ authorization: `Bearer ${issueToken(STRONG.adminSecret, Date.now(), "admin", "m1")}` })
+      .expect(200);
+
+  it.each(["DIRECTOR", "DEPUTY"])("donne congés et paies à valider au rôle %s", async (role) => {
+    const res = await navAs(role);
+    expect(res.body).toMatchObject({ hrLeaves: 4, payrollToPay: 6, newOrders: 2, zedToReview: 5 });
+  });
+
+  it("ne les donne pas au dispatcheur", async () => {
+    const res = await navAs("DISPATCHER");
+    expect(res.body).toMatchObject({ hrLeaves: 0, payrollToPay: 0, newOrders: 2 });
   });
 });

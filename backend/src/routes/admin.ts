@@ -185,6 +185,13 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
     }
     const DRIVER_ON_DUTY = { active: true, status: "APPROVED", deletedAt: null } as const;
     const busyOrder = { some: { status: { in: OPEN } } };
+    const now = new Date();
+    // Suivi CRM : rappels de la personne connectée (ou de toute l'équipe) à faire aujourd'hui ou en retard.
+    const me = (res.locals.staff as Staff).name;
+    const endOfDay = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+    endOfDay.setUTCDate(endOfDay.getUTCDate() + 1); // Lomé est à l'heure UTC
+    // Lu toutes les quelques secondes par chaque écran de l'admin : tous les compteurs partent ensemble (un seul
+    // aller-retour vers la base au lieu de six à la suite).
     const [
       newOrders,
       ordersInProgress,
@@ -200,6 +207,13 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
       pendingVendors,
       openRequests,
       urgentRequests,
+      crmDue,
+      zedDrivers,
+      zedPayments,
+      leasePayments,
+      pendingLeaves,
+      toPay,
+      schoolPending,
     ] = await Promise.all([
       prisma.order.count({ where: { status: "PENDING" } }),
       prisma.order.count({ where: { status: { in: OPEN.filter((s) => s !== "PENDING") } } }),
@@ -229,22 +243,19 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
       // Demandes encore dans la file commune (personne ne s'en occupe).
       prisma.supportRequest.count({ where: { status: "OPEN" } }),
       prisma.supportRequest.count({ where: { status: { not: "DONE" }, priority: "URGENT" } }),
+      Promise.resolve(prisma.crmTask?.count({ where: { doneAt: null, dueAt: { lt: endOfDay }, OR: [{ assignedTo: me }, { assignedTo: null }] } }) ?? 0).catch(() => 0),
+      // Mode Zed : dossiers à vérifier et paiements du plan à confirmer.
+      prisma.driver.count({ where: { zedStatus: "PENDING", deletedAt: null } }),
+      prisma.zedPayment.count({ where: { status: "PENDING" } }),
+      // Leasing de motos : paiements mobile money à confirmer.
+      Promise.resolve(prisma.leasePayment?.count({ where: { status: "PENDING" } }) ?? 0).catch(() => 0),
+      // RH et comptabilité, pour le directeur et l'administrateur adjoint.
+      ["DIRECTOR", "DEPUTY"].includes(role) ? hrLeaves() : 0,
+      ["DIRECTOR", "DEPUTY"].includes(role) ? payrollToPay() : 0,
+      // Transport scolaire : demandes d'abonnement à valider.
+      Promise.resolve(prisma.schoolPass?.count({ where: { status: "PENDING" } }) ?? 0).catch(() => 0),
     ]);
-    const now = new Date();
-    // Suivi CRM : rappels de la personne connectée (ou de toute l'équipe) à faire aujourd'hui ou en retard.
-    const me = (res.locals.staff as Staff).name;
-    const endOfDay = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
-    endOfDay.setUTCDate(endOfDay.getUTCDate() + 1); // Lomé est à l'heure UTC
-    const crmDue = await Promise.resolve(prisma.crmTask?.count({ where: { doneAt: null, dueAt: { lt: endOfDay }, OR: [{ assignedTo: me }, { assignedTo: null }] } }) ?? 0).catch(() => 0);
     const restaurantsOpen = restaurants.filter((r) => availability(r, now).open).length;
-    // Mode Zed : dossiers à vérifier et paiements du plan à confirmer.
-    const [zedDrivers, zedPayments] = await Promise.all([prisma.driver.count({ where: { zedStatus: "PENDING", deletedAt: null } }), prisma.zedPayment.count({ where: { status: "PENDING" } })]);
-    // Leasing de motos : paiements mobile money à confirmer.
-    const leasePayments = await Promise.resolve(prisma.leasePayment?.count({ where: { status: "PENDING" } }) ?? 0).catch(() => 0);
-    // RH et comptabilité, pour le directeur et l'administrateur adjoint.
-    const [pendingLeaves, toPay] = ["DIRECTOR", "DEPUTY"].includes(role) ? await Promise.all([hrLeaves(), payrollToPay()]) : [0, 0];
-    // Transport scolaire : demandes d'abonnement à valider.
-    const schoolPending = await Promise.resolve(prisma.schoolPass?.count({ where: { status: "PENDING" } }) ?? 0).catch(() => 0);
     res.json({
       hrLeaves: pendingLeaves,
       payrollToPay: toPay,

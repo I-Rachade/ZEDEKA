@@ -1,5 +1,4 @@
-import { getLang } from "@/lib/i18n/server";
-import { translate } from "@/lib/i18n";
+import { getLang, translate } from "@/lib/i18n/server";
 import { SITE_URL } from "@/lib/site";
 
 // Manifeste de l'application client, dans la langue choisie au moment de l'installation.

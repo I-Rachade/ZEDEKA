@@ -24,15 +24,20 @@ export function adminNotificationsRouter(prisma: PrismaClient) {
     const wanted = typeof req.query.category === "string" && categories.includes(req.query.category as never) ? [req.query.category] : categories;
     const after = typeof req.query.after === "string" && !Number.isNaN(Date.parse(req.query.after)) ? new Date(req.query.after) : null;
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
-    const prefs = await prefsOf(subjectOf(staff));
-    const [items, unread] = await Promise.all([
+    // Lu toutes les quelques secondes par chaque écran de l'admin : réglages et fil lancés en parallèle, sans
+    // écriture (les réglages ne sont créés qu'au tout premier passage du membre). Les non-lues dépendent de la date
+    // de lecture des réglages : elles sont comptées juste après.
+    const subject = subjectOf(staff);
+    const [found, items] = await Promise.all([
+      prisma.staffNotificationPrefs.findUnique({ where: { subject } }),
       prisma.staffNotification.findMany({
         where: { category: { in: wanted }, ...(after ? { createdAt: { gt: after } } : {}) },
         orderBy: { createdAt: "desc" },
         take: limit,
       }),
-      prisma.staffNotification.count({ where: { category: { in: categories }, createdAt: { gt: prefs.seenAt } } }),
     ]);
+    const prefs = found ?? (await prefsOf(subject));
+    const unread = await prisma.staffNotification.count({ where: { category: { in: categories }, createdAt: { gt: prefs.seenAt } } });
     res.json({ items, unread, seenAt: prefs.seenAt, categories, muted: parseMuted(prefs.muted).filter((c) => categories.includes(c as never)) });
   });
 

@@ -6,6 +6,7 @@
 // Le canal d'origine (source) et le membre qui l'a saisie (createdBy) sont gardés sur la commande ou la course.
 // Toutes les routes sont sous /orders/manual : les rôles qui ouvrent les commandes y ont accès (src/team.ts).
 // Avec « preview: true », rien n'est créé : la route renvoie seulement le prix, pour l'afficher avant de valider.
+import { staffNewOrder } from "../restaurantReach.js";
 import { type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -337,7 +338,7 @@ export function adminManualRouter(prisma: PrismaClient, config: { notifier: Noti
         tag: `order-${order.id}`,
         alarm: true,
       });
-      void notifier.staff("ORDERS", {
+      void staffNewOrder(prisma, notifier, restaurant.id, order, {
         title: `Commande ${order.code} (${CHANNEL_LABEL[input.channel]})`,
         body: `${restaurant.name} · saisie par ${author(res)} · ${formatFcfa(order.total)}`,
         url: `/admin/commandes/${order.id}`,

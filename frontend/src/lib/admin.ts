@@ -336,6 +336,8 @@ export type RestaurantLocationLink = { url: string; text: string; whatsappUrl: s
 export type AdminRestaurant = {
   id: string;
   hasPin?: boolean; // le gérant peut se connecter par numéro et PIN
+  hasAccess?: boolean; // liste : quelqu'un du commerce peut ouvrir l'espace restaurant
+  notified?: boolean; // liste : au moins un appareil du commerce reçoit les notifications
   payoutPhone?: string | null; // mobile money pour les reversements des relevés
   slug: string;
   name: string;

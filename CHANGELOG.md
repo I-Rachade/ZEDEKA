@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Restaurants en ligne sans accès à l'appli : signalés et à appeler
+
+- Constat en ligne le 24 décembre 2026 : 13 restaurants actifs sur 18 n'ont ni mot de passe, ni PIN, ni équipe. Une commande chez eux n'est vue par personne et s'annule après 20 min.
+- Admin, Restaurants : bandeau avec leur nombre et bouton « Voir la liste », pastille « Sans accès : à appeler ». Pastille « Notifications non activées » si aucun appareil du restaurant ne les reçoit.
+- Nouvelle commande chez un restaurant sans accès (appli, commande saisie, repas planifié, commande groupée) : l'équipe reçoit tout de suite une alarme avec le numéro à appeler, au lieu d'attendre 3 min.
+- Test sur une vraie base : `src/restaurantReach.test.ts`.
+
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.

@@ -1,3 +1,4 @@
+import { staffNewOrder } from "../restaurantReach.js";
 import { liveCommission, liveOrderTerms, markLiveOrdered } from "../liveSale.js";
 import { popularItemIds } from "../popularItems.js";
 import { issueLiveTicket } from "../live.js";
@@ -766,7 +767,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       tag: `order-${order.id}`,
       alarm: true,
     });
-    void config.notifier.staff("ORDERS", { title: `Commande ${order.code}`, body: `${restaurant.name} · ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `order-${order.id}` });
+    void staffNewOrder(prisma, config.notifier, restaurant.id, order, { title: `Commande ${order.code}`, body: `${restaurant.name} · ${formatFcfa(order.total)}`, url: `/admin/commandes/${order.id}`, tag: `order-${order.id}` });
 
     const message = whatsappMessage({
       ...order,

@@ -1,3 +1,4 @@
+import { restaurantReach } from "../restaurantReach.js";
 import { releaseMotorbike } from "../fleet.js";
 import { Router } from "express";
 import type { PrismaClient } from "@prisma/client";
@@ -349,12 +350,12 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
       }).then((list) => list.map((r) => withState(r))),
     ]);
     // Commandes livrées ce mois : le palier Pro est conseillé au-delà du seuil des réglages.
-    const [month, settings] = await Promise.all([deliveredThisMonth(), getSettings(prisma)]);
+    const [month, settings, reach] = await Promise.all([deliveredThisMonth(), getSettings(prisma), restaurantReach(prisma)]);
     // Note moyenne donnée par les clients à la clôture de la livraison.
     res.json(
       restaurants.map((r) => {
         const delivered = month.get(r.id) ?? 0;
-        return { ...r, ...ratingOf(ratings.find((g) => g.restaurantId === r.id)), deliveredThisMonth: delivered, proAdvised: proAdvised(r.plan, delivered, settings.essentialOrderLimit) };
+        return { ...r, ...ratingOf(ratings.find((g) => g.restaurantId === r.id)), ...reach.get(r.id), deliveredThisMonth: delivered, proAdvised: proAdvised(r.plan, delivered, settings.essentialOrderLimit) };
       }),
     );
   });

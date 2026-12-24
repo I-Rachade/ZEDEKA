@@ -14,14 +14,18 @@ export default function RestaurantsPage() {
   const { data, error } = useAdmin<AdminRestaurant[]>("/restaurants");
   const [adding, setAdding] = useState(false);
   const t = useT();
-  const rows = data?.filter((r) => r.kind !== "SHOP");
+  const all = data?.filter((r) => r.kind !== "SHOP");
+  // En ligne sans accès : le restaurant ne voit pas les commandes, il faut l'appeler à chaque fois.
+  const [onlyUnreachable, setOnlyUnreachable] = useState(false);
+  const unreachable = all?.filter((r) => r.active && r.hasAccess === false) ?? [];
+  const rows = onlyUnreachable && unreachable.length ? unreachable : all;
 
   return (
     <div className="space-y-4">
       <PageHeader
         icon="store"
         title="Restaurants"
-        count={rows?.length}
+        count={all?.length}
         description="Les restaurants partenaires, leur carte, leur QR code et leur accès à l'espace commerce. Les boutiques sont sur la page Boutiques."
         actions={
           !adding && (
@@ -33,6 +37,17 @@ export default function RestaurantsPage() {
       />
       {adding && <NewCommerce kind="RESTAURANT" onClose={() => setAdding(false)} />}
       <ErrorNote message={error} />
+      {unreachable.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          <div className="min-w-0 flex-1 basis-72">
+            <p className="font-semibold">{t("{n} restaurant(s) en ligne ne voient pas leurs commandes", { n: unreachable.length })}</p>
+            <p>{t("Personne n'a d'accès à l'espace commerce : à chaque commande, l'équipe doit les appeler. Ouvrez la fiche, bloc « Accès restaurant », pour créer l'accès.")}</p>
+          </div>
+          <button onClick={() => setOnlyUnreachable((v) => !v)} aria-pressed={onlyUnreachable} className="min-h-11 rounded-lg border border-red-300 bg-surface px-3 font-semibold">
+            {onlyUnreachable ? t("Tout voir") : t("Voir la liste")}
+          </button>
+        </div>
+      )}
       {!rows ? (
         <Loading />
       ) : (
@@ -48,6 +63,8 @@ export default function RestaurantsPage() {
                         {r.locationState === "REQUESTED" ? t("Position demandée") : t("Position manquante")}
                       </span>
                     )}
+                    {r.active && r.hasAccess === false && <span className="ml-1 rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-800">{t("Sans accès : à appeler")}</span>}
+                    {r.active && r.hasAccess && !r.notified && <span className="ml-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900">{t("Notifications non activées")}</span>}
                   </p>
                   <p className="text-sm text-stone-500">
                     {r.address}

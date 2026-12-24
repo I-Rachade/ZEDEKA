@@ -5,11 +5,16 @@
 ### Espace restaurant : plus de déconnexion silencieuse en plein service
 
 - Vu en ligne le 19 décembre 2026 : un écran connecté à 19 h a perdu sa session à 7 h pile (durée fixe de 12 h). Il a continué d'interroger l'API pendant trois heures, refusé à chaque fois. L'écran avait l'air normal, mais ne sonnait plus.
-- La session se prolonge maintenant toute seule tant que l'écran reste ouvert, 30 jours au plus après la connexion. Écran fermé plus de 12 h : il faut toujours se reconnecter.
+- La session se prolonge maintenant toute seule tant que l'écran reste ouvert : 30 jours au plus après la connexion pour l'équipe (caisse, cuisine), 7 jours pour le gérant. Écran fermé plus de 6 à 12 h (selon la dernière prolongation) : il faut se reconnecter.
+- Fin de session annoncée la veille : dans les dernières 24 h, bandeau « Reconnectez-vous avant le service », au lieu d'une coupure à l'heure exacte de la connexion, en plein service.
+- Mot de passe changé ou « Se déconnecter partout » depuis l'écran même : une lecture partie avec l'ancien jeton est refaite une fois avec le nouveau, sans écran rouge à tort.
 - « Se déconnecter partout », mot de passe changé et compte désactivé ferment toujours la session tout de suite, même prolongée.
 - Session fermée pendant le service : écran rouge « Cet écran est déconnecté », sonnerie pendant 2 minutes au plus, bouton « Se reconnecter ».
-- Coupure Internet : le bandeau « Connexion perdue » s'affiche dès la première lecture ratée, aussi en mode caisse.
-- Tests : `src/sessionRenewal.test.ts`, `e2e/tests/restaurant-session.spec.ts`.
+- Coupure Internet : bandeau « Connexion perdue depuis X min » dès la première lecture ratée, aussi en mode caisse ; après 1 min sans nouvelles de l'API, sonnerie distincte (grave) pendant 5 min au plus.
+- Alarme des nouvelles commandes : elle suit les commandes en attente une par une (identifiants dans le pouls) au lieu de les compter. Une commande acceptée et une nouvelle dans les mêmes 5 s ne font plus taire la sonnerie ; une commande pas encore ouverte sonne encore après un rechargement.
+- Proposition d'activer les alertes : fermée seulement si l'activation a réussi ; après « Plus tard », elle revient au bout de 7 jours.
+- Notifications d'alarme (applis Android et iOS) gardées 15 min pour un téléphone hors réseau, au lieu de 60 s. Les offres de course livreur et les appels Zed gardent leur délai de réponse.
+- Tests : `src/sessionRenewal.test.ts`, `src/fcm.test.ts`, `e2e/tests/restaurant-session.spec.ts`.
 
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 

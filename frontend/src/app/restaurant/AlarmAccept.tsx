@@ -11,7 +11,9 @@ import { ordersChanged } from "./useNewOrders";
 // Accepter depuis l'alarme : la plus ancienne commande en attente est montrée dans l'alarme avec
 // « Accepter · 15 min ». Un geste au lieu de trois (Voir, ouvrir la liste, Accepter).
 // Si plusieurs commandes attendent, l'alarme passe à la suivante après chaque acceptation.
-export function useAlarmAccept(pending: number | undefined): AlarmQuickAction | null {
+// `pending` : identifiants des commandes en attente ; la commande montrée est relue dès que la liste change (pas
+// seulement son nombre : une acceptée et une nouvelle dans les mêmes 5 s gardent le même compte).
+export function useAlarmAccept(pending: string[] | undefined): AlarmQuickAction | null {
   const t = useT();
   const router = useRouter();
   const [order, setOrder] = useState<RestaurantOrder | null>(null);
@@ -27,10 +29,11 @@ export function useAlarmAccept(pending: number | undefined): AlarmQuickAction | 
       .catch(() => setOrder(null));
   }, []);
 
+  const key = pending?.join(",") ?? "";
   useEffect(() => {
-    if (pending) load();
+    if (key) load();
     else setOrder(null);
-  }, [pending, load]);
+  }, [key, load]);
 
   if (!order) return null;
   const accept = async () => {

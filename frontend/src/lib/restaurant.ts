@@ -10,6 +10,8 @@ export { AuthError };
 const TOKEN_KEY = "zedeka-restaurant-token";
 const NAME_KEY = "zedeka-restaurant-name";
 const ROLE_KEY = "zedeka-restaurant-role";
+// Heure (ms) à laquelle la session se fermera quoi qu'il arrive, donnée par l'API (en-tête X-Session-Ends).
+const ENDS_KEY = "zedeka-restaurant-session-ends";
 
 function read(key: string): string | null {
   try {
@@ -38,6 +40,7 @@ export const getRestaurantRole = (): RestaurantRole => {
 
 export function saveRestaurantSession(token: string, name?: string) {
   store(TOKEN_KEY, token);
+  store(ENDS_KEY, null); // nouvelle connexion : l'heure de fin revient avec la prochaine réponse
   if (name) store(NAME_KEY, name);
 }
 
@@ -69,13 +72,24 @@ function clearSession() {
   store(TOKEN_KEY, null);
   store(NAME_KEY, null);
   store(ROLE_KEY, null);
+  store(ENDS_KEY, null);
 }
 
-// L'API prolonge la session d'un écran resté ouvert (en-tête X-Session-Token). Seulement si l'appareil a toujours le
-// jeton qui a servi à la demande : une déconnexion ou une autre connexion entre-temps l'emporte.
+// Fin de la session (ms) ; null tant que l'API ne l'a pas donnée.
+export function getSessionEnds(): number | null {
+  const n = Number(read(ENDS_KEY));
+  return n > 0 ? n : null;
+}
+
+// L'API prolonge la session d'un écran resté ouvert (en-tête X-Session-Token) et donne l'heure où elle se fermera
+// (X-Session-Ends). Seulement si l'appareil a toujours le jeton qui a servi à la demande : une déconnexion ou une
+// autre connexion entre-temps l'emporte.
 function keepSession(res: Response, used: string | null) {
+  if (!used || getRestaurantToken() !== used) return;
   const fresh = res.headers.get("X-Session-Token");
-  if (fresh && used && getRestaurantToken() === used) store(TOKEN_KEY, fresh);
+  if (fresh) store(TOKEN_KEY, fresh);
+  const ends = res.headers.get("X-Session-Ends");
+  if (ends) store(ENDS_KEY, ends);
 }
 
 // Session refusée : elle n'est effacée que si c'est bien celle de l'appareil (pas une réponse en retard d'une ancienne).
@@ -83,13 +97,18 @@ function dropSession(used: string | null) {
   if (getRestaurantToken() === used) clearSession();
 }
 
-export async function restaurantFetch<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const token = getRestaurantToken();
-  const res = await fetch(`${API_URL}/api/restaurant${path}`, {
-    method: init.method ?? "GET",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+// Envoie la demande avec le jeton de l'appareil et lit la réponse. Refus (401) d'un jeton qui n'est plus celui de
+// l'appareil (mot de passe changé ou « se déconnecter partout » depuis cet écran pendant la demande, prolongation
+// arrivée entre-temps) : un seul nouvel essai avec le jeton actuel, au lieu de l'écran rouge « déconnecté ». Sans
+// risque pour un envoi : un 401 veut dire que l'API l'a refusé avant de rien faire.
+async function withSession(send: (token: string | null) => Promise<Response>) {
+  let token = getRestaurantToken();
+  let res = await send(token);
+  const current = getRestaurantToken();
+  if (res.status === 401 && current && current !== token) {
+    token = current;
+    res = await send(token);
+  }
   const body = await res.json().catch(() => ({}));
   if (res.status === 401) {
     dropSession(token);
@@ -97,23 +116,28 @@ export async function restaurantFetch<T>(path: string, init: { method?: string; 
   }
   keepSession(res, token);
   if (!res.ok) throw new Error(body.error ?? tr("Erreur {status}", { status: res.status }));
-  return body as T;
+  return body;
+}
+
+export async function restaurantFetch<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  return (await withSession((token) =>
+    fetch(`${API_URL}/api/restaurant${path}`, {
+      method: init.method ?? "GET",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    }),
+  )) as T;
 }
 
 // Photo d'un plat envoyée depuis l'appareil (déjà réduite par MenuEditor) ; renvoie son lien.
 export async function restaurantUploadImage(path: string, photo: Blob): Promise<string> {
-  const token = getRestaurantToken();
-  const res = await fetch(`${API_URL}/api/restaurant${path}`, {
-    method: "POST",
-    headers: { "Content-Type": photo.type, Authorization: `Bearer ${token ?? ""}` },
-    body: photo,
-  });
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    dropSession(token);
-    throw new AuthError(body.error ?? tr("Connexion requise"));
-  }
-  if (!res.ok) throw new Error(body.error ?? tr("Erreur {status}", { status: res.status }));
+  const body = await withSession((token) =>
+    fetch(`${API_URL}/api/restaurant${path}`, {
+      method: "POST",
+      headers: { "Content-Type": photo.type, Authorization: `Bearer ${token ?? ""}` },
+      body: photo,
+    }),
+  );
   return body.url as string;
 }
 
@@ -130,6 +154,7 @@ async function openSession(path: string, credentials: Record<string, string>) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error ?? tr("Connexion impossible"));
   serving = false;
+  store(ENDS_KEY, null);
   store(TOKEN_KEY, body.token);
   store(NAME_KEY, body.name);
   store(ROLE_KEY, body.role ?? "OWNER");

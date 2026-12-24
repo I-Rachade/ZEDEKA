@@ -492,6 +492,12 @@ const en: Record<string, string> = {
   "Cet écran est déconnecté": "This screen is signed out",
   "Les nouvelles commandes ne sonnent plus ici. Reconnectez-vous pour continuer à les recevoir.": "New orders no longer ring here. Sign in again to keep receiving them.",
   "Reconnectez-vous": "Sign in again",
+  "Connexion perdue depuis {n} min.": "Connection lost for {n} min.",
+  "Connexion perdue depuis {n} min": "Connection lost for {n} min",
+  "Les nouvelles commandes ne sonnent plus sur cet écran. Vérifiez le Wi-Fi ou les données mobiles.": "New orders no longer ring on this screen. Check the Wi-Fi or mobile data.",
+  "Reconnectez-vous avant le service.": "Sign in again before service.",
+  "Cet écran sera déconnecté {at}.": "This screen will be signed out {at}.",
+  "Se reconnecter maintenant": "Sign in again now",
 };
 
 export default en;

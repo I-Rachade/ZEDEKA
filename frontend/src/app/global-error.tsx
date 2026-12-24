@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { reportCrash } from "@/components/TechSignals";
 
 // Dernier recours, quand la mise en page elle-même plante : ni styles, ni langue connue. Texte dans les deux langues.
-export default function GlobalError({ error }: { error: Error }) {
+export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => reportCrash(error), [error]);
   return (
     <html lang="fr">

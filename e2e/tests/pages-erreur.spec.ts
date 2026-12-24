@@ -6,7 +6,7 @@ const shots = (name: string) => `test-results/pages-erreur/${name}.png`;
 
 test("liens morts : une explication et une suite, au lieu de la page 404 en anglais", async ({ page, context, baseURL }) => {
   await page.goto("/r/restaurant-disparu");
-  await expect(page.getByRole("heading", { name: "Ce commerce n'est plus sur Zedeka" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Commerce introuvable" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Voir les restaurants" })).toHaveAttribute("href", "/app");
   await page.screenshot({ path: shots("restaurant") });
 

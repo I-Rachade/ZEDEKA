@@ -58,9 +58,10 @@ function report(app: App, message: string) {
 }
 
 // Plantage rattrapé par une page d'erreur (app/error.tsx) : le navigateur ne le signale plus de lui-même.
-export function reportCrash(error: Error) {
+// En ligne, le message d'une erreur du serveur est masqué : seul « digest » permet de la retrouver dans ses journaux.
+export function reportCrash(error: Error & { digest?: string }) {
   const app = appOf(window.location.pathname);
-  if (app) report(app, `${error.name}: ${error.message}`);
+  if (app) report(app, `${error.name}: ${error.message}${error.digest ? ` (digest ${error.digest})` : ""}`);
 }
 
 export default function TechSignals() {

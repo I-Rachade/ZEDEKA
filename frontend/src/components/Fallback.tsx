@@ -2,39 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { T } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
+import { homeOf, missing } from "./fallbackRoutes";
 
 // Pages « introuvable » et « problème », dans la langue du visiteur et avec une suite possible. Sans elles, Next affiche
 // une page blanche en anglais (« This page could not be found. », « Application error »), sans aucun bouton.
-
-type Target = { href: string; label: string };
-
-const SPACES = ["admin", "restaurant", "livreur", "marchand"];
-// Premier morceau de l'adresse : « /r/chez-ama » donne « r ».
-const sectionOf = (path: string) => path.split("/")[1] ?? "";
-
-// Accueil de l'espace où se trouve la personne : un livreur ne retombe pas sur l'accueil client.
-function homeOf(path: string, t: T): Target | null {
-  // Borne de commande et tablette d'avis, posées dans un restaurant : le client ne doit pas en sortir.
-  const space = sectionOf(path);
-  if (space === "borne" || space === "avis") return null;
-  return SPACES.includes(space) ? { href: `/${space}`, label: t("Retour à mon espace") } : { href: "/app", label: t("Voir les restaurants") };
-}
-
-function missing(path: string, t: T): { title: string; text: string; more?: Target } {
-  const section = sectionOf(path);
-  if (section === "t" || section === "borne" || section === "avis")
-    return { title: t("Ce QR code n'est plus valable"), text: t("Demandez à l'équipe du restaurant : elle prendra votre commande ou vous donnera le bon QR code.") };
-  if (section === "commande")
-    return {
-      title: t("Commande introuvable"),
-      text: t("Vérifiez le code reçu (ex. ZD-K7MQ-3XPA), ou cherchez avec votre numéro de téléphone."),
-      more: { href: "/suivi", label: t("Suivre une commande") },
-    };
-  if (section === "r") return { title: t("Ce commerce n'est plus sur Zedeka"), text: t("Le lien est peut-être ancien. D'autres restaurants livrent près de vous.") };
-  return { title: t("Cette page n'existe pas"), text: t("Le lien est peut-être ancien ou mal recopié.") };
-}
 
 const MAIN = "inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-emerald-600 px-4 py-3 font-semibold text-white";
 const SECOND = "inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-stone-300 bg-surface px-4 py-3 font-semibold text-stone-900";

@@ -4,7 +4,7 @@ import { Icon } from "@/components/panel/icons";
 import { fcfa, lineLabel, type OrderStatus, type OrderSummary } from "@/lib/api";
 import { dateLocale, type T } from "@/lib/i18n";
 import { getLang, getT } from "@/lib/i18n/server";
-import { serverGet } from "@/lib/serverApi";
+import { serverGet, serverGetOptional } from "@/lib/serverApi";
 import { CustomerPushPrompt } from "@/components/CustomerPush";
 import { orderStamp } from "@/lib/orderStamp";
 import AutoRefresh from "./AutoRefresh";
@@ -124,7 +124,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const [order, policies] = await Promise.all([
     serverGet<OrderSummary>(`/api/orders/${encodeURIComponent(code)}`),
     // Secondaire (bouton d'aide, délai d'annulation) : sans ces réglages, le suivi s'affiche quand même.
-    serverGet<{ whatsapp: string; freeCancellationMinutes?: number }>("/api/policies").catch(() => null),
+    serverGetOptional<{ whatsapp: string; freeCancellationMinutes?: number }>("/api/policies"),
   ]);
   if (!order) notFound();
   const t = await getT();

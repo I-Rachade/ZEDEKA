@@ -1,15 +1,13 @@
+import "server-only";
 import { cookies } from "next/headers";
 import { isLang, LANG_COOKIE, setEnglish, tFor, type Lang } from ".";
 import { EN } from "./en";
 
-// Côté serveur, le dictionnaire anglais est toujours là (pages, manifestes). Le téléphone ne le reçoit que par
-// I18nProvider, et seulement en anglais.
+// Côté serveur, le dictionnaire anglais est toujours là (pages, manifestes). Il n'est jamais envoyé au téléphone
+// avec les pages : le navigateur le charge à part (client.tsx), seulement en anglais.
 setEnglish(EN);
 
 export { translate } from ".";
-
-// Dictionnaire à passer à I18nProvider : rien en français.
-export const dictFor = (lang: Lang) => (lang === "en" ? EN : undefined);
 
 // Langue choisie (cookie), pour les pages rendues côté serveur.
 export async function getLang(): Promise<Lang> {

@@ -48,6 +48,8 @@ export default function LiveTrack(p: LiveTrackProps) {
   // Page ouverte par un lien partagé (pas le compte ni le téléphone qui a commandé) : carte et livreur seulement.
   const [guest, setGuest] = useState(false);
   const [now, setNow] = useState(p.now);
+  // Écart entre l'heure du serveur et celle du téléphone (parfois fausse), gardé pour que l'horloge tourne à l'heure du serveur.
+  const [offset] = useState(() => p.now - Date.now());
   // Numéro du livreur pour l'appel direct : seulement pour qui a commandé, pendant la course (sinon, appel par Zedeka).
   const [directPhone, setDirectPhone] = useState<string | null>(null);
 
@@ -75,13 +77,13 @@ export default function LiveTrack(p: LiveTrackProps) {
     load();
     // Pendant le trajet, la moto avance : nouvelle position toutes les 10 s.
     const timer = p.live ? setInterval(load, 10_000) : null;
-    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const tick = setInterval(() => setNow(Date.now() + offset), 1000);
     return () => {
       alive = false;
       if (timer) clearInterval(timer);
       clearInterval(tick);
     };
-  }, [p.code, p.live, p.stamp]);
+  }, [p.code, p.live, p.stamp, offset]);
 
   const driverAt = d?.map?.driver ?? null;
   const to = d?.map?.to ?? null;

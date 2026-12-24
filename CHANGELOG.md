@@ -2,11 +2,13 @@
 
 ## 2.0.0 (en cours)
 
-### Suivi d'une commande : plus d'erreur React ; livreur : plus de faux bandeau
+### Suivi d'une commande : plus d'erreur React ; livreur : bandeau juste, sonnerie, étapes hors ligne jamais perdues
 
 - L'heure d'arrivée était écrite « 09:15 PM » par le serveur et « 21:15 » par le téléphone : React refaisait toute la page, avec une erreur dans le journal. Heure et date dans la langue de la page, à l'heure de Lomé (aussi pour la fin d'une offre).
-- L'heure d'arrivée prévue ne saute plus d'une minute avant le départ du livreur.
-- Livreur : le bandeau « Course attribuée par le dispatch » ne s'affiche plus pour une course qu'il vient d'accepter. Il reste pour les courses attribuées d'office, et disparaît une fois la course ouverte ou finie.
+- L'heure d'arrivée prévue ne saute plus d'une minute avant le départ du livreur. L'horloge du suivi garde l'écart entre l'heure du serveur et celle du téléphone (souvent fausse) au lieu de repasser à l'heure du téléphone après une seconde.
+- Livreur : le téléphone ne devine plus quelle course est « attribuée par le dispatch ». GET /livreur/current renvoie `forced` pour chaque course en cours : vrai seulement pour une course attribuée d'office à un salarié (affectation créée déjà acceptée, à la même heure), faux pour une course acceptée par le livreur et pour un retrait réservé à l'avance qui commence. Le bandeau ne revient donc plus si la réponse à « Accepter » se perd, ni au retour sur l'accueil : il est effacé pour de bon dès que la course est ouverte, ou si la répartition la retire.
+- Course attribuée d'office : la sonnerie retentit (comme pour une proposition) jusqu'à « Voir » ou la fermeture du bandeau ; avant, une seule vibration.
+- Étapes validées sans réseau (récupérée, livrée, espèces reçues) : la file n'est plus effacée quand la session expire (401). Chaque étape garde le numéro du livreur qui l'a validée et repart quand ce livreur se reconnecte ; l'écran de connexion affiche « N étape(s) en attente, reconnectez-vous pour les envoyer ». Une étape envoyée pendant une session expirée, un serveur indisponible (5xx) ou trop de demandes (429) est mise en file au lieu d'être perdue, avec un nouvel essai toutes les 30 s. Le serveur ignore une étape déjà enregistrée : un renvoi n'encaisse pas deux fois (test ajouté).
 
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 

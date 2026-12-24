@@ -20,10 +20,9 @@ export const APPLICATION_KEY = "zedeka.driver.application";
 export const useDriverSession = () => useStored<DriverSession>(SESSION_KEY);
 export const getDriverSession = () => readStored<DriverSession>(SESSION_KEY);
 export const saveDriverSession = (s: DriverSession | null) => writeStored(SESSION_KEY, s);
-export const driverLogout = () => {
-  saveDriverSession(null);
-  writeStored(QUEUE_KEY, null);
-};
+// Déconnexion (choisie ou session expirée) : la file des étapes hors ligne est gardée. Chaque étape porte le numéro
+// du livreur qui l'a validée ; elle repart quand ce livreur se reconnecte (livraisons et espèces jamais perdues).
+export const driverLogout = () => saveDriverSession(null);
 
 export type DriverOrder = {
   id: string;
@@ -174,7 +173,8 @@ export type Current = {
   online: boolean;
   serverTime: string;
   offers: Offer[];
-  active: DriverOrder[];
+  // forced : course attribuée d'office par la répartition (salarié), annoncée par un bandeau et la sonnerie.
+  active: (DriverOrder & { forced?: boolean })[];
   scheduled?: ScheduledPickup[];
   awaiting?: DriverOrder[];
   deliveries?: boolean;
@@ -322,43 +322,74 @@ export async function setDriverPin(pin: FormDataEntryValue | null, currentPin?: 
 
 // --- Étapes validées hors connexion : gardées sur le téléphone et renvoyées dans l'ordre au retour du réseau ---
 
-export type QueuedStep = { orderId: string; status: "PICKED_UP" | "DELIVERED"; at: string; cashCollected?: number; cashNote?: string; code?: string };
+// driver : numéro du livreur qui a validé l'étape (absent des étapes notées avant ce champ : celles du livreur connecté).
+export type QueuedStep = { orderId: string; status: "PICKED_UP" | "DELIVERED"; at: string; cashCollected?: number; cashNote?: string; code?: string; driver?: string };
 
-export const useQueue = () => useStored<QueuedStep[]>(QUEUE_KEY) ?? [];
 const readQueue = () => readStored<QueuedStep[]>(QUEUE_KEY) ?? [];
+const ownedBy = (phone: string | undefined) => (q: QueuedStep) => !!phone && (!q.driver || q.driver === phone);
+const sameStep = (a: QueuedStep, b: QueuedStep) => JSON.stringify(a) === JSON.stringify(b);
 
-// Envoie l'étape ; sans réseau elle part dans la file. Renvoie la commande à jour, ou null si mise en file.
+// Étapes en attente du livreur connecté (affichage, statut avancé des courses).
+export function useQueue(): QueuedStep[] {
+  const all = useStored<QueuedStep[]>(QUEUE_KEY);
+  const phone = useDriverSession()?.phone;
+  return (all ?? []).filter(ownedBy(phone));
+}
+// Toutes les étapes en attente sur ce téléphone, quel que soit le livreur (écran de connexion).
+export const usePendingSteps = () => useStored<QueuedStep[]>(QUEUE_KEY)?.length ?? 0;
+export const pendingSteps = () => readQueue().filter(ownedBy(getDriverSession()?.phone)).length;
+
+function enqueue(step: QueuedStep, driver: string | undefined) {
+  writeStored(QUEUE_KEY, [...readQueue(), { ...step, driver }]);
+}
+
+// Session expirée (401), trop de demandes ou serveur indisponible : l'étape n'a pas été refusée, elle attend.
+const retryLater = (e: unknown) => {
+  const status = (e as { status?: number }).status ?? 0;
+  return e instanceof NetworkError || status === 401 || status === 429 || status >= 500;
+};
+
+// Envoie l'étape ; sans réseau (ou session expirée) elle part dans la file. Renvoie la commande à jour, ou null si
+// mise en file.
 export async function sendStep(step: QueuedStep): Promise<DriverOrder | null> {
+  // Numéro lu avant l'envoi : un 401 déconnecte le livreur pendant la requête.
+  const driver = getDriverSession()?.phone;
   if (readQueue().some((q) => q.orderId === step.orderId)) {
-    writeStored(QUEUE_KEY, [...readQueue(), step]);
+    enqueue(step, driver);
     return null;
   }
   try {
     return await driverFetch<DriverOrder>(`/orders/${step.orderId}/status`, { method: "POST", body: step });
   } catch (e) {
-    if (!(e instanceof NetworkError)) throw e;
-    writeStored(QUEUE_KEY, [...readQueue(), step]);
+    if (!retryLater(e)) throw e;
+    enqueue(step, driver);
     return null;
   }
 }
 
 let flushing = false;
-// Renvoie la file ; une étape refusée par le serveur est retirée et son message renvoyé.
+// Renvoie, dans l'ordre, les étapes du livreur connecté ; une étape refusée par le serveur est retirée et son message
+// renvoyé. Le serveur ignore une étape déjà enregistrée (réponse perdue puis renvoi) : pas de double encaissement.
 export async function flushQueue(): Promise<string[]> {
   if (flushing) return [];
   flushing = true;
   const errors: string[] = [];
   try {
     for (;;) {
-      const [next, ...rest] = readQueue();
+      const mine = ownedBy(getDriverSession()?.phone);
+      const next = readQueue().find(mine);
       if (!next) break;
+      // Le numéro reste sur le téléphone : l'API reconnaît le livreur à son jeton.
+      const body = { ...next, driver: undefined };
       try {
-        await driverFetch(`/orders/${next.orderId}/status`, { method: "POST", body: next });
+        await driverFetch(`/orders/${next.orderId}/status`, { method: "POST", body });
       } catch (e) {
-        if (e instanceof NetworkError) break;
+        if (retryLater(e)) break;
         errors.push((e as Error).message);
       }
-      writeStored(QUEUE_KEY, rest);
+      const queue = readQueue();
+      const at = queue.findIndex((q) => sameStep(q, next));
+      if (at >= 0) writeStored(QUEUE_KEY, [...queue.slice(0, at), ...queue.slice(at + 1)]);
     }
   } finally {
     flushing = false;

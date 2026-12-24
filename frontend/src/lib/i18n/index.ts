@@ -1,5 +1,3 @@
-import { EN } from "./en";
-
 // Deux langues : le français (par défaut, Togo) et l'anglais. Le texte français sert de clé : t("Ajouter")
 // renvoie « Add » en anglais. Une phrase absente du dictionnaire reste en français (voir scripts/check-i18n.mjs).
 
@@ -11,6 +9,15 @@ export type Vars = Record<string, string | number>;
 export type T = (fr: string, vars?: Vars) => string;
 
 export const isLang = (v: unknown): v is Lang => v === "fr" || v === "en";
+
+// Dictionnaire anglais (environ 130 Ko compressés) : il n'est plus dans le JavaScript de chaque page. Le serveur le
+// charge (server.ts) et ne l'envoie au téléphone que si la langue est l'anglais (I18nProvider, prop `dict`).
+// Les clients en français, presque tous, ne le téléchargent plus. Mot absent ou dictionnaire pas encore là : français.
+let EN: Record<string, string> = {};
+
+export function setEnglish(dict: Record<string, string>) {
+  EN = dict;
+}
 
 export function translate(lang: Lang, fr: string, vars?: Vars): string {
   const text = lang === "en" ? (EN[fr] ?? fr) : fr;

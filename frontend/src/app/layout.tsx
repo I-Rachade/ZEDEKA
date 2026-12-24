@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { I18nProvider } from "@/lib/i18n/client";
-import { getLang, getT } from "@/lib/i18n/server";
+import { dictFor, getLang, getT } from "@/lib/i18n/server";
 import { Poppins } from "next/font/google";
 import AppRuntime from "@/components/AppRuntime";
 import InstallGate from "@/components/InstallGate";
@@ -46,7 +46,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={lang} className={poppins.variable}>
       <body className="app-bg min-h-screen text-stone-900 antialiased">
-        <I18nProvider lang={lang}>
+        <I18nProvider lang={lang} dict={dictFor(lang)}>
           {/* Premier arrêt de la touche Tab : sauter l'en-tête et aller au contenu. */}
           <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-xl focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:text-emerald-800 focus:shadow-lg">
             {t("Aller au contenu")}

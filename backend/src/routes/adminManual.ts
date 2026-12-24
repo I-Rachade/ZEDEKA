@@ -6,7 +6,6 @@
 // Le canal d'origine (source) et le membre qui l'a saisie (createdBy) sont gardés sur la commande ou la course.
 // Toutes les routes sont sous /orders/manual : les rôles qui ouvrent les commandes y ont accès (src/team.ts).
 // Avec « preview: true », rien n'est créé : la route renvoie seulement le prix, pour l'afficher avant de valider.
-import { staffNewOrder } from "../restaurantReach.js";
 import { type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -14,6 +13,7 @@ import { normalizePhone } from "../customer.js";
 import { foodDeliveryFee, zoneForPoint } from "../delivery.js";
 import { foodRoadKm } from "../roadDistance.js";
 import type { Notifier } from "../notify.js";
+import { staffNewOrder } from "../restaurantReach.js";
 import { availability } from "../openingHours.js";
 import { priceParcel } from "../parcel.js";
 import { foodDetails, formatFcfa, optionGroups, priceOrder } from "../pricing.js";

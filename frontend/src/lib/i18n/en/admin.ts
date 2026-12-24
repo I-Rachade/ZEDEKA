@@ -1227,6 +1227,9 @@ const en: Record<string, string> = {
   "Sans accès : à appeler": "No access: call them",
   "Voir la liste": "Show the list",
   "Notifications non activées": "Notifications off",
+  "Écran fermé : à appeler": "Screen closed: call them",
+  "Écran vu le {time}": "Screen last seen {time}",
+  "Écran jamais ouvert": "Screen never opened",
 };
 
 export default en;

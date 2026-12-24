@@ -8,6 +8,7 @@ import { useAdmin } from "../useAdmin";
 import { useT } from "@/lib/i18n/client";
 import { pricing } from "./CommerceKind";
 import { NewCommerce } from "./NewCommerce";
+import { ReachBadges } from "./ReachBadges";
 
 // Restaurants seulement. Les boutiques (catalogue et envois de colis) sont sur la page Boutiques (/admin/marchands).
 export default function RestaurantsPage() {
@@ -63,8 +64,7 @@ export default function RestaurantsPage() {
                         {r.locationState === "REQUESTED" ? t("Position demandée") : t("Position manquante")}
                       </span>
                     )}
-                    {r.active && r.hasAccess === false && <span className="ml-1 rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-800">{t("Sans accès : à appeler")}</span>}
-                    {r.active && r.hasAccess && !r.notified && <span className="ml-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900">{t("Notifications non activées")}</span>}
+                    <ReachBadges r={r} />
                   </p>
                   <p className="text-sm text-stone-500">
                     {r.address}

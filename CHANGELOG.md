@@ -2,12 +2,15 @@
 
 ## 2.0.0 (en cours)
 
-### Restaurants en ligne sans accès à l'appli : signalés et à appeler
+### Commerces qui ne verront pas la commande : signalés et à appeler
 
-- Constat en ligne le 24 décembre 2026 : 13 restaurants actifs sur 18 n'ont ni mot de passe, ni PIN, ni équipe. Une commande chez eux n'est vue par personne et s'annule après 20 min.
-- Admin, Restaurants : bandeau avec leur nombre et bouton « Voir la liste », pastille « Sans accès : à appeler ». Pastille « Notifications non activées » si aucun appareil du restaurant ne les reçoit.
-- Nouvelle commande chez un restaurant sans accès (appli, commande saisie, repas planifié, commande groupée) : l'équipe reçoit tout de suite une alarme avec le numéro à appeler, au lieu d'attendre 3 min.
-- Test sur une vraie base : `src/restaurantReach.test.ts`.
+- Constat en ligne du 24 décembre 2026 : 13 restaurants actifs sur 18 et 10 boutiques actives sur 11 n'ont ni mot de passe, ni PIN, ni équipe. Et les 3 seules commandes annulées (18, 18 et 20 décembre) l'ont été chez des restaurants qui AVAIENT un accès : personne ne regardait l'écran.
+- « Joignable » ne veut plus dire « a des identifiants » : il faut un accès, et un écran vu depuis moins de 10 min (heure du dernier pouls, notée au plus une fois par minute, ou connexion d'un membre de l'équipe) ou des notifications activées depuis moins de 30 jours.
+- Nouvelle commande chez un commerce non joignable (appli, commande saisie, repas planifié, commande groupée) : l'équipe reçoit tout de suite l'alarme « Commerce à appeler » avec le numéro et la raison (« n'a pas d'accès » ou « écran fermé depuis 2 h »). Un commerce qui a un accès reçoit en même temps le SMS « ouvrez votre espace commerce ».
+- Une seule alarme par commande : une commande déjà signalée à son arrivée ne sonne plus une 2e fois à 3 min. Plus de SMS « ouvrez votre espace » vers un commerce sans accès.
+- Admin : bandeau du nombre de restaurants sans accès sur la page Restaurants ; pastilles « Sans accès : à appeler », « Écran fermé : à appeler » et « Notifications non activées » sur les pages Restaurants, Boutiques et Partenaires. Calculé dans la lecture de la liste existante, sans 2e lecture des commerces.
+- Base : colonne `Restaurant.lastSeenAt` (migration additive `0130_restaurant_vu.sql`).
+- Tests sur une vraie base : `src/restaurantReach.test.ts`.
 
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 

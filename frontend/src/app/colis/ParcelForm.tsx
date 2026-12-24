@@ -901,7 +901,7 @@ export default function ParcelForm({
                   </button>
                   <button type="button" onClick={() => setPaymentMethod("MOBILE_MONEY")} aria-pressed={paymentMethod === "MOBILE_MONEY"} className={chip(paymentMethod === "MOBILE_MONEY")}>
                     {t("Mobile money")}
-                    <span className="block text-xs font-normal text-stone-500">{t("T-Money ou Flooz")}</span>
+                    <span className="block text-xs font-normal text-stone-500">{t("Mixx by Yas ou Flooz")}</span>
                   </button>
                 </div>
               )}

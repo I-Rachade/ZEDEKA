@@ -109,7 +109,7 @@ const en: Record<string, string> = {
   "Espèces": "Cash",
   "à la livraison": "on delivery",
   "Mobile money": "Mobile money",
-  "T-Money ou Flooz": "T-Money or Flooz",
+  "Mixx by Yas ou Flooz": "Mixx by Yas or Flooz",
   "Si possible, préparez l'appoint : avec un billet de {note}, le livreur doit vous rendre {change}.": "If possible, have the exact amount ready: with a {note} note, the rider has to give you {change} in change.",
   "Votre commande": "Your order",
   "Modifier le panier": "Edit cart",

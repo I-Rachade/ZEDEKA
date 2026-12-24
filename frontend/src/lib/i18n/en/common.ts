@@ -11,7 +11,7 @@ const en: Record<string, string> = {
   "Partager ma position (aide le livreur et calcule le tarif)": "Share my location (helps the rider and sets the price)",
   "Paiement": "Payment",
   "Espèces à la livraison": "Cash on delivery",
-  "Mobile money (T-Money ou Flooz)": "Mobile money (T-Money or Flooz)",
+  "Mobile money (Mixx by Yas ou Flooz)": "Mobile money (Mixx by Yas or Flooz)",
   "Suivi de ma commande Zedeka {code} : {link}": "Tracking for my Zedeka order {code}: {link}",
   "Copié": "Copied",
   "Copier": "Copy",

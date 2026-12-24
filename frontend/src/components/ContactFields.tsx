@@ -83,7 +83,7 @@ export default function ContactFields({ zones, zoneId, onZone, paymentMethod, on
         </label>
         <label className="flex items-center gap-2">
           <input type="radio" checked={paymentMethod === "MOBILE_MONEY"} onChange={() => onPayment("MOBILE_MONEY")} />
-          {t("Mobile money (T-Money ou Flooz)")}
+          {t("Mobile money (Mixx by Yas ou Flooz)")}
         </label>
       </fieldset>
     </>

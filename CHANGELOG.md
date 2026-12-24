@@ -14,6 +14,9 @@
 - API partenaires : codes de remise faux comptés par la base avant la comparaison (au plus 5, même en rafale).
 - Boutique suspendue : solde visible, retrait refusé.
 - Jeton du directeur révocable : POST /api/admin/security/director-sessions/revoke.
+- Site : « Renvoyer la demande » grisé 60 s après une demande en attente (compte à rebours). Mobile money coupé : espèces d'office à la caisse. Point trop loin : bouton « Commander » bloqué avec « Trop loin pour la livraison ».
+- Textes de paiement alignés sur l'API : « Mixx by Yas ou Flooz » (au lieu de « T-Money ou Flooz ») ; « Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison. »
+- Clé anti-doublon envoyée par le QR de table, la borne, la caisse comptoir, la livraison du restaurant, l'envoi de colis du marchand et la commande saisie par l'admin.
 - Migration additive 0130 (index MobilePayment_orderId_pending_key, MobilePayment.refundNotedAt, pinFailTotal sur Customer, Driver, Restaurant, tables UsageClaim et AdminSecurity).
 
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant

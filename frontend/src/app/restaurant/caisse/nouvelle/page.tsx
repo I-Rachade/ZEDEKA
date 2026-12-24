@@ -25,6 +25,7 @@ import {
 } from "@/lib/restaurant";
 import { lineKey } from "@/lib/cart";
 import { useT } from "@/lib/i18n/client";
+import { useSubmitKey } from "@/lib/submitKey";
 import ItemDialog from "@/app/r/[slug]/ItemDialog";
 import {
   describe,
@@ -62,6 +63,8 @@ export default function CounterOrderPage() {
   const [paid, setPaid] = useState(true);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<RestaurantOrder | null>(null);
+  // Anti-doublon : un second appui (ou un nouvel essai après une réponse perdue) renvoie la même vente.
+  const submitKey = useSubmitKey();
 
   const slug = me.data?.slug;
   // Boutique : vente d'articles en main, sans cuisine ni table ; la vente est prête à remettre.
@@ -147,28 +150,30 @@ export default function CounterOrderPage() {
     action.run(async () => {
       setSending(true);
       try {
+        const body = {
+          mode: sale,
+          tableNumber,
+          customerName: name.trim(),
+          note: note.trim() || undefined,
+          paid,
+          items: lines.map((l) => ({
+            menuItemId: l.item.id,
+            quantity: l.quantity,
+            variantId: l.variantId,
+            addonIds: l.addonIds,
+            choices: l.choices,
+            note: l.note,
+            units: l.units,
+          })),
+        };
         const order = await restaurantFetch<RestaurantOrder>(
           "/counter-orders",
           {
             method: "POST",
-            body: {
-              mode: sale,
-              tableNumber,
-              customerName: name.trim(),
-              note: note.trim() || undefined,
-              paid,
-              items: lines.map((l) => ({
-                menuItemId: l.item.id,
-                quantity: l.quantity,
-                variantId: l.variantId,
-                addonIds: l.addonIds,
-                choices: l.choices,
-                note: l.note,
-                units: l.units,
-              })),
-            },
+            body: { ...body, clientKey: submitKey.keyFor(body) },
           },
         );
+        submitKey.reset();
         setDone(order);
         setLines([]);
         setTable("");

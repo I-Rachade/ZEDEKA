@@ -713,9 +713,10 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   router.get("/current", async (_req, res) => {
     const driverId: string = res.locals.driverId;
     const now = new Date();
-    // Interrogé toutes les 10 s depuis la moto : toutes les lectures partent ensemble (un aller-retour vers la base
-    // au lieu de quatre à la suite). Le retrait des propositions expirées tourne en même temps ; une proposition déjà
-    // hors délai est écartée ci-dessous, même si ce retrait n'a pas encore écrit.
+    // Interrogé toutes les 10 s depuis la moto : les lectures sont lancées en parallèle au lieu de l'une après
+    // l'autre (chacune reste une requête à la base ; les missions attendent la fiche du livreur). Le retrait des
+    // propositions expirées tourne en même temps ; une proposition déjà hors délai est écartée ci-dessous, même si
+    // ce retrait n'a pas encore écrit.
     const driverRow = prisma.driver.findUniqueOrThrow({
       where: { id: driverId },
       select: { online: true, deliveries: true, zedStatus: true, zedAvailable: true, employment: true, serviceCodes: true, lastLatitude: true, lastLongitude: true },

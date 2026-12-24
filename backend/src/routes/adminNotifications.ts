@@ -24,8 +24,9 @@ export function adminNotificationsRouter(prisma: PrismaClient) {
     const wanted = typeof req.query.category === "string" && categories.includes(req.query.category as never) ? [req.query.category] : categories;
     const after = typeof req.query.after === "string" && !Number.isNaN(Date.parse(req.query.after)) ? new Date(req.query.after) : null;
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
-    // Lu toutes les quelques secondes par chaque écran de l'admin : réglages et fil lus ensemble, sans écriture
-    // (les réglages ne sont créés qu'au tout premier passage du membre).
+    // Lu toutes les quelques secondes par chaque écran de l'admin : réglages et fil lancés en parallèle, sans
+    // écriture (les réglages ne sont créés qu'au tout premier passage du membre). Les non-lues dépendent de la date
+    // de lecture des réglages : elles sont comptées juste après.
     const subject = subjectOf(staff);
     const [found, items] = await Promise.all([
       prisma.staffNotificationPrefs.findUnique({ where: { subject } }),

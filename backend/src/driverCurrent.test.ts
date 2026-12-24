@@ -5,7 +5,7 @@ import { createApp } from "./app.js";
 import { issueToken } from "./auth.js";
 import { realDb } from "./testing/realDb.js";
 
-// État de l'appli livreur (GET /api/livreur/current), sur une vraie base : les lectures partent toutes ensemble,
+// État de l'appli livreur (GET /api/livreur/current), sur une vraie base : les lectures sont lancées en parallèle,
 // et une proposition hors délai n'est jamais montrée, même si son retrait (expireAssignments) tourne en même temps.
 const SECRET = "s".repeat(64);
 let prisma: PrismaClient;
@@ -46,5 +46,24 @@ describe("GET /api/livreur/current", () => {
     expect(res.body.missions).toBeNull();
     expect(res.body.offers).toEqual([]);
     expect(res.body.active).toEqual([]);
+  });
+
+  it("compte les missions de service quand le livreur en fait (fiche lue avant les missions)", async () => {
+    await prisma.driver.update({ where: { id: "d1" }, data: { serviceCodes: "GAS,LAUNDRY" } });
+    await prisma.driver.create({ data: { id: "d2", name: "Afi", phone: "+22890000002" } });
+    await prisma.customer.create({ data: { id: "c1", phone: "+22890112233" } });
+    const mission = (id: string, module: string, status: string, providerId: string | null = null) =>
+      prisma.serviceRequest.create({ data: { id, code: `SV-${id}`, module, status, customerId: "c1", address: "Bè", summary: "Mission", estimate: 1000, providerId } });
+    await mission("s1", "GAS", "PENDING");
+    await mission("s2", "LAUNDRY", "PENDING");
+    await mission("s3", "CLEANING", "PENDING"); // service que le livreur ne fait pas
+    await mission("s4", "GAS", "ACCEPTED", "d1");
+    await mission("s5", "GAS", "ACCEPTED", "d2"); // chez un autre prestataire
+    await prisma.restaurant.create({ data: { id: "r1", slug: "chez-ama", name: "Chez Ama", phone: "+22890000003", address: "Bè" } });
+    await prisma.favoriteDriver.create({ data: { driverId: "d1", restaurantId: "r1", status: "INVITED" } });
+    const res = await current();
+    expect(res.status).toBe(200);
+    expect(res.body.missions).toEqual({ codes: ["GAS", "LAUNDRY"], available: 2, active: 1 });
+    expect(res.body.favoriteInvites).toBe(1);
   });
 });

@@ -190,8 +190,8 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
     const me = (res.locals.staff as Staff).name;
     const endOfDay = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
     endOfDay.setUTCDate(endOfDay.getUTCDate() + 1); // Lomé est à l'heure UTC
-    // Lu toutes les quelques secondes par chaque écran de l'admin : tous les compteurs partent ensemble (un seul
-    // aller-retour vers la base au lieu de six à la suite).
+    // Lu toutes les quelques secondes par chaque écran de l'admin : tous les compteurs sont lancés en parallèle
+    // (chacun reste une requête à la base ; avant, six étapes se suivaient).
     const [
       newOrders,
       ordersInProgress,

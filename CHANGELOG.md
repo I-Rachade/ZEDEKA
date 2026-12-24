@@ -4,9 +4,9 @@
 
 ### Appli livreur et admin : réponses de l'API plus rapides
 
-- Mesure en ligne (page Performance) : l'écran d'accueil du livreur (`GET /api/livreur/current`, appelé toutes les 10 s) répondait en 525 ms en moyenne, et les compteurs du menu de l'admin (`GET /api/admin/nav`, 10 000 appels) en 304 ms.
-- Cause : plusieurs lectures de la base faites l'une après l'autre (quatre pour le livreur, six pour l'admin). Elles partent maintenant toutes ensemble.
-- Fil des notifications de l'admin (`GET /api/admin/notifications`, 10 000 appels, 191 ms) : il écrivait dans la base à chaque lecture. Il lit maintenant réglages et fil ensemble, sans écriture.
+- Temps avant ce changement (page Performance) : l'écran d'accueil du livreur (`GET /api/livreur/current`, appelé toutes les 10 s) répondait en 525 ms en moyenne, et les compteurs du menu de l'admin (`GET /api/admin/nav`) en 304 ms. Le temps après sera mesuré une fois en ligne.
+- Cause : plusieurs étapes de lecture faites l'une après l'autre (quatre pour le livreur, six pour l'admin). Les lectures sont maintenant lancées en parallèle ; chacune reste une requête à la base.
+- Fil des notifications de l'admin (`GET /api/admin/notifications`, 191 ms avant) : il écrivait dans la base à chaque lecture. Il lit maintenant réglages et fil en parallèle, sans écriture ; les non-lues sont comptées juste après.
 - Livreur : une proposition déjà hors délai n'est jamais montrée, même pendant son retrait.
 - Nouveau test sur une vraie base : `src/driverCurrent.test.ts`.
 

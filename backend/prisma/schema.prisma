@@ -132,7 +132,8 @@ model RestaurantTable {
   token        String      @unique
   createdAt    DateTime    @default(now())
   calls        TableCall[]
-  zone         TableZone?  @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  // onUpdate: NoAction comme la colonne ajoutée en 0128 (ALTER TABLE ADD COLUMN ... ON DELETE SET NULL)
+  zone         TableZone?  @relation(fields: [zoneId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   zoneId       String? // zone de la table (ex. « Rooftop ») ; vide : sans zone, carte et prix normaux
 
   @@unique([restaurantId, number])
@@ -518,6 +519,7 @@ model Order {
   @@index([merchantId, createdAt])
   @@index([merchantPayoutId])
   @@index([promoId])
+  @@index([companyId, deliveredAt]) // migration 0071
 }
 
 model OrderItem {
@@ -533,6 +535,7 @@ model OrderItem {
   quantity    Int
 
   @@index([orderId])
+  @@index([menuItemId])
 }
 
 // Indépendant : payé à la course, peut refuser une offre. Salarié : salaire fixe, les courses lui sont attribuées.
@@ -706,6 +709,7 @@ model DriverIssue {
   resolvedAt DateTime?
 
   @@index([resolvedAt, createdAt])
+  @@index([driverId])
 }
 
 // Positions envoyées pendant une course.
@@ -774,6 +778,8 @@ enum TeamRole {
   ACCOUNTANT // comptable : journal, comptes, paie (paiement), finances, rapport et leasing ; ni opérations ni réglages
 }
 
+// Valeurs par défaut (@default) = celles des colonnes en base (migrations SQL), pas les tarifs en vigueur : la ligne
+// id = 1 porte les vrais réglages (ex. colis 500 FCFA + 100/km et grille GRID depuis 0087 et 0088).
 model Settings {
   id                        Int       @id @default(1)
   parcelDriverCommission    Int       @default(0) // % des frais de colis reversés au livreur (0 : livreurs salariés)
@@ -781,15 +787,15 @@ model Settings {
   freeCancellationMinutes   Int       @default(5) // annulation gratuite pendant ce délai
   cancellationFeePercent    Int       @default(50) // % des frais de livraison retenus ensuite
   vendorSubscriptionFee     Int       @default(15000) // abonnement mensuel du palier Standard (FCFA ; clé interne ESSENTIEL)
-  parcelMinFee              Int       @default(500) // colis : prix de livraison minimum (FCFA)
-  parcelPerKmFee            Int       @default(100) // colis : prix par km entre le retrait et la livraison
+  parcelMinFee              Int       @default(1000) // colis : prix de livraison minimum (FCFA)
+  parcelPerKmFee            Int       @default(200) // colis : prix par km entre le retrait et la livraison
   parcelMaxFee              Int       @default(0) // colis : prix maximum, 0 pour aucun plafond
   foodMinFee                Int       @default(500) // repas : prix de livraison minimum (FCFA), position du client connue
-  foodPerKmFee              Int       @default(150) // repas : prix par km entre le restaurant et le point de livraison (moins cher que les colis)
+  foodPerKmFee              Int       @default(200) // repas : prix par km entre le restaurant et le point de livraison (moins cher que les colis)
   foodMaxFee                Int       @default(0) // repas : prix maximum, 0 pour aucun plafond
   foodMaxKm                 Int       @default(15) // repas : distance maximale de livraison (km par la route), 0 pour aucune limite
-  foodPricingMode           String    @default("GRID") // repas : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
-  parcelPricingMode         String    @default("GRID") // colis : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
+  foodPricingMode           String    @default("KM") // repas : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
+  parcelPricingMode         String    @default("KM") // colis : GRID (grille par tranches), KM (tarif au km) ou ZONE (prix fixe de la zone de livraison)
   zedPricingMode            String    @default("GRID") // course demandée : GRID (grille par tranches) ou KM (tarif au km)
   gridTier1Km               Int       @default(5) // grille : 1re tranche jusqu'à ce nombre de km inclus
   gridTier1Fee              Int       @default(500) // grille : prix de la 1re tranche (FCFA)
@@ -838,8 +844,8 @@ model Settings {
   zedOfferSeconds           Int       @default(15) // délai pour accepter une alerte Zed
   zedMaxOffers              Int       @default(5) // conducteurs alertés l'un après l'autre avant « aucun Zed »
   zedFarRadiusM             Int       @default(5000) // « Demander une course » (aucun Zed proche, ou course programmée) : rayon élargi (m)
-  zedMinFee                 Int       @default(500) // course demandée : prix minimum (FCFA)
-  zedPerKmFee               Int       @default(100) // course demandée : prix par km de l'itinéraire (FCFA)
+  zedMinFee                 Int       @default(300) // course demandée : prix minimum (FCFA)
+  zedPerKmFee               Int       @default(150) // course demandée : prix par km de l'itinéraire (FCFA)
   zedMonthPrice             Int       @default(15000) // plan Zed au mois (FCFA, 30 jours)
   zedDayPrice               Int       @default(500) // plan Zed à la journée (FCFA)
   zedTrialDays              Int       @default(30) // essai offert à la validation du dossier
@@ -900,6 +906,8 @@ model CashCollection {
   note      String?
   orders    Order[]
   createdAt DateTime @default(now())
+
+  @@index([driverId])
 }
 
 // Reversement à un restaurant pour ses commandes livrées sur une période.
@@ -925,6 +933,8 @@ model RestaurantSettlement {
   orders           Order[]
   createdAt        DateTime         @default(now())
   mobileTransfers  MobileTransfer[]
+
+  @@index([restaurantId])
 }
 
 // Argent laissé par Zedeka chez un restaurant. Le restaurant se paie dessus les plats des commandes livrées et

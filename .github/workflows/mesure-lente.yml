@@ -13,6 +13,9 @@ on:
         required: false
         default: "https://zedeka.poinderecharge.com"
 
+permissions:
+  contents: read
+
 jobs:
   mesure:
     runs-on: ubuntu-latest

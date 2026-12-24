@@ -14,8 +14,9 @@ android {
     }
 
     signingConfigs {
-        // Clé de TEST versionnée : chaque APK de test a la même signature, donc une nouvelle version
-        // s'installe par-dessus l'ancienne sans perdre l'enrôlement. Ne pas utiliser pour la production.
+        // Clé de TEST versionnée, pour la version de débogage SEULEMENT : chaque APK de test a la même signature,
+        // donc une nouvelle version s'installe par-dessus l'ancienne. Le dépôt est public : cette clé ne signe
+        // jamais un APK publié (mdm/public/agent-mdm.apk) ni installé sur un téléphone de l'équipe.
         test {
             storeFile file("agent-test.keystore")
             storePassword "agentmdm-test"
@@ -39,7 +40,9 @@ android {
             signingConfig signingConfigs.test
         }
         release {
-            signingConfig System.getenv("ZEDEKA_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.test
+            // Plus de repli sur la clé de test : sans clé de production, la construction échoue (voir plus bas).
+            signingConfig System.getenv("ZEDEKA_KEYSTORE_FILE") ? signingConfigs.release : null
+            debuggable false
             minifyEnabled false
         }
     }
@@ -58,4 +61,22 @@ android {
 dependencies {
     // Lecture du QR code par les services Google Play : aucune permission caméra demandée à l'utilisateur.
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}
+
+// Version release demandée (assembleRelease, bundleRelease…) sans clé de production : arrêt immédiat et explicite,
+// avant toute compilation, plutôt qu'un APK non signé ou signé avec la clé de test publique.
+gradle.taskGraph.whenReady { graph ->
+    def wantsRelease = graph.allTasks.any { t ->
+        t.project == project && (t.name in ["packageRelease", "bundleRelease", "signReleaseBundle"])
+    }
+    if (!wantsRelease) return
+    def missing = ["ZEDEKA_KEYSTORE_FILE", "ZEDEKA_KEYSTORE_PASSWORD", "ZEDEKA_KEY_ALIAS", "ZEDEKA_KEY_PASSWORD"]
+            .findAll { !System.getenv(it) }
+    if (missing) {
+        throw new GradleException("Agent MDM release : clé de production absente (" + missing.join(", ") +
+                "). La clé de test du dépôt est réservée à la version de débogage. Voir mobile/agent-mdm/README.md.")
+    }
+    if (!file(System.getenv("ZEDEKA_KEYSTORE_FILE")).isFile()) {
+        throw new GradleException("Agent MDM release : fichier de clé introuvable (ZEDEKA_KEYSTORE_FILE).")
+    }
 }

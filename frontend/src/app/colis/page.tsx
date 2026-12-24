@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { type ParcelCategory, type ParcelPricing, type Zone } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
-import { serverGet } from "@/lib/serverApi";
+import { serverGet, serverGetOptional } from "@/lib/serverApi";
 import Link from "next/link";
 import ParcelForm from "./ParcelForm";
 
@@ -20,7 +20,7 @@ export default async function ParcelPage() {
     serverGet<Zone[]>("/api/zones"),
     serverGet<ParcelCategory[]>("/api/parcel-categories"),
     serverGet<ParcelPricing>("/api/parcel-pricing"),
-    serverGet<{ mobileMoneyEnabled?: boolean; freeCancellationMinutes?: number; cancellationFeePercent?: number }>("/api/policies"),
+    serverGetOptional<{ mobileMoneyEnabled?: boolean; freeCancellationMinutes?: number; cancellationFeePercent?: number }>("/api/policies"),
   ]);
   // Module « Colis » coupé dans l'admin (l'API refuse aussi la création). Sans réponse, le formulaire reste ouvert.
   if (services?.modules && !services.modules.some((m) => m.code === "PARCEL" && m.state === "ON")) return <ParcelClosed />;

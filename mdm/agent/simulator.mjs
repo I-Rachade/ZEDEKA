@@ -64,7 +64,7 @@ async function seed() {
     for (const platform of ["android", "ios"])
       await call("/api/apps", { method: "POST", token, body: { name, identifier: id, platform, version, category, mandatory: !!mandatory } }).catch(() => {});
   await call("/api/apps", { method: "POST", token, body: { name: "TikTok", identifier: "com.zhiliaoapp.musically", platform: "android", category: "Réseau social", blocked: true } }).catch(() => {});
-  await call("/api/apps", { method: "POST", token, body: { name: "CRM Terrain (interne)", identifier: "fr.entreprise.crm", platform: "android", version: "3.4.1", source: "entreprise", download_url: "https://apps.entreprise.fr/crm-3.4.1.apk", category: "Métier" } }).catch(() => {});
+  await call("/api/apps", { method: "POST", token, body: { name: "CRM Terrain (interne)", identifier: "fr.entreprise.crm", platform: "android", version: "3.4.1", source: "entreprise", download_url: "https://apps.entreprise.fr/crm-3.4.1.apk", sha256: "3f".repeat(32), category: "Métier" } }).catch(() => {});
   console.log("✓ Catalogue d'applications");
 
   const devices = [];

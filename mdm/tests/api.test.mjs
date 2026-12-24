@@ -115,7 +115,15 @@ test("export RGPD de ses propres données", async () => {
   assert.ok(Array.isArray(data.appareils));
 });
 
-test("protocole Apple : check-in et récupération d'une commande", async () => {
+// Routes Apple sans authentification de l'appareil : coupées tant que APPLE_MDM_ENABLED ne vaut pas "1" côté serveur.
+const APPLE = process.env.APPLE_MDM_ENABLED === "1";
+
+test("protocole Apple coupé par défaut (aucune authentification de l'appareil)", { skip: APPLE && "APPLE_MDM_ENABLED=1" }, async () => {
+  for (const path of ["/mdm/apple/checkin", "/mdm/apple/server"])
+    assert.equal((await fetch(URL_ + path, { method: "PUT", body: "<plist/>" })).status, 404);
+});
+
+test("protocole Apple : check-in et récupération d'une commande", { skip: !APPLE && "APPLE_MDM_ENABLED non fourni" }, async () => {
   const { data } = await call("/api/enrollment/tokens", { method: "POST", token: admin, body: { platform: "ios" } });
   const t = new URL(data.enroll_url).searchParams.get("t");
   const udid = `00008110-${Date.now()}`;
@@ -126,6 +134,15 @@ test("protocole Apple : check-in et récupération d'une commande", async () => 
   const res = await put("/mdm/apple/server", plist({ UDID: udid, Status: "Idle" }));
   const xml = await res.text();
   assert.match(xml, /DeviceLock/);
+});
+
+test("protocole Apple : un CheckOut au nom d'un appareil Android ne le retire pas", { skip: !APPLE && "APPLE_MDM_ENABLED non fourni" }, async () => {
+  const { data: tok } = await call("/api/enrollment/tokens", { method: "POST", token: admin, body: { platform: "android" } });
+  const enrollment_token = new URL(tok.enroll_url).searchParams.get("t");
+  const { data: dev } = await call("/agent/enroll", { method: "POST", body: { enrollment_token, device: { platform: "android", name: "AND-CHECKOUT" } } });
+  const body = `<?xml version="1.0"?><plist version="1.0"><dict><key>MessageType</key><string>CheckOut</string><key>UDID</key><string>${dev.device_id}</string></dict></plist>`;
+  await fetch(URL_ + "/mdm/apple/checkin", { method: "PUT", body });
+  assert.equal((await call(`/api/devices/${dev.device_id}`, { token: admin })).data.status, "actif");
 });
 
 test("ouverture depuis le back-office Zedeka (jeton signé, usage unique)", async (t) => {
@@ -243,4 +260,67 @@ test("5 échecs depuis une adresse ne bloquent pas le compte depuis une autre", 
 
 test("jeton d'installation faux refusé", async () => {
   assert.equal((await call("/api/setup", { method: "POST", body: { setup_token: "faux", email: "x@y.fr", name: "X", password: "x" } })).status, 403);
+});
+
+// ------------------------------------------------------------------ revue de sécurité du MDM (décembre 2026)
+const enrollAndroid = async (ownership, name) => {
+  const { data: tok } = await call("/api/enrollment/tokens", { method: "POST", token: admin, body: { platform: "android", ownership } });
+  const enrollment_token = new URL(tok.enroll_url).searchParams.get("t");
+  return (await call("/agent/enroll", { method: "POST", body: { enrollment_token, device: { platform: "android", name, model: "Pixel" } } })).data;
+};
+
+test("effacement complet refusé par le serveur sur un téléphone personnel", async () => {
+  const dev = await enrollAndroid("personnel", `BYOD-${Date.now()}`);
+  const r = await call(`/api/devices/${dev.device_id}/commands`, { method: "POST", token: admin, body: { type: "wipe_full", reason: "test" } });
+  assert.equal(r.status, 422);
+  assert.equal((await call("/agent/ping", { method: "POST", token: dev.device_token })).data.pending, 0);
+});
+
+test("propriété : valeur hors liste refusée, changement inscrit au journal d'audit", async () => {
+  const name = `PROP-${Date.now()}`;
+  const dev = await enrollAndroid("personnel", name);
+  assert.equal((await call(`/api/devices/${dev.device_id}`, { method: "PATCH", token: admin, body: { ownership: "autre" } })).status, 422);
+  assert.equal((await call("/api/enrollment/tokens", { method: "POST", token: admin, body: { ownership: "autre" } })).status, 422);
+  assert.equal((await call(`/api/devices/${dev.device_id}`, { method: "PATCH", token: admin,
+    body: { ownership: "entreprise", reason: "Téléphone racheté par l'entreprise" } })).status, 200);
+  const log = (await call(`/api/audit?q=${encodeURIComponent(name)}`, { token: admin })).data;
+  const entry = log.find((e) => e.action === "changement_propriete");
+  assert.ok(entry, "entrée changement_propriete attendue");
+  assert.match(entry.reason, /personnel → entreprise/);
+});
+
+test("jeton d'enrôlement à usage unique : enrôlements simultanés, un seul accepté", async () => {
+  const { data } = await call("/api/enrollment/tokens", { method: "POST", token: admin, body: { platform: "android" } });
+  const t = new URL(data.enroll_url).searchParams.get("t");
+  const res = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+    call("/agent/enroll", { method: "POST", body: { enrollment_token: t, device: { platform: "android", name: `COURSE-${i}` } } })));
+  assert.equal(res.filter((r) => r.status === 201).length, 1);
+  assert.equal(res.filter((r) => r.status === 401).length, 4);
+});
+
+test("réseau : un identifiant « % » ne rattache le jeton à aucun compte", async () => {
+  const mac = `aa:bb:cc:${Date.now().toString(16).slice(-6).match(/../g).join(":")}`;
+  const r = await call("/api/network/events", { method: "POST", headers: { "x-network-token": process.env.NETWORK_TOKEN ?? "jeton-partage-avec-le-controleur-wifi" },
+    body: { mac, ssid: "ENTREPRISE-PRO", username: "%" } });
+  assert.equal(r.data.decision, "enrôlement");
+  const tokens = (await call("/api/enrollment/tokens", { token: admin })).data;
+  const mine = tokens.find((x) => x.label === `réseau:${mac}`);
+  assert.ok(mine);
+  assert.equal(mine.owner_email, null);
+  assert.equal((await call("/api/network/events", { method: "POST", headers: { "x-network-token": "faux" }, body: { mac } })).status, 401);
+});
+
+test("installation d'un APK : empreinte SHA-256 obligatoire et transmise à l'agent", async () => {
+  const dev = await enrollAndroid("entreprise", `INST-${Date.now()}`);
+  const send = (params) => call(`/api/devices/${dev.device_id}/commands`, { method: "POST", token: admin, body: { type: "install_app", params } });
+  assert.equal((await send({ identifier: "fr.entreprise.outil", download_url: "https://apps.entreprise.fr/outil.apk" })).status, 422);
+  assert.equal((await send({ identifier: "fr.entreprise.outil", download_url: "http://apps.entreprise.fr/outil.apk", sha256: "ab".repeat(32) })).status, 422);
+  assert.equal((await send({ identifier: "fr.entreprise.outil", download_url: "https://apps.entreprise.fr/outil.apk", sha256: "AB".repeat(32) })).status, 202);
+  const { data } = await call("/agent/checkin", { method: "POST", token: dev.device_token, body: {} });
+  const cmd = data.commands.find((x) => x.type === "install_app");
+  assert.equal(cmd.params.sha256, "ab".repeat(32));
+  assert.equal(cmd.params.identifier, "fr.entreprise.outil");
+  // Catalogue : une application interne sans empreinte est refusée
+  assert.equal((await call("/api/apps", { method: "POST", token: admin, body: { name: "Sans empreinte", identifier: `fr.entreprise.x${Date.now()}`,
+    platform: "android", source: "entreprise", download_url: "https://apps.entreprise.fr/x.apk" } })).status, 422);
 });

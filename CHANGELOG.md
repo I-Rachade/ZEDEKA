@@ -2,21 +2,37 @@
 
 ## 2.0.0 (en cours)
 
-### Commerces qui ne verront pas la commande : signalés et à appeler
+### Site et appli client deux fois plus légers à l'ouverture
 
-- Constat en ligne du 24 décembre 2026 : 13 restaurants actifs sur 18 et 10 boutiques actives sur 11 n'ont ni mot de passe, ni PIN, ni équipe. Et les 3 seules commandes annulées (18, 18 et 20 décembre) l'ont été chez des restaurants qui AVAIENT un accès : personne ne regardait l'écran.
-- « Joignable » ne veut plus dire « a des identifiants » : il faut un accès, et un écran vu depuis moins de 10 min (heure du dernier pouls, notée au plus une fois par minute, ou connexion d'un membre de l'équipe) ou des notifications activées depuis moins de 30 jours.
-- Nouvelle commande chez un commerce non joignable (appli, commande saisie, repas planifié, commande groupée) : l'équipe reçoit tout de suite l'alarme « Commerce à appeler » avec le numéro et la raison (« n'a pas d'accès » ou « écran fermé depuis 2 h »). Un commerce qui a un accès reçoit en même temps le SMS « ouvrez votre espace commerce ».
-- Une seule alarme par commande : une commande déjà signalée à son arrivée ne sonne plus une 2e fois à 3 min. Plus de SMS « ouvrez votre espace » vers un commerce sans accès.
-- Admin : bandeau du nombre de restaurants sans accès sur la page Restaurants ; pastilles « Sans accès : à appeler », « Écran fermé : à appeler » et « Notifications non activées » sur les pages Restaurants, Boutiques et Partenaires. Calculé dans la lecture de la liste existante, sans 2e lecture des commerces.
-- Base : colonne `Restaurant.lastSeenAt` (migration additive `0130_restaurant_vu.sql`).
-- Tests sur une vraie base : `src/restaurantReach.test.ts`.
+- Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.
+- Maintenant : le dictionnaire est un fichier à part (environ 134 Ko compressés), téléchargé seulement par les visiteurs qui ont choisi l'anglais, puis gardé en cache par le navigateur. Il n'est jamais dans le HTML ni renvoyé à chaque rafraîchissement (suivi d'une commande : chaque minute).
+- Page ouverte en anglais : le HTML arrive déjà en anglais, le navigateur attend le dictionnaire avant de prendre la main (pas de passage par le français).
+- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'espace restaurant de 254 Ko à 121 Ko. Plus rapide en 3G à Lomé, moins de données consommées.
+- Passer de FR à EN, sans rechargement : le dictionnaire est chargé avant le changement de langue, aucun texte ne reste en français (y compris les textes calculés une fois, comme les titres des rangées de l'accueil). Test : `e2e/tests/i18n.spec.ts`.
+- Carte ouverte au scan d'un QR code de table (/t/…) : la table n'est plus lue deux fois par l'API (titre et carte), une seule lecture partagée.
+
+### Appli livreur et admin : réponses de l'API plus rapides
+
+- Temps avant ce changement (page Performance) : l'écran d'accueil du livreur (`GET /api/livreur/current`, appelé toutes les 10 s) répondait en 525 ms en moyenne, et les compteurs du menu de l'admin (`GET /api/admin/nav`) en 304 ms. Le temps après sera mesuré une fois en ligne.
+- Cause : plusieurs étapes de lecture faites l'une après l'autre (quatre pour le livreur, six pour l'admin). Les lectures sont maintenant lancées en parallèle ; chacune reste une requête à la base.
+- Fil des notifications de l'admin (`GET /api/admin/notifications`, 191 ms avant) : il écrivait dans la base à chaque lecture. Il lit maintenant réglages et fil en parallèle, sans écriture ; les non-lues sont comptées juste après.
+- Livreur : une proposition déjà hors délai n'est jamais montrée, même pendant son retrait.
+- Nouveau test sur une vraie base : `src/driverCurrent.test.ts`.
 
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.
 - Le manifeste client est maintenant une route déclarée dans le cadre du site. Chaque espace (restaurant, livreur, marchand, admin mobile) donne de nouveau le sien.
 - Sur iPhone, une icône déjà posée garde l'ancienne adresse : il faut la supprimer et la poser de nouveau.
+
+### Liens morts et pages qui plantent : une explication et une suite
+
+- Avant : page blanche en anglais (« This page could not be found. »), sans bouton. Journal des erreurs en ligne : 5 plantages sur une page restaurant le 9 décembre, 7 sur le suivi d'une commande le 18 décembre 2026.
+- Page introuvable en français ou en anglais, selon le cas : commerce introuvable (lien ancien ou mal recopié), commande introuvable (le suivi demande le code et le téléphone), QR code de table retiré, tablette d'avis plus reliée, lien de prospection périmé, autre lien. Sur une borne, une tablette d'avis ou un lien de prospection, aucun lien vers le reste du site ; dans un espace (admin, restaurant, livreur, marchand, écran du bureau), retour à cet espace.
+- Page qui plante : « Réessayer » recharge la page, et le plantage part à l'écran technique avec son « digest » (seule trace d'une erreur du serveur en ligne).
+- Lecture de l'API coupée ou en 502/503/504 : refaite une fois avant d'afficher une erreur. Une 500 n'est pas refaite, pour ne pas doubler la charge pendant une panne.
+- Suivi d'une commande, validation d'une commande (lien, QR de table) et envoi de colis : la page s'affiche même si les réglages (aide, délai d'annulation, mobile money) ne répondent pas ; l'échec est noté dans les journaux.
+- Nouveau test sans navigateur : `e2e/tests/pages-erreur-logique.spec.ts` (textes selon l'adresse, réessai).
 
 ### Restaurants : zones de tables et plats sur place
 
@@ -48,6 +64,14 @@
 - Mobile money refusé à la caisse (client et admin) quand aucun fournisseur de paiement n'est configuré, même si le réglage est ouvert.
 - Commande facturée à une entreprise et clôturée par l'équipe : le livreur n'a plus à remettre des espèces qu'il n'a pas reçues (0 F encaissé à la clôture).
 
+### Contrôles automatiques : tests de l'API avant chaque merge, workflows en lecture seule
+
+- Nouveau contrôle « API (types et tests) » sur chaque PR et chaque merge (backend.yml) : vérification des types et plus de 1 100 tests. À rendre obligatoire dans les réglages de la branche (DEPLOIEMENT.md, « Contrôles avant merge »). Le site vérifie aussi ses types avant de se construire.
+- Carte du Togo : une PR qui touche carte.yml vérifie la découpe mais ne remplace plus la carte en ligne. Outil pmtiles figé (1.31.2) et vérifié par sa somme SHA-256.
+- Release : les 7 APK (dont marchand, borne et avis) sont signés en version release, avec la clé du Play Store. Le Play Store construit aussi marchand, borne et avis.
+- Tous les workflows ont des droits limités (lecture seule ; écriture seulement pour le job qui publie). Semgrep et Gitleaks figés et vérifiés. Audit npm étendu à borne et avis.
+- Migration additive 0130 : index sur CashCollection.driverId, RestaurantSettlement.restaurantId, OrderItem.menuItemId, DriverIssue.driverId. schema.prisma aligné sur la base (index de 0071, zone des tables, valeurs par défaut des tarifs), avec un test qui bloque tout nouvel écart. Aucune donnée touchée.
+
 ### Robot WhatsApp : repas envoyés vers l'appli
 
 - Plus de commande de repas sur WhatsApp (décision de Rachade, 13 déc. 2026). Le bouton « Un repas » disparaît de l'accueil. À « repas », « menu » ou « commander », le robot donne le lien de l'appli, sans alerte à l'équipe.
@@ -61,6 +85,15 @@
 - Rapport du live du vendeur : paniers sans numéro (bouton « Copier le message » avec le code), intéressés sans panier, lien vers le profil TikTok, bouton « Contacté ». Zedeka ne voit pas cette liste ; si un acheteur écrit à Zedeka, Zedeka répond.
 - Lecture des commentaires en arrière-plan : la tâche planifiée (chaque minute) lit les lives ouverts, même onglet fermé (`syncOpenLives`). Un curseur partagé évite les paniers en double.
 - Migration additive `0120_interesses_du_live.sql` (`contactedAt`, `contactedBy` sur `LiveCart` et `LiveComment`).
+
+### Parc mobile (MDM) : revue de sécurité, décembre 2026
+
+- Effacement complet refusé par le serveur sur un téléphone personnel. Propriété limitée à « entreprise » ou « personnel », chaque changement inscrit au journal d'audit.
+- Jeton d'enrôlement consommé en une seule opération (deux enrôlements simultanés ne passent plus). Jeton réseau comparé en temps constant, « % » et « _ » sans effet dans l'identifiant Wi-Fi.
+- Routes MDM Apple coupées tant qu'elles n'authentifient pas l'appareil (APPLE_MDM_ENABLED). Erreur SQL corrigée : un CheckOut Apple pouvait retirer un appareil Android.
+- Installation d'applis : URL en https et empreinte SHA-256 obligatoires ; l'agent vérifie l'empreinte et le nom du paquet avant d'installer. Migration additive mdm 0003 (apps.sha256).
+- Agent Android : plus aucune version release signée avec la clé de test publique ; la CI publie la version release (refus d'un APK de débogage) ; débogage USB bloqué sur les téléphones d'entreprise.
+- À faire par un humain : créer la clé de production, poser les secrets GitHub ZEDEKA_MDM_*, remplacer mdm/public/agent-mdm.apk et AGENT_APK_CHECKSUM, réenrôler le téléphone (mobile/agent-mdm/README.md, « Clé de production »).
 
 ### Vente en live pour les marchands de colis
 
@@ -79,6 +112,16 @@
 - Rapport de fin de live : nouvelle liste « acheteurs probables sans panier » (achats non reconnus, questions, numéros).
 - Si le compte n'est pas encore en direct ou si la connexion coupe : nouvel essai toutes les 30 secondes.
 - Migration additive `0118_lecture_du_live.sql` (colonnes du live et du panier, table `LiveComment`).
+
+### Commerces qui ne verront pas la commande : signalés et à appeler
+
+- Constat en ligne du 24 décembre 2026 : 13 restaurants actifs sur 18 et 10 boutiques actives sur 11 n'ont ni mot de passe, ni PIN, ni équipe. Et les 3 seules commandes annulées (18, 18 et 20 décembre) l'ont été chez des restaurants qui AVAIENT un accès : personne ne regardait l'écran.
+- « Joignable » ne veut plus dire « a des identifiants » : il faut un accès, et un écran vu depuis moins de 10 min (heure du dernier pouls, notée au plus une fois par minute, ou connexion d'un membre de l'équipe) ou des notifications activées depuis moins de 30 jours.
+- Nouvelle commande chez un commerce non joignable (appli, commande saisie, repas planifié, commande groupée) : l'équipe reçoit tout de suite l'alarme « Commerce à appeler » avec le numéro et la raison (« n'a pas d'accès » ou « écran fermé depuis 2 h »). Un commerce qui a un accès reçoit en même temps le SMS « ouvrez votre espace commerce ».
+- Une seule alarme par commande : une commande déjà signalée à son arrivée ne sonne plus une 2e fois à 3 min. Plus de SMS « ouvrez votre espace » vers un commerce sans accès.
+- Admin : bandeau du nombre de restaurants sans accès sur la page Restaurants ; pastilles « Sans accès : à appeler », « Écran fermé : à appeler » et « Notifications non activées » sur les pages Restaurants, Boutiques et Partenaires. Calculé dans la lecture de la liste existante, sans 2e lecture des commerces.
+- Base : colonne `Restaurant.lastSeenAt` (migration additive `0130_restaurant_vu.sql`).
+- Tests sur une vraie base : `src/restaurantReach.test.ts`.
 
 ### Vente en live (module en option, étape 1)
 

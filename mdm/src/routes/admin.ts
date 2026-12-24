@@ -4,6 +4,7 @@ import type { AppEnv } from "../env";
 import { requireAdmin, requireUser } from "../lib/auth";
 import { randomToken, sha256 } from "../lib/crypto";
 import { createCommand, evaluateCompliance, runRetention } from "../lib/services";
+import { checkInstallParams, isOwnership } from "../lib/security";
 import { agoIso, audit, clientIp, HttpError, nowIso } from "../lib/util";
 
 export const adminRoutes = new Hono<AppEnv>();
@@ -74,11 +75,14 @@ adminRoutes.get("/apps", async (c) => {
 adminRoutes.post("/apps", async (c) => {
   const b = await c.req.json<any>();
   if (!b.name || !b.identifier || !["android", "ios"].includes(b.platform)) throw new HttpError(422, "Nom, identifiant et plateforme requis");
+  // APK interne : https et empreinte SHA-256 obligatoires (l'agent la vérifie avant d'installer).
+  const chk = checkInstallParams({ identifier: b.identifier, download_url: b.download_url, sha256: b.sha256 });
+  if ("error" in chk) throw new HttpError(422, chk.error);
   const row = await c.env.DB.prepare(
-    `INSERT INTO apps (name, identifier, platform, version, category, source, download_url, mandatory, blocked)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-  ).bind(b.name, b.identifier, b.platform, b.version ?? null, b.category ?? null, b.source ?? "store",
-    b.download_url ?? null, b.mandatory ? 1 : 0, b.blocked ? 1 : 0).first<{ id: number }>()
+    `INSERT INTO apps (name, identifier, platform, version, category, source, download_url, sha256, mandatory, blocked)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+  ).bind(b.name, chk.params.identifier, b.platform, b.version ?? null, b.category ?? null, b.source ?? "store",
+    chk.params.download_url ?? null, chk.params.sha256 ?? null, b.mandatory ? 1 : 0, b.blocked ? 1 : 0).first<{ id: number }>()
     .catch(() => { throw new HttpError(409, "Application déjà au catalogue"); });
   await audit(c.env, c.get("user").email, "ajout_application", b.identifier, "", clientIp(c));
   return c.json({ id: row!.id }, 201);
@@ -86,8 +90,17 @@ adminRoutes.post("/apps", async (c) => {
 
 adminRoutes.patch("/apps/:id", async (c) => {
   const b = await c.req.json<any>();
-  const fields = ["name", "version", "category", "download_url", "mandatory", "blocked"].filter((f) => b[f] !== undefined);
+  const fields = ["name", "version", "category", "download_url", "sha256", "mandatory", "blocked"].filter((f) => b[f] !== undefined);
   if (!fields.length) return c.json({ ok: true });
+  if (b.download_url !== undefined || b.sha256 !== undefined) {
+    const app = await c.env.DB.prepare("SELECT identifier, download_url, sha256 FROM apps WHERE id = ?").bind(c.req.param("id")).first<any>();
+    if (!app) throw new HttpError(404, "Application introuvable");
+    const chk = checkInstallParams({ identifier: app.identifier, download_url: b.download_url !== undefined ? b.download_url : app.download_url,
+      sha256: b.sha256 !== undefined ? b.sha256 : app.sha256 });
+    if ("error" in chk) throw new HttpError(422, chk.error);
+    if (b.download_url !== undefined) b.download_url = chk.params.download_url ?? null;
+    if (b.sha256 !== undefined) b.sha256 = chk.params.sha256 ?? null;
+  }
   await c.env.DB.prepare(`UPDATE apps SET ${fields.map((f) => `${f} = ?`).join(", ")} WHERE id = ?`)
     .bind(...fields.map((f) => (typeof b[f] === "boolean" ? (b[f] ? 1 : 0) : b[f])), c.req.param("id")).run();
   await audit(c.env, c.get("user").email, "modification_application", c.req.param("id"), JSON.stringify(b), clientIp(c));
@@ -110,9 +123,14 @@ adminRoutes.post("/apps/:id/deploy", async (c) => {
   ).bind(app.platform).all<any>();
   const targets = device_ids?.length ? devices.filter((d) => device_ids.includes(d.id)) : devices;
   const type = action === "remove" ? "remove_app" : "install_app";
+  const params = { identifier: app.identifier, name: app.name, version: app.version, download_url: app.download_url, sha256: app.sha256, source: app.source };
+  // Vérifié avant la boucle : une application sans empreinte n'envoie aucune commande plutôt qu'une partie.
+  if (type === "install_app" && app.platform === "android") {
+    const chk = checkInstallParams(params);
+    if ("error" in chk) throw new HttpError(422, chk.error);
+  }
   for (const d of targets)
-    await createCommand(c.env, c.get("user").email, d, type,
-      { identifier: app.identifier, name: app.name, version: app.version, download_url: app.download_url, source: app.source }, "", clientIp(c));
+    await createCommand(c.env, c.get("user").email, d, type, params, "", clientIp(c));
   return c.json({ commands: targets.length }, 202);
 });
 
@@ -153,6 +171,8 @@ adminRoutes.put("/policies/:type", async (c) => {
 // ------------------------------------------------------------------ enrôlement
 adminRoutes.post("/enrollment/tokens", async (c) => {
   const b = await c.req.json<{ owner_email?: string; platform?: string; ownership?: string; max_uses?: number; days?: number; label?: string }>();
+  if (b.ownership !== undefined && !isOwnership(b.ownership)) throw new HttpError(422, "Propriété invalide : entreprise ou personnel");
+  if (b.platform !== undefined && !["any", "android", "ios"].includes(b.platform)) throw new HttpError(422, "Plateforme invalide");
   let ownerId: number | null = null;
   if (b.owner_email) {
     const u = await c.env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(b.owner_email.toLowerCase()).first<{ id: number }>();

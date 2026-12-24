@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
-import { serverGet } from "@/lib/serverApi";
+import { serverGetOptional } from "@/lib/serverApi";
 import { loadTable } from "../loadTable";
 import TableCheckout from "./TableCheckout";
 
@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function TableCheckoutPage({ params }: Props) {
   const { token } = await params;
-  const [found, policies] = await Promise.all([loadTable(token), serverGet<{ mobileMoneyEnabled?: boolean }>("/api/policies")]);
+  const [found, policies] = await Promise.all([loadTable(token), serverGetOptional<{ mobileMoneyEnabled?: boolean }>("/api/policies")]);
   if (!found) notFound();
   return <TableCheckout restaurant={found.restaurant} table={{ number: found.table.number, token }} mobileMoney={!!policies?.mobileMoneyEnabled} />;
 }

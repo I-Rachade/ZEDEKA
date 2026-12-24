@@ -34,7 +34,8 @@ jobs:
       contents: read
       security-events: write
     container:
-      image: semgrep/semgrep
+      # Image figée par empreinte (même version que bilan-quotidien.yml) ; monter les deux ensemble.
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Analyse

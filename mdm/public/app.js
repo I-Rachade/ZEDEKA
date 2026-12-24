@@ -476,7 +476,8 @@ function appForm(app) {
       <label>Source<select name="source"><option value="store">Magasin (Play Store / App Store)</option><option value="entreprise">Application interne</option></select></label>`}
       <label>Version<input name="version" value="${esc(app?.version)}"></label>
       <label>Catégorie<input name="category" value="${esc(app?.category)}"></label>
-      <label>URL de téléchargement (apps internes)<input name="download_url" value="${esc(app?.download_url)}"></label>
+      <label>URL de téléchargement (apps internes, https)<input name="download_url" value="${esc(app?.download_url)}"></label>
+      <label>Empreinte SHA-256 de l'APK (obligatoire avec une URL)<input name="sha256" value="${esc(app?.sha256)}" placeholder="sha256sum fichier.apk"></label>
       <label class="check"><input type="checkbox" name="mandatory" ${app?.mandatory ? "checked" : ""}> Obligatoire (installée d'office)</label>
       <label class="check"><input type="checkbox" name="blocked" ${app?.blocked ? "checked" : ""}> Interdite (rend l'appareil non conforme)</label>
       <div class="actions">${app ? `<button type="button" class="btn danger" id="app-del">Supprimer</button>` : ""}<button type="button" class="btn" id="app-cancel">Annuler</button><button class="btn primary">Enregistrer</button></div>

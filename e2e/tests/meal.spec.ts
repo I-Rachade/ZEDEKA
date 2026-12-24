@@ -102,6 +102,8 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
   await test.step("le livreur accepte, récupère et livre en encaissant les espèces", async () => {
     const app = await actor({ geolocation: { latitude: restaurant.latitude, longitude: restaurant.longitude } });
     await app.goto("/livreur/connexion");
+    // Badge de next dev (en bas à gauche) : il recouvre l'onglet « Courses » de la barre du bas.
+    await app.addStyleTag({ content: "nextjs-portal{display:none!important}" });
     // Connexion comme un client : numéro et code PIN (donné par l'admin à l'ajout du livreur).
     await app.getByLabel("Numéro de téléphone").fill(driver.phone);
     await app.getByLabel("Code PIN").fill(driver.pin);
@@ -194,6 +196,8 @@ test("course attribuée d'office à un livreur salarié : bandeau jusqu'à « Vo
 
   const app = await actor({ geolocation: { latitude: restaurant.latitude, longitude: restaurant.longitude } });
   await app.goto("/livreur/connexion");
+  // Badge de next dev (en bas à gauche) : il recouvre l'onglet « Courses » de la barre du bas.
+  await app.addStyleTag({ content: "nextjs-portal{display:none!important}" });
   await app.getByLabel("Numéro de téléphone").fill(driver.phone);
   await app.getByLabel("Code PIN").fill(driver.pin);
   await app.getByRole("button", { name: "Se connecter" }).click();

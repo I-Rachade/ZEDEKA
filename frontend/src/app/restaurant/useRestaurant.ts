@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { isNetworkError, markFailed, markOk, readCache, writeCache } from "@/lib/panelCache";
-import { AuthError, restaurantFetch } from "@/lib/restaurant";
+import { AuthError, restaurantFetch, toLogin } from "@/lib/restaurant";
 
-// Charge une ressource de l'espace restaurant ; renvoie vers la connexion si la session a expiré.
+// Charge une ressource de l'espace restaurant ; session fermée : voir toLogin.
 export function useRestaurant<T>(path: string) {
   const router = useRouter();
   const [data, setData] = useState<T | null>(null);
@@ -22,7 +22,7 @@ export function useRestaurant<T>(path: string) {
       markOk();
       writeCache("restaurant", path, fresh);
     } catch (e) {
-      if (e instanceof AuthError) return router.replace("/restaurant/connexion");
+      if (e instanceof AuthError) return toLogin(router);
       // Réseau coupé : on garde ce qui est à l'écran, ou la dernière copie gardée sur l'appareil.
       if (isNetworkError(e)) {
         markFailed();
@@ -60,7 +60,7 @@ export function useRestaurantAction() {
         await fn();
         return true;
       } catch (e) {
-        if (e instanceof AuthError) router.replace("/restaurant/connexion");
+        if (e instanceof AuthError) toLogin(router);
         else setError((e as Error).message);
         return false;
       }

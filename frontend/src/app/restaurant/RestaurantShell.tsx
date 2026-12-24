@@ -2,11 +2,14 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import ConnectionBanner from "@/components/panel/ConnectionBanner";
 import Shell, { type NavGroup } from "@/components/panel/Shell";
 import { OpenSwitch, OrderAlarm, PushBanner, useWakeLock, type OpenState } from "@/components/panel/partner";
 import { restaurantClient } from "@/lib/partnerClients";
-import { getRestaurantName, getRestaurantRole, getRestaurantToken, logout, restaurantFetch, ROLE_LABEL, type Me, type RestaurantRole } from "@/lib/restaurant";
+import { AuthError, getRestaurantName, getRestaurantRole, getRestaurantToken, logout, markServing, onSessionLost, restaurantFetch, ROLE_LABEL, toLogin, type Me, type RestaurantRole } from "@/lib/restaurant";
+import { isNetworkError, markFailed, markOk } from "@/lib/panelCache";
 import { RestaurantRoleContext } from "./RestaurantRole";
+import SessionLost from "./SessionLost";
 import TableCallsAlarm from "./TableCallsAlarm";
 import { useAlarmAccept } from "./AlarmAccept";
 import { tr } from "@/lib/i18n";
@@ -23,6 +26,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   const [counts, setCounts] = useState<Counts | null>(null);
   const [name, setName] = useState("Restaurant");
   const [ready, setReady] = useState(false);
+  // Session fermée pendant que l'écran servait : écran plein qui sonne, au lieu d'une page qui a l'air normale.
+  const [lost, setLost] = useState(false);
   const lastPending = useRef<number | null>(null);
   const login = pathname === "/restaurant/connexion" || pathname === "/restaurant/mot-de-passe";
   // Mode caisse : plein écran, sans menu ; il a sa propre alerte de nouvelle commande.
@@ -67,6 +72,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     const load = () =>
       restaurantFetch<Pulse>("/pulse")
         .then((p) => {
+          markOk();
+          markServing();
           publishPulse(p);
           const c = p.counts;
           if (lastPending.current !== null && c.PENDING > lastPending.current) {
@@ -76,21 +83,40 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
           setCounts(c);
           document.title = `${c.PENDING ? `(${c.PENDING}) ` : ""}${tr("Espace commerce")} – Zedeka`;
         })
-        .catch(() => {});
+        .catch((e) => {
+          // Réseau coupé : le bandeau « Connexion perdue » s'affiche, les lectures continuent.
+          if (isNetworkError(e)) return markFailed();
+          if (!(e instanceof AuthError) || stopped) return;
+          // Plus de session : inutile de continuer à lire. Déjà en service sur cette page : on prévient fort ;
+          // page qui vient de s'ouvrir (le matin) : directement la connexion.
+          stop();
+          toLogin(router);
+        });
+    let stopped = false;
     load();
     loadStatus();
     // 5 s : l'alarme des tables et des nouvelles commandes sonne vite, même avec l'onglet en arrière-plan.
     const timer = setInterval(load, 5_000);
     const stopRefresh = onPulseRefresh(load);
     const stopLive = onRealtime(load);
+    const stopLost = onSessionLost(() => {
+      stop();
+      setLost(true);
+    });
     window.addEventListener("zedeka:orders-changed", load);
     window.addEventListener("zedeka:settings-changed", loadStatus);
-    return () => {
+    const stop = () => {
+      stopped = true;
       clearInterval(timer);
       stopRefresh();
       stopLive();
       window.removeEventListener("zedeka:orders-changed", load);
       window.removeEventListener("zedeka:settings-changed", loadStatus);
+    };
+    return () => {
+      stop();
+      stopLost();
+      setLost(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la redirection ne compte qu'à l'ouverture
   }, [login, router]);
@@ -102,9 +128,11 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   }, [cashierBlocked, router]);
 
   if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
+  if (lost) return <SessionLost />;
   if (pos)
     return (
       <>
+        <ConnectionBanner />
         {ready && (
           <div className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl">
             <PushBanner api={restaurantClient} what="nouvelle commande" />

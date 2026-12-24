@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { LiveSalePanel } from "@/components/live/LiveSalePanel";
-import { AuthError, restaurantFetch } from "@/lib/restaurant";
+import { AuthError, restaurantFetch, toLogin } from "@/lib/restaurant";
 
 // Vente en live de l'espace commerce (restaurant ou boutique) : composant commun dans components/live.
 export default function LivePage() {
@@ -11,7 +11,7 @@ export default function LivePage() {
   const onAuthError = useCallback(
     (e: unknown) => {
       if (!(e instanceof AuthError)) return false;
-      router.replace("/restaurant/connexion");
+      toLogin(router);
       return true;
     },
     [router],

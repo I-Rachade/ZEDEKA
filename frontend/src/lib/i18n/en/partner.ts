@@ -489,6 +489,9 @@ const en: Record<string, string> = {
     "Untick a dish to remove it from this area. Price difference: +500 for 500 F more, -200 for 200 F less (also on its variants).",
   "Écart de prix pour {name}": "Price difference for {name}",
   "Enregistrer la zone": "Save area",
+  "Cet écran est déconnecté": "This screen is signed out",
+  "Les nouvelles commandes ne sonnent plus ici. Reconnectez-vous pour continuer à les recevoir.": "New orders no longer ring here. Sign in again to keep receiving them.",
+  "Reconnectez-vous": "Sign in again",
 };
 
 export default en;

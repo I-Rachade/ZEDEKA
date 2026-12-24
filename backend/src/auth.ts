@@ -12,8 +12,11 @@ const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 export const CUSTOMER_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type Role = "admin" | "restaurant" | "customer" | "driver";
+// Session d'un restaurant prolongée tant que son écran reste ouvert, au plus 30 jours après la connexion.
+export const RENEWED_SESSION_MAX_MS = 30 * 24 * 60 * 60 * 1000;
 // m : membre de l'équipe d'un restaurant (caissière, manageuse) ; absent pour le gérant.
-type Claims = { r: Role; s: string; e: number; m?: string };
+// l : heure de la vraie connexion, pour un jeton prolongé (renewToken) ; absent sur le jeton de départ.
+type Claims = { r: Role; s: string; e: number; m?: string; l?: number };
 
 function sign(value: string, secret: string): string {
   return createHmac("sha256", secret).update(value).digest("base64url");
@@ -47,10 +50,24 @@ export function readToken(token: string, secret: string, now = Date.now()): Clai
   }
 }
 
-// Heure d'émission d'un jeton partenaire (durée standard), pour « se déconnecter partout ».
+// Heure de connexion d'un jeton partenaire (durée standard), pour « se déconnecter partout ». Un jeton prolongé
+// garde l'heure de sa vraie connexion : le prolonger ne le fait pas échapper à une déconnexion demandée entre-temps.
+const loginTime = (claims: Claims) => claims.l ?? claims.e - TOKEN_TTL_MS;
 export function tokenIssuedAt(req: Request, secret: string): number | null {
   const claims = readToken(bearer(req), secret);
-  return claims ? claims.e - TOKEN_TTL_MS : null;
+  return claims ? loginTime(claims) : null;
+}
+
+// Jeton neuf pour une session encore valable, passé la moitié de sa durée ; null s'il n'y a rien à prolonger (trop
+// tôt, jeton refusé, ou connexion trop ancienne). À n'appeler qu'après les contrôles du compte.
+export function renewToken(token: string, secret: string, now = Date.now()): string | null {
+  const claims = readToken(token, secret, now);
+  if (!claims || claims.e - now > TOKEN_TTL_MS / 2) return null;
+  const login = loginTime(claims);
+  const e = Math.min(now + TOKEN_TTL_MS, login + RENEWED_SESSION_MAX_MS);
+  if (e <= claims.e) return null;
+  const body = Buffer.from(JSON.stringify({ ...claims, e, l: login } satisfies Claims)).toString("base64url");
+  return `${body}.${sign(body, secret)}`;
 }
 
 // Jeton de client ou de livreur (durée longue) émis avant `validFrom` : refusé.

@@ -14,6 +14,7 @@ import { fcfa } from "@/lib/api";
 import { restaurantClient } from "@/lib/partnerClients";
 import {
   AuthError,
+  toLogin,
   hasKitchenScreen,
   logout,
   restaurantFetch,
@@ -131,7 +132,7 @@ export default function PosPage() {
       });
       setError(null);
     } catch (e) {
-      if (e instanceof AuthError) router.replace("/restaurant/connexion");
+      if (e instanceof AuthError) toLogin(router);
       else setError((e as Error).message);
     }
   }, [router]);
@@ -167,7 +168,7 @@ export default function PosPage() {
         if (status === "DELIVERED") loadSide();
         return true;
       } catch (e) {
-        if (e instanceof AuthError) router.replace("/restaurant/connexion");
+        if (e instanceof AuthError) toLogin(router);
         else setActionError((e as Error).message);
         await load();
         return false;

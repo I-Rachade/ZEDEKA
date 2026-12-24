@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### Espace restaurant : plus de déconnexion silencieuse en plein service
+
+- Vu en ligne le 19 décembre 2026 : un écran connecté à 19 h a perdu sa session à 7 h pile (durée fixe de 12 h). Il a continué d'interroger l'API pendant trois heures, refusé à chaque fois. L'écran avait l'air normal, mais ne sonnait plus.
+- La session se prolonge maintenant toute seule tant que l'écran reste ouvert, 30 jours au plus après la connexion. Écran fermé plus de 12 h : il faut toujours se reconnecter.
+- « Se déconnecter partout », mot de passe changé et compte désactivé ferment toujours la session tout de suite, même prolongée.
+- Session fermée pendant le service : écran rouge « Cet écran est déconnecté », sonnerie pendant 2 minutes au plus, bouton « Se reconnecter ».
+- Coupure Internet : le bandeau « Connexion perdue » s'affiche dès la première lecture ratée, aussi en mode caisse.
+- Tests : `src/sessionRenewal.test.ts`, `e2e/tests/restaurant-session.spec.ts`.
+
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.

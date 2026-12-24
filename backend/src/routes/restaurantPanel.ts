@@ -10,7 +10,7 @@ import { formatFcfa } from "../pricing.js";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
-import { issueToken, requireRestaurant, tokenIssuedAt } from "../auth.js";
+import { bearer, issueToken, renewToken, requireRestaurant, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { restaurantPromoCost } from "./adminFinance.js";
 import { afterCancelled, canRestaurantMove, owedSubtotal, SETTLED_BY_STATEMENT, STATUSES, statusUpdate, stepView } from "../orderFlow.js";
@@ -228,6 +228,13 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     // Le gérant : « se déconnecter partout » et son mot de passe ; un membre : son propre compte (restaurantActorGuard).
     (req, res, next) => (res.locals.restaurantMemberId ? next() : ownerSessions(req, res, next)),
     restaurantActorGuard(prisma, (req) => tokenIssuedAt(req, config.secret)),
+    // Écran resté ouvert : la session se prolonge toute seule. Avant, elle se fermait 12 h après la connexion, en plein
+    // service, et la tablette ne sonnait plus. Écran fermé plus de 12 h : il faut toujours se reconnecter.
+    (req, res, next) => {
+      const fresh = renewToken(bearer(req), config.secret);
+      if (fresh) res.set("X-Session-Token", fresh);
+      next();
+    },
   );
   // Solde du commerce et bouton « Retirer » (PORTEFEUILLE.md §8, §10) : gérant seulement.
   router.use(proWalletRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }, restaurantWalletAccess(prisma)));

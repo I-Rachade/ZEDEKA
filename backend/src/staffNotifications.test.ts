@@ -61,12 +61,15 @@ describe("fil des notifications dans l'admin", () => {
   function setup() {
     const queries: { where: { category: { in: string[] } } }[] = [];
     const saved: unknown[] = [];
+    const prefs = { subject: "m1", muted: '["DRIVERS","FINANCE"]', seenAt: new Date("2026-11-01T10:00:00Z") };
     const prisma = {
       teamMember: { findUnique: async () => ({ id: "m1", name: "Koffi", role: "DISPATCHER", active: true }) },
       staffNotificationPrefs: {
+        // Fil lu sans écriture : les réglages déjà là sont lus, pas réécrits.
+        findUnique: async () => prefs,
         upsert: async (q: { create: unknown; update: unknown }) => {
           saved.push(q.update);
-          return { subject: "m1", muted: '["DRIVERS","FINANCE"]', seenAt: new Date("2026-11-01T10:00:00Z") };
+          return prefs;
         },
       },
       staffNotification: {
@@ -76,16 +79,26 @@ describe("fil des notifications dans l'admin", () => {
     } as unknown as PrismaClient;
     const app = createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", ...STRONG });
     const auth = { Authorization: `Bearer ${issueToken(STRONG.adminSecret, Date.now(), "admin", "m1")}` };
-    return { app, auth, queries, saved };
+    return { app, auth, queries, saved, prisma };
   }
 
   it("ne montre au dispatcheur que ses catégories", async () => {
-    const { app, auth, queries } = setup();
+    const { app, auth, queries, saved } = setup();
     const res = await request(app).get("/api/admin/notifications?category=FINANCE").set(auth);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ unread: 3, categories: ["ORDERS", "RESTAURANTS", "DRIVERS"], muted: ["DRIVERS"] });
     // Catégorie interdite demandée : on retombe sur celles du rôle.
     expect(queries[0].where.category.in).toEqual(["ORDERS", "RESTAURANTS", "DRIVERS"]);
+    // Lecture du fil : aucune écriture des réglages.
+    expect(saved).toEqual([]);
+  });
+
+  it("crée les réglages au tout premier passage du membre", async () => {
+    const { app, auth, prisma, saved } = setup();
+    (prisma.staffNotificationPrefs as unknown as { findUnique: () => Promise<null> }).findUnique = async () => null;
+    const res = await request(app).get("/api/admin/notifications").set(auth);
+    expect(res.status).toBe(200);
+    expect(saved).toEqual([{}]);
   });
 
   it("enregistre les catégories coupées (seulement celles du rôle) et la lecture", async () => {

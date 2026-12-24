@@ -2,13 +2,14 @@
 
 ## 2.0.0 (en cours)
 
-### Contrôles automatiques : tests de l'API avant chaque merge, workflows en lecture seule
+### Site et appli client deux fois plus légers à l'ouverture
 
-- Nouveau contrôle « API (types et tests) » sur chaque PR et chaque merge (backend.yml) : vérification des types et plus de 1 100 tests. À rendre obligatoire dans les réglages de la branche (DEPLOIEMENT.md, « Contrôles avant merge »). Le site vérifie aussi ses types avant de se construire.
-- Carte du Togo : une PR qui touche carte.yml vérifie la découpe mais ne remplace plus la carte en ligne. Outil pmtiles figé (1.31.2) et vérifié par sa somme SHA-256.
-- Release : les 7 APK (dont marchand, borne et avis) sont signés en version release, avec la clé du Play Store. Le Play Store construit aussi marchand, borne et avis.
-- Tous les workflows ont des droits limités (lecture seule ; écriture seulement pour le job qui publie). Semgrep et Gitleaks figés et vérifiés. Audit npm étendu à borne et avis.
-- Migration additive 0130 : index sur CashCollection.driverId, RestaurantSettlement.restaurantId, OrderItem.menuItemId, DriverIssue.driverId. schema.prisma aligné sur la base (index de 0071, zone des tables, valeurs par défaut des tarifs), avec un test qui bloque tout nouvel écart. Aucune donnée touchée.
+- Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.
+- Maintenant : le dictionnaire est un fichier à part (environ 134 Ko compressés), téléchargé seulement par les visiteurs qui ont choisi l'anglais, puis gardé en cache par le navigateur. Il n'est jamais dans le HTML ni renvoyé à chaque rafraîchissement (suivi d'une commande : chaque minute).
+- Page ouverte en anglais : le HTML arrive déjà en anglais, le navigateur attend le dictionnaire avant de prendre la main (pas de passage par le français).
+- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'espace restaurant de 254 Ko à 121 Ko. Plus rapide en 3G à Lomé, moins de données consommées.
+- Passer de FR à EN, sans rechargement : le dictionnaire est chargé avant le changement de langue, aucun texte ne reste en français (y compris les textes calculés une fois, comme les titres des rangées de l'accueil). Test : `e2e/tests/i18n.spec.ts`.
+- Carte ouverte au scan d'un QR code de table (/t/…) : la table n'est plus lue deux fois par l'API (titre et carte), une seule lecture partagée.
 
 ### Appli livreur et admin : réponses de l'API plus rapides
 
@@ -53,6 +54,14 @@
 - Mobile money : une commande livrée n'est plus marquée « payée » sans paiement confirmé par le fournisseur. Pas confirmé à la remise : le livreur encaisse en espèces, et la commande passe en espèces.
 - Mobile money refusé à la caisse (client et admin) quand aucun fournisseur de paiement n'est configuré, même si le réglage est ouvert.
 - Commande facturée à une entreprise et clôturée par l'équipe : le livreur n'a plus à remettre des espèces qu'il n'a pas reçues (0 F encaissé à la clôture).
+
+### Contrôles automatiques : tests de l'API avant chaque merge, workflows en lecture seule
+
+- Nouveau contrôle « API (types et tests) » sur chaque PR et chaque merge (backend.yml) : vérification des types et plus de 1 100 tests. À rendre obligatoire dans les réglages de la branche (DEPLOIEMENT.md, « Contrôles avant merge »). Le site vérifie aussi ses types avant de se construire.
+- Carte du Togo : une PR qui touche carte.yml vérifie la découpe mais ne remplace plus la carte en ligne. Outil pmtiles figé (1.31.2) et vérifié par sa somme SHA-256.
+- Release : les 7 APK (dont marchand, borne et avis) sont signés en version release, avec la clé du Play Store. Le Play Store construit aussi marchand, borne et avis.
+- Tous les workflows ont des droits limités (lecture seule ; écriture seulement pour le job qui publie). Semgrep et Gitleaks figés et vérifiés. Audit npm étendu à borne et avis.
+- Migration additive 0130 : index sur CashCollection.driverId, RestaurantSettlement.restaurantId, OrderItem.menuItemId, DriverIssue.driverId. schema.prisma aligné sur la base (index de 0071, zone des tables, valeurs par défaut des tarifs), avec un test qui bloque tout nouvel écart. Aucune donnée touchée.
 
 ### Robot WhatsApp : repas envoyés vers l'appli
 

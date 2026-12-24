@@ -10,24 +10,29 @@ import { useT } from "@/lib/i18n/client";
 
 type Target = { href: string; label: string };
 
+const SPACES = ["admin", "restaurant", "livreur", "marchand"];
+// Premier morceau de l'adresse : « /r/chez-ama » donne « r ».
+const sectionOf = (path: string) => path.split("/")[1] ?? "";
+
 // Accueil de l'espace où se trouve la personne : un livreur ne retombe pas sur l'accueil client.
 function homeOf(path: string, t: T): Target | null {
   // Borne de commande et tablette d'avis, posées dans un restaurant : le client ne doit pas en sortir.
-  if (/^\/(borne|avis)(\/|$)/.test(path)) return null;
-  const space = path.match(/^\/(admin|restaurant|livreur|marchand)(\/|$)/)?.[1];
-  return space ? { href: `/${space}`, label: t("Retour à mon espace") } : { href: "/app", label: t("Voir les restaurants") };
+  const space = sectionOf(path);
+  if (space === "borne" || space === "avis") return null;
+  return SPACES.includes(space) ? { href: `/${space}`, label: t("Retour à mon espace") } : { href: "/app", label: t("Voir les restaurants") };
 }
 
 function missing(path: string, t: T): { title: string; text: string; more?: Target } {
-  if (/^\/(t|borne|avis)\//.test(path))
+  const section = sectionOf(path);
+  if (section === "t" || section === "borne" || section === "avis")
     return { title: t("Ce QR code n'est plus valable"), text: t("Demandez à l'équipe du restaurant : elle prendra votre commande ou vous donnera le bon QR code.") };
-  if (/^\/commande\//.test(path))
+  if (section === "commande")
     return {
       title: t("Commande introuvable"),
       text: t("Vérifiez le code reçu (ex. ZD-K7MQ-3XPA), ou cherchez avec votre numéro de téléphone."),
       more: { href: "/suivi", label: t("Suivre une commande") },
     };
-  if (/^\/r\//.test(path)) return { title: t("Ce commerce n'est plus sur Zedeka"), text: t("Le lien est peut-être ancien. D'autres restaurants livrent près de vous.") };
+  if (section === "r") return { title: t("Ce commerce n'est plus sur Zedeka"), text: t("Le lien est peut-être ancien. D'autres restaurants livrent près de vous.") };
   return { title: t("Cette page n'existe pas"), text: t("Le lien est peut-être ancien ou mal recopié.") };
 }
 

@@ -2,13 +2,14 @@
 
 ## 2.0.0 (en cours)
 
-### Suivi d'une commande : plus d'erreur React ; livreur : bandeau juste, sonnerie, étapes hors ligne jamais perdues
+### Site et appli client deux fois plus légers à l'ouverture
 
-- L'heure d'arrivée était écrite « 09:15 PM » par le serveur et « 21:15 » par le téléphone : React refaisait toute la page, avec une erreur dans le journal. Heure et date dans la langue de la page, à l'heure de Lomé (aussi pour la fin d'une offre).
-- L'heure d'arrivée prévue ne saute plus d'une minute avant le départ du livreur. L'horloge du suivi garde l'écart entre l'heure du serveur et celle du téléphone (souvent fausse) au lieu de repasser à l'heure du téléphone après une seconde.
-- Livreur : le téléphone ne devine plus quelle course est « attribuée par le dispatch ». GET /livreur/current renvoie `forced` pour chaque course en cours : vrai seulement pour une course attribuée d'office à un salarié (affectation créée déjà acceptée, à la même heure), faux pour une course acceptée par le livreur et pour un retrait réservé à l'avance qui commence. Le bandeau ne revient donc plus si la réponse à « Accepter » se perd, ni au retour sur l'accueil : il est effacé pour de bon dès que la course est ouverte, ou si la répartition la retire.
-- Course attribuée d'office : la sonnerie retentit (comme pour une proposition) jusqu'à « Voir » ou la fermeture du bandeau ; avant, une seule vibration.
-- Étapes validées sans réseau (récupérée, livrée, espèces reçues) : la file n'est plus effacée quand la session expire (401). Chaque étape garde le numéro du livreur qui l'a validée et repart quand ce livreur se reconnecte ; l'écran de connexion affiche « N étape(s) en attente, reconnectez-vous pour les envoyer ». Une étape envoyée pendant une session expirée, un serveur indisponible (5xx) ou trop de demandes (429) est mise en file au lieu d'être perdue, avec un nouvel essai toutes les 30 s. Le serveur ignore une étape déjà enregistrée : un renvoi n'encaisse pas deux fois (test ajouté).
+- Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.
+- Maintenant : le dictionnaire est un fichier à part (environ 134 Ko compressés), téléchargé seulement par les visiteurs qui ont choisi l'anglais, puis gardé en cache par le navigateur. Il n'est jamais dans le HTML ni renvoyé à chaque rafraîchissement (suivi d'une commande : chaque minute).
+- Page ouverte en anglais : le HTML arrive déjà en anglais, le navigateur attend le dictionnaire avant de prendre la main (pas de passage par le français).
+- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'espace restaurant de 254 Ko à 121 Ko. Plus rapide en 3G à Lomé, moins de données consommées.
+- Passer de FR à EN, sans rechargement : le dictionnaire est chargé avant le changement de langue, aucun texte ne reste en français (y compris les textes calculés une fois, comme les titres des rangées de l'accueil). Test : `e2e/tests/i18n.spec.ts`.
+- Carte ouverte au scan d'un QR code de table (/t/…) : la table n'est plus lue deux fois par l'API (titre et carte), une seule lecture partagée.
 
 ### Appli livreur et admin : réponses de l'API plus rapides
 
@@ -39,6 +40,14 @@
 - Réglages > « Inscription des livreurs indépendants » : engins acceptés et pièces à présenter au bureau, par engin.
 - Le candidat voit les pièces à apporter. L'équipe les vérifie au bureau et valide dans Livreurs. Les candidatures Zed restent dans Zed.
 - Migration additive 0127 (Settings.driverSignupRules, Driver.signupDocuments).
+
+### Suivi d'une commande : plus d'erreur React ; livreur : bandeau juste, sonnerie, étapes hors ligne jamais perdues
+
+- L'heure d'arrivée était écrite « 09:15 PM » par le serveur et « 21:15 » par le téléphone : React refaisait toute la page, avec une erreur dans le journal. Heure et date dans la langue de la page, à l'heure de Lomé (aussi pour la fin d'une offre).
+- L'heure d'arrivée prévue ne saute plus d'une minute avant le départ du livreur. L'horloge du suivi garde l'écart entre l'heure du serveur et celle du téléphone (souvent fausse) au lieu de repasser à l'heure du téléphone après une seconde.
+- Livreur : le téléphone ne devine plus quelle course est « attribuée par le dispatch ». GET /livreur/current renvoie `forced` pour chaque course en cours : vrai seulement pour une course attribuée d'office à un salarié (affectation créée déjà acceptée, à la même heure), faux pour une course acceptée par le livreur et pour un retrait réservé à l'avance qui commence. Le bandeau ne revient donc plus si la réponse à « Accepter » se perd, ni au retour sur l'accueil : il est effacé pour de bon dès que la course est ouverte, ou si la répartition la retire.
+- Course attribuée d'office : la sonnerie retentit (comme pour une proposition) jusqu'à « Voir » ou la fermeture du bandeau ; avant, une seule vibration.
+- Étapes validées sans réseau (récupérée, livrée, espèces reçues) : la file n'est plus effacée quand la session expire (401). Chaque étape garde le numéro du livreur qui l'a validée et repart quand ce livreur se reconnecte ; l'écran de connexion affiche « N étape(s) en attente, reconnectez-vous pour les envoyer ». Une étape envoyée pendant une session expirée, un serveur indisponible (5xx) ou trop de demandes (429) est mise en file au lieu d'être perdue, avec un nouvel essai toutes les 30 s. Le serveur ignore une étape déjà enregistrée : un renvoi n'encaisse pas deux fois (test ajouté).
 
 ### Audit approfondi du 15 décembre 2026 : toutes les fautes corrigées
 

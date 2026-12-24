@@ -17,12 +17,22 @@ async function apiFetch(path: string): Promise<Response> {
   // de wrangler, qui peut encore désigner une instance arrêtée (tests de bout en bout, e2e/).
   const local = process.env.NODE_ENV === "development" && !!process.env.API_ORIGIN;
   if (env.API && !local) return env.API.fetch(new Request(`https://zedeka.poinderecharge.com${path}`, { headers }));
-  return fetch(`${LOCAL_API}${path}`, { cache: "no-store", headers });
+  // « signal » : sinon React rend la même réponse à une lecture refaite pendant le même rendu.
+  return fetch(`${LOCAL_API}${path}`, { cache: "no-store", headers, signal: new AbortController().signal });
+}
+
+// Une lecture qui échoue (coupure, erreur 5xx) est refaite une fois : une panne d'un instant ne montre plus de page d'erreur.
+const RETRY_AFTER_MS = 250;
+async function read(path: string): Promise<Response> {
+  const first = await apiFetch(path).catch(() => null);
+  if (first && first.status < 500) return first;
+  await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+  return apiFetch(path);
 }
 
 // Renvoie null si la ressource n'existe pas (404).
 export async function serverGet<T>(path: string): Promise<T | null> {
-  const res = await apiFetch(path);
+  const res = await read(path);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`API ${res.status} sur ${path}`);
   return res.json() as Promise<T>;

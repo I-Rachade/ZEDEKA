@@ -431,6 +431,18 @@ const en: Record<string, string> = {
   "{n} plat(s)": "{n} dish(es)",
   "Replier {name}": "Collapse {name}",
   "Tout voir : {name}": "See all: {name}",
+  "Retour à mon espace": "Back to my workspace",
+  "Voir les restaurants": "See restaurants",
+  "Ce QR code n'est plus valable": "This QR code is no longer valid",
+  "Demandez à l'équipe du restaurant : elle prendra votre commande ou vous donnera le bon QR code.": "Ask the restaurant staff: they will take your order or give you the right QR code.",
+  "Commande introuvable": "Order not found",
+  "Vérifiez le code reçu (ex. ZD-K7MQ-3XPA), ou cherchez avec votre numéro de téléphone.": "Check the code you received (e.g. ZD-K7MQ-3XPA), or search with your phone number.",
+  "Ce commerce n'est plus sur Zedeka": "This business is no longer on Zedeka",
+  "Le lien est peut-être ancien. D'autres restaurants livrent près de vous.": "The link may be old. Other restaurants deliver near you.",
+  "Cette page n'existe pas": "This page does not exist",
+  "Le lien est peut-être ancien ou mal recopié.": "The link may be old or mistyped.",
+  "La page n'a pas pu s'afficher": "This page could not be displayed",
+  "Le problème vient de nous ou du réseau, pas de vous. Réessayez dans un instant.": "The problem is on our side or with the network, not with you. Try again in a moment.",
 };
 
 export default en;

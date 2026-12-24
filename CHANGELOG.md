@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Liens morts et pages qui plantent : une explication et une suite
+
+- Avant : page blanche en anglais (« This page could not be found. »), sans bouton. Journal des erreurs en ligne : 5 plantages sur une page restaurant le 9 décembre, 7 sur le suivi d'une commande le 18 décembre 2026.
+- Page introuvable en français ou en anglais, selon le cas : restaurant retiré, commande introuvable, QR code de table retiré, autre lien. Sur une borne ou une tablette d'avis, aucun lien vers le reste du site.
+- Page qui plante : « Réessayer » recharge la page, et le plantage part à l'écran technique.
+- Lecture de l'API qui échoue (coupure, erreur 5xx) : refaite une fois avant d'afficher une erreur.
+- Suivi d'une commande : il s'affiche même si les réglages (aide, délai d'annulation) ne répondent pas.
+
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.

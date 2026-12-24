@@ -123,7 +123,8 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const { code } = await params;
   const [order, policies] = await Promise.all([
     serverGet<OrderSummary>(`/api/orders/${encodeURIComponent(code)}`),
-    serverGet<{ whatsapp: string; freeCancellationMinutes?: number }>("/api/policies"),
+    // Secondaire (bouton d'aide, délai d'annulation) : sans ces réglages, le suivi s'affiche quand même.
+    serverGet<{ whatsapp: string; freeCancellationMinutes?: number }>("/api/policies").catch(() => null),
   ]);
   if (!order) notFound();
   const t = await getT();

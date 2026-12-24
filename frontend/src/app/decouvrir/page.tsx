@@ -139,7 +139,7 @@ export default function Decouvrir() {
               <div className={s.row}><span>0 à 5 km</span><span>500 F</span></div>
               <div className={s.row}><span>6 à 10 km</span><span>1 000 F</span></div>
               <div className={s.row}><span>Plus de 10 km</span><span>1 500 F</span></div>
-              <div className={s.total}><span>Tu ne paies jamais plus de</span><span>1 500 F</span></div>
+              <div className={s.total}><span>Tu ne paies jamais plus de</span><span style={{ whiteSpace: "nowrap" }}>1 500 F</span></div>
               <small>Le prix exact s&apos;affiche dans l&apos;appli avant de valider.</small>
             </div>
           </div>

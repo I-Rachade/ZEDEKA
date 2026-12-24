@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Appli livreur et admin : réponses de l'API plus rapides
+
+- Temps avant ce changement (page Performance) : l'écran d'accueil du livreur (`GET /api/livreur/current`, appelé toutes les 10 s) répondait en 525 ms en moyenne, et les compteurs du menu de l'admin (`GET /api/admin/nav`) en 304 ms. Le temps après sera mesuré une fois en ligne.
+- Cause : plusieurs étapes de lecture faites l'une après l'autre (quatre pour le livreur, six pour l'admin). Les lectures sont maintenant lancées en parallèle ; chacune reste une requête à la base.
+- Fil des notifications de l'admin (`GET /api/admin/notifications`, 191 ms avant) : il écrivait dans la base à chaque lecture. Il lit maintenant réglages et fil en parallèle, sans écriture ; les non-lues sont comptées juste après.
+- Livreur : une proposition déjà hors délai n'est jamais montrée, même pendant son retrait.
+- Nouveau test sur une vraie base : `src/driverCurrent.test.ts`.
+
 ### iPhone : l'appli restaurant s'installe et s'ouvre bien sur l'espace restaurant
 
 - Avant : l'icône posée depuis /restaurant ouvrait l'appli client (/app). Les pages de l'espace restaurant donnaient le manifeste de l'appli client, car le fichier app/manifest.ts passait avant celui de l'espace.

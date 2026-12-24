@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/components/AppRuntime";
 import { Icon, type IconName } from "@/components/panel/icons";
-import { useWakeLock } from "@/components/panel/partner";
-import { driverFetch, flushQueue, useDriverSession, useQueue, type Current } from "@/lib/driver";
+import { useRinging, useWakeLock } from "@/components/panel/partner";
+import { driverFetch, flushQueue, pendingSteps, useDriverSession, useQueue, type Current } from "@/lib/driver";
 import { tr } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 import { onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
@@ -25,6 +25,7 @@ const POLL_MS = 10_000;
 // Disponible pour les Zed : un appel n'a que 15 s, on regarde toutes les 3 s.
 const ZED_POLL_MS = 3_000;
 const LOCATION_MS = 30_000;
+const RETRY_MS = 30_000;
 // Disponible pour les Zed : position plus fréquente, l'appel va au conducteur le plus proche (1 km).
 const ZED_LOCATION_MS = 10_000;
 
@@ -68,8 +69,10 @@ export default function DriverShell({ children }: { children: React.ReactNode })
   const [current, setCurrent] = useState<Current | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const t = useT();
+  // Course attribuée d'office (annoncée par le serveur, champ forced) : bandeau et sonnerie jusqu'à « Voir ».
   const [assigned, setAssigned] = useState<{ id: string; code: string } | null>(null);
   const known = useRef<Set<string> | null>(null);
+  const soundBlocked = useRinging(Boolean(assigned));
 
   useEffect(() => setReady(true), []);
   useEffect(() => {
@@ -104,30 +107,45 @@ export default function DriverShell({ children }: { children: React.ReactNode })
     };
   }, [session, isPublic, reload, zedWaiting]);
 
-  // Au retour du réseau, les étapes en attente partent dans l'ordre.
+  // Au retour du réseau (ou à la reconnexion du livreur), ses étapes en attente partent dans l'ordre. Serveur
+  // indisponible : elles restent en file, nouvel essai 30 s plus tard.
   const queued = queue.length;
   useEffect(() => {
     if (!session || !online || !queued) return;
-    flushQueue().then((errors) => {
-      if (errors.length) setNotice(tr("Étape refusée par le serveur : {errors}", { errors: errors.join(" · ") }));
-      reload();
-    });
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const run = () =>
+      flushQueue().then((errors) => {
+        if (stopped) return;
+        if (errors.length) setNotice(tr("Étape refusée par le serveur : {errors}", { errors: errors.join(" · ") }));
+        reload();
+        if (pendingSteps()) retry = setTimeout(run, RETRY_MS);
+      });
+    run();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+    };
   }, [session, online, queued, reload]);
 
   const active = current?.active ?? [];
   // Course attribuée d'office (livreurs salariés) : elle arrive directement dans « en cours », sans offre à accepter.
+  // Le serveur le dit (forced) ; une course acceptée par le livreur ou un retrait réservé qui commence ne l'est pas.
   useEffect(() => {
     if (!current) return;
     const ids = new Set(current.active.map((o) => o.id));
     if (known.current) {
-      const fresh = current.active.find((o) => !known.current!.has(o.id));
-      if (fresh) {
-        setAssigned({ id: fresh.id, code: fresh.code });
-        navigator.vibrate?.([300, 150, 300]);
-      }
+      const fresh = current.active.find((o) => o.forced && !known.current!.has(o.id));
+      if (fresh) setAssigned({ id: fresh.id, code: fresh.code });
     }
+    // Course retirée par la répartition entre-temps : plus rien à annoncer.
+    setAssigned((a) => (a && ids.has(a.id) ? a : null));
     known.current = ids;
   }, [current]);
+  // Course ouverte (par « Voir », la liste ou la notification) : l'annonce est finie pour de bon.
+  useEffect(() => {
+    if (pathname.startsWith("/livreur/course/")) setAssigned((a) => (a && pathname === `/livreur/course/${a.id}` ? null : a));
+  }, [pathname]);
   const tracked = active.find((o) => o.status === "PICKED_UP") ?? active[0];
   const zedOn = Boolean(current?.zed?.available || current?.zed?.ride);
   useLocationReporter(tracked?.id ?? null, zedOn);
@@ -166,6 +184,7 @@ export default function DriverShell({ children }: { children: React.ReactNode })
           <div role="alert" className="flex items-center gap-2 bg-emerald-600 px-4 py-3 text-sm text-white">
             <p className="flex-1">
               {t("Course attribuée par le dispatch :")} <strong>{assigned.code}</strong>
+              {soundBlocked && <span className="block text-xs text-emerald-50">{t("Touchez l'écran une fois pour activer la sonnerie.")}</span>}
             </p>
             <Link href={`/livreur/course/${assigned.id}`} onClick={() => setAssigned(null)} className="rounded-full bg-surface px-3 py-1 font-semibold text-emerald-800">
               {t("Voir")}

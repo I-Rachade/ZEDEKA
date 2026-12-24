@@ -5,7 +5,7 @@ import { DialogBox } from "@/components/DialogBox";
 import { Icon } from "@/components/panel/icons";
 import { ACTIVE_PROMO_KEY, checkPromo, soldOut, type MenuItem, type Restaurant } from "@/lib/api";
 import { useStored, writeStored } from "@/lib/device";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { initials, patternClass } from "@/lib/pattern";
 import { THUMB_SIDE, thumbOf } from "@/lib/media";
 
@@ -56,7 +56,7 @@ export function StatsRow({ restaurant, fee, feeFrom, table }: { restaurant: Rest
 // Billet « code promo » : ajouter un code, voir celui qui est retenu, ou prendre l'offre du restaurant. Le code
 // retenu est repris tout seul à la caisse (même clé que « Activer » sur l'accueil), où le serveur calcule la remise.
 export function PromoTicket({ restaurant, subtotal, deliveryFee }: { restaurant: Restaurant; subtotal: number; deliveryFee: number }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const active = useStored<string>(ACTIVE_PROMO_KEY);
   const [label, setLabel] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -115,7 +115,7 @@ export function PromoTicket({ restaurant, subtotal, deliveryFee }: { restaurant:
             {active && note && <p className="mt-0.5 text-[13px] text-amber-700">{note}</p>}
             {!active && offer?.endsAt && (
               <p className="mt-0.5 text-[13px] text-stone-500">
-                {t("jusqu'au {date}", { date: new Date(offer.endsAt).toLocaleDateString([], { day: "numeric", month: "short" }) })}
+                {t("jusqu'au {date}", { date: new Date(offer.endsAt).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "Africa/Lome" }) })}
               </p>
             )}
           </div>

@@ -8,7 +8,7 @@ import { cartCount, useCart } from "@/lib/cart";
 import { ZED_COLORS } from "@/lib/zed";
 import { moduleOn, useModuleText, useServices, type ServiceModule } from "@/lib/services";
 import { RECENT_KEY, useStored, type RecentOrder } from "@/lib/device";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { customerFetch, restorePosition, useSession } from "@/lib/customer";
 import { ticketFrom, useRealtime } from "@/lib/realtime";
 import OngoingPill from "./OngoingPill";
@@ -28,7 +28,7 @@ const TABS: { href: string; label: string; icon: IconName }[] = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const news = useNewsNudge(pathname ?? "");
-  const tr = useT();
+  const { t: tr, locale } = useI18n();
   const cart = useCart();
   const count = cartCount(cart);
   // Bouton « Services » surélevé au milieu de la barre (carré aux coins arrondis). Il ouvre la feuille : les trois
@@ -112,7 +112,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       <span className="text-[20px]" aria-hidden="true">📦</span>
                       <Link href={`/commande/${r.code}`} className="min-w-0 flex-1">
                         <span className="block truncate text-[15px] font-semibold">{tr("Colis {code}", { code: r.code })}</span>
-                        <span className="block text-[12px] text-stone-500">{new Date(r.at).toLocaleDateString([], { day: "numeric", month: "short" })}</span>
+                        <span className="block text-[12px] text-stone-500">{new Date(r.at).toLocaleDateString(locale, { day: "numeric", month: "short" })}</span>
                       </Link>
                       <Link href="/colis" className="rounded-full bg-stone-100 px-3 py-1 text-[13px] font-semibold text-stone-700">
                         {tr("Refaire")}

@@ -157,6 +157,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       sub={head.sub}
       topTitle={parcel ? "Suivi du colis" : "Suivi de la commande"}
       bar={barOf(order, t)}
+      now={Date.now()}
       etaTo={order.type === "FOOD" && order.restaurant?.deliveryTimeMax && Date.now() < addMin(order.createdAt, order.restaurant.deliveryTimeMax).getTime() ? addMin(order.createdAt, order.restaurant.deliveryTimeMax).toISOString() : null}
       help={help}
       stamp={orderStamp(order)}

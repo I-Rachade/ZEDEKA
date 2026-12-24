@@ -9,6 +9,7 @@ const en: Record<string, string> = {
   "{n} étape(s) en attente, envoi automatique au retour du réseau.": "{n} step(s) pending, sent automatically when the network is back.",
   "Vos étapes seront envoyées au retour du réseau.": "Your steps will be sent when the network is back.",
   "Envoi de {n} étape(s) en attente…": "Sending {n} pending step(s)…",
+  "{n} étape(s) en attente, reconnectez-vous pour les envoyer.": "{n} step(s) pending, log in again to send them.",
   "Fermer": "Close",
   "Zedeka Livreur": "Zedeka Driver",
   "Vos courses à Lomé": "Your deliveries in Lomé",

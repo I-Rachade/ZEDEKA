@@ -7,7 +7,7 @@ import PinField from "@/components/PinField";
 import { Icon, type IconName } from "@/components/panel/icons";
 import { input, primary } from "@/app/app/ui";
 import { writeStored } from "@/lib/device";
-import { APPLICATION_KEY, driverPublic, saveDriverSession, setDriverPin, type Application } from "@/lib/driver";
+import { APPLICATION_KEY, driverPublic, saveDriverSession, setDriverPin, usePendingSteps, type Application } from "@/lib/driver";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 
 // Connexion : numéro ou e-mail + code PIN, comme les clients. Code SMS ou e-mail seulement pour un PIN oublié
@@ -27,6 +27,8 @@ export default function DriverLogin() {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
   const t = useT();
+  // Étapes validées hors ligne gardées après une session expirée : envoyées dès que leur livreur se reconnecte.
+  const pending = usePendingSteps();
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -147,6 +149,11 @@ export default function DriverLogin() {
         </div>
         <LanguageSwitch />
       </div>
+      {pending > 0 && (
+        <p role="status" className="mb-6 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-900">
+          {t("{n} étape(s) en attente, reconnectez-vous pour les envoyer.", { n: pending })}
+        </p>
+      )}
 
       {step.name === "pin" && (
         <form

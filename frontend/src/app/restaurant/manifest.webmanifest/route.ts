@@ -1,5 +1,4 @@
-import { getLang } from "@/lib/i18n/server";
-import { translate } from "@/lib/i18n";
+import { getLang, translate } from "@/lib/i18n/server";
 
 // Application installable de l'espace restaurant : s'ouvre sur le tableau de bord, dans la langue choisie.
 export async function GET() {

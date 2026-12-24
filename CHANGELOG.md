@@ -2,14 +2,14 @@
 
 ## 2.0.0 (en cours)
 
-### Parc mobile (MDM) : revue de sécurité, décembre 2026
+### Site et appli client deux fois plus légers à l'ouverture
 
-- Effacement complet refusé par le serveur sur un téléphone personnel. Propriété limitée à « entreprise » ou « personnel », chaque changement inscrit au journal d'audit.
-- Jeton d'enrôlement consommé en une seule opération (deux enrôlements simultanés ne passent plus). Jeton réseau comparé en temps constant, « % » et « _ » sans effet dans l'identifiant Wi-Fi.
-- Routes MDM Apple coupées tant qu'elles n'authentifient pas l'appareil (APPLE_MDM_ENABLED). Erreur SQL corrigée : un CheckOut Apple pouvait retirer un appareil Android.
-- Installation d'applis : URL en https et empreinte SHA-256 obligatoires ; l'agent vérifie l'empreinte et le nom du paquet avant d'installer. Migration additive mdm 0003 (apps.sha256).
-- Agent Android : plus aucune version release signée avec la clé de test publique ; la CI publie la version release (refus d'un APK de débogage) ; débogage USB bloqué sur les téléphones d'entreprise.
-- À faire par un humain : créer la clé de production, poser les secrets GitHub ZEDEKA_MDM_*, remplacer mdm/public/agent-mdm.apk et AGENT_APK_CHECKSUM, réenrôler le téléphone (mobile/agent-mdm/README.md, « Clé de production »).
+- Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.
+- Maintenant : le dictionnaire est un fichier à part (environ 134 Ko compressés), téléchargé seulement par les visiteurs qui ont choisi l'anglais, puis gardé en cache par le navigateur. Il n'est jamais dans le HTML ni renvoyé à chaque rafraîchissement (suivi d'une commande : chaque minute).
+- Page ouverte en anglais : le HTML arrive déjà en anglais, le navigateur attend le dictionnaire avant de prendre la main (pas de passage par le français).
+- JavaScript au premier chargement : /app passe de 267 Ko à 134 Ko, une page restaurant de 270 Ko à 138 Ko, l'espace restaurant de 254 Ko à 121 Ko. Plus rapide en 3G à Lomé, moins de données consommées.
+- Passer de FR à EN, sans rechargement : le dictionnaire est chargé avant le changement de langue, aucun texte ne reste en français (y compris les textes calculés une fois, comme les titres des rangées de l'accueil). Test : `e2e/tests/i18n.spec.ts`.
+- Carte ouverte au scan d'un QR code de table (/t/…) : la table n'est plus lue deux fois par l'API (titre et carte), une seule lecture partagée.
 
 ### Appli livreur et admin : réponses de l'API plus rapides
 
@@ -68,6 +68,15 @@
 - Rapport du live du vendeur : paniers sans numéro (bouton « Copier le message » avec le code), intéressés sans panier, lien vers le profil TikTok, bouton « Contacté ». Zedeka ne voit pas cette liste ; si un acheteur écrit à Zedeka, Zedeka répond.
 - Lecture des commentaires en arrière-plan : la tâche planifiée (chaque minute) lit les lives ouverts, même onglet fermé (`syncOpenLives`). Un curseur partagé évite les paniers en double.
 - Migration additive `0120_interesses_du_live.sql` (`contactedAt`, `contactedBy` sur `LiveCart` et `LiveComment`).
+
+### Parc mobile (MDM) : revue de sécurité, décembre 2026
+
+- Effacement complet refusé par le serveur sur un téléphone personnel. Propriété limitée à « entreprise » ou « personnel », chaque changement inscrit au journal d'audit.
+- Jeton d'enrôlement consommé en une seule opération (deux enrôlements simultanés ne passent plus). Jeton réseau comparé en temps constant, « % » et « _ » sans effet dans l'identifiant Wi-Fi.
+- Routes MDM Apple coupées tant qu'elles n'authentifient pas l'appareil (APPLE_MDM_ENABLED). Erreur SQL corrigée : un CheckOut Apple pouvait retirer un appareil Android.
+- Installation d'applis : URL en https et empreinte SHA-256 obligatoires ; l'agent vérifie l'empreinte et le nom du paquet avant d'installer. Migration additive mdm 0003 (apps.sha256).
+- Agent Android : plus aucune version release signée avec la clé de test publique ; la CI publie la version release (refus d'un APK de débogage) ; débogage USB bloqué sur les téléphones d'entreprise.
+- À faire par un humain : créer la clé de production, poser les secrets GitHub ZEDEKA_MDM_*, remplacer mdm/public/agent-mdm.apk et AGENT_APK_CHECKSUM, réenrôler le téléphone (mobile/agent-mdm/README.md, « Clé de production »).
 
 ### Vente en live pour les marchands de colis
 

@@ -6,6 +6,7 @@
 
 - Mesure en ligne (page Performance) : l'écran d'accueil du livreur (`GET /api/livreur/current`, appelé toutes les 10 s) répondait en 525 ms en moyenne, et les compteurs du menu de l'admin (`GET /api/admin/nav`, 10 000 appels) en 304 ms.
 - Cause : plusieurs lectures de la base faites l'une après l'autre (quatre pour le livreur, six pour l'admin). Elles partent maintenant toutes ensemble.
+- Fil des notifications de l'admin (`GET /api/admin/notifications`, 10 000 appels, 191 ms) : il écrivait dans la base à chaque lecture. Il lit maintenant réglages et fil ensemble, sans écriture.
 - Livreur : une proposition déjà hors délai n'est jamais montrée, même pendant son retrait.
 - Nouveau test sur une vraie base : `src/driverCurrent.test.ts`.
 

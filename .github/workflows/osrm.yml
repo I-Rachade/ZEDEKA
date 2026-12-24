@@ -7,6 +7,9 @@ on:
     paths: ["backend/osrm/**", "backend/src/osrm.ts", "backend/wrangler.jsonc", ".github/workflows/osrm.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   osrm:
     runs-on: ubuntu-latest

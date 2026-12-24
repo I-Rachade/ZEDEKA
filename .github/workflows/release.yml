@@ -1,5 +1,9 @@
-# Publie une version figée : construit les 7 APK (client, livreur, restaurant, admin, marchand, borne, avis) et crée la release
-# GitHub avec le texte de CHANGELOG.md et les APK en pièces jointes. Ne touche pas au site en ligne.
+# Publie une version figée : construit les 7 APK signés (client, livreur, restaurant, admin, marchand, borne, avis) et crée
+# la release GitHub avec le texte de CHANGELOG.md et les APK en pièces jointes. Ne touche pas au site en ligne.
+#
+# APK « release » (non débogables) signés avec la même clé que les .aab du Play Store (mobile-android-release.yml) ;
+# secrets : ZEDEKA_UPLOAD_KEYSTORE_BASE64, ZEDEKA_KEYSTORE_PASSWORD, ZEDEKA_KEY_ALIAS, ZEDEKA_KEY_PASSWORD.
+# Sans ces secrets, la release échoue plutôt que de publier des APK de débogage.
 #
 # Deux façons de la lancer :
 #   - pousser une étiquette « v* » (ex. v1.0.0) ;
@@ -19,8 +23,9 @@ on:
         description: "Branche ou commit figé (ex. release/1.0)"
         required: true
 
+# Lecture seule par défaut : seul le job « release » écrit (étiquette et release).
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
@@ -37,7 +42,22 @@ jobs:
       run:
         working-directory: mobile/${{ matrix.app }}
     steps:
-      - run: echo "ZEDEKA_VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
+      # Numéro de version tiré de la version (1.2.3 -> 10203) : chaque release s'installe par-dessus la précédente.
+      - run: |
+          v="${TAG#v}"
+          echo "ZEDEKA_VERSION_NAME=$v" >> "$GITHUB_ENV"
+          IFS=. read -r ma mi pa _ <<< "${v%%-*}.0.0"
+          echo "ZEDEKA_VERSION_CODE=$(( 10#${ma:-0} * 10000 + 10#${mi:-0} * 100 + 10#${pa:-0} ))" >> "$GITHUB_ENV"
+        working-directory: .
+      - name: Vérifier les secrets de signature
+        env:
+          KEYSTORE: ${{ secrets.ZEDEKA_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::Secret ZEDEKA_UPLOAD_KEYSTORE_BASE64 manquant (voir mobile/README.md, Publier > Google Play)."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
         working-directory: .
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -53,9 +73,17 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npx cap sync android
-      - run: ./gradlew assembleDebug --no-daemon
+      - run: ./gradlew assembleRelease --no-daemon
         working-directory: mobile/${{ matrix.app }}/android
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "zedeka-${{ matrix.app }}-${TAG}.apk"
+        env:
+          ZEDEKA_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+          ZEDEKA_KEYSTORE_PASSWORD: ${{ secrets.ZEDEKA_KEYSTORE_PASSWORD }}
+          ZEDEKA_KEY_ALIAS: ${{ secrets.ZEDEKA_KEY_ALIAS }}
+          ZEDEKA_KEY_PASSWORD: ${{ secrets.ZEDEKA_KEY_PASSWORD }}
+      # app-release.apk n'existe que si la signature a réussi (sinon Gradle produit app-release-unsigned.apk).
+      - run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "zedeka-${{ matrix.app }}-${TAG}.apk"
+          rm -f "$RUNNER_TEMP/upload.jks"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: zedeka-${{ matrix.app }}-apk
@@ -64,6 +92,8 @@ jobs:
   release:
     needs: apk
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -78,7 +108,7 @@ jobs:
             /^## / { if (found) exit; if (index($0, "## " v) == 1) { found = 1; next } }
             found { print }
           ' CHANGELOG.md > notes.md
-          printf '\n### APK\nAPK de test (non signés pour le Play Store) des 7 applications, construits depuis %s.\n' "$TAG" >> notes.md
+          printf '\n### APK\nAPK signés (version release) des 7 applications, construits depuis %s.\n' "$TAG" >> notes.md
       - name: Créer la release (et l'étiquette si elle n'existe pas)
         env:
           GH_TOKEN: ${{ github.token }}

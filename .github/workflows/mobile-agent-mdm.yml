@@ -10,6 +10,9 @@ on:
     paths: ["mobile/agent-mdm/**", ".github/workflows/mobile-agent-mdm.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   apk:
     runs-on: ubuntu-latest

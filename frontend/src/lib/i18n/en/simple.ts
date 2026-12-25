@@ -128,6 +128,9 @@ const en: Record<string, string> = {
   "Gagné": "Earned",
   "À remettre": "To hand over",
   "Une alarme sonne dès qu'une course vous est proposée.": "An alarm rings as soon as a ride is offered to you.",
+  "Cette semaine": "This week",
+  "Aucune course sur cette période. Restez en ligne aux heures de repas.": "No rides in this period. Stay online at mealtimes.",
+  "Comment est calculée ma part ?": "How is my share calculated?",
 };
 
 export default en;

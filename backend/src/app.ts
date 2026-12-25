@@ -42,6 +42,7 @@ import { memoryStore, type FileStore } from "./storage.js";
 import type { AdminAccess } from "./access.js";
 import { shopPublicRouter } from "./routes/shopPublic.js";
 import { customerChatRouter } from "./chat.js";
+import { type CallConfig, customerCallRouter } from "./voiceCall.js";
 import { ipAndAccount, limitFor, type Limiters } from "./rateLimit.js";
 import { i18nResponses } from "./i18n.js";
 import { publicServices } from "./services.js";
@@ -97,6 +98,8 @@ type Config = {
   // la main seulement, et analyse par mots clés.
   liveReader?: LiveReaderFactory | null;
   liveAnalyzer?: LiveAnalyzer | null;
+  // Appel dans l'appli client ↔ livreur (src/voiceCall.ts) : réveil des écrans et relais TURN. Absent : STUN seul.
+  calls?: CallConfig;
 };
 
 export function createApp(prisma: PrismaClient, config: Config) {
@@ -253,6 +256,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", groupOrderPublicRouter(prisma, { secret }));
   // Messagerie client ↔ livreur depuis la page de suivi (compte ou appareil qui a commandé).
   app.use("/api", customerChatRouter(prisma, { secret, notifier }));
+  app.use("/api", customerCallRouter(prisma, { ...config.calls, secret, notifier }));
   app.use("/api", positionRouter(prisma, { secret, notifier, frontendOrigin: config.frontendOrigin }));
   app.use("/api/customer", customerRouter(prisma, {
       secret,
@@ -262,7 +266,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
       notifier,
       routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs },
     }));
-  app.use("/api/livreur", driverAppRouter(prisma, { secret, notifier, payments: config.payments ?? null, verifier: config.phoneVerifier, devCodes, dispatchPhone: config.zedekaWhatsapp ?? "", email: config.emailSender, files, routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs }));
+  app.use("/api/livreur", driverAppRouter(prisma, { secret, notifier, calls: config.calls, payments: config.payments ?? null, verifier: config.phoneVerifier, devCodes, dispatchPhone: config.zedekaWhatsapp ?? "", email: config.emailSender, files, routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs }));
 
   // API des partenaires (Asigame Live) : clé secrète dans l'en-tête Authorization (src/routes/partnerApi.ts).
   app.use("/api/partenaires/v1", limitFor(["GET", "POST"], limits.partner ?? limits.lookup), partnerApiRouter(prisma, { notifier, secret }));

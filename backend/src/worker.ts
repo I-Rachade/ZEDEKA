@@ -36,6 +36,7 @@ import { advanceAllRides } from "./zed.js";
 import { r2Store } from "./storage.js";
 import { Osrm, osrmPrimary } from "./osrm.js";
 import { Live } from "./liveHub.js";
+import { cloudflareIce } from "./voiceCall.js";
 import { channelOf, readLiveTicket, withLive, type LivePublisher } from "./live.js";
 import { DEFAULT_ROUTING_URL, withFallback } from "./routing.js";
 import { isMapPath, serveMap, syncMap } from "./mapTiles.js";
@@ -82,6 +83,10 @@ export type Env = {
   // E-mails des codes « PIN oublié » (Cloudflare Email Service) et adresse d'expédition, ex. « Zedeka <noreply@zedeka.poinderecharge.com> ».
   EMAIL?: SendEmailBinding;
   EMAIL_FROM?: string;
+  // Appel dans l'appli client ↔ livreur : clé TURN de Cloudflare Realtime (tableau de bord > Realtime > TURN).
+  // TURN_KEY_ID (variable) et TURN_KEY_API_TOKEN (secret). Absents : STUN seul, la voix ne passe pas sur certains réseaux.
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_CONTACT?: string;
@@ -288,6 +293,7 @@ const liveOpts = {
   analyzer: config.ANTHROPIC_API_KEY ? claudeAnalyzer(config.ANTHROPIC_API_KEY) : null,
 };
 createApp(prisma, {
+  calls: { publish, ice: config.TURN_KEY_ID && config.TURN_KEY_API_TOKEN ? cloudflareIce(config.TURN_KEY_ID, config.TURN_KEY_API_TOKEN) : undefined },
   payments,
   liveInvite,
   broadcasts,

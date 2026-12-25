@@ -120,28 +120,40 @@ export async function sendMessage(
   return shape([message], from)[0];
 }
 
-function sendChatError(res: Response, e: unknown) {
+export function sendChatError(res: Response, e: unknown) {
   if (e instanceof ChatError) res.status(e.status).json({ error: e.message });
   else throw e;
 }
 
 // Côté client, depuis la page de suivi : /api/chat/:code. Même accès que la clôture (compte ou appareil qui a commandé).
 // Une commande introuvable et une commande d'un autre répondent pareil : le code seul ne révèle rien.
+// Commande vue par le client (compte ou appareil qui a commandé) pour la conversation et l'appel dans l'appli.
+export async function customerChatOrder(prisma: PrismaClient, secret: string, req: Request) {
+  const order = await prisma.order.findUnique({
+    where: { code: normalizeCode(String(req.params.code)) },
+    select: { id: true, code: true, status: true, driverId: true, customerId: true, receiptKeyHash: true, fulfillment: true, tableNumber: true, driver: { select: { name: true, phone: true } } },
+  });
+  if (!order) throw new ChatError(404, "Conversation introuvable");
+  const customerId = order.customerId ? await linkedCustomerId(prisma, req, secret) : null;
+  if (!ownsOrder(order, customerId, req.get(RECEIPT_KEY_HEADER))) throw new ChatError(404, "Conversation introuvable");
+  // Sur place ou à emporter : pas de livreur, pas de conversation.
+  if (order.fulfillment === "PICKUP" || order.tableNumber != null) throw new ChatError(404, "Conversation introuvable");
+  return order;
+}
+
+// Course vue par le livreur qui l'a acceptée (conversation et appel dans l'appli).
+export async function driverChatOrder(prisma: PrismaClient, id: string, driverId: string) {
+  const order = await prisma.order.findFirst({
+    where: { id, assignments: { some: { driverId, status: "ACCEPTED" } } },
+    select: { id: true, code: true, status: true, driverId: true, customerId: true, customerName: true },
+  });
+  if (!order) throw new ChatError(404, "Course introuvable");
+  return order;
+}
+
 export function customerChatRouter(prisma: PrismaClient, config: { secret: string; notifier: Notifier }) {
   const router = Router();
-
-  async function orderFor(req: Request) {
-    const order = await prisma.order.findUnique({
-      where: { code: normalizeCode(String(req.params.code)) },
-      select: { id: true, code: true, status: true, driverId: true, customerId: true, receiptKeyHash: true, fulfillment: true, tableNumber: true, driver: { select: { name: true, phone: true } } },
-    });
-    if (!order) throw new ChatError(404, "Conversation introuvable");
-    const customerId = order.customerId ? await linkedCustomerId(prisma, req, config.secret) : null;
-    if (!ownsOrder(order, customerId, req.get(RECEIPT_KEY_HEADER))) throw new ChatError(404, "Conversation introuvable");
-    // Sur place ou à emporter : pas de livreur, pas de conversation.
-    if (order.fulfillment === "PICKUP" || order.tableNumber != null) throw new ChatError(404, "Conversation introuvable");
-    return order;
-  }
+  const orderFor = (req: Request) => customerChatOrder(prisma, config.secret, req);
 
   router.get("/chat/:code", async (req, res) => {
     try {
@@ -227,14 +239,7 @@ export async function customerConversations(prisma: PrismaClient, customerId: st
 
 // Côté livreur (/api/livreur/orders/:id/chat) : seulement le livreur de la course, sur sa propre conversation.
 export function driverChatRoutes(router: Router, prisma: PrismaClient, notifier: Notifier) {
-  async function orderFor(id: string, driverId: string) {
-    const order = await prisma.order.findFirst({
-      where: { id, assignments: { some: { driverId, status: "ACCEPTED" } } },
-      select: { id: true, code: true, status: true, driverId: true, customerId: true, customerName: true },
-    });
-    if (!order) throw new ChatError(404, "Course introuvable");
-    return order;
-  }
+  const orderFor = (id: string, driverId: string) => driverChatOrder(prisma, id, driverId);
 
   router.get("/orders/:id/chat", async (req, res) => {
     try {

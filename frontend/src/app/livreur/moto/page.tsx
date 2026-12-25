@@ -14,7 +14,7 @@ const PAYMENT_STATUS: Record<LeasePaymentRow["status"], { label: string; tone: s
   CONFIRMED: { label: "Confirmé", tone: "bg-emerald-100 text-emerald-800" },
   REJECTED: { label: "Refusé", tone: "bg-red-100 text-red-700" },
 };
-const METHOD: Record<LeasePaymentRow["method"], string> = { CASH: "Espèces", FLOOZ: "Flooz", TMONEY: "T-Money" };
+const METHOD: Record<LeasePaymentRow["method"], string> = { CASH: "Espèces", FLOOZ: "Flooz", TMONEY: "Mixx by Yas" };
 const KIND: Record<string, string> = { HOME: "Moto rechargeable à la maison", ZEDEKA: "Moto Zedeka" };
 const QUICK_DAYS = [1, 7, 30];
 
@@ -191,7 +191,7 @@ function LeasePage() {
                   onClick={() => setMethod(m)}
                   className={`rounded-full border-2 px-3 py-2 font-semibold ${method === m ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-stone-200"}`}
                 >
-                  {m === "FLOOZ" ? "Flooz" : "T-Money"}
+                  {m === "FLOOZ" ? "Flooz" : "Mixx by Yas"}
                 </button>
               ))}
             </div>

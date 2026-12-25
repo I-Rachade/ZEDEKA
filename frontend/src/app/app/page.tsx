@@ -112,12 +112,16 @@ export default function AppHome() {
     <div className="page-enter">
       <header className="hero-shine px-4 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))] text-white">
         <div className="flex items-center gap-3">
-          {/* Recherche : la loupe en haut à gauche ouvre la page Recherche (restaurants, plats et services).
-              Elle remplace la barre de recherche et « Livrer à » : l'adresse se choisit à la commande. */}
-          <Link href="/app/recherche" aria-label={t("Rechercher")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] backdrop-blur">
-            <Icon name="search" className="h-5 w-5" />
+          {/* Recherche : une vraie barre (maquette du 25/12), plus lisible qu'une loupe seule ; elle ouvre la page
+              Recherche (restaurants, plats et services). L'adresse se choisit toujours à la commande. */}
+          <Link
+            href="/app/recherche"
+            aria-label={t("Rechercher")}
+            className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-white px-4 text-[15px] text-stone-500 shadow-[0_4px_14px_rgb(0_0_0/0.12)]"
+          >
+            <Icon name="search" className="h-5 w-5 shrink-0 text-emerald-700" />
+            <span className="truncate">{t("Un plat, un restaurant, un service…")}</span>
           </Link>
-          <div className="flex-1" />
           <Link href="/app/commandes" aria-label={t("Mes commandes")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-sun shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] backdrop-blur">
             <Icon name="bell" className="h-5 w-5" />
           </Link>

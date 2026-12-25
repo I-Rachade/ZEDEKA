@@ -2,6 +2,17 @@
 
 ## 2.0.0 (en cours)
 
+### Nouveau design, premiers écrans (maquettes du 25 décembre 2026)
+
+- Vrais pluriels partout : « 1 article », « 3 articles », « 0 course », « 2 messages non lus » au lieu de « article(s) ». Règle automatique dans `translate` (français : singulier pour 0 et 1 ; anglais : pour 1).
+- Plat ou rubrique sans photo : une illustration de sa catégorie (boissons, grillades, poisson, riz, plats locaux…) au lieu de pastilles « PL », « BO ». La photo du restaurant reste prioritaire.
+- Boutons + des plats : plus grands (40 px) et à l'intérieur de la carte, plus collés au bord de l'écran.
+- Caisse : la phrase « vous acceptez les conditions » une seule fois sur téléphone ; le bloc « rien à payer » réduit à une ligne, le détail de l'annulation se déplie.
+- Lien de suivi avec le code seul (`/suivi/ZD-…`) : le code est rempli, il reste le numéro. Avant : « Commande introuvable ».
+- Accueil : une vraie barre de recherche en haut au lieu d'une loupe seule.
+- Appli livreur : la course en cours passe tout en haut ; « Devenir Zed » attend la fin de la course.
+- Mobile money : « Mixx by Yas » partout à la place de l'ancien nom « T-Money » (conditions, aide, livreur, admin).
+
 ### Temps réel d'abord : moins de relectures quand la connexion directe est ouverte
 
 - Avant : même avec la connexion temps réel ouverte, chaque écran relisait l'API à son rythme : suivi client toutes les 4 s, tablette du restaurant toutes les 5 s, livreur toutes les 10 s, compteurs de l'admin toutes les 15 s.

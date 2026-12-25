@@ -214,7 +214,7 @@ export default function ZedPage() {
                     onClick={() => setMethod(m)}
                     className={`rounded-full border-2 px-3 py-2 font-semibold ${method === m ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-stone-200"}`}
                   >
-                    {m === "FLOOZ" ? "Flooz" : "T-Money"}
+                    {m === "FLOOZ" ? "Flooz" : "Mixx by Yas"}
                   </button>
                 ))}
               </div>
@@ -256,7 +256,7 @@ export default function ZedPage() {
                             from: date(p.startsAt),
                             to: date(p.endsAt),
                           })
-                        : `${p.method === "FLOOZ" ? "Flooz" : "T-Money"} · ${p.reference ?? ""}`}
+                        : `${p.method === "FLOOZ" ? "Flooz" : "Mixx by Yas"} · ${p.reference ?? ""}`}
                     </p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${PAYMENT_STATUS[p.status].tone}`}>{t(PAYMENT_STATUS[p.status].label)}</span>

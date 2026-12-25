@@ -21,7 +21,7 @@ type Data = {
   payments: Payment[];
   stats: { members: number; cashedThisMonth: number; ordersThisMonth: number; discountThisMonth: number };
 };
-const METHOD: Record<string, string> = { CASH: "Espèces", FLOOZ: "Flooz", TMONEY: "T-Money" };
+const METHOD: Record<string, string> = { CASH: "Espèces", FLOOZ: "Flooz", TMONEY: "Mixx by Yas" };
 
 function Activate({ m, fee, onDone }: { m: Member; fee: number; onDone: () => Promise<void> }) {
   const { t } = useI18n();

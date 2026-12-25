@@ -49,7 +49,7 @@ export type LeasePayment = {
 };
 
 export const KIND_LABEL: Record<LeaseKind, string> = { HOME: "Moto rechargeable à la maison", ZEDEKA: "Moto Zedeka" };
-export const METHOD_LABEL: Record<LeasePayment["method"], string> = { CASH: "Espèces", FLOOZ: "Flooz", TMONEY: "T-Money" };
+export const METHOD_LABEL: Record<LeasePayment["method"], string> = { CASH: "Espèces", FLOOZ: "Flooz", TMONEY: "Mixx by Yas" };
 export const PAYMENT_STATUS: Record<LeasePayment["status"], { label: string; tone: string }> = {
   PENDING: { label: "À confirmer", tone: "bg-amber-100 text-amber-800" },
   CONFIRMED: { label: "Confirmé", tone: "bg-emerald-100 text-emerald-800" },

@@ -27,9 +27,28 @@ export function setEnglish(dict: Record<string, string>) {
 
 export const hasEnglish = () => english;
 
+// Vrais pluriels : « {n} article(s) » devient « 1 article » ou « 3 articles ». Chaque « (s) » (ou « (es) » en
+// anglais) suit le nombre le plus proche écrit avant lui dans la phrase ({n}, {m}…), sinon le premier après.
+// Français : singulier pour 0 et 1 ; anglais : singulier pour 1 seulement.
+const PLURAL_MARK = /\{(\w+)\}|\((s|es)\)/g;
+export function resolvePlurals(lang: Lang, text: string, vars: Vars): string {
+  if (!text.includes("(s)") && !text.includes("(es)")) return text;
+  const numberAt: { at: number; n: number }[] = [];
+  for (const m of text.matchAll(PLURAL_MARK)) {
+    if (m[1] && typeof vars[m[1]] === "number") numberAt.push({ at: m.index!, n: vars[m[1]] as number });
+  }
+  if (!numberAt.length) return text;
+  const many = (n: number) => (lang === "en" ? Math.abs(n) !== 1 : Math.abs(n) >= 2);
+  return text.replace(/\((s|es)\)/g, (mark, suffix: string, at: number) => {
+    const before = numberAt.filter((x) => x.at < at).pop();
+    const ref = before ?? numberAt.find((x) => x.at > at);
+    return ref ? (many(ref.n) ? suffix : "") : mark;
+  });
+}
+
 export function translate(lang: Lang, fr: string, vars?: Vars): string {
   const text = lang === "en" ? (EN[fr] ?? fr) : fr;
-  return vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text;
+  return vars ? resolvePlurals(lang, text, vars).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text;
 }
 
 export const tFor = (lang: Lang): T => (fr, vars) => translate(lang, fr, vars);

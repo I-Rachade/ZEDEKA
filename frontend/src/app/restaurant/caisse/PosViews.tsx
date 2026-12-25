@@ -541,7 +541,7 @@ export function NewOrderAlert({ o, others, now, move, soundBlocked, onLater }: {
             <AcceptRefuse o={o} move={move} large />
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-stone-500">
-            <span>{others > 0 ? t("{n} autre(s) commande(s) attendent aussi.", { n: others }) : ""}</span>
+            <span>{others > 0 ? others > 1 ? t("{n} autres commandes attendent aussi.", { n: others }) : t("Une autre commande attend aussi.") : ""}</span>
             <button onClick={onLater} className="font-semibold text-stone-600 underline">
               {t("Voir le tableau")}
             </button>

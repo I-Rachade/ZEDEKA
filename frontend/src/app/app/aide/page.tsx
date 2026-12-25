@@ -20,7 +20,7 @@ const FAQ: [string, React.ReactNode][] = [
 
 const FAQ_EN: [string, React.ReactNode][] = [
   ["How do I track my order?", <>Open the Orders tab: each order has its own tracking page, updated at every step.</>],
-  ["How do I pay?", <>Cash on delivery, or mobile money (T-Money or Flooz). The exact amount is confirmed on WhatsApp.</>],
+  ["How do I pay?", <>Cash on delivery, or mobile money (Mixx by Yas or Flooz). The exact amount is confirmed on WhatsApp.</>],
   ["The rider can't find my address", <>Always give a precise landmark (gate, shop, church) and, if possible, your location. The rider calls you on the order&apos;s number.</>],
   ["Can I order without an account?", <>Yes. An account lets you find your orders and addresses on any phone.</>],
   ["I didn't get the code", <>Check the number you entered and wait a minute before asking for a new one. A code is valid for 10 minutes.</>],

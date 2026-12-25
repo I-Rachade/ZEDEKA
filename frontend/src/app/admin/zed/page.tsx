@@ -214,7 +214,7 @@ function Payments({ onChange }: { onChange: () => void }) {
           },
           {
             header: "Référence",
-            cell: (p) => `${p.method === "FLOOZ" ? "Flooz" : "T-Money"} · ${p.reference}`,
+            cell: (p) => `${p.method === "FLOOZ" ? "Flooz" : "Mixx by Yas"} · ${p.reference}`,
           },
           { header: "Envoyé le", cell: (p) => formatTime(p.createdAt) },
           {

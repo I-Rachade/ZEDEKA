@@ -41,7 +41,7 @@ export default function RestaurantsPage() {
       {unreachable.length > 0 && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           <div className="min-w-0 flex-1 basis-72">
-            <p className="font-semibold">{t("{n} restaurant(s) en ligne ne voient pas leurs commandes", { n: unreachable.length })}</p>
+            <p className="font-semibold">{unreachable.length > 1 ? t("{n} restaurants en ligne ne voient pas leurs commandes", { n: unreachable.length }) : t("{n} restaurant en ligne ne voit pas ses commandes", { n: unreachable.length })}</p>
             <p>{t("Personne n'a d'accès à l'espace commerce : à chaque commande, l'équipe doit les appeler. Ouvrez la fiche, bloc « Accès restaurant », pour créer l'accès.")}</p>
           </div>
           <button onClick={() => setOnlyUnreachable((v) => !v)} aria-pressed={onlyUnreachable} className="min-h-11 rounded-lg border border-red-300 bg-surface px-3 font-semibold">

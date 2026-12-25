@@ -150,7 +150,7 @@ export default function ApplicationPage({ params }: { params: Promise<{ id: stri
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <Field label="RCCM" value={a.rccm} />
               <Field label="NIF" value={a.nif} />
-              <Field label="Mobile money" value={`${a.momoOperator === "TMONEY" ? "T-Money" : "Flooz"} · ${a.momoNumber}`} />
+              <Field label="Mobile money" value={`${a.momoOperator === "TMONEY" ? "Mixx by Yas" : "Flooz"} · ${a.momoNumber}`} />
               <Field
                 label="Formule"
                 value={

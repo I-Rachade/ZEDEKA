@@ -233,7 +233,7 @@ function BookingRow({ b, onChange }: { b: Booking; onChange: () => void }) {
           <select name="method" aria-label={t("Moyen de paiement")} className={`${input} w-36`} defaultValue="CASH">
             <option value="CASH">{t("Espèces")}</option>
             <option value="FLOOZ">Flooz</option>
-            <option value="TMONEY">T-Money</option>
+            <option value="TMONEY">Mixx by Yas</option>
           </select>
           <input name="amount" type="number" min={0} defaultValue={b.price} aria-label={t("Montant encaissé")} className={`${input} w-32`} />
           <input name="ref" maxLength={40} placeholder={t("Référence (mobile money)")} aria-label={t("Référence")} className={`${input} w-48`} />

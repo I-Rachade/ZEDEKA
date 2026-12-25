@@ -27,7 +27,7 @@ test("restaurants et boutiques sont sur deux pages séparées", async ({ actor, 
   await expect(page.getByText(`Maquis Séparé ${id}`)).toBeVisible();
   await expect(page.getByText(`Boutique Séparée ${id}`)).toHaveCount(0);
   // Mis en ligne sans accès : signalé, puisque personne n'y voit les commandes.
-  await expect(page.getByText(/restaurant\(s\) en ligne ne voient pas leurs commandes/)).toBeVisible();
+  await expect(page.getByText(/restaurants? en ligne ne voi(en)?t pas (leurs|ses) commandes/)).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: `Maquis Séparé ${id}` }).getByText("Sans accès : à appeler")).toBeVisible();
   await page.getByRole("button", { name: "Voir la liste" }).click();
   await expect(page.getByText(`Maquis Séparé ${id}`)).toBeVisible();

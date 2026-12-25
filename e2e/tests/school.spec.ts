@@ -142,7 +142,7 @@ test("abonnement écolier : demande du parent, conducteur vérifié, paiement, t
       const page = await actor({ geolocation: { latitude: 6.1319, longitude: 1.2228 } });
       await page.addInitScript((s) => localStorage.setItem("zedeka.driver", JSON.stringify(s)), { token: driverToken, name: driver.name, phone: driver.phone });
       await page.goto("/livreur");
-      await expect(page.getByRole("link", { name: /Transport scolaire : 2 trajet\(s\) aujourd'hui/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: /Transport scolaire : 2 trajets aujourd'hui/ })).toBeVisible();
       await page.getByRole("link", { name: /Transport scolaire/ }).click();
       const trip = page.locator("li", { hasText: "Aller : Maison" });
       await expect(trip.getByText(childName)).toBeVisible();

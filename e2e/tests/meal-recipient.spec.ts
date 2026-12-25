@@ -15,7 +15,7 @@ test("repas pour quelqu'un d'autre : la personne livrée partage sa position", a
 
   await page.goto(`/r/${restaurant.slug}`);
   await page.getByRole("button", { name: "Ajouter Riz au poulet" }).click();
-  await page.getByRole("link", { name: /^Commander · 1 article\(s\)/ }).click();
+  await page.getByRole("link", { name: /^Commander · 1 article\b/ }).click();
 
   let link = "";
   await test.step("le client crée le lien pour la personne livrée", async () => {

@@ -99,7 +99,7 @@ test("messagerie : le client et le livreur s'écrivent, la conversation est arch
     await app.getByRole("button", { name: "Se connecter" }).click();
     await app.getByText(code).first().click();
     const open = app.getByRole("button", { name: /^Écrire au client/ });
-    await expect(open).toContainText("2 message(s) non lu(s)");
+    await expect(open).toContainText("2 messages non lus");
     await open.click();
     const chat = app.getByRole("dialog");
     await expect(chat.getByText("Le portail bleu, à côté de la boutique.")).toBeVisible();

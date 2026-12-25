@@ -2,6 +2,11 @@
 
 ## 2.0.0 (en cours)
 
+### Admin : restaurants que personne ne regarde, et « Aller à… »
+
+- Tableau de bord, bloc « À traiter » : chaque commerce ouvert en ce moment, avec un accès, mais dont l'écran n'a pas donné signe de vie depuis 10 min et qui n'a pas de notifications, apparaît en rouge avec « Appeler ». C'est le cas des 3 commandes annulées de décembre (accès présent, personne devant l'écran). Jusqu'à 5 commerces.
+- « Aller à… » (Ctrl K, ou ⌘ K sur Mac) en haut du menu de l'admin : taper quelques lettres trouve une page parmi les plus de 50 du menu (accents et majuscules ne comptent pas, flèches et Entrée).
+
 ### Nouveau design, premiers écrans (maquettes du 25 décembre 2026)
 
 - Vrais pluriels partout : « 1 article », « 3 articles », « 0 course », « 2 messages non lus » au lieu de « article(s) ». Règle automatique dans `translate` (français : singulier pour 0 et 1 ; anglais : pour 1).

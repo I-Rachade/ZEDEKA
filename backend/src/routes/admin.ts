@@ -11,6 +11,7 @@ import { OPEN, STATUSES } from "../orderFlow.js";
 import { AWAITING } from "../locationRequest.js";
 import { ISSUE_KINDS } from "../driver.js";
 import { availability } from "../openingHours.js";
+import { pushByRestaurant, REACH_SELECT, reachOf, unreachableReason } from "../restaurantReach.js";
 import { BREAK_EVEN_PER_DAY, buildReport, salariesPerDay, startOfDayUtc, subscriptionsPerDay, zedekaRevenue, zedPlansPerDay } from "../stats.js";
 import { adminCatalogRouter } from "./adminCatalog.js";
 import { adminMenuEditRouter } from "../menuEdits.js";
@@ -433,6 +434,21 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
       // Livreurs avec une course en cours dont la position n'est pas arrivée depuis 5 min.
       prisma.driver.count({ where: { ...onDuty, orders: { some: { status: "PICKED_UP" } }, OR: [{ lastLocationAt: null }, { lastLocationAt: { lt: new Date(now - 5 * 60_000) } }] } }),
     ]);
+    // Commerces ouverts en ce moment, avec un accès, mais que personne ne regarde : écran sans signal depuis 10 min et
+    // sans notifications (src/restaurantReach.ts). Une commande chez eux s'annulerait seule au bout de 20 min.
+    const at = new Date(now);
+    const [shops, pushes] = await Promise.all([
+      prisma.restaurant.findMany({
+        where: { active: true, deletedAt: null },
+        select: { id: true, name: true, phone: true, active: true, temporarilyClosed: true, closedUntil: true, openingHours: true, ...REACH_SELECT },
+      }),
+      pushByRestaurant(prisma),
+    ]);
+    const unreachable = shops
+      .filter((r) => availability(r, at).open)
+      .map((r) => ({ r, reach: reachOf(r, pushes.get(r.id) ?? null, at) }))
+      .filter(({ reach }) => reach.hasAccess && !reach.reachable)
+      .slice(0, 5);
     // Garde-fou : un livreur indépendant actif avec une part par course à 0 % ne toucherait rien pour ses livraisons.
     const [freelance, rates] = await Promise.all([
       prisma.driver.count({ where: { ...onDuty, employment: "FREELANCE", deliveries: true } }),
@@ -449,6 +465,12 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
     const todo = [
       ...issues.map((i) => ({ tone: "red", text: `Problème : ${(ISSUE_KINDS[i.kind as keyof typeof ISSUE_KINDS] ?? "signalé").toLowerCase()} (${i.driver.name.split(" ")[0]})`, href: "/admin/dispatch", action: "Voir" })),
       ...unanswered.map((o) => ({ tone: "orange", text: `Restaurant sans réponse : ${o.restaurant?.name ?? "?"}`, href: o.restaurant?.phone ? `tel:${o.restaurant.phone.replace(/ /g, "")}` : `/admin/commandes/${o.id}`, action: "Appeler" })),
+      ...unreachable.map(({ r, reach }) => ({
+        tone: "red",
+        text: unreachableReason(r.name, reach, at) ?? r.name,
+        href: r.phone ? `tel:${r.phone.replace(/ /g, "")}` : `/admin/restaurants/${r.id}`,
+        action: r.phone ? "Appeler" : "Voir",
+      })),
       ...(silent ? [{ tone: "sun", text: `${silent} livreur(s) sans signal depuis 5 min`, href: "/admin/dispatch", action: "Voir" }] : []),
       ...(freelance && unpaidKinds.length
         ? [{ tone: "orange", text: `Part du livreur à 0 % (${unpaidKinds.join(" et ")}) : ${freelance} indépendant(s) ne toucheraient rien`, href: "/admin/reglages", action: "Régler" }]

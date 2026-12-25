@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Logo, { LogoMark } from "@/components/Logo";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
+import { GoToButton } from "./GoTo";
 import { Icon, type IconName } from "./icons";
 
 // Pastille chiffrée à droite d'une entrée du menu. « green » : disponible, ouvert ; « grey » : occupé, en cours ;
@@ -213,6 +214,8 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
           <Logo size="sm" />
           <span className="rounded bg-stone-100 px-2 py-1 text-xs text-stone-600">{t(area)}</span>
         </Link>
+        {/* Menu long (admin) : « Aller à… » pour trouver une page en tapant. */}
+        {items.length > 12 && <GoToButton nav={nav} />}
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
           <NavList nav={nav} pathname={pathname} area={area} collapsible={collapsible} />
         </nav>

@@ -185,6 +185,17 @@ export default function LiveTrack(p: LiveTrackProps) {
                   {[driver.rating !== null ? `★ ${driver.rating.toFixed(1).replace(".", ",")}` : null, t("{n} course(s)", { n: driver.deliveries.toLocaleString("fr-FR") })].filter(Boolean).join(" · ")}
                 </span>
               </span>
+              {/* Écrire au livreur à côté de l'appel (écran validé le 25/12) : ouvre la discussion de la commande, plus bas. */}
+              {!guest && (
+                <button
+                  type="button"
+                  onClick={() => document.querySelector<HTMLButtonElement>("#order-chat button")?.click()}
+                  aria-label={t("Écrire à {name}", { name: driver.firstName })}
+                  className="grid h-11 w-11 place-items-center rounded-full bg-sun text-ink-deep"
+                >
+                  <Icon name="chat" className="h-5 w-5" />
+                </button>
+              )}
               {directPhone ? (
                 <a href={`tel:${directPhone}`} aria-label={t("Appeler {name}", { name: driver.firstName })} className="grid h-11 w-11 place-items-center rounded-full bg-[#0a6a3f] text-white">
                   <Icon name="phone" className="h-5 w-5" />

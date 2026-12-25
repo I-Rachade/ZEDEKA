@@ -32,7 +32,7 @@ export default function OrderChat({ code }: { code: string }) {
   const who = name ?? t("votre livreur");
   const wa = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(t("Bonjour, je suis le client de la commande Zedeka {code}.", { code }))}` : null;
   return (
-    <div className="space-y-3 empty:hidden">
+    <div id="order-chat" className="space-y-3 empty:hidden">
       <ChatLauncher
         label={t("Écrire à {name}", { name: who })}
         title={name ?? t("Votre livreur")}

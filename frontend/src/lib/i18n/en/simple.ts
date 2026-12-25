@@ -145,6 +145,9 @@ const en: Record<string, string> = {
   "Retour au profil": "Back to profile",
   "Aucun défi en ce moment": "No challenge right now",
   "L'équipe vous prévient quand un nouveau défi commence.": "The team will let you know when a new challenge starts.",
+  "Course hors appli": "Off-app ride",
+  "Un client vous arrête dans la rue ou vous appelle : notez la course pour qu'elle compte.": "A customer stops you in the street or calls you: log the ride so it counts.",
+  "Ici (ma position)": "Here (my position)",
 };
 
 export default en;

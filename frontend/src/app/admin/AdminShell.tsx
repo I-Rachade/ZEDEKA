@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Shell, { type NavBadge, type NavGroup, type NavItem } from "@/components/panel/Shell";
 import { adminFetch, BACK_OFFICE_HOME, backOfficeMayOpen, getToken, onSessionExpired, ROLE_LABEL, roleOf, saveStaff, seesEverything, sessionHasExpired, setToken, useStaff, type Staff } from "@/lib/admin";
-import { onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
+import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 import NotificationCenter from "./NotificationCenter";
 import SessionExpired from "./SessionExpired";
 
@@ -104,12 +104,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       if (document.visibilityState === "visible") load();
     };
     load();
-    const t = setInterval(load, 15_000);
+    // Compteurs du menu : 15 s sans temps réel, une fois par minute avec (chaque changement est signalé).
+    const stopTimer = adaptiveInterval(load, 15_000);
     const stopLive = onRealtime(load);
     window.addEventListener("focus", load);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      clearInterval(t);
+      stopTimer();
       stopLive();
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", onVisible);

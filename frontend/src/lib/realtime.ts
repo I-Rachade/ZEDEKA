@@ -2,7 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { API_URL } from "./api";
-import { LIVE_EVENT } from "./live";
+import { LIVE_EVENT, realtimeClosed, realtimeOpened } from "./live";
+
+export { adaptiveInterval, isRealtimeUp } from "./live";
 
 // Temps réel : connexion WebSocket avec l'API (/api/live, Durable Object « Live »). Quand une commande change, le
 // serveur envoie un simple signal et l'écran relit aussitôt ses données, au lieu d'attendre son prochain tour de
@@ -79,8 +81,11 @@ export function useRealtime(ticket: (() => Promise<string | null>) | null, key: 
       if (!t) return schedule();
       const socket = new WebSocket(socketUrl(t));
       ws = socket;
+      let counted = false;
       socket.onopen = () => {
         backoff = 1_000;
+        counted = true;
+        realtimeOpened();
         // Reconnexion : un changement a pu passer pendant la coupure.
         if (connectedOnce) signal();
         connectedOnce = true;
@@ -90,6 +95,8 @@ export function useRealtime(ticket: (() => Promise<string | null>) | null, key: 
         if (typeof e.data === "string" && e.data.startsWith("{")) signal();
       };
       socket.onclose = () => {
+        if (counted) realtimeClosed();
+        counted = false;
         if (ping !== null) window.clearInterval(ping);
         ping = null;
         if (ws === socket) ws = null;

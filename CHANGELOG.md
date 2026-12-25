@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Temps réel d'abord : moins de relectures quand la connexion directe est ouverte
+
+- Avant : même avec la connexion temps réel ouverte, chaque écran relisait l'API à son rythme : suivi client toutes les 4 s, tablette du restaurant toutes les 5 s, livreur toutes les 10 s, compteurs de l'admin toutes les 15 s.
+- Maintenant : tant que la connexion temps réel est ouverte (le serveur signale chaque changement), les relectures de secours ralentissent : une par minute pour les suivis et l'admin, toutes les 20 s pour la tablette et le livreur. Dès que la connexion tombe, le rythme rapide reprend tout seul.
+- Rien ne change pour la sonnerie : une nouvelle commande arrive toujours par le signal temps réel, la notification et, en secours, la relecture.
+- Code : `adaptiveInterval` et `isRealtimeUp` dans `frontend/src/lib/live.ts`.
+
 ### Partenaires : devis de livraison à l'avance
 
 - Avant : l'API partenaires donnait le prix de la livraison seulement à la création. Un partenaire (par exemple le Marché de Viewzo) ne pouvait pas montrer le prix à son client avant la confirmation de la boutique.

@@ -730,7 +730,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
             <p className="flex items-start gap-2 font-semibold">
               <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Vous ne payez rien maintenant : vous réglez à la livraison.") : t("Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison.")}
+                {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Vous ne payez rien maintenant : vous réglez à la livraison.") : t("Paiement mobile money juste après la commande. Sans paiement en 15 min : espèces à la livraison.")}
                 {cancellation && <> {t("Annulation gratuite {minutes} min.", { minutes: cancellation.freeCancellationMinutes })}</>}
               </span>
             </p>

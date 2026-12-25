@@ -17,7 +17,7 @@ const en: Record<string, string> = {
   "Une note pour la boutique": "A note for the shop",
   "Une note pour le restaurant": "A note for the restaurant",
   "Vous ne payez rien maintenant : vous réglez à la livraison.": "You pay nothing now: you pay on delivery.",
-  "Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison.": "You pay by mobile money right after ordering, from the order tracking page. Without payment within 15 minutes, you pay cash on delivery.",
+  "Paiement mobile money juste après la commande. Sans paiement en 15 min : espèces à la livraison.": "Mobile money payment right after ordering. No payment within 15 min: cash on delivery.",
   "Ajouter autre chose": "Add something else",
   "+ livraison": "+ delivery",
   "C'est envoyé !": "It's on its way!",

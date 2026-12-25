@@ -81,7 +81,7 @@ export default function MerchantHome() {
       </div>
 
       <section className="space-y-2">
-        <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-stone-500">{t("Outils")}</h2>
+        <h2 className="px-1 text-[13px] font-semibold text-stone-500">{t("Outils")}</h2>
         <MerchantTools live={!!m.liveEnabled && m.active} />
       </section>
 

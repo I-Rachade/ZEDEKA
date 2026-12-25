@@ -30,6 +30,10 @@ export default function StockPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // Arrivée depuis la caisse vide (« Ajouter un article ») : le formulaire s'ouvre tout de suite.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("nouveau")) setAdding(true);
+  }, []);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();

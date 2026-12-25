@@ -106,16 +106,26 @@ function Sell() {
 
   return (
     <div className="space-y-4 px-4 pb-8 pt-4">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Chercher ou scanner une référence")} aria-label={t("Chercher un article")} className={input} />
+      {/* Le champ de recherche n'apparaît que s'il y a des articles à vendre (écran validé le 25/12). */}
+      {(q || (items && sellable.length > 0)) && (
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Chercher ou scanner une référence")} aria-label={t("Chercher un article")} className={input} />
+      )}
       {!items ? (
         <Skeleton rows={3} />
+      ) : sellable.length === 0 && q ? (
+        <p className={`${card} p-4 text-sm text-stone-600`}>{t("Aucun article ne correspond.")}</p>
       ) : sellable.length === 0 ? (
-        <p className={`${card} p-4 text-sm text-stone-600`}>
-          {t("Aucun article avec un prix de vente.")}{" "}
-          <Link href="/marchand/stock" className="font-semibold text-emerald-700 underline">
-            {t("Gérer mon stock")}
+        <div className="flex flex-col items-center px-4 pt-10 text-center">
+          <span className="grid h-20 w-20 place-items-center rounded-full bg-emerald-50 text-emerald-700">
+            <Icon name="bag" className="h-9 w-9" />
+          </span>
+          <h2 className="mt-4 text-[19px] font-bold">{t("Ajoutez vos articles pour vendre")}</h2>
+          <p className="mt-1 text-[15px] text-stone-500">{t("Nom, prix et quantité. Ils apparaîtront ici pour encaisser en un toucher.")}</p>
+          <Link href="/marchand/stock?nouveau=1" className={`${primary} mt-5`}>
+            <Icon name="plus" className="h-5 w-5" />
+            {t("Ajouter un article")}
           </Link>
-        </p>
+        </div>
       ) : (
         <ul className="grid grid-cols-2 gap-2">
           {sellable.map((i) => (

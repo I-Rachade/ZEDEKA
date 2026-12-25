@@ -160,6 +160,19 @@ const en: Record<string, string> = {
   "Placé sur la carte": "Placed on the map",
   "Zedeka vous reverse vos encaissements sur ce numéro.": "Zedeka pays your collections to this number.",
   "Les colis sont payés selon la distance.": "Parcels are priced by distance.",
+  "Ajoutez vos articles pour vendre": "Add your items to sell",
+  "Nom, prix et quantité. Ils apparaîtront ici pour encaisser en un toucher.": "Name, price and quantity. They will show here so you can charge in one tap.",
+  "Ajouter un article": "Add an item",
+  "Vendre en boutique": "Sell in store",
+  "Mes articles": "My items",
+  "Favoris en premier": "Favourites first",
+  "Vendre en vidéo": "Sell on video",
+  "Entrepôt Zedeka": "Zedeka warehouse",
+  "Stocker chez nous": "Store with us",
+  "Payer et recevoir": "Pay and receive",
+  "Disponibles": "Available",
+  "Me prévenir": "Notify me",
+  "Bientôt sur Zedeka": "Coming soon to Zedeka",
 };
 
 export default en;

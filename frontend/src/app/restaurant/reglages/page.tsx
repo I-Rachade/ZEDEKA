@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { button, buttonGhost, Card, ErrorNote, input, Loading, PageHeader, StickyActions } from "@/components/panel/ui";
 import OpeningHoursEditor from "@/components/panel/OpeningHoursEditor";
 import { PhotoField } from "@/components/panel/MenuEditor";
+import { DURATIONS } from "@/components/panel/partner";
 import { restaurantFetch, restaurantUploadImage, type Me, type OpeningSlot } from "@/lib/restaurant";
 import { useRestaurant, useRestaurantAction } from "../useRestaurant";
 import { useT } from "@/lib/i18n/client";
@@ -34,6 +35,13 @@ export default function RestaurantSettingsPage() {
       await restaurantFetch("/settings", { method: "PATCH", body: { temporarilyClosed: !data.temporarilyClosed } });
       await reload();
       window.dispatchEvent(new Event("zedeka:settings-changed"));
+    });
+  // « Fermer un moment » : 30 min, 1 heure ou jusqu'à demain, d'un geste (écran validé le 25/12).
+  const closeFor = (duration: string) =>
+    action.run(async () => {
+      await restaurantFetch("/status", { method: "PATCH", body: { open: false, duration } });
+      await reload();
+      window.dispatchEvent(new Event("zedeka:status-changed"));
     });
 
   return (
@@ -78,7 +86,19 @@ export default function RestaurantSettingsPage() {
             {data.temporarilyClosed ? t("Rouvrir maintenant") : t("Fermer temporairement")}
           </button>
         </div>
-        <p className="mt-2 text-xs text-stone-500">{t("La fermeture temporaire bloque les commandes jusqu'à ce que vous rouvriez, quels que soient les horaires. Pour fermer 30 minutes, 1 heure ou jusqu'à demain, utilisez le bouton Ouvert/Fermé en haut de l'écran.")}</p>
+        {!data.temporarilyClosed && data.availability.open && (
+          <div className="mt-3">
+            <p className="mb-2 text-sm font-semibold">{t("Fermer un moment")}</p>
+            <div className="grid grid-cols-3 gap-2">
+              {DURATIONS.filter((d) => d.value !== "indefinite").map((d) => (
+                <button key={d.value} type="button" onClick={() => closeFor(d.value)} className={buttonGhost}>
+                  {t(d.label)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <p className="mt-2 text-xs text-stone-500">{t("Les clients ne peuvent plus commander jusqu'à la réouverture, quels que soient les horaires.")}</p>
       </Card>
 
       <Card title="Horaires" icon="clock">

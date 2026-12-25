@@ -390,7 +390,7 @@ export function PushBanner({ api, what }: { api: PartnerClient; what: string }) 
 
 // --- Ouvert / fermé, avec durée ---
 
-const DURATIONS = [
+export const DURATIONS = [
   { value: "30m", label: "30 minutes" },
   { value: "1h", label: "1 heure" },
   { value: "tomorrow", label: "Jusqu'à demain matin" },

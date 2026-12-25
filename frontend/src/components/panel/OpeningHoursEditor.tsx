@@ -28,7 +28,13 @@ export default function OpeningHoursEditor({ hours, onChange }: { hours: Opening
           return (
             <li key={day} className="flex flex-wrap items-center gap-2 py-2 text-sm">
               <span className="w-24 font-medium">{t(DAYS[day])}</span>
-              {slots.length === 0 && <span className="text-stone-500">{t("Fermé")}</span>}
+              {/* Sans aucun horaire, le restaurant est ouvert en permanence : afficher « Fermé » trompait (écran validé le 25/12). */}
+              {slots.length === 0 &&
+                (hours.length === 0 ? (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">{t("Ouvert en permanence")}</span>
+                ) : (
+                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-600">{t("Fermé")}</span>
+                ))}
               {slots.map((s) => (
                 <span key={s.i} className="flex items-center gap-1">
                   <input type="time" required value={s.open} onChange={(e) => setSlot(s.i, { open: e.target.value })} className={`${input} w-28`} aria-label={t("Ouverture {day}", { day: t(DAYS[day]) })} />

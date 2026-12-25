@@ -181,6 +181,13 @@ const en: Record<string, string> = {
   "Vente au comptoir": "Counter sale",
   "{n} plat(s) sans photo": "{n} dish(es) without a photo",
   "Horaires pas encore remplis": "Opening hours not filled in yet",
+  "Ajouter un plat": "Add a dish",
+  "Les plats avec une vraie photo se vendent mieux.": "Dishes with a real photo sell better.",
+  "Voir tous les plats": "See all dishes",
+  "Ajouter les photos": "Add the photos",
+  "Ouvert en permanence": "Always open",
+  "Fermer un moment": "Close for a while",
+  "Les clients ne peuvent plus commander jusqu'à la réouverture, quels que soient les horaires.": "Customers can't order until you reopen, whatever the opening hours.",
 };
 
 export default en;

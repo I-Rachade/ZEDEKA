@@ -556,7 +556,7 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
     const extras = item.imageUrls ?? [];
     const extraSlots = extras.length < 4 ? [...extras, ""] : extras;
     return (
-      <li className="py-2">
+      <li className="col-span-full rounded-xl border border-stone-200 bg-surface p-3">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -616,44 +616,50 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
     );
   }
 
+  // Plat en carte : grande image (ou un emplacement « + photo »), puis un interrupteur « Disponible » à la place
+  // du bouton « Épuisé » (écran validé le 25/12).
   return (
-    <li className="py-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className={`flex min-w-0 items-center gap-3 ${available ? "" : "opacity-50"}`}>
-          {item.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- photo fournie par le restaurant
-            <img src={thumbOf(item.imageUrl)} alt={t("Photo : {name}", { name: item.name })} loading="lazy" decoding="async" className="h-12 w-12 rounded object-cover" />
-          ) : (
-            <button type="button" onClick={() => setMode("edit")} className="grid h-12 w-12 shrink-0 place-items-center rounded border border-dashed border-amber-400 bg-amber-50 text-[11px] font-medium leading-tight text-amber-800">
-              {t("+ photo")}
-            </button>
-          )}
-          <div>
-            <p className="font-medium">{item.name}</p>
-            <p className="text-sm text-stone-500">
-              {item.category} · {fcfa(item.price)}
-              {item.variants.length > 0 && ` · ${t("{n} variante(s)", { n: item.variants.length })}`}
-              {item.addons.length > 0 && ` · ${t("{n} supplément(s)", { n: item.addons.length })}`}
-              {(item.options?.length ?? 0) > 0 && ` · ${t("{n} choix", { n: item.options!.length })}`}
-              {(item.imageUrls?.length ?? 0) > 0 && ` · ${t("{n} photo(s) en plus", { n: item.imageUrls!.length })}`}
-              {item.stock != null && ` · ${item.stock === 0 ? t("stock épuisé") : t("stock : {n}", { n: item.stock })}`}
-            </p>
-            {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
+    <li className={`overflow-hidden rounded-xl border border-stone-200 bg-surface ${mode === "options" ? "col-span-full" : ""}`}>
+      <div className={available ? "" : "opacity-50"}>
+        {item.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- photo fournie par le restaurant
+          <img src={thumbOf(item.imageUrl)} alt={t("Photo : {name}", { name: item.name })} loading="lazy" decoding="async" className="aspect-[16/9] w-full object-cover" />
+        ) : (
+          <button type="button" onClick={() => setMode("edit")} className="grid h-24 w-full place-items-center border-b border-dashed border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800">
+            {t("+ photo")}
+          </button>
+        )}
+        <div className="p-3">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-semibold">{item.name}</p>
+            <p className="shrink-0 font-bold tabular-nums">{fcfa(item.price)}</p>
           </div>
-        </div>
-        <div className="flex flex-wrap gap-1 sm:shrink-0 sm:justify-end">
-          <button onClick={toggleAvailable} className={buttonGhost}>
-            {available ? t("Épuisé") : t("Disponible")}
-          </button>
-          <button onClick={() => setMode(mode === "options" ? "view" : "options")} className={buttonGhost}>
-            {t("Options")}
-          </button>
-          <button onClick={() => setMode("edit")} className={buttonGhost}>
-            {t("Modifier")}
-          </button>
+          <p className="text-[13px] text-stone-500">
+            {item.category}
+            {item.variants.length > 0 && ` · ${t("{n} variante(s)", { n: item.variants.length })}`}
+            {item.addons.length > 0 && ` · ${t("{n} supplément(s)", { n: item.addons.length })}`}
+            {(item.options?.length ?? 0) > 0 && ` · ${t("{n} choix", { n: item.options!.length })}`}
+            {(item.imageUrls?.length ?? 0) > 0 && ` · ${t("{n} photo(s) en plus", { n: item.imageUrls!.length })}`}
+            {item.stock != null && ` · ${item.stock === 0 ? t("stock épuisé") : t("stock : {n}", { n: item.stock })}`}
+          </p>
+          {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
         </div>
       </div>
-      {mode === "options" && <ItemOptions item={item} addons={addons} run={run} reload={reload} fetcher={fetcher} />}
+      <div className="flex items-center gap-2 border-t border-stone-100 px-3 py-2">
+        <button type="button" role="switch" aria-checked={available} onClick={toggleAvailable} className="flex flex-1 items-center gap-2 text-sm font-medium">
+          <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${available ? "bg-emerald-600" : "bg-stone-300"}`}>
+            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${available ? "left-[22px]" : "left-0.5"}`} />
+          </span>
+          {available ? t("Disponible") : t("Épuisé")}
+        </button>
+        <button onClick={() => setMode(mode === "options" ? "view" : "options")} className="rounded-md px-2 py-1 text-sm font-semibold text-stone-600 hover:bg-stone-100">
+          {t("Options")}
+        </button>
+        <button onClick={() => setMode("edit")} className="rounded-md px-2 py-1 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+          {t("Modifier")}
+        </button>
+      </div>
+      {mode === "options" && <div className="px-3 pb-3"><ItemOptions item={item} addons={addons} run={run} reload={reload} fetcher={fetcher} /></div>}
     </li>
   );
 }
@@ -684,20 +690,49 @@ export default function MenuEditor({
   const [uploading, setUploading] = useState(false);
   const [newForm, setNewForm] = useState(0); // remet à zéro la photo après l'ajout d'un plat
   const [pending, setPending] = useState<string | null>(null); // article ajouté, en attente de vérification
+  // Filtres en haut : tout, une rubrique, ou les plats sans photo (écran validé le 25/12).
+  const [filter, setFilter] = useState<string>("");
+  const categories = [...new Set(items.map((i) => i.category))];
+  const NO_PHOTO = "\u0000sans-photo";
+  const shown = items.filter((i) => !filter || (filter === NO_PHOTO ? !i.imageUrl : i.category === filter));
+  const chip = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-semibold ${on ? "bg-ink text-white" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`;
   return (
     <>
       <Card title="Carte">
         <ErrorNote message={error} />
+        <div className="flex flex-wrap items-center gap-2">
+          {categories.length > 1 && (
+            <>
+              <button type="button" onClick={() => setFilter("")} className={chip(!filter)}>
+                {t("Tout")}
+              </button>
+              {categories.map((c) => (
+                <button key={c} type="button" onClick={() => setFilter(c)} className={chip(filter === c)}>
+                  {c}
+                </button>
+              ))}
+            </>
+          )}
+          <a href="#nouveau-plat" className={`${button} ml-auto`}>
+            + {t("Ajouter un plat")}
+          </a>
+        </div>
         {withoutPhoto > 0 && (
-          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-            {withoutPhoto === 1 ? t("1 plat n'a pas de photo") : t("{n} plats n'ont pas de photo", { n: withoutPhoto })}. {t("Les plats avec une vraie photo se commandent davantage : touchez « + photo » ou « Modifier » pour en prendre une ou la choisir dans vos images.")}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            <span className="flex-1">
+              {t("Les plats avec une vraie photo se vendent mieux.")} {withoutPhoto === 1 ? t("1 plat n'a pas de photo") : t("{n} plats n'ont pas de photo", { n: withoutPhoto })}.
+            </span>
+            <button type="button" onClick={() => setFilter(filter === NO_PHOTO ? "" : NO_PHOTO)} className="font-semibold text-amber-800 underline">
+              {filter === NO_PHOTO ? t("Voir tous les plats") : t("Ajouter les photos")}
+            </button>
+          </div>
         )}
         <MenuOrder items={items} fetcher={fetcher} base={base} run={run} reload={reload} />
-        <ul className="divide-y divide-stone-100">
-          {items.map((item) => <ItemRow key={item.id} item={item} addons={addons} run={run} reload={reload} fetcher={fetcher} upload={uploadImage} />)}
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((item) => <ItemRow key={item.id} item={item} addons={addons} run={run} reload={reload} fetcher={fetcher} upload={uploadImage} />)}
         </ul>
         <form
+          id="nouveau-plat"
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget;
@@ -724,8 +759,9 @@ export default function MenuEditor({
               setNewForm((n) => n + 1);
             }
           }}
-          className="mt-3 grid gap-2 border-t border-stone-100 pt-3 sm:grid-cols-4"
+          className="mt-3 grid scroll-mt-20 gap-2 border-t border-stone-100 pt-3 sm:grid-cols-4"
         >
+          <p className="font-semibold sm:col-span-4">{t("Ajouter un plat")}</p>
           <input name="category" required placeholder={t("Catégorie (ex. Plats)")} className={input} />
           <input name="name" required placeholder={t("Nom du plat")} className={input} />
           <input name="description" placeholder={t("Description (facultatif)")} className={input} />

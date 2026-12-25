@@ -7,7 +7,7 @@ test("inscription par SMS puis connexion par code PIN", async ({ page }) => {
   const phone = uniquePhone();
   await page.goto("/app/connexion");
 
-  await page.getByRole("tab", { name: "Inscription" }).click();
+  await page.getByRole("button", { name: "Créer un compte en 1 minute" }).click();
   await page.getByPlaceholder("Prénom et nom").fill("Afi Mensah");
   await page.getByLabel("Numéro de téléphone").fill(phone);
   await page.getByRole("checkbox", { name: /J'accepte les/ }).check();
@@ -74,7 +74,7 @@ test("livreur : l'ancien lien mène à l'inscription, la connexion propose livre
 
   // Même chose avec l'e-mail.
   await page.goto("/livreur/connexion");
-  await page.getByRole("button", { name: "E-mail" }).click();
+  await page.getByRole("button", { name: "Connexion par e-mail" }).click();
   await page.getByLabel("Adresse e-mail").fill(email);
   await page.getByLabel("Code PIN").fill("4826");
   await page.getByRole("button", { name: "Se connecter" }).click();

@@ -39,10 +39,22 @@ export const listInclude = {
 } satisfies Prisma.OrderInclude;
 
 // Filtres de la liste : statut, type, mode de remise, période, recherche par code ou téléphone.
+// Livraison encore ouverte sans livreur (ni table ni retrait au comptoir) : la plus urgente à attribuer.
+const NO_DRIVER: Prisma.OrderWhereInput = {
+  status: { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] },
+  driverId: null,
+  fulfillment: "DELIVERY",
+  tableNumber: null,
+};
+
 export function listWhere(q: Record<string, unknown>): Prisma.OrderWhereInput {
   const where: Prisma.OrderWhereInput = {};
   const status = STATUSES.find((s) => s === q.status);
   if (status) where.status = status;
+  // Onglets groupés de la liste admin (écran validé le 25/12) : à traiter, sans livreur, terminées.
+  if (q.group === "todo") where.status = { in: ["PENDING", "CONFIRMED", "PREPARING", "READY", "PICKED_UP"] };
+  else if (q.group === "done") where.status = "DELIVERED";
+  else if (q.group === "nodriver") Object.assign(where, NO_DRIVER);
   if (q.type === "FOOD" || q.type === "PARCEL") where.type = q.type;
   else if (q.type === "PARCEL") where.storeSale = false;
   if (q.fulfillment === "DELIVERY" || q.fulfillment === "PICKUP") where.fulfillment = q.fulfillment;
@@ -121,10 +133,14 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
   });
 
   router.get("/orders/counts", async (req, res) => {
-    const { status: _ignored, ...rest } = req.query;
-    const groups = await prisma.order.groupBy({ by: ["status"], _count: { _all: true }, where: listWhere(rest) });
+    const { status: _ignored, group: _group, ...rest } = req.query;
+    const where = listWhere(rest);
+    const [groups, noDriver] = await Promise.all([
+      prisma.order.groupBy({ by: ["status"], _count: { _all: true }, where }),
+      prisma.order.count({ where: { AND: [where, NO_DRIVER] } }),
+    ]);
     const counts = Object.fromEntries(STATUSES.map((s) => [s, groups.find((g) => g.status === s)?._count._all ?? 0]));
-    res.json({ ...counts, ALL: groups.reduce((sum, g) => sum + g._count._all, 0) });
+    res.json({ ...counts, ALL: groups.reduce((sum, g) => sum + g._count._all, 0), NO_DRIVER: noDriver });
   });
 
   router.get("/orders/:id", async (req, res) => {

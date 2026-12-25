@@ -319,7 +319,7 @@ function ServiceEntry({ r }: { r: ServiceRequest }) {
 const ALL_PANES = [
   { key: "FOOD", label: "Repas", icon: "menu", emoji: "🍗" },
   { key: "PARCEL", label: "Colis", icon: "box", emoji: "📦" },
-  { key: "RIDE", label: "Courses libres", icon: "rider", emoji: "🛵" },
+  { key: "RIDE", label: "Zed", icon: "rider", emoji: "🛵" },
   { key: "SERVICE", label: "Services", icon: "grid", emoji: "🧰" },
 ] as const;
 type Pane = (typeof ALL_PANES)[number]["key"];
@@ -407,10 +407,11 @@ export default function Orders() {
     if (k && k !== pane) setPane(k);
   }
 
+  // Écran vide avec un vrai bouton (écran validé le 25/12).
   const empty = (k: Pane) => (
     <Empty icon={k === "RIDE" ? "rider" : "orders"} title={k === "FOOD" ? "Aucun repas commandé" : k === "PARCEL" ? "Aucun colis envoyé" : "Aucune course libre"}>
-      <Link href={k === "FOOD" ? "/app" : k === "PARCEL" ? "/colis" : "/app/zed"} className="text-emerald-700 underline">
-        {tr(k === "FOOD" ? "Découvrir les restaurants" : k === "PARCEL" ? "Envoyer un colis" : "Appeler un Zed")}
+      <Link href={k === "FOOD" ? "/app" : k === "PARCEL" ? "/colis" : "/app/zed"} className="mt-2 inline-flex h-11 items-center rounded-full bg-emerald-700 px-5 text-[15px] font-semibold text-white active:scale-[0.97]">
+        {tr(k === "FOOD" ? "Commander un repas" : k === "PARCEL" ? "Envoyer un colis" : "Appeler un Zed")}
       </Link>
     </Empty>
   );
@@ -423,27 +424,22 @@ export default function Orders() {
       </div>
       <CodeTrack />
       <div className="sticky top-0 z-20 bg-stone-50 px-4 pt-2">
-        <div role="tablist" className="flex gap-1 rounded-[12px] bg-stone-200/70 p-1">
+        {/* Filtres en puces (écran validé le 25/12), plus de « glissez pour changer » ; le glissement marche toujours. */}
+        <div role="tablist" className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-noswipe>
           {PANES.map((p) => (
             <button
               key={p.key}
               role="tab"
               aria-selected={pane === p.key}
               onClick={() => show(p.key)}
-              className={`flex flex-1 items-center justify-center rounded-[8px] py-2 transition ${PANES.length > 3 ? "gap-1 text-[12px]" : "gap-2 text-sm"} ${pane === p.key ? "bg-surface font-semibold shadow-sm" : "text-stone-600"}`}
+              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[14px] font-semibold transition active:scale-[0.97] ${pane === p.key ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-200 bg-surface text-ink"}`}
             >
-              <span aria-hidden="true">{p.emoji}</span>
+              <Icon name={p.icon} className="h-4 w-4" />
               {tr(p.label)}
-              {count(p.key) > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">{count(p.key)}</span>}
+              {count(p.key) > 0 && <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold ${pane === p.key ? "bg-white text-emerald-800" : "bg-emerald-600 text-white"}`}>{count(p.key)}</span>}
             </button>
           ))}
         </div>
-        <p className="flex items-center justify-center gap-2 py-2 text-[11px] text-stone-400" aria-hidden="true">
-          {PANES.map((p) => (
-            <span key={p.key} className={`h-1.5 rounded-full transition-all ${pane === p.key ? "w-4 bg-emerald-600" : "w-1.5 bg-stone-300"}`} />
-          ))}
-          <span className="ml-1">{tr("glissez pour changer")}</span>
-        </p>
       </div>
       {!history.account && (
         <p className="mx-4 mt-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">

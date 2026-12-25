@@ -35,7 +35,7 @@ const icones = {
 
 const APPLIS = [
   { id: "client", web: "/app", nom: "Zedeka", pour: "Pour les clients", texte: "Commande un repas, envoie un colis, achète en boutique.", principal: true },
-  { id: "livreur", web: "/livreur", nom: "Zedeka Livreur", pour: "Pour les livreurs", texte: "Reçois les courses près de toi, suis tes gains. Moto électrique au jour." },
+  { id: "livreur", web: "/livreur", nom: "Zedeka Livreur", pour: "Pour les livreurs", texte: "Recevez les courses près de vous, suivez vos gains. Moto électrique au jour." },
   { id: "restaurant", web: "/restaurant", nom: "Zedeka Restaurant", pour: "Pour les restaurants", texte: "Recevez les commandes, gérez votre menu et vos horaires. 5 % de commission seulement." },
   { id: "marchand", web: "/marchand", nom: "Zedeka Marchand", pour: "Pour les boutiques et vendeuses", texte: "Ouvrez votre boutique en ligne, envoyez vos colis en groupe, suivez votre argent." },
 ] as const;
@@ -118,28 +118,22 @@ export default function Decouvrir() {
             <div>
               <p className={s.eyebrowSoleil}>Lomé · motos électriques</p>
               <h1>
-                Tu commandes, le livreur est <span className={s.sun}>déjà en route.</span>
+                Vous commandez, le livreur est <span className={s.sun}>déjà en route.</span>
               </h1>
-              <p className={s.lead}>Repas, colis et boutiques de Lomé livrés en moto électrique. Tu paies à la livraison, en espèces.</p>
+              <p className={s.lead}>Repas, colis et boutiques de Lomé livrés en moto électrique. Vous payez en espèces à la livraison, ou par mobile money.</p>
               <div className={s.ctas}>
-                <a className={s.btnSoleil} href="#applis">Télécharger l&apos;appli</a>
-                <Link className={s.btnLigne} href="/app">Commander sur le site</Link>
-              </div>
-              <div className={s.chiffres}>
-                <span>Livraison dès 500 F</span>
-                <span>1 500 F maximum</span>
-                <span>5 % de commission seulement</span>
+                {/* Un seul bouton principal (commander), installer l'appli en second ; pastilles chiffrées retirées (écran validé le 25/12). */}
+                <Link className={s.btnSoleil} href="/app">Commander maintenant</Link>
+                <a className={s.btnLigne} href="#applis">Installer l&apos;appli</a>
               </div>
             </div>
             <div className={s.ticket} aria-label="Grille des prix de livraison">
               <div className={s.ticketHead}>
-                <b>Livraison repas et colis</b>
-                <span>comment on calcule</span>
+                <b>Combien coûte la livraison ?</b>
               </div>
-              <div className={s.row}><span>0 à 5 km</span><span>500 F</span></div>
-              <div className={s.row}><span>6 à 10 km</span><span>1 000 F</span></div>
-              <div className={s.row}><span>Plus de 10 km</span><span>1 500 F</span></div>
-              <div className={s.total}><span>Tu ne paies jamais plus de</span><span>1 500 F</span></div>
+              <div className={s.row}><span>0 à 5 km</span><span>dès 500 F</span></div>
+              <div className={s.row}><span>5 à 10 km</span><span>dès 1 000 F</span></div>
+              <div className={s.row}><span>Plus de 10 km</span><span>dès 1 500 F</span></div>
               <small>Le prix exact s&apos;affiche dans l&apos;appli avant de valider.</small>
             </div>
           </div>
@@ -149,14 +143,14 @@ export default function Decouvrir() {
           <div className={s.wrap}>
             <div className={s.secHead}>
               <p className={s.eyebrow}>Nos services</p>
-              <h2>Trois façons de te faire livrer</h2>
+              <h2>Trois façons de vous faire livrer</h2>
               <p className={s.muted}>Une seule appli, un seul numéro. Les livreurs roulent en moto électrique.</p>
             </div>
             <div className={s.services}>
               {[
-                { img: "/services/repas.webp", alt: "Plat togolais livré", titre: "Repas", texte: "Choisis un restaurant de ton quartier, commande, suis ton livreur sur la carte.", prix: "Livraison dès 500 F" },
-                { img: "/services/colis.webp", alt: "Livreur qui remet un colis", titre: "Colis", texte: "Envoie un paquet d'un point à l'autre de Lomé. Le destinataire suit la livraison.", prix: "Livraison dès 500 F" },
-                { img: "/services/boutiques.webp", alt: "Cliente avec des sacs de boutique", titre: "Boutiques en ligne", texte: "Vêtements, téléphones, beauté : achète chez les boutiques de Lomé et fais-toi livrer.", prix: "Livraison colis dès 500 F" },
+                { img: "/services/repas.webp", alt: "Plat togolais livré", titre: "Repas", texte: "Choisissez un restaurant de votre quartier, commandez, suivez votre livreur sur la carte.", prix: "Livraison dès 500 F" },
+                { img: "/services/colis.webp", alt: "Livreur qui remet un colis", titre: "Colis", texte: "Envoyez un paquet d'un point à l'autre de Lomé. Le destinataire suit la livraison.", prix: "Livraison dès 500 F" },
+                { img: "/services/boutiques.webp", alt: "Cliente avec des sacs de boutique", titre: "Boutiques en ligne", texte: "Vêtements, téléphones, beauté : achetez chez les boutiques de Lomé et faites-vous livrer.", prix: "Livraison colis dès 500 F" },
               ].map((v) => (
                 <article key={v.titre} className={s.svc}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -178,7 +172,7 @@ export default function Decouvrir() {
             <div className={s.secHead}>
               <p className={s.eyebrow}>Télécharger</p>
               <h2>Une appli pour chacun</h2>
-              <p className={s.muted}>Sur Android, télécharge l&apos;appli. Sur iPhone ou ordinateur, ouvre-la directement sur le web.</p>
+              <p className={s.muted}>Sur Android, téléchargez l&apos;appli. Sur iPhone ou ordinateur, ouvrez-la directement sur le web.</p>
             </div>
             <div className={s.apps}>
               {APPLIS.map((a) => (
@@ -206,9 +200,9 @@ export default function Decouvrir() {
               <div>
                 <b>Installer sur Android</b>
                 <ol>
-                  <li>Appuie sur « Télécharger ».</li>
-                  <li>Ouvre le fichier téléchargé.</li>
-                  <li>Si le téléphone le demande, autorise l&apos;installation depuis ce navigateur.</li>
+                  <li>Appuyez sur « Télécharger ».</li>
+                  <li>Ouvrez le fichier téléchargé.</li>
+                  <li>Si le téléphone le demande, autorisez l&apos;installation depuis ce navigateur.</li>
                 </ol>
               </div>
               <div>
@@ -242,7 +236,7 @@ export default function Decouvrir() {
                           ["Zedeka+ (abonnement fidélité)", "2 500 F / mois", "Livraison des repas offerte dès 3 000 F de commande"],
                         ]}
                       />
-                      <p className={s.note}>Tu paies à la livraison, en espèces. Le prix exact s&apos;affiche avant de valider la commande.</p>
+                      <p className={s.note}>Vous payez en espèces à la livraison, ou par mobile money. Le prix exact s&apos;affiche avant de valider la commande.</p>
                     </>
                   ),
                 },
@@ -299,13 +293,13 @@ export default function Decouvrir() {
                       <Grille
                         entete={["Offre", "Prix", "Détail"]}
                         lignes={[
-                          ["Livreur indépendant", "dès 600 F / jour", "Ou 15 000 F par mois. Tu livres avec l'appli Zedeka"],
-                          ["Moto rechargeable à la maison", "1 000 F / jour", "Tu la recharges chez toi"],
+                          ["Livreur indépendant", "dès 600 F / jour", "Ou 15 000 F par mois. Vous livrez avec l'appli Zedeka"],
+                          ["Moto rechargeable à la maison", "1 000 F / jour", "Vous la rechargez chez vous"],
                           ["Moto Zedeka", "2 000 F / jour", "Location au jour"],
                         ]}
                       />
                       <p className={s.note}>
-                        <Link href="/livreur/candidature" style={{ textDecoration: "underline" }}>Inscris-toi comme livreur</Link>
+                        <Link href="/livreur/candidature" style={{ textDecoration: "underline" }}>Inscrivez-vous comme livreur</Link>
                       </p>
                     </>
                   ),
@@ -319,7 +313,7 @@ export default function Decouvrir() {
           <div className={s.contactIn}>
             <div className={s.contactCol}>
               <p className={s.eyebrowSoleil}>Contact</p>
-              <h2>Une question ? Écris-nous sur WhatsApp</h2>
+              <h2>Une question ? Écrivez-nous sur WhatsApp</h2>
               <p className={s.num}>{NUMERO}</p>
               <div className={s.row2}>
                 <a className={s.btnSoleil} href={`${WA}?text=SITE`}>Écrire sur WhatsApp</a>

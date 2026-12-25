@@ -6,7 +6,7 @@ import { Icon } from "@/components/panel/icons";
 import { ACTIVE_PROMO_KEY, checkPromo, soldOut, type MenuItem, type Restaurant } from "@/lib/api";
 import { useStored, writeStored } from "@/lib/device";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { dishArt, initials, patternClass } from "@/lib/pattern";
+import { dishArt } from "@/lib/pattern";
 import { THUMB_SIDE, thumbOf } from "@/lib/media";
 
 // Prix court des pastilles : « 1 500 F ».
@@ -173,19 +173,13 @@ export function PromoTicket({ restaurant, subtotal, deliveryFee }: { restaurant:
   );
 }
 
-// Petite photo d'une catégorie : celle du premier plat photographié, sinon les initiales sur un motif.
+// Petite photo d'une catégorie : celle du premier plat photographié, sinon l'illustration de la catégorie.
 export function CategoryThumb({ name, items, size = "h-14 w-14" }: { name: string; items: MenuItem[]; size?: string }) {
   const photo = items.find((m) => m.imageUrl)?.imageUrl;
-  // Sans photo du restaurant : illustration de la catégorie (boissons, grillades…) plutôt que des initiales.
-  const art = photo ? null : dishArt(name, ...items.map((m) => m.name));
-  return photo || art ? (
-    // eslint-disable-next-line @next/next/no-img-element -- photo d'un plat du restaurant ou illustration Zedeka, décorative
-    <img src={photo ? thumbOf(photo) : art!} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} className={`${size} shrink-0 rounded-xl object-cover`} />
-  ) : (
-    <span aria-hidden="true" className={`${patternClass(name)} ${size} grid shrink-0 place-items-center rounded-xl`}>
-      <span className="rounded bg-surface/90 px-1 text-[11px] font-extrabold text-ink">{initials(name)}</span>
-    </span>
-  );
+  // Sans photo du restaurant : illustration de la catégorie (boissons, grillades…), jamais d'initiales.
+  const src = photo ? thumbOf(photo) : dishArt(name, ...items.map((m) => m.name));
+  // eslint-disable-next-line @next/next/no-img-element -- photo d'un plat du restaurant ou illustration Zedeka, décorative
+  return <img src={src} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} className={`${size} shrink-0 rounded-xl object-cover`} />;
 }
 
 // Coupure avec trait d'union seulement pour un mot trop long (« Combinaisons », « accompagnements »).
@@ -247,13 +241,9 @@ export function DishCard({
           {item.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- photo fournie par le restaurant
             <img src={thumbOf(item.imageUrl)} alt="" loading="lazy" decoding="async" className={`aspect-[4/3] w-full rounded-2xl bg-stone-100 object-cover ${soldOut(item) ? "opacity-50 grayscale" : ""}`} />
-          ) : dishArt(item.name, item.category) ? (
-            // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka de la catégorie (plat sans photo)
-            <img src={dishArt(item.name, item.category)!} alt="" loading="lazy" decoding="async" className={`aspect-[4/3] w-full rounded-2xl bg-stone-100 object-cover ${soldOut(item) ? "opacity-50 grayscale" : ""}`} />
           ) : (
-            <span aria-hidden="true" className={`${patternClass(item.name)} grid aspect-[4/3] w-full place-items-center rounded-2xl`}>
-              <span className="rounded-md bg-surface/90 px-1.5 text-[13px] font-extrabold text-ink">{initials(item.name)}</span>
-            </span>
+            // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka de la catégorie (plat sans photo)
+            <img src={dishArt(item.name, item.category)} alt="" loading="lazy" decoding="async" className={`aspect-[4/3] w-full rounded-2xl bg-stone-100 object-cover ${soldOut(item) ? "opacity-50 grayscale" : ""}`} />
           )}
         </button>
         {canAdd && (

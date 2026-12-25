@@ -6,7 +6,7 @@ import { Icon } from "@/components/panel/icons";
 import { PushBanner } from "@/components/panel/partner";
 import { card, Empty, Skeleton } from "@/app/app/ui";
 import { fcfa } from "@/lib/api";
-import { driverFetch, shownStatus, useDriverSession, useQueue, type DriverOrder } from "@/lib/driver";
+import { driverFetch, mapsUrl, shownStatus, tel, useDriverSession, useQueue, type DriverOrder } from "@/lib/driver";
 import { driverClient } from "./client";
 import { useDriver } from "./DriverShell";
 import ZedHomeCard from "./zed/ZedHomeCard";
@@ -76,6 +76,8 @@ function useNow(ms = 1000) {
 }
 
 // Accueil du livreur : en ligne ou non, courses en cours.
+const row = "flex min-h-12 items-center gap-3 rounded-[14px] bg-surface px-4 py-2.5 text-[14px] ring-1 ring-stone-200";
+
 export default function DriverHome() {
   const session = useDriverSession();
   const { current, reload, setNotice } = useDriver();
@@ -143,20 +145,26 @@ export default function DriverHome() {
               {today?.rating != null && <span className="font-semibold"> · ★ {today.rating.toFixed(1).replace(".", ",")}</span>}
             </p>
           </div>
-          {deliveries && (
-            <button
-              onClick={toggle}
-              disabled={!current || busy}
-              role="switch"
-              aria-checked={online}
-              aria-label={online ? t("En ligne") : t("Hors ligne")}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-[14px] font-semibold ${online ? "bg-surface text-emerald-700" : "bg-white/15 text-white"}`}
-            >
-              <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-600" : "bg-white/60"}`} />
-              {online ? t("En ligne") : t("Hors ligne")}
-            </button>
-          )}
         </div>
+        {/* Gros interrupteur « En ligne » : on voit tout de suite si on reçoit des courses (écran validé le 25/12). */}
+        {deliveries && !zedActive && (
+          <button
+            onClick={toggle}
+            disabled={!current || busy}
+            role="switch"
+            aria-checked={online}
+            aria-label={online ? t("En ligne") : t("Hors ligne")}
+            className="mt-4 flex w-full items-center gap-3 rounded-[16px] bg-surface px-4 py-3 text-left text-ink-deep shadow-sm disabled:opacity-70"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] font-bold">{online ? t("Vous êtes en ligne") : t("Vous êtes hors ligne")}</span>
+              <span className="block text-[13px] text-stone-500">{online ? t("Vous recevez les courses") : t("Touchez pour recevoir des courses")}</span>
+            </span>
+            <span className={`relative h-8 w-14 shrink-0 rounded-full transition ${online ? "bg-emerald-500" : "bg-stone-300"}`} aria-hidden="true">
+              <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${online ? "left-7" : "left-1"}`} />
+            </span>
+          </button>
+        )}
         {zedActive && (
           <Link href="/livreur/zed" className="mt-4 flex items-center justify-between rounded-[10px] bg-white/12 px-4 py-3">
             <span>
@@ -172,8 +180,8 @@ export default function DriverHome() {
           <div className="mt-4 grid grid-cols-3 gap-2">
             {[
               [t("Aujourd'hui"), today ? t("{n} course(s)", { n: today.count + today.zed.count }) : "…"],
-              [t("Gains"), today ? fcfa(today.earnings) : "…"],
-              [t("Espèces"), today ? fcfa(today.cash) : "…"],
+              [t("Gagné"), today ? fcfa(today.earnings) : "…"],
+              [t("À remettre"), today ? fcfa(today.cash) : "…"],
             ].map(([label, value]) => (
               <div key={label} className="rounded-[10px] bg-white/12 px-3 py-3">
                 <p className="text-[12px] text-[#d3eede]">{label}</p>
@@ -185,13 +193,10 @@ export default function DriverHome() {
         {deliveries && !zedActive && today && today.cash > 0 && today.cashRemitHour != null && (
           <p className="mt-2 text-[13px] text-[#d3eede]">{t("Espèces à remettre à Zedeka avant {hour} h.", { hour: today.cashRemitHour })}</p>
         )}
-        {deliveries && !online && !zedActive && <p className="mt-3 text-[13px] text-[#d3eede]">{t("Passez en ligne pour recevoir des courses")}</p>}
         {/* Pendant une course, l'offre « Devenir Zed » attend : la course passe d'abord. */}
-        {!(deliveries && active.length > 0) && (
-          <div className="mt-3 empty:hidden">
-            <ZedHomeCard />
-          </div>
-        )}
+        <div className="mt-3 empty:hidden">
+          <ZedHomeCard part="ride" />
+        </div>
         <div className="mt-3 empty:hidden">
           <MissionsCard />
         </div>
@@ -214,31 +219,39 @@ export default function DriverHome() {
       )}
       <div className="flex flex-col gap-4 px-4 py-4">
         <PushBanner api={driverClient} what="course proposée" />
+        {/* Raccourcis en petites lignes, sous la course en cours (écran validé le 25/12). */}
         {current && !zed?.ride && (
           // Client pris dans la rue ou qui appelle directement : le livreur note la course (un ou plusieurs arrêts).
-          <Link href="/livreur/zed/nouvelle" className="flex items-center gap-3 rounded-[12px] bg-sun-soft p-4 text-ink-deep">
-            <Icon name="plus" className="h-6 w-6 shrink-0" />
-            <span className="min-w-0 flex-1 text-[14px]">
-              <span className="block font-bold">{t("Enregistrer une course")}</span>
-              {t("Un client vous arrête ou vous appelle : notez la course et ses arrêts.")}
+          <Link href="/livreur/zed/nouvelle" className={row}>
+            <Icon name="plus" className="h-5 w-5 shrink-0 text-emerald-700" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{t("Enregistrer une course")}</span>
+              <span className="block text-[12px] text-stone-500">{t("Client arrêté dans la rue ou qui vous appelle")}</span>
             </span>
-            <span className="font-bold">›</span>
+            <Icon name="chevron" className="h-4 w-4 shrink-0 text-stone-400" />
           </Link>
         )}
         {!!current?.missingDocuments?.length && (
-          <Link href="/livreur/profil" className="flex items-center gap-3 rounded-[12px] bg-amber-50 p-4 text-amber-950">
-            <Icon name="user" className="h-6 w-6 shrink-0" />
-            <span className="min-w-0 flex-1 text-[14px]">
-              <span className="block font-bold">{t("Pièces à fournir")}</span>
-              {current.missingDocuments.includes("SELFIE") && current.missingDocuments.includes("ID_CARD")
-                ? t("Passez voir l'équipe Zedeka pour votre photo de profil et votre pièce d'identité. Le client voit votre photo.")
-                : current.missingDocuments.includes("SELFIE")
-                  ? t("Passez voir l'équipe Zedeka pour votre photo de profil : le client la voit pendant la livraison.")
-                  : t("Apportez votre pièce d'identité à l'équipe Zedeka, ou la nouvelle si elle a expiré.")}
+          <Link href="/livreur/profil" className={row}>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-red-50 text-red-600">
+              <Icon name="user" className="h-5 w-5" />
             </span>
-            <span className="font-bold">›</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{t("Pièces à fournir")}</span>
+              <span className="block text-[12px] text-stone-500">
+                {current.missingDocuments.includes("SELFIE") && current.missingDocuments.includes("ID_CARD")
+                  ? t("Photo de profil et pièce d'identité, à l'équipe Zedeka")
+                  : current.missingDocuments.includes("SELFIE")
+                    ? t("Photo de profil, à l'équipe Zedeka")
+                    : t("Pièce d'identité, à l'équipe Zedeka")}
+              </span>
+            </span>
+            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-red-100 px-1.5 text-[12px] font-bold text-red-800">{current.missingDocuments.length}</span>
           </Link>
         )}
+        <div className="empty:hidden">
+          <ZedHomeCard part="dossier" />
+        </div>
         {!!current?.favoriteInvites && (
           <Link href="/livreur/favoris" className="flex items-center gap-3 rounded-[12px] bg-emerald-50 p-4 text-emerald-950">
             <Icon name="heart" className="h-6 w-6 shrink-0" />
@@ -281,8 +294,8 @@ export default function DriverHome() {
           </>
         )}
         {/* Course en cours tout en haut quand il y en a une (maquette du 25/12) : le reste passe dessous. */}
-        <div className={`space-y-4 ${deliveries && active.length > 0 ? "order-first" : ""}`}>
-        {deliveries && <h2 className="text-[17px] font-bold">{t("Course en cours")}</h2>}
+        <div className={`space-y-4 ${deliveries ? "order-first" : ""}`}>
+        {deliveries && active.length > 0 && <h2 className="text-[17px] font-bold">{t("Course en cours")}</h2>}
         {!deliveries ? (
           current?.zed?.status === "ACTIVE" &&
           !current.zed.ride && (
@@ -297,7 +310,7 @@ export default function DriverHome() {
         ) : active.length === 0 ? (
           <div className={card}>
             <Empty icon="rider" title={online ? "En attente d'une course" : "Aucune course"}>
-              {online ? t("Gardez l'application ouverte : une alarme sonne dès qu'une course vous est proposée.") : t("Vous êtes hors ligne.")}
+              {online ? t("Une alarme sonne dès qu'une course vous est proposée.") : t("Passez en ligne pour recevoir des courses")}
             </Empty>
           </div>
         ) : (
@@ -308,9 +321,13 @@ export default function DriverHome() {
               const bar = stageOf(o, status);
               const live = liveOf(o, status);
               const where = status === "PICKED_UP" ? o.address : o.restaurant ? o.restaurant.address : o.pickupAddress;
+              // Vers le prochain arrêt : retrait, puis client (ou destinataire du colis) une fois récupérée.
+              const picked = status === "PICKED_UP";
+              const go = picked ? mapsUrl(o.latitude, o.longitude, o.address) : o.restaurant ? mapsUrl(o.restaurant.latitude, o.restaurant.longitude, o.restaurant.address) : mapsUrl(o.pickupLatitude, o.pickupLongitude, o.pickupAddress ?? "");
+              const phone = picked ? (o.type === "PARCEL" ? (o.recipientPhone ?? o.customerPhone) : o.customerPhone) : (o.restaurant?.phone ?? o.customerPhone);
               return (
-                <li key={o.id}>
-                  <Link href={`/livreur/course/${o.id}`} className={`${card} block p-4`}>
+                <li key={o.id} className={`${card} overflow-hidden ring-2 ring-emerald-600/70`}>
+                  <Link href={`/livreur/course/${o.id}`} className="block p-4 pb-3">
                     <span className="flex gap-3">
                       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[10px] text-[22px] ${o.type === "FOOD" ? "bg-emerald-50" : "bg-sun-soft"}`} aria-hidden="true">
                         {o.type === "FOOD" ? "🍗" : "📦"}
@@ -320,7 +337,17 @@ export default function DriverHome() {
                           {o.code} · {o.type === "FOOD" ? o.restaurant?.name : t("Colis")}
                         </span>
                         <span className="block truncate text-[13px] text-stone-500">
-                          → {[where, o.distanceKm != null ? t("{km} km", { km: o.distanceKm.toFixed(1).replace(".", ",") }) : null, o.cashDue ? t("{amount} en espèces", { amount: fcfa(o.cashDue) }) : t("Déjà payé")].filter(Boolean).join(" · ")}
+                          → {[where, o.distanceKm != null ? t("{km} km", { km: o.distanceKm.toFixed(1).replace(".", ",") }) : null].filter(Boolean).join(" · ")}
+                        </span>
+                        {/* Montant à encaisser bien visible (écran validé le 25/12). */}
+                        <span className="mt-1 block text-[14px]">
+                          {o.cashDue ? (
+                            <>
+                              {t("À encaisser :")} <strong className="text-[16px]">{fcfa(o.cashDue)}</strong>
+                            </>
+                          ) : (
+                            <span className="font-semibold text-emerald-700">{t("Déjà payé")}</span>
+                          )}
                         </span>
                       </span>
                     </span>
@@ -346,6 +373,17 @@ export default function DriverHome() {
                       </span>
                     </span>
                   </Link>
+                  {/* Itinéraire et appel en un geste, sans ouvrir la course. */}
+                  <div className="grid grid-cols-2 gap-2 px-4 pb-4">
+                    <a href={go} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-2 rounded-xl font-semibold ring-1 ring-stone-200">
+                      <Icon name="map" className="h-5 w-5" />
+                      {t("Itinéraire")}
+                    </a>
+                    <a href={tel(phone)} className="flex min-h-11 items-center justify-center gap-2 rounded-xl font-semibold ring-1 ring-stone-200">
+                      <Icon name="phone" className="h-5 w-5" />
+                      {t("Appeler")}
+                    </a>
+                  </div>
                 </li>
               );
             })}

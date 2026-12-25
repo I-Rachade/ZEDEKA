@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorNote, Loading } from "@/components/panel/ui";
 import { fcfa } from "@/lib/api";
-import type { Me, RestaurantOrder } from "@/lib/restaurant";
+import type { Me, Menu, RestaurantOrder } from "@/lib/restaurant";
+import { Icon, type IconName } from "@/components/panel/icons";
 import { useOnNewOrder } from "./useNewOrders";
 import { useOnOrdersChanged } from "./pulse";
 import { useRestaurant } from "./useRestaurant";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 
 // Tableau de bord du restaurant (planche 9) : compteurs du jour, « En ce moment » avec un chrono par commande et
 // l'arrivée du livreur, ventes des 7 jours, plats les plus vendus et coût des promos payées par le restaurant.
@@ -129,8 +130,10 @@ export default function RestaurantDashboard() {
   const me = useRestaurant<Me>("/me");
   const stats = useRestaurant<Dashboard>("/dashboard");
   const live = useRestaurant<RestaurantOrder[]>("/orders?active=1");
+  const menu = useRestaurant<Menu>("/menu");
   const now = useNow();
   const t = useT();
+  const { locale } = useI18n();
   const { reload: reloadStats } = stats;
   const { reload: reloadLive } = live;
   useOnNewOrder(
@@ -161,12 +164,23 @@ export default function RestaurantDashboard() {
     )
     .slice(0, 8);
 
+  // « À faire » : ce qui manque encore pour bien vendre (écran validé le 25/12).
+  const noPhoto = (menu.data?.menuItems ?? []).filter((i) => !i.imageUrl).length;
+  const todo: { text: string; href: string; icon: IconName }[] = [
+    ...(noPhoto > 0 ? [{ text: t("{n} plat(s) sans photo", { n: noPhoto }), href: "/restaurant/carte", icon: "doc" as IconName }] : []),
+    ...(!me.data.openingHours?.length ? [{ text: t("Horaires pas encore remplis"), href: "/restaurant/reglages", icon: "clock" as IconName }] : []),
+  ];
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">
-          {t("Bonjour {name}", { name: greet.split(" ")[0] })}
-        </h1>
+        {/* « Aujourd'hui » et la date, au lieu de « Bonjour … » (écran validé le 25/12). */}
+        <div>
+          <h1 className="text-2xl font-bold">{t("Aujourd'hui")}</h1>
+          <p className="text-sm text-stone-500">
+            {new Date(now).toLocaleDateString(locale === "en" ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long" })} · {greet.split(" ")[0]}
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <Link
             href="/restaurant/caisse"
@@ -212,9 +226,27 @@ export default function RestaurantDashboard() {
           {!live.data ? (
             <Loading />
           ) : rows.length === 0 ? (
-            <p className="py-6 text-center text-sm text-stone-500">
-              {t("Aucune commande en cours.")}
-            </p>
+            <div className="flex flex-col items-center py-6 text-center">
+              <span className="grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-700">
+                <Icon name="receipt" className="h-7 w-7" />
+              </span>
+              <p className="mt-3 text-[17px] font-bold">{t("Aucune commande en cours.")}</p>
+              <p className="mt-1 max-w-sm text-sm text-stone-500">
+                {t("La tablette sonne dès qu'une commande arrive. Gardez-la allumée et branchée.")}
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Link href="/restaurant/caisse" className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white">
+                  <Icon name="fire" className="h-4 w-4" />
+                  {t("Ouvrir la cuisine")}
+                </Link>
+                {me.data.counterEnabled && (
+                  <Link href="/restaurant/caisse/nouvelle" className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-surface px-4 py-2.5 text-sm font-bold">
+                    <Icon name="bag" className="h-4 w-4" />
+                    {t("Vente au comptoir")}
+                  </Link>
+                )}
+              </div>
+            </div>
           ) : (
             <table className="w-full text-sm">
               <thead>
@@ -266,6 +298,21 @@ export default function RestaurantDashboard() {
         </Box>
 
         <div className="space-y-4">
+          {todo.length > 0 && (
+            <Box title="À faire">
+              <ul className="space-y-2">
+                {todo.map((x) => (
+                  <li key={x.href + x.text}>
+                    <Link href={x.href} className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100">
+                      <Icon name={x.icon} className="h-4 w-4 shrink-0" />
+                      <span className="flex-1">{x.text}</span>
+                      <Icon name="chevron" className="h-4 w-4" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Box>
+          )}
           <Box title="Ventes · 7 jours">
             <div
               className="flex h-28 items-end gap-2"

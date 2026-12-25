@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { fcfa, type Restaurant } from "@/lib/api";
 import { addressLine, customerFetch, locateMe, useSession, type Address, type Position, type Profile } from "@/lib/customer";
 import { useHydrated } from "@/lib/device";
+import { TopBar } from "@/app/app/ui";
+import { Icon } from "@/components/panel/icons";
 import { useI18n } from "@/lib/i18n/client";
 import { WEEK_DAYS, whenLabel, type PlannedMeal } from "@/lib/plannedMeals";
 import { describe, unitPrice, useRestaurantCart } from "../useRestaurantCart";
@@ -50,13 +52,14 @@ export default function Planner({ restaurant }: { restaurant: Restaurant }) {
   if (!hydrated) return null;
   const back = `/r/${restaurant.slug}`;
   const shell = (body: React.ReactNode) => (
-    <main className="mx-auto max-w-xl space-y-4 px-4 pb-24 pt-4">
-      <Link href={back} className="text-sm text-emerald-700">
-        ← {restaurant.name}
-      </Link>
-      <h1 className="text-[24px] font-bold leading-tight">{t("Planifier un repas")}</h1>
-      {body}
-    </main>
+    // Même traitement que la commande groupée : barre de titre de l'appli, nom du restaurant en sous-titre (écran validé le 25/12).
+    <>
+      <TopBar title="Planifier un repas" back={back} />
+      <main className="mx-auto max-w-xl space-y-4 px-4 pb-24 pt-2">
+        <p className="px-1 text-[14px] text-stone-500">{restaurant.name}</p>
+        {body}
+      </main>
+    </>
   );
 
   if (!session)
@@ -72,7 +75,7 @@ export default function Planner({ restaurant }: { restaurant: Restaurant }) {
   if (done)
     return shell(
       <div className="space-y-3 rounded-2xl bg-emerald-50 p-4 text-emerald-900">
-        <p className="text-[17px] font-semibold">✓ {done.kind === "WEEKLY" ? t("Formule cantine enregistrée") : t("Repas planifié")}</p>
+        <p className="flex items-center gap-2 text-[17px] font-semibold"><Icon name="check" className="h-5 w-5" /> {done.kind === "WEEKLY" ? t("Formule cantine enregistrée") : t("Repas planifié")}</p>
         {done.nextRunAt && <p>{t("Première livraison : {quand}", { quand: whenLabel(done.nextRunAt, locale) })}</p>}
         <p className="text-sm">{t("La commande part au restaurant une heure avant. Vous êtes prévenu à chaque envoi.")}</p>
         <Link href="/app/repas-planifies" className="block rounded-2xl bg-emerald-700 px-4 py-3 text-center font-semibold text-white">

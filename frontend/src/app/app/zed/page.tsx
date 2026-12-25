@@ -47,6 +47,9 @@ type Ride = {
 
 const POLL_MS = 3_000;
 
+// Centre de Lomé (Grand Marché) : la carte s'ouvre ici en attendant la position du client.
+const LOME_CENTER = { latitude: 6.1319, longitude: 1.2228 };
+
 // Prix d'une course demandée : calculé sur l'itinéraire (départ → destination), donné avant l'arrivée du Zed.
 type Quote = { price: number; distanceM: number; durationS: number };
 
@@ -284,11 +287,8 @@ export default function ZedCall() {
     <div className="min-h-screen pb-28">
       {showMap ? (
         <div className="relative isolate h-[40vh] min-h-[260px] overflow-hidden bg-emerald-50 [&_.leaflet-bottom]:!bottom-7">
-          {from ? (
-            <NearbyMap me={from} radiusM={nearby?.radiusM ?? 1000} drivers={nearby?.drivers ?? []} />
-          ) : (
-            <div className="grid h-full place-items-center text-[14px] text-stone-500">{t("Localisation…")}</div>
-          )}
+          {/* La carte s'affiche tout de suite (centre de Lomé) ; le point du client arrive avec sa position (écran validé le 25/12). */}
+          <NearbyMap me={from ?? LOME_CENTER} pending={!from} radiusM={nearby?.radiusM ?? 1000} drivers={nearby?.drivers ?? []} />
           {/* Haut de la carte : retour, « Je suis à » (position du client) et Aide, comme sur une appli de course. */}
           <div className="absolute inset-x-0 top-0 z-[500] flex items-center gap-2 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))]">
             <Link href="/app" aria-label={t("Retour")} className="liquid grid h-11 w-11 shrink-0 place-items-center rounded-full">
@@ -635,7 +635,7 @@ export default function ZedCall() {
             <p className="text-[13px] text-stone-500">
               {request
                 ? t("Le prix est fixé sur l'itinéraire avant l'arrivée du Zed.")
-                : t("Le prix se fait avec le conducteur, sur place. Avec une destination, il sait où vous allez avant d'accepter.")}
+                : t("Prix à voir avec le conducteur, sur place.")}
             </p>
             {/* « Appeler un Zed » seulement pour un départ immédiat depuis la position du client ; une course programmée
                 ou qui part d'une autre adresse est une course à demander. */}

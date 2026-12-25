@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getLang, getT } from "@/lib/i18n/server";
 import InfoPage from "../InfoPage";
 import { getPolicies } from "../policies";
+import { Icon } from "@/components/panel/icons";
+import FaqList from "./FaqList";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -32,17 +34,19 @@ export default async function Help() {
   const en = (await getLang()) === "en";
   return (
     <InfoPage title="Aide et contact">
-      {policies?.whatsapp && (
-        <a href={`https://wa.me/${policies.whatsapp}`} target="_blank" rel="noopener noreferrer" className="block rounded-2xl bg-emerald-600 p-4 text-center font-semibold text-white">
-          {t("Écrire à Zedeka sur WhatsApp")}
+      {/* WhatsApp et appel direct en haut, avec le numéro officiel (écran validé le 25/12). */}
+      <div className="not-prose grid grid-cols-2 gap-2">
+        <a href={`https://wa.me/${policies?.whatsapp || "22878278744"}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 p-4 font-semibold text-white">
+          <Icon name="chat" className="h-5 w-5" />
+          {t("WhatsApp")}
         </a>
-      )}
-      {(en ? FAQ_EN : FAQ).map(([q, a]) => (
-        <section key={q}>
-          <h2>{q}</h2>
-          <p>{a}</p>
-        </section>
-      ))}
+        <a href="tel:+22878278744" className="flex items-center justify-center gap-2 rounded-2xl bg-surface p-4 font-semibold text-emerald-800 ring-1 ring-stone-200">
+          <Icon name="phone" className="h-5 w-5" />
+          {t("Appeler")}
+        </a>
+      </div>
+      <p className="text-center text-[14px] text-stone-500">+228 78 27 87 44</p>
+      <FaqList items={(en ? FAQ_EN : FAQ).map(([q, a]) => ({ q, a, words: typeof a === "string" ? a : "" }))} />
       <p>
         {t("Voir aussi les")}{" "}
         <Link href="/app/annulation" className="text-emerald-700 underline">

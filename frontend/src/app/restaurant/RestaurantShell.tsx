@@ -143,6 +143,16 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   useEffect(() => {
     if (cashierBlocked) router.replace("/restaurant/commandes");
   }, [cashierBlocked, router]);
+  // Page d'un outil pas encore ouvert : direction « Bientôt » au lieu d'un bandeau rouge (écran validé le 25/12).
+  const soonBlocked =
+    !!status &&
+    !cashierBlocked &&
+    ((/^\/restaurant\/avis(\/|$)/.test(pathname) && !mods.feedback) ||
+      (/^\/restaurant\/live(\/|$)/.test(pathname) && !mods.live) ||
+      (/^\/restaurant\/videos(\/|$)/.test(pathname) && !reels));
+  useEffect(() => {
+    if (soonBlocked) router.replace("/restaurant/bientot");
+  }, [soonBlocked, router]);
 
   if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
   if (lost) return <SessionLost />;
@@ -174,7 +184,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     items: [
       ...(shop ? [] : [{ href: "/restaurant/caisse", label: "Mode caisse", icon: "receipt" as const }]),
       // Client présent au comptoir : la commande est saisie ici et part en cuisine.
-      ...(mods.counter ? [{ href: "/restaurant/caisse/nouvelle", label: shop ? "Vente comptoir" : "Commande comptoir", icon: "plus" as const }] : []),
+      ...(mods.counter ? [{ href: "/restaurant/caisse/nouvelle", label: shop ? "Vente comptoir" : "Vente au comptoir", icon: "plus" as const }] : []),
       ...(mods.reservations ? [{ href: "/restaurant/reservations", label: "Réservations", icon: "clock" as const }] : []),
       // Vente en live (gérant et manageuse) : paniers notés pendant un live TikTok, avec un code par acheteur.
       ...(mods.live && !cashier ? [{ href: "/restaurant/live", label: "Vente en live", icon: "reel" as const }] : []),
@@ -208,6 +218,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
             { href: "/restaurant/equipe", label: "Équipe", icon: "team" },
           ],
         },
+        // Outils pas encore ouverts : une seule entrée « Bientôt », en bas (écran validé le 25/12).
+        { title: "Bientôt", items: [{ href: "/restaurant/bientot", label: "Avis, réservations…", icon: "grid" }] },
         account,
       ];
 

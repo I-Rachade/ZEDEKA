@@ -11,7 +11,6 @@ import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { card, input, primary, TopBar } from "../ui";
 import { CustomerPushSetting } from "@/components/CustomerPush";
 import Security from "./Security";
-import { useUnreadMessages } from "../messages/unread";
 import { useCustomerWallet } from "@/lib/wallet";
 
 const INFO: { href: string; label: string; icon: IconName }[] = [
@@ -42,13 +41,22 @@ function Row({ href, label, icon, badge = 0 }: { href: string; label: string; ic
   );
 }
 
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  const t = useT();
+  return (
+    <section className="space-y-2">
+      <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-stone-500">{t(title)}</h2>
+      <ul className={`${card} divide-y divide-stone-100`}>{children}</ul>
+    </section>
+  );
+}
+
 const pretty = (phone: string) => phone.replace(/^\+228(\d{2})(\d{2})(\d{2})(\d{2})$/, "+228 $1 $2 $3 $4");
 
 export default function ProfilePage() {
   const router = useRouter();
   const hydrated = useHydrated();
   const session = useSession();
-  const unread = useUnreadMessages(Boolean(session));
   const wallet = useCustomerWallet();
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -132,39 +140,34 @@ export default function ProfilePage() {
           </section>
         )}
 
+        {/* Rangé en 3 groupes (écran validé le 25/12) : Mon compte, Réglages, Aide. « Mes commandes » et « Messages »
+            sont déjà dans l'onglet Commandes du menu du bas ; fidélité et parrainage tiennent sur une ligne. */}
         {session && (
-          <ul className={`${card} divide-y divide-stone-100`}>
+          <Group title="Mon compte">
             <Row href="/app/adresses" label="Mes adresses" icon="pin" />
-            <Row href="/app/repas-planifies" label="Repas planifiés et formule cantine" icon="clock" />
-            <Row href="/app/commandes" label="Mes commandes" icon="orders" />
+            <Row href="/app/fidelite" label="Fidélité, parrainage et Zedeka+" icon="tag" />
             {wallet?.enabled && <Row href="/app/solde" label="Mon solde Zedeka" icon="wallet" />}
-            <Row href="/app/messages" label="Messages" icon="chat" badge={unread} />
-            <Row href="/app/fidelite" label="Fidélité et Zedeka+" icon="tag" />
-            <Row href="/app/parrainage" label="Parrainage : livraisons offertes" icon="heart" />
+            <Row href="/app/repas-planifies" label="Repas planifiés et formule cantine" icon="clock" />
             <Row href="/app/ecole" label="Transport scolaire" icon="rider" />
-          </ul>
+          </Group>
         )}
 
+        <Group title="Réglages">
+          <li className="flex items-center gap-3 px-4 py-3">
+            <Icon name="globe" className="h-5 w-5 text-stone-600" />
+            <span className="flex-1">{t("Langue")}</span>
+            <LanguageSwitch />
+          </li>
+          <Row href="/app/profil/economie" label="Économie de données" icon="settings" />
+        </Group>
         {session && <CustomerPushSetting className={card} />}
-
         {session && <Security />}
 
-        {/* Planche 7 : économie de batterie, données réduites, ce qui est gardé et ce qui attend d'être envoyé. */}
-        <ul className={card}>
-          <Row href="/app/profil/economie" label="Économie et hors ligne" icon="settings" />
-        </ul>
-
-        <div className={`${card} flex items-center gap-3 px-4 py-3`}>
-          <Icon name="globe" className="h-5 w-5 text-stone-500" />
-          <span className="flex-1">{t("Langue")}</span>
-          <LanguageSwitch />
-        </div>
-
-        <ul className={`${card} divide-y divide-stone-100`}>
+        <Group title="Aide">
           {INFO.map((i) => (
             <Row key={i.href} {...i} />
           ))}
-        </ul>
+        </Group>
 
         {session && (
           <div className="space-y-2 pt-2">

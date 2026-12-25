@@ -12,7 +12,7 @@ import {
   type HistoryEntry,
 } from "@/lib/customer";
 import { useT } from "@/lib/i18n/client";
-import { initials, patternClass } from "@/lib/pattern";
+import { dishArt } from "@/lib/pattern";
 import { useKeptMenus } from "@/lib/offline";
 
 // Briques communes de l'application client. Titres passés en français, traduits ici.
@@ -127,20 +127,14 @@ export function Logo({
       />
     );
   }
-  // Pas de logo : motif pagne et initiales, plutôt qu'une lettre sur fond uni.
+  // Pas de logo : illustration Zedeka d'après le nom (plus de lettres sur un motif, écrans validés le 25/12).
   return (
-    <span
-      className={`${size} ${patternClass(name)} relative block shrink-0 overflow-hidden rounded-[10px]`}
-      aria-hidden="true"
-    >
-      <span className="font-display absolute bottom-1 right-1 rounded-md bg-surface/90 px-1 text-[11px] font-extrabold text-ink">
-        {initials(name)}
-      </span>
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka, décorative
+    <img src={dishArt(name)} alt="" loading="lazy" decoding="async" aria-hidden="true" className={`${size} shrink-0 rounded-[10px] object-cover`} />
   );
 }
 
-// Photo d'un restaurant : premier plat photographié, sinon son logo, sinon le motif pagne et ses initiales.
+// Photo d'un restaurant : premier plat photographié, sinon son logo, sinon l'illustration de sa cuisine.
 export function Cover({
   r,
   className = "",
@@ -148,29 +142,14 @@ export function Cover({
   r: AppRestaurant;
   className?: string;
 }) {
-  const url = r.coverUrl ?? r.logoUrl;
+  const url = r.coverUrl ?? r.logoUrl ?? dishArt(...(r.cuisines ?? []), r.name);
   const closed = !r.availability.open;
   return (
     <span
-      className={`gloss relative block overflow-hidden ${url ? "bg-stone-200" : patternClass(r.name)} ${closed ? "opacity-60 grayscale" : ""} ${className}`}
+      className={`gloss relative block overflow-hidden bg-stone-200 ${closed ? "opacity-60 grayscale" : ""} ${className}`}
     >
-      {url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- photos fournies par les partenaires
-        <img
-          src={url}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        <span
-          className="font-display absolute bottom-1.5 right-1.5 rounded-md bg-surface/90 px-2 text-[12px] font-extrabold text-ink"
-          aria-hidden="true"
-        >
-          {initials(r.name)}
-        </span>
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- photos fournies par les partenaires, ou illustration Zedeka */}
+      <img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
     </span>
   );
 }

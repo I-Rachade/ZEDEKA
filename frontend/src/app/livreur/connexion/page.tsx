@@ -8,7 +8,8 @@ import { Icon, type IconName } from "@/components/panel/icons";
 import { input, primary } from "@/app/app/ui";
 import { writeStored } from "@/lib/device";
 import { APPLICATION_KEY, driverPublic, saveDriverSession, setDriverPin, usePendingSteps, type Application } from "@/lib/driver";
-import { LanguageSwitch, useT } from "@/lib/i18n/client";
+import { useT } from "@/lib/i18n/client";
+import { AuthCard, AuthHero } from "@/components/AuthHero";
 
 // Connexion : numéro ou e-mail + code PIN, comme les clients. Code SMS ou e-mail seulement pour un PIN oublié
 // ou pour un livreur ajouté par l'admin sans PIN, qui choisit alors le sien.
@@ -140,17 +141,13 @@ export default function DriverLogin() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col px-5 py-8">
-      <div className="mb-8 flex items-center gap-3">
-        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#0a6a3f] text-xl font-bold text-white">Z</span>
-        <div className="flex-1">
-          <p className="text-lg font-bold">{t("Zedeka Livreur")}</p>
-          <p className="text-sm text-stone-500">{t("Vos courses à Lomé")}</p>
-        </div>
-        <LanguageSwitch />
-      </div>
+    // Même modèle que la connexion client : bandeau vert, carte, téléphone et PIN d'abord (écran validé le 25/12).
+    // Les deux cartes « Devenir… » restent comme avant, sous la connexion.
+    <div className="flex min-h-screen flex-col pb-8">
+      <AuthHero space="Appli livreur" title="Prêt pour vos courses ?" />
+      <AuthCard>
       {pending > 0 && (
-        <p role="status" className="mb-6 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-900">
+        <p role="status" className="mb-4 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-900">
           {t("{n} étape(s) en attente, reconnectez-vous pour les envoyer.", { n: pending })}
         </p>
       )}
@@ -169,11 +166,6 @@ export default function DriverLogin() {
           }}
           className="space-y-4"
         >
-          <div>
-            <h1 className="text-2xl font-bold">{t("Connexion")}</h1>
-            <p className="text-sm text-stone-600">{t("Votre numéro ou votre e-mail, et le code PIN choisi à votre inscription.")}</p>
-          </div>
-          {viaChoice}
           {idField(step.id)}
           <PinField name="pin" label={t("Code PIN")} hint={t("4 chiffres")} autoFocus={!!step.id} />
           {error && (
@@ -189,9 +181,14 @@ export default function DriverLogin() {
           <button disabled={busy} className={primary}>
             {busy ? t("Connexion…") : t("Se connecter")}
           </button>
-          <button type="button" onClick={() => go({ name: "forgot", id: step.id })} className="min-h-11 w-full text-center text-sm font-medium text-emerald-700">
-            {t("Code PIN oublié ?")}
-          </button>
+          <div className="flex items-center justify-between gap-3 text-[14px]">
+            <button type="button" onClick={() => go({ name: "forgot", id: step.id })} className="hit font-semibold text-emerald-700">
+              {t("Code PIN oublié ?")}
+            </button>
+            <button type="button" onClick={() => (setVia(via === "phone" ? "email" : "phone"), setError(null))} className="hit text-stone-500">
+              {via === "phone" ? t("Connexion par e-mail") : t("Connexion par téléphone")}
+            </button>
+          </div>
         </form>
       )}
 
@@ -297,8 +294,10 @@ export default function DriverLogin() {
         </form>
       )}
 
+      </AuthCard>
+
       {step.name !== "newPin" && (
-        <div className="mt-auto space-y-3 pt-10">
+        <div className="mt-auto space-y-3 px-4 pt-6">
           {/* Deux candidatures séparées : livraison (repas et colis) et Zed (moto-taxi). Pièces vérifiées par l'équipe. */}
           <Link href="/livreur/inscription" className="flex items-center gap-3 rounded-2xl bg-emerald-700 p-4 text-white">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/15">

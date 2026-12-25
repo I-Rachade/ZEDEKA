@@ -74,6 +74,7 @@ test("les cinq services : demande du client, mission du livreur, suivi et admin"
   await test.step("admin : la fiche du livreur (page Livreurs) montre ce qu'il peut faire", async () => {
     await boss.goto("/admin/livreurs");
     await settle(boss);
+    await boss.getByRole("button", { name: `Détails de ${driver.name}` }).click();
     const group = boss.getByRole("group", { name: `Services de ${driver.name}` });
     await expect(group.getByRole("button", { name: /Gaz et eau/ })).toHaveAttribute("aria-pressed", "true");
     await expect(group.getByRole("button", { name: /Lessive/ })).toHaveAttribute("aria-pressed", "false");

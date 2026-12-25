@@ -2,7 +2,8 @@
 
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { TopBar } from "@/app/app/ui";
+import { primary, TopBar } from "@/app/app/ui";
+import { Icon } from "@/components/panel/icons";
 import { LiveSalePanel } from "@/components/live/LiveSalePanel";
 import { useT } from "@/lib/i18n/client";
 import { LOGIN_HREF, merchantFetch, NeedsLogin } from "@/lib/merchant";
@@ -28,7 +29,21 @@ export default function MerchantLivePage() {
       <TopBar title="Vente en live" back="/marchand" />
       <div className="px-4">
         {m && (!m.liveEnabled || !m.active) ? (
-          <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{t("La vente en live n'est pas activée pour votre boutique. Contactez Zedeka pour l'activer.")}</p>
+          <div className="flex flex-col items-center px-4 pt-10 text-center">
+            <span className="grid h-20 w-20 place-items-center rounded-full bg-stone-100 text-stone-500">
+              <Icon name="reel" className="h-9 w-9" />
+            </span>
+            <h2 className="mt-4 text-[19px] font-bold">{t("Bientôt sur Zedeka")}</h2>
+            <p className="mt-1 text-[15px] text-stone-500">{t("La vente en live n'est pas activée pour votre boutique. Contactez Zedeka pour l'activer.")}</p>
+            <a
+              href={`https://wa.me/22878278744?text=${encodeURIComponent(`Bonjour Zedeka, prévenez-moi quand « Vente en live » sera ouvert. Boutique : ${m.shopName}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${primary} mt-5`}
+            >
+              {t("Me prévenir")}
+            </a>
+          </div>
         ) : (
           <LiveSalePanel fetcher={merchantFetch} merchant header={false} onAuthError={onAuthError} />
         )}

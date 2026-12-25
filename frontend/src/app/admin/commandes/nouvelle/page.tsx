@@ -20,10 +20,12 @@ const MapPicker = dynamic(() => import("@/components/MapPicker"), { ssr: false }
 // course Zed, envoi de colis ou livraison de repas. Ouverte au directeur, à l'adjoint, à la managerin et au dispatcheur.
 
 type Kind = "RIDE" | "PARCEL" | "FOOD";
+// Livraison de repas d'abord et par défaut ; la course Zed en dernier, grisée tant que le service est fermé
+// (écran validé le 25/12).
 const KINDS: { value: Kind; label: string; hint: string; icon: IconName }[] = [
-  { value: "RIDE", label: "Course libre", hint: "Moto avec chauffeur", icon: "rider" },
-  { value: "PARCEL", label: "Envoi de colis", hint: "Retrait et livraison", icon: "box" },
   { value: "FOOD", label: "Livraison de repas", hint: "Plats d'un restaurant", icon: "orders" },
+  { value: "PARCEL", label: "Envoi de colis", hint: "Retrait et livraison", icon: "box" },
+  { value: "RIDE", label: "Course libre", hint: "Moto avec chauffeur", icon: "rider" },
 ];
 
 type Options = {
@@ -100,7 +102,7 @@ const label = "mb-1 block text-sm font-medium text-stone-700";
 export default function NewOrderPage() {
   const t = useT();
   const options = useAdmin<Options>("/orders/manual/options");
-  const [kind, setKind] = useState<Kind>("RIDE");
+  const [kind, setKind] = useState<Kind>("FOOD");
   const [form, setForm] = useState(emptyForm);
   const [points, setPoints] = useState<{ pickup: Point | null; drop: Point | null }>({ pickup: null, drop: null });
   const [picking, setPicking] = useState<"pickup" | "drop" | null>(null);
@@ -220,7 +222,7 @@ export default function NewOrderPage() {
       <PageHeader
         icon="plus"
         title="Nouvelle commande"
-        description="Enregistrez une course, un envoi ou une livraison demandés par téléphone, WhatsApp ou au bureau."
+        description="Une commande reçue par téléphone, WhatsApp ou au bureau."
         actions={
           <Link href="/admin/commandes" className={buttonGhost}>
             {t("Retour aux commandes")}
@@ -252,23 +254,26 @@ export default function NewOrderPage() {
       )}
 
       <div className="mb-4 grid gap-2 sm:grid-cols-3">
-        {KINDS.map((k) => (
-          <button
-            key={k.value}
-            type="button"
-            onClick={() => choose(k.value)}
-            aria-pressed={kind === k.value}
-            className={`flex items-center gap-3 rounded-xl border p-3 text-left ${kind === k.value ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-stone-200 bg-surface hover:bg-stone-50"}`}
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-700">
-              <Icon name={k.icon} />
-            </span>
-            <span>
-              <span className="block font-semibold">{t(k.label)}</span>
-              <span className="block text-xs text-stone-500">{t(k.hint)}</span>
-            </span>
-          </button>
-        ))}
+        {KINDS.map((k) => {
+          const closed = (k.value === "RIDE" && !o.zedEnabled) || (k.value === "PARCEL" && !o.parcelEnabled);
+          return (
+            <button
+              key={k.value}
+              type="button"
+              onClick={() => choose(k.value)}
+              aria-pressed={kind === k.value}
+              className={`flex items-center gap-3 rounded-xl border p-3 text-left ${kind === k.value ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : closed ? "border-stone-200 bg-stone-50 opacity-60" : "border-stone-200 bg-surface hover:bg-stone-50"}`}
+            >
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${closed ? "bg-stone-200 text-stone-500" : "bg-emerald-100 text-emerald-700"}`}>
+                <Icon name={k.icon} />
+              </span>
+              <span>
+                <span className="block font-semibold">{t(k.label)}</span>
+                <span className="block text-xs text-stone-500">{closed ? (k.value === "RIDE" ? t("Pas encore ouvert") : t("Fermé pour le moment")) : t(k.hint)}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <form

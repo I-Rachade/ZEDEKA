@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { button, Card, ErrorNote, input, Tabs } from "@/components/panel/ui";
+import { button, ErrorNote, input, Tabs } from "@/components/panel/ui";
+import { AuthCard, AuthHero } from "@/components/AuthHero";
 import { getRestaurantRole, restaurantLogin, restaurantPinLogin } from "@/lib/restaurant";
-import { LanguageSwitch, useT } from "@/lib/i18n/client";
+import { useT } from "@/lib/i18n/client";
 
 // Espace commerce (restaurant ou boutique) : e-mail et mot de passe pour tous ; le gérant peut aussi entrer
 // avec le numéro du commerce et son code PIN.
@@ -33,9 +34,10 @@ export default function RestaurantLoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-sm pt-6">
-      <Card title="Espace commerce" action={<LanguageSwitch />}>
-        <p className="mb-3 text-sm text-stone-600">{t("Recevez vos commandes, gérez votre carte et vos horaires.")}</p>
+    // Même modèle que les autres connexions : bandeau vert et carte (écran validé le 25/12).
+    <div className="mx-auto max-w-sm overflow-hidden pb-8 sm:mt-6 sm:rounded-[28px]">
+      <AuthHero space="Espace restaurant et commerce" title="Recevez vos commandes" />
+      <AuthCard>
         <Tabs
           value={mode}
           onChange={(m) => {
@@ -71,20 +73,20 @@ export default function RestaurantLoginPage() {
             {t("Mot de passe oublié ?")}
           </Link>
         )}
-        {/* Pas encore partenaire : demande par WhatsApp au numéro Zedeka, mot clé PARTENAIRE (suivi de la provenance). */}
-        <div className="mt-4 border-t border-stone-200 pt-4 text-center">
-          <p className="text-sm text-stone-600">{t("Pas encore partenaire Zedeka ?")}</p>
-          <a
-            href="https://wa.me/22878278744?text=PARTENAIRE"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-emerald-700 px-4 font-semibold text-emerald-700"
-          >
-            {t("Devenir restaurant partenaire")}
-          </a>
-          <p className="mt-2 text-xs text-stone-500">{t("Écrivez-nous sur WhatsApp, l'équipe vous rappelle et crée votre accès.")}</p>
-        </div>
-      </Card>
+      </AuthCard>
+      {/* Pas encore partenaire : demande par WhatsApp au numéro Zedeka, mot clé PARTENAIRE (suivi de la provenance). */}
+      <div className="mx-4 mt-4 rounded-[16px] bg-surface p-4 text-center ring-1 ring-stone-200">
+        <p className="font-semibold">{t("Pas encore partenaire Zedeka ?")}</p>
+        <p className="mt-1 text-sm text-stone-600">{t("Écrivez-nous sur WhatsApp, l'équipe vous rappelle et crée votre accès.")}</p>
+        <a
+          href="https://wa.me/22878278744?text=PARTENAIRE"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[#1fa855] px-4 font-semibold text-[#1a8f48]"
+        >
+          {t("Devenir restaurant partenaire")}
+        </a>
+      </div>
     </div>
   );
 }

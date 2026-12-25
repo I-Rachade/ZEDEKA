@@ -66,7 +66,8 @@ test("le directeur active les modules un par un et le client voit la feuille Ser
     await boss.screenshot({ path: shots("05-admin-services-annonces") });
 
     const sheet = await openSheet(page);
-    await expect(sheet.getByText("Autres services")).toBeVisible();
+    // Annoncés mais pas ouverts : rangés en bas, sous « Bientôt » (écran validé le 25/12).
+    await expect(sheet.getByRole("list", { name: "Bientôt" })).toBeVisible();
     await expect(sheet.locator('[aria-disabled="true"]', { hasText: "Lessive" })).toBeVisible();
     await expect(sheet.getByRole("link", { name: /Lessive/ })).toHaveCount(0);
     await page.screenshot({ path: shots("06-client-feuille-avec-bientot") });
@@ -91,7 +92,7 @@ test("le directeur active les modules un par un et le client voit la feuille Ser
     await up().click();
     await expect.poll(position).toBe(2);
     const sheet = await openSheet(page);
-    const tiles = sheet.getByRole("list", { name: "Autres services" }).getByRole("listitem");
+    const tiles = sheet.getByRole("list", { name: "Bientôt" }).getByRole("listitem");
     await expect(tiles.first()).toContainText("Lessive");
   });
 

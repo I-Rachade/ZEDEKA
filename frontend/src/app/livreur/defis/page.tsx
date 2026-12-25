@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { card, Skeleton, TopBar } from "@/app/app/ui";
+import { card, Empty, Skeleton, TopBar } from "@/app/app/ui";
 import { fcfa } from "@/lib/api";
 import { driverFetch, type DriverChallenge } from "@/lib/driver";
 import { useI18n } from "@/lib/i18n/client";
@@ -23,7 +23,11 @@ export default function ChallengesPage() {
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {!list && !error && <Skeleton rows={3} />}
         {list && list.length === 0 && (
-          <section className={`${card} p-4 text-sm text-stone-600`}>{t("Aucun défi en ce moment. L'équipe vous prévient quand un nouveau défi commence.")}</section>
+          <section className={card}>
+            <Empty icon="chart" title="Aucun défi en ce moment">
+              {t("L'équipe vous prévient quand un nouveau défi commence.")}
+            </Empty>
+          </section>
         )}
         {list?.map((c) => {
           const pct = Math.min(100, Math.round((c.done / c.target) * 100));

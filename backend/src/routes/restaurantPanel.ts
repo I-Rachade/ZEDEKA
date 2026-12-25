@@ -432,6 +432,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     const where: Prisma.OrderWhereInput = { ...listWhere(req.query), restaurantId: me(res) };
     // Tableau « En direct » : toutes les commandes encore au restaurant.
     if (req.query.active === "1") where.status = { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] };
+    // Onglet « Terminées » de la liste : parties du restaurant (en route) ou livrées.
+    if (req.query.done === "1") where.status = { in: ["PICKED_UP", "DELIVERED"] };
     const [orders, place] = await Promise.all([
       prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: panelInclude }),
       prisma.restaurant.findUnique({ where: { id: me(res) }, select: { latitude: true, longitude: true } }),

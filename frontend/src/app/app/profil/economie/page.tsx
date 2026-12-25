@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fcfa } from "@/lib/api";
 import { batterySaving, saveEco, useEco } from "@/lib/eco";
+import { Icon } from "@/components/panel/icons";
 import { useT } from "@/lib/i18n/client";
 import { drop, useOutbox } from "@/lib/outbox";
 import { card, TopBar } from "../../ui";
@@ -15,11 +16,6 @@ type Kept = {
   pages: { n: number; bytes: number };
   app: { n: number; bytes: number };
 };
-
-const size = (b: number) =>
-  b >= 1_000_000
-    ? `${(b / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`
-    : `${Math.max(1, Math.round(b / 1000))} Ko`;
 
 async function measure(
   name: string,
@@ -106,11 +102,11 @@ export default function EconomyPage() {
 
   return (
     <>
-      <TopBar title="Économie" back="/app/profil" />
+      <TopBar title="Économie de données" back="/app/profil" />
       <div className="space-y-3 p-4">
         <section className={`${card} p-4`}>
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-bold">🔋 {t("Mode économie de batterie")}</h2>
+            <h2 className="font-bold">{t("Mode économie de batterie")}</h2>
             <span
               className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs font-bold ${saving ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-600"}`}
             >
@@ -152,7 +148,7 @@ export default function EconomyPage() {
           className={`${card} flex items-start justify-between gap-3 p-4`}
         >
           <div>
-            <h2 className="font-bold">📶 {t("Données réduites")}</h2>
+            <h2 className="font-bold">{t("Moins de photos")}</h2>
             <p className="mt-1 text-sm text-stone-600">
               {t(
                 "Sans photos des plats ni des restaurants : les pages se chargent plus vite et coûtent moins de forfait.",
@@ -162,7 +158,7 @@ export default function EconomyPage() {
           <Switch
             on={eco.lite}
             onChange={(lite) => saveEco({ lite })}
-            label={t("Données réduites")}
+            label={t("Moins de photos")}
           />
         </section>
 
@@ -171,20 +167,12 @@ export default function EconomyPage() {
           {!kept ? (
             <p className="mt-2 text-sm text-stone-500">…</p>
           ) : (
-            <dl className="mt-2 space-y-2 text-sm">
-              <div className="flex justify-between gap-2">
-                <dt>{t("Menus de {n} restaurant(s)", { n: kept.menus.n })}</dt>
-                <dd className="tabular-nums">{size(kept.menus.bytes)}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt>{t("Pages et suivis ({n})", { n: kept.pages.n })}</dt>
-                <dd className="tabular-nums">{size(kept.pages.bytes)}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt>{t("Fichiers de l'application")}</dt>
-                <dd className="tabular-nums">{size(kept.app.bytes)}</dd>
-              </div>
-            </dl>
+            // Sans mots techniques (écran validé le 25/12) : ce qui est gardé, et que ça prend très peu de place.
+            <ul className="mt-2 space-y-1 text-sm">
+              <li>{t("Menus de {n} restaurant(s)", { n: kept.menus.n })}</li>
+              <li>{t("Pages et suivis ({n})", { n: kept.pages.n })}</li>
+              <li className="text-stone-500">{t("Cela prend très peu de place sur le téléphone.")}</li>
+            </ul>
           )}
           <button
             onClick={clear}
@@ -195,10 +183,11 @@ export default function EconomyPage() {
         </section>
 
         <section className={`${card} p-4`}>
-          <h2 className="font-bold">{t("En attente d'envoi")}</h2>
+          <h2 className="font-bold">{t("Envois")}</h2>
           {outbox.length === 0 ? (
-            <p className="mt-1 text-sm text-stone-500">
-              {t("Rien en attente : tout est parti.")}
+            <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-emerald-700">
+              <Icon name="check" className="h-4 w-4" />
+              {t("Tout est envoyé")}
             </p>
           ) : (
             <ul className="mt-2 space-y-2 text-sm">
@@ -208,7 +197,7 @@ export default function EconomyPage() {
                   className="flex items-center justify-between gap-2"
                 >
                   <span>
-                    ⏳ {i.label}
+                    {i.label}
                     {i.estimate != null && (
                       <span className="text-stone-500">
                         {" "}

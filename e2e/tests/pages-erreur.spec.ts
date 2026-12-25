@@ -11,8 +11,10 @@ test("liens morts : une explication et une suite, au lieu de la page 404 en angl
   await page.screenshot({ path: shots("restaurant") });
 
   await page.goto("/commande/ZD-ZZZZ-ZZZZ");
-  await expect(page.getByRole("heading", { name: "Commande introuvable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Suivre une commande" })).toHaveAttribute("href", "/suivi");
+  // Code faux : le formulaire est sur place, code déjà rempli, avec l'aide WhatsApp (écran validé le 25/12).
+  await expect(page.getByRole("heading", { name: "Nous ne trouvons pas cette commande" })).toBeVisible();
+  await expect(page.getByLabel("Code de la commande")).toHaveValue("ZD-ZZZZ-ZZZZ");
+  await expect(page.getByRole("link", { name: "Demander de l'aide sur WhatsApp" })).toHaveAttribute("href", /wa\.me\/22878278744/);
 
   await page.goto("/t/table-inconnue");
   await expect(page.getByRole("heading", { name: "Ce QR code n'est plus valable" })).toBeVisible();

@@ -8,8 +8,9 @@ import { useAction, useAdmin } from "../useAdmin";
 import { useT } from "@/lib/i18n/client";
 import { useState } from "react";
 import Link from "next/link";
+import { Icon } from "@/components/panel/icons";
 import { ConfirmDelete } from "../ConfirmDelete";
-import { DriverDocs } from "./DriverDocs";
+import { DriverDocs, missingDocs } from "./DriverDocs";
 import { DriverBag } from "./DriverBag";
 import { DriverFee } from "./DriverFee";
 
@@ -94,6 +95,18 @@ export default function DriversPage() {
   const team = data?.filter((d) => d.status === "APPROVED") ?? [];
   const rejected = data?.filter((d) => d.status === "REJECTED") ?? [];
   const staff = team.filter((d) => d.active && d.employment === "STAFF");
+  // Une ligne par livreur, le détail s'ouvre au clic ; filtres et recherche en haut (écran validé le 25/12).
+  const [open, setOpen] = useState<string | null>(null);
+  const [show, setShow] = useState<"ALL" | "ONLINE" | "DOCS">("ALL");
+  const [q, setQ] = useState("");
+  const online = team.filter((d) => d.online).length;
+  const withMissing = team.filter((d) => missingDocs(d) > 0).length;
+  const needle = q.trim().toLowerCase();
+  const shown = team.filter(
+    (d) =>
+      (show === "ALL" || (show === "ONLINE" ? d.online : missingDocs(d) > 0)) &&
+      (!needle || d.name.toLowerCase().includes(needle) || d.phone.replace(/\s/g, "").includes(needle.replace(/\s/g, ""))),
+  );
   const payroll = staff.reduce((s, d) => s + (d.monthlySalary ?? 0), 0);
 
   return (
@@ -101,7 +114,7 @@ export default function DriversPage() {
       <PageHeader
         icon="rider"
         title="Livreurs"
-        description="Candidatures à examiner, livreurs salariés de Zedeka et indépendants, leur zone, leur véhicule et leur disponibilité."
+        description={t("{n} livreur(s), {m} en ligne.", { n: team.length, m: online })}
       />
       <ErrorNote message={action.error ?? error} />
       {removing && (
@@ -153,9 +166,51 @@ export default function DriversPage() {
               </p>
             )}
             {team.length === 0 && <p className="text-sm text-stone-500">{t("Aucun livreur pour l'instant.")}</p>}
+            {team.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ["ALL", t("Tous · {n}", { n: team.length })],
+                    ["ONLINE", t("En ligne · {n}", { n: online })],
+                    ["DOCS", t("Pièces manquantes · {n}", { n: withMissing })],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button key={v} type="button" onClick={() => setShow(v)} aria-pressed={show === v} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${show === v ? "bg-ink text-white" : "bg-stone-100 text-stone-700"}`}>
+                    {label}
+                  </button>
+                ))}
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Nom ou téléphone")} aria-label={t("Chercher un livreur")} className={`${input} ml-auto w-56!`} />
+              </div>
+            )}
             <ul className="divide-y divide-stone-100">
-              {team.map((d) => (
-                <li key={d.id} className="space-y-2 py-3">
+              {shown.map((d) => {
+                const miss = missingDocs(d);
+                const isOpen = open === d.id;
+                return (
+                <li key={d.id} className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(isOpen ? null : d.id)}
+                    aria-expanded={isOpen}
+                    aria-label={t("Détails de {name}", { name: d.name })}
+                    className={`grid w-full grid-cols-[1fr_auto] items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-stone-50 sm:grid-cols-[2fr_1fr_1fr_1fr_1.4fr_auto] ${d.active ? "" : "opacity-50"} ${isOpen ? "bg-emerald-50/60" : ""}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{d.name}</span>
+                      <span className="block text-xs text-stone-500">{t(EMPLOYMENT_LABEL[d.employment])}</span>
+                    </span>
+                    <span className="hidden sm:block">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${d.online ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>{d.online ? t("En ligne") : t("Hors ligne")}</span>
+                    </span>
+                    <span className="hidden sm:block">{t("{n} course(s) aujourd'hui", { n: d.ordersToday ?? 0 })}</span>
+                    <span className="hidden text-stone-600 sm:block">{t(VEHICLE_LABEL[d.vehicle])}{d.zone ? ` · ${d.zone.name.split(" – ")[0]}` : ""}</span>
+                    <span className="hidden sm:block">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${miss ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{miss ? t("{n} pièce(s) manquante(s)", { n: miss }) : t("Complet")}</span>
+                    </span>
+                    <Icon name="chevron" className={`h-4 w-4 text-stone-400 transition ${isOpen ? "rotate-90" : ""}`} />
+                  </button>
+                  {isOpen && (
+                  <div className="space-y-2 px-2 pb-3 pt-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className={`min-w-48 flex-1 ${d.active ? "" : "opacity-50"}`}>
                       <p className="font-medium">
@@ -300,8 +355,11 @@ export default function DriversPage() {
                   <DriverDocs driver={d} showPhotos={manages} onSaved={reload} />
                   {manages && d.employment === "FREELANCE" && <DriverBag driverId={d.id} />}
                   {manages && d.employment === "FREELANCE" && <DriverFee driverId={d.id} />}
+                  </div>
+                  )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
             {manages && (
               <form

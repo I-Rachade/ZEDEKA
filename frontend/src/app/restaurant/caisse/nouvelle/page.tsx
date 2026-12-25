@@ -11,6 +11,7 @@ import {
   PageHeader,
 } from "@/components/panel/ui";
 import { Icon } from "@/components/panel/icons";
+import { thumbOf } from "@/lib/media";
 import {
   apiGet,
   fcfa,
@@ -228,8 +229,8 @@ export default function CounterOrderPage() {
       ) : (
         <PageHeader
           icon="plus"
-          title="Commande comptoir"
-          description="Pour un client présent au restaurant : touchez les plats, choisissez sur place ou à emporter, et la commande part en cuisine."
+          title="Vente au comptoir"
+          description="Touchez les plats, puis envoyez en cuisine."
         />
       )}
       <ErrorNote message={action.error} />
@@ -271,10 +272,19 @@ export default function CounterOrderPage() {
                     ? setOpen(m)
                     : add(m, undefined, [])
                 }
-                className="flex min-h-24 flex-col justify-between rounded-xl border border-stone-200 bg-surface p-3 text-left active:scale-[0.98]"
+                className="flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface text-left active:scale-[0.98]"
               >
-                <span className="line-clamp-2 font-semibold">{m.name}</span>
-                <span className="mt-2 text-sm text-stone-600">
+                {/* Grande tuile avec la photo du plat, facile à toucher (écran validé le 25/12). */}
+                {m.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- photo fournie par le restaurant
+                  <img src={thumbOf(m.imageUrl)} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
+                ) : (
+                  <span className="grid aspect-[4/3] w-full place-items-center bg-stone-100 text-stone-400">
+                    <Icon name="bag" className="h-8 w-8" />
+                  </span>
+                )}
+                <span className="line-clamp-2 px-3 pt-2 font-semibold">{m.name}</span>
+                <span className="px-3 pb-3 text-sm text-stone-600">
                   {fcfa(
                     m.variants.length
                       ? Math.min(...m.variants.map((v) => v.price))
@@ -354,25 +364,22 @@ export default function CounterOrderPage() {
               </button>
             </div>
           )}
-          {!shop && mode === "SUR_PLACE" && (
-            <label className="block text-sm">
-              {t("Table")}{" "}
-              <span className="text-stone-500">({t("facultatif")})</span>
-              <input
-                value={table}
-                onChange={(e) => setTable(e.target.value)}
-                inputMode="numeric"
-                maxLength={3}
-                className={`${input} mt-1`}
-              />
-            </label>
-          )}
+          {/* Un seul champ : un numéro devient la table, un mot le prénom du client (écran validé le 25/12). */}
           <label className="block text-sm">
-            {t("Prénom du client")}{" "}
+            {!shop && mode === "SUR_PLACE" ? t("Table ou prénom") : t("Prénom du client")}{" "}
             <span className="text-stone-500">({t("facultatif")})</span>
             <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={!shop && mode === "SUR_PLACE" && table ? table : name}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!shop && mode === "SUR_PLACE" && /^\d{1,3}$/.test(v.trim())) {
+                  setTable(v.trim());
+                  setName("");
+                } else {
+                  setTable("");
+                  setName(v);
+                }
+              }}
               maxLength={80}
               className={`${input} mt-1`}
             />

@@ -1,7 +1,6 @@
 "use client";
 
 import { askConfirm } from "@/components/AlertDialog";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
@@ -11,7 +10,7 @@ import { useT } from "@/lib/i18n/client";
 import { useZones } from "../data";
 import { card, Empty, input, primary, Skeleton, TopBar } from "../ui";
 
-const LABELS = ["Maison", "Bureau", "Famille"];
+const LABELS = ["Maison", "Bureau", "Autre"];
 
 type Draft = { id?: string; label: string; quarter: string; landmark: string; zoneId: string; latitude: number | null; longitude: number | null };
 
@@ -74,6 +73,10 @@ function AddressForm({ initial, onDone, onCancel }: { initial: Draft; onDone: (a
       </div>
       <input value={d.label} onChange={(e) => setD({ ...d, label: e.target.value })} required maxLength={40} placeholder={t("Nom de l'adresse")} aria-label={t("Nom de l'adresse")} className={input} />
       <input value={d.quarter} onChange={(e) => setD({ ...d, quarter: e.target.value })} required minLength={2} placeholder={t("Quartier (ex. Tokoin Casablanca)")} aria-label={t("Quartier")} className={input} />
+      {/* Le conseil sur le repère, mis en avant avec un exemple concret (écran validé le 25/12). */}
+      <p className="rounded-xl bg-sun-soft p-3 text-[13px] text-amber-900">
+        <b>{t("Le repère guide le livreur.")}</b> {t("Exemple : « portail bleu en face de la pharmacie du Bon Pasteur ».")}
+      </p>
       <textarea
         value={d.landmark}
         onChange={(e) => setD({ ...d, landmark: e.target.value })}
@@ -167,7 +170,7 @@ function Addresses() {
           <Skeleton rows={2} />
         ) : list.length === 0 && !editing ? (
           <Empty icon="pin" title="Aucune adresse enregistrée">
-            {t("Enregistrez votre maison ou votre bureau pour commander plus vite.")}
+            {t("Enregistrez votre maison ou votre bureau : vous commandez plus vite et le livreur vous trouve mieux.")}
           </Empty>
         ) : (
           <ul className="space-y-2">
@@ -205,12 +208,6 @@ function Addresses() {
             <Icon name="plus" className="h-5 w-5" /> {t("Ajouter une adresse")}
           </button>
         )}
-        <p className="text-center text-xs text-stone-500">
-          {t("Le repère est obligatoire : à Lomé, c'est lui qui guide le livreur.")}{" "}
-          <Link href="/app/aide" className="underline">
-            {t("Aide")}
-          </Link>
-        </p>
       </div>
     </div>
   );

@@ -2,17 +2,21 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import ConnectionBanner from "@/components/panel/ConnectionBanner";
 import Shell, { type NavGroup } from "@/components/panel/Shell";
 import { OpenSwitch, OrderAlarm, PushBanner, useWakeLock, type OpenState } from "@/components/panel/partner";
 import { restaurantClient } from "@/lib/partnerClients";
-import { getRestaurantName, getRestaurantRole, getRestaurantToken, logout, restaurantFetch, ROLE_LABEL, type Me, type RestaurantRole } from "@/lib/restaurant";
+import { AuthError, getRestaurantName, getRestaurantRole, getRestaurantToken, getSessionEnds, logout, markServing, onSessionLost, restaurantFetch, ROLE_LABEL, toLogin, type Me, type RestaurantRole } from "@/lib/restaurant";
+import { isNetworkError, markFailed, markOk } from "@/lib/panelCache";
 import { RestaurantRoleContext } from "./RestaurantRole";
+import SessionLost from "./SessionLost";
+import { PulseLostAlarm, SessionEnding } from "./SessionWatch";
 import TableCallsAlarm from "./TableCallsAlarm";
 import { useAlarmAccept } from "./AlarmAccept";
 import { tr } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 import { isPosMode } from "./caisse/mode";
-import { onPulseRefresh, publishPulse, type Pulse, type PulseCounts } from "./pulse";
+import { onPulseRefresh, pendingIds, publishPulse, type Pulse, type PulseCounts } from "./pulse";
 import { onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 
 type Counts = PulseCounts;
@@ -21,9 +25,16 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [counts, setCounts] = useState<Counts | null>(null);
+  // Commandes en attente (identifiants) : l'alarme sonne pour chacune tant qu'elle n'a pas été ouverte.
+  const [pending, setPending] = useState<string[]>([]);
+  // Dernier pouls réussi (alarme « connexion perdue ») et heure de fin de la session (bandeau de la veille).
+  const [lastPulseOk, setLastPulseOk] = useState(() => Date.now());
+  const [sessionEnds, setSessionEnds] = useState<number | null>(null);
   const [name, setName] = useState("Restaurant");
   const [ready, setReady] = useState(false);
-  const lastPending = useRef<number | null>(null);
+  // Session fermée pendant que l'écran servait : écran plein qui sonne, au lieu d'une page qui a l'air normale.
+  const [lost, setLost] = useState(false);
+  const lastPending = useRef<Set<string> | null>(null);
   const login = pathname === "/restaurant/connexion" || pathname === "/restaurant/mot-de-passe";
   // Mode caisse : plein écran, sans menu ; il a sa propre alerte de nouvelle commande.
   const pos = pathname === "/restaurant/caisse";
@@ -50,7 +61,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   useWakeLock(ready);
   // Temps réel : le pouls est relu dès qu'une commande du restaurant change (nouvelle, annulée, livreur…).
   useRealtime(ready && !login ? ticketFrom(restaurantFetch) : null);
-  const quickAccept = useAlarmAccept(ready && !login ? counts?.PENDING : undefined);
+  const quickAccept = useAlarmAccept(ready && !login && counts ? pending : undefined);
 
   useEffect(() => {
     if (login) return;
@@ -63,34 +74,65 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     setName(getRestaurantName() ?? "Restaurant");
     setRole(getRestaurantRole());
     setReady(true);
+    setLastPulseOk(Date.now());
     // Un seul appel régulier (le pouls) : compteurs, appels des tables et version des commandes en cours.
+    // Seules les erreurs de la lecture sont rattrapées (2e argument de then) : une erreur dans le traitement du pouls
+    // n'est pas prise pour une coupure réseau, elle remonte.
     const load = () =>
-      restaurantFetch<Pulse>("/pulse")
-        .then((p) => {
+      restaurantFetch<Pulse>("/pulse").then(
+        (p) => {
+          markOk();
+          markServing();
+          setLastPulseOk(Date.now());
+          setSessionEnds(getSessionEnds());
           publishPulse(p);
           const c = p.counts;
-          if (lastPending.current !== null && c.PENDING > lastPending.current) {
+          const ids = pendingIds(p);
+          // Nouvelle commande : un identifiant pas encore vu (pas seulement un compte qui monte).
+          if (lastPending.current && ids.some((id) => !lastPending.current!.has(id))) {
             window.dispatchEvent(new Event("zedeka:new-order"));
           }
-          lastPending.current = c.PENDING;
+          lastPending.current = new Set(ids);
+          setPending((prev) => (prev.join(",") === ids.join(",") ? prev : ids));
           setCounts(c);
           document.title = `${c.PENDING ? `(${c.PENDING}) ` : ""}${tr("Espace commerce")} – Zedeka`;
-        })
-        .catch(() => {});
+        },
+        (e) => {
+          // Réseau coupé : le bandeau « Connexion perdue depuis X min » s'affiche, les lectures continuent ; sans pouls
+          // réussi depuis 1 min, PulseLostAlarm sonne.
+          if (isNetworkError(e)) return markFailed();
+          if (!(e instanceof AuthError) || stopped) return;
+          // Plus de session : inutile de continuer à lire. Déjà en service sur cette page : on prévient fort ;
+          // page qui vient de s'ouvrir (le matin) : directement la connexion.
+          stop();
+          toLogin(router);
+        },
+      );
+    let stopped = false;
     load();
     loadStatus();
     // 5 s : l'alarme des tables et des nouvelles commandes sonne vite, même avec l'onglet en arrière-plan.
     const timer = setInterval(load, 5_000);
     const stopRefresh = onPulseRefresh(load);
     const stopLive = onRealtime(load);
+    const stopLost = onSessionLost(() => {
+      stop();
+      setLost(true);
+    });
     window.addEventListener("zedeka:orders-changed", load);
     window.addEventListener("zedeka:settings-changed", loadStatus);
-    return () => {
+    const stop = () => {
+      stopped = true;
       clearInterval(timer);
       stopRefresh();
       stopLive();
       window.removeEventListener("zedeka:orders-changed", load);
       window.removeEventListener("zedeka:settings-changed", loadStatus);
+    };
+    return () => {
+      stop();
+      stopLost();
+      setLost(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la redirection ne compte qu'à l'ouverture
   }, [login, router]);
@@ -102,9 +144,18 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   }, [cashierBlocked, router]);
 
   if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
+  if (lost) return <SessionLost />;
+  const watch = ready && (
+    <>
+      <SessionEnding ends={sessionEnds} />
+      <PulseLostAlarm lastOk={lastPulseOk} />
+    </>
+  );
   if (pos)
     return (
       <>
+        <ConnectionBanner />
+        {watch}
         {ready && (
           <div className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl">
             <PushBanner api={restaurantClient} what="nouvelle commande" />
@@ -174,10 +225,11 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       headerActions={cashier ? undefined : <OpenSwitch api={restaurantClient} state={status} onChange={loadStatus} />}
       overlay={
         ready && counts ? (
-          <OrderAlarm area="restaurant" pending={counts.PENDING} label={(n) => (n > 1 ? t("{n} nouvelles commandes", { n }) : t("Nouvelle commande"))} onView={() => router.push("/restaurant/commandes")} quick={quickAccept} />
+          <OrderAlarm area="restaurant" pending={pending} label={(n) => (n > 1 ? t("{n} nouvelles commandes", { n }) : t("Nouvelle commande"))} onView={() => router.push("/restaurant/commandes")} quick={quickAccept} />
         ) : null
       }
     >
+      {watch}
       {ready && <PushBanner api={restaurantClient} what="nouvelle commande" />}
       {ready && <TableCallsAlarm />}
       {ready && !cashierBlocked ? children : null}

@@ -10,7 +10,7 @@ import { formatFcfa } from "../pricing.js";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
-import { issueToken, requireRestaurant, tokenIssuedAt } from "../auth.js";
+import { bearer, issueToken, renewToken, requireRestaurant, sessionEndsAt, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { markSeen } from "../restaurantReach.js";
 import { restaurantPromoCost } from "./adminFinance.js";
@@ -231,6 +231,18 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     // Le gérant : « se déconnecter partout » et son mot de passe ; un membre : son propre compte (restaurantActorGuard).
     (req, res, next) => (res.locals.restaurantMemberId ? next() : ownerSessions(req, res, next)),
     restaurantActorGuard(prisma, (req) => tokenIssuedAt(req, config.secret)),
+    // Écran resté ouvert : la session se prolonge toute seule. Avant, elle se fermait 12 h après la connexion, en plein
+    // service, et la tablette ne sonnait plus. Écran fermé plus de 6 à 12 h (selon la dernière prolongation) : il faut
+    // se reconnecter. L'heure de fin des prolongations (7 jours gérant, 30 jours équipe) part avec chaque réponse :
+    // l'écran prévient dans les dernières 24 h, au lieu d'être coupé en plein service.
+    (req, res, next) => {
+      const token = bearer(req);
+      const fresh = renewToken(token, config.secret);
+      if (fresh) res.set("X-Session-Token", fresh);
+      const ends = sessionEndsAt(token, config.secret);
+      if (ends) res.set("X-Session-Ends", String(ends));
+      next();
+    },
   );
   // Solde du commerce et bouton « Retirer » (PORTEFEUILLE.md §8, §10) : gérant seulement.
   router.use(proWalletRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }, restaurantWalletAccess(prisma)));
@@ -445,7 +457,10 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       seen,
     ]);
     const counts = Object.fromEntries(ACTIVE_STATUSES.map((s) => [s, active.filter((o) => o.status === s).length]));
-    res.json({ counts, version: pulseVersion(active), calls });
+    // Identifiants des commandes en attente : l'écran sonne tant qu'une d'elles n'a pas été ouverte (compter ne suffit
+    // pas : une commande acceptée et une nouvelle dans les mêmes 5 s laissaient le compte inchangé, sans sonnerie).
+    const pending = active.filter((o) => o.status === "PENDING").map((o) => o.id);
+    res.json({ counts, pending, version: pulseVersion(active), calls });
   });
 
   router.get("/orders/counts", async (req, res) => {

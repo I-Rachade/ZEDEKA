@@ -9,7 +9,11 @@ import type { PanelTableCall } from "@/lib/restaurant";
 // vers la base : c'est ce qui provoquait les « Erreur 500 »).
 
 export type PulseCounts = Record<"PENDING" | "CONFIRMED" | "PREPARING" | "READY", number>;
-export type Pulse = { counts: PulseCounts; version: string; calls: PanelTableCall[] };
+// pending : identifiants des commandes en attente (absent d'une API plus ancienne, le temps d'une mise en ligne).
+export type Pulse = { counts: PulseCounts; pending?: string[]; version: string; calls: PanelTableCall[] };
+
+// Commandes en attente du pouls. API plus ancienne : des repères tirés du compte, pour que l'alarme sonne quand même.
+export const pendingIds = (p: Pulse): string[] => p.pending ?? Array.from({ length: p.counts.PENDING }, (_, i) => `n${i}`);
 
 const EVENT = "zedeka:pulse";
 const REFRESH = "zedeka:pulse-refresh";

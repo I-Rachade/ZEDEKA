@@ -265,6 +265,8 @@ export async function advanceRide(prisma: PrismaClient, notifier: Notifier, ride
     url: "/livreur",
     tag: `zed-${ride.id}`,
     alarm: true,
+    // Appel à accepter dans le délai : inutile de le délivrer après.
+    expiresIn: s.zedOfferSeconds,
   });
 }
 

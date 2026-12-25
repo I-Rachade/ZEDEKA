@@ -6,7 +6,8 @@ import { MASTER, notificationCategoriesFor, type NotificationCategory } from "./
 // Notifications vers les partenaires et l'admin : Web Push sur les navigateurs abonnés, Firebase (FCM) sur les
 // applications Android et iOS, SMS si un fournisseur est branché (sinon le message est seulement journalisé).
 
-export type PushPayload = { title: string; body: string; url: string; tag?: string; alarm?: boolean; id?: string };
+// expiresIn (secondes) : notification inutile après ce délai (offre de course), gardée moins longtemps par Firebase.
+export type PushPayload = { title: string; body: string; url: string; tag?: string; alarm?: boolean; id?: string; expiresIn?: number };
 export type SmsSender = (phone: string, text: string) => Promise<void>;
 
 export type Notifier = {

@@ -103,6 +103,7 @@ const en: Record<string, string> = {
   "Le code ressemble à ZD-K7MQ-3XPA. Vous le trouvez dans le SMS ou le message WhatsApp reçu.": "The code looks like ZD-K7MQ-3XPA. You'll find it in the SMS or WhatsApp message you received.",
   "Demander de l'aide sur WhatsApp": "Ask for help on WhatsApp",
   "Bonjour Zedeka, je ne retrouve pas ma commande {code}.": "Hello Zedeka, I can't find my order {code}.",
+  "Toucher pour ajuster sur la carte": "Tap to adjust on the map",
 };
 
 export default en;

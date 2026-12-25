@@ -61,6 +61,7 @@ const SMALL_KG = 3;
 const smallCategory = (list: ParcelCategory[]) => list.find((c) => /petit/i.test(c.name)) ?? list[0];
 
 // Envoi pas à pas : une question par écran. Le récapitulatif (5e écran) n'a pas de pastille de progression.
+const LOME_CENTER = { latitude: 6.1319, longitude: 1.2228 };
 const STEP_TITLES = ["D'où part le colis ?", "Qui le reçoit ?", "Où le livrer ?", "Qu'envoyez-vous ?", "Tout est bon ?"] as const;
 const STEP_OF: Record<string, number> = { pickupAddress: 0, name: 1, phone: 1, recipientName: 1, recipientPhone: 1, address: 2, category: 3, weight: 3 };
 
@@ -625,13 +626,14 @@ export default function ParcelForm({
             <span key={i} className={`h-1.5 w-8 rounded-full transition-colors duration-300 ${i <= step ? "bg-emerald-600" : "bg-stone-300"}`} />
           ))}
         </div>
-        <span
-          key={pricePill ?? "none"}
-          data-testid="price-pill"
-          className={`anim-bump shrink-0 rounded-full px-3 py-1.5 text-[14px] font-bold ${pricePill ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-400"}`}
-        >
-          {pricePill ?? t("Prix")}
-        </span>
+        {/* Prix dès qu'il est connu ; avant, « Étape 1 sur 4 » en clair au lieu du mot « Prix » isolé. */}
+        {pricePill ? (
+          <span key={pricePill} data-testid="price-pill" className="anim-bump shrink-0 rounded-full bg-emerald-50 px-3 py-1.5 text-[14px] font-bold text-emerald-800">
+            {pricePill}
+          </span>
+        ) : (
+          <span className="shrink-0 text-[13px] text-stone-500">{t("Étape {n} sur {total}", { n: Math.min(step + 1, 4), total: 4 })}</span>
+        )}
       </div>
 
       <div key={step} className="anim-fade-up space-y-4 px-4 pt-2">
@@ -645,11 +647,18 @@ export default function ParcelForm({
         {step === 0 && (
           <>
             <div className="relative isolate h-[26vh] min-h-[180px] overflow-hidden rounded-[18px] bg-emerald-50">
-              {pickupPos || here ? (
-                <NearbyMap key={`${(pickupPos ?? here)!.latitude},${(pickupPos ?? here)!.longitude}`} me={(pickupPos ?? here)!} radiusM={0} drivers={[]} />
-              ) : (
-                <div className="grid h-full place-items-center text-[14px] text-stone-500">{locating === "loading" ? t("Recherche…") : t("Localisation…")}</div>
-              )}
+              {/* La carte s'affiche tout de suite (centre de Lomé), le point arrive avec la position (écran validé le 25/12). */}
+              <NearbyMap me={pickupPos ?? here ?? LOME_CENTER} pending={!(pickupPos ?? here)} radiusM={0} drivers={[]} />
+              <button
+                type="button"
+                onClick={() => {
+                  setPickupFromGps(false);
+                  setPicker("pickup");
+                }}
+                className="absolute bottom-3 left-3 z-[500] rounded-full bg-white/95 px-3 py-1.5 text-[13px] font-semibold text-stone-800 shadow"
+              >
+                {t("Toucher pour ajuster sur la carte")}
+              </button>
             </div>
             <div id="colis-pickupAddress" className="space-y-3">
               <button
@@ -662,7 +671,9 @@ export default function ParcelForm({
                 aria-pressed={!!pickupPos && pickupFromGps}
                 className={tile(!!pickupPos && pickupFromGps, missing.includes("pickupAddress"))}
               >
-                <span className={tileIcon} aria-hidden="true">📍</span>
+                <span className={`${tileIcon} text-emerald-700`} aria-hidden="true">
+                  <Icon name="pin" className="h-6 w-6" />
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] font-semibold">{locating === "loading" ? t("Recherche…") : t("Ma position actuelle")}</span>
                   <span className="block text-[13px] text-stone-500">{t("je suis au point de retrait")}</span>
@@ -673,7 +684,9 @@ export default function ParcelForm({
                 const on = value("pickupAddress") === [a.quarter, a.landmark].filter(Boolean).join(", ");
                 return (
                   <button key={a.id} type="button" onClick={() => pickupFrom(a)} aria-pressed={on} className={tile(on)}>
-                    <span className={tileIcon} aria-hidden="true">{/maison/i.test(a.label) ? "🏠" : "📌"}</span>
+                    <span className={`${tileIcon} text-emerald-700`} aria-hidden="true">
+                      <Icon name={/maison/i.test(a.label) ? "home" : /bureau/i.test(a.label) ? "store" : "pin"} className="h-6 w-6" />
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[17px] font-semibold">{a.label}</span>
                       <span className="block truncate text-[13px] text-stone-500">{[a.quarter, a.landmark].filter(Boolean).join(" · ")}</span>
@@ -1015,7 +1028,7 @@ export default function ParcelForm({
               disabled={closed}
               className="inline-flex w-full items-center justify-between rounded-2xl bg-emerald-600 px-5 py-4 text-[17px] font-semibold text-white shadow-[0_8px_24px_rgb(5_150_105/0.35)] transition active:scale-[0.98] disabled:opacity-40"
             >
-              <span>{step === 0 ? t("C'est ici") : step === 3 ? t("Voir le récapitulatif") : t("Continuer")}</span>
+              <span>{step === 3 ? t("Voir le récapitulatif") : t("Continuer")}</span>
               <Icon name="chevron" className="h-5 w-5" />
             </button>
           ) : (

@@ -16,10 +16,10 @@ test("colis : le destinataire partage sa position, le prix suit la distance", as
 
   await page.goto("/colis");
   await test.step("une question par écran : départ, puis destinataire", async () => {
-    // Départ : la position du téléphone est proposée d'office, « C'est ici » suffit.
+    // Départ : la position du téléphone est proposée d'office, « Continuer » suffit.
     await expect(page.getByRole("heading", { name: "D'où part le colis ?" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Ma position actuelle/ })).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: /^C'est ici/ }).click();
+    await page.getByRole("button", { name: /^Continuer/ }).click();
 
     // Sans nom ni numéro, « Continuer » signale ce qui manque.
     await expect(page.getByRole("heading", { name: "Qui le reçoit ?" })).toBeVisible();

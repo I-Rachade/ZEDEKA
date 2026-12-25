@@ -725,13 +725,24 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
               )}
             </Card>
           {/* Ce qui rassure avant de toucher « Commander » : rien n'est payé maintenant, et l'annulation. */}
-          <p className="flex items-start gap-2 rounded-[12px] bg-emerald-50 p-3 text-[14px] text-emerald-900">
-            <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Vous ne payez rien maintenant : vous réglez à la livraison.") : t("Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison.")}{" "}
-              {cancellation && <CancellationNote {...cancellation} />}
-            </span>
-          </p>
+          {/* Une ligne courte à lire d'un coup d'œil ; le détail de l'annulation se déplie. */}
+          <div className="rounded-[12px] bg-emerald-50 p-3 text-[14px] text-emerald-900">
+            <p className="flex items-start gap-2 font-semibold">
+              <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Vous ne payez rien maintenant : vous réglez à la livraison.") : t("Vous payez par mobile money juste après la commande, depuis son suivi. Sans paiement dans les 15 minutes, vous réglez en espèces à la livraison.")}
+                {cancellation && <> {t("Annulation gratuite {minutes} min.", { minutes: cancellation.freeCancellationMinutes })}</>}
+              </span>
+            </p>
+            {cancellation && (
+              <details className="mt-1 pl-6 text-[13px] text-emerald-800">
+                <summary className="cursor-pointer underline">{t("Conditions d'annulation")}</summary>
+                <p className="mt-1">
+                  <CancellationNote {...cancellation} />
+                </p>
+              </details>
+            )}
+          </div>
         </div>
 
         <aside className="space-y-3 rounded-[12px] bg-surface p-4 lg:sticky lg:top-20">
@@ -876,7 +887,10 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
           <button type="submit" disabled={blockedReason} className="hidden w-full rounded-2xl bg-emerald-600 px-4 py-4 text-[17px] font-semibold text-white disabled:opacity-40 lg:block">
             {confirmLabel}
           </button>
-          <TermsNotice action="commandant" />
+          {/* Sur téléphone, la phrase est déjà sous le bouton fixe : une seule fois à l'écran. */}
+          <div className="hidden lg:block">
+            <TermsNotice action="commandant" />
+          </div>
         </aside>
       </div>
 

@@ -2,6 +2,40 @@
 
 ## 2.0.0 (en cours)
 
+### Vidéos et illustrations gardées par le téléphone
+
+- Les vidéos des Nouveautés (128 Mo au total, 1 à 7 Mo chacune) et les vidéos d'aide n'avaient aucune règle de cache : revenir sur une vidéo déjà vue la retéléchargeait. Elles sont maintenant gardées un jour, puis revérifiées en arrière-plan. Les illustrations des catégories et des services sont gardées une semaine.
+- Les vidéos étaient déjà chargées seulement à l'approche (une avant, une après) : rien à changer de ce côté.
+
+### Admin : restaurants que personne ne regarde, et « Aller à… »
+
+- Tableau de bord, bloc « À traiter » : chaque commerce ouvert en ce moment, avec un accès, mais dont l'écran n'a pas donné signe de vie depuis 10 min et qui n'a pas de notifications, apparaît en rouge avec « Appeler ». C'est le cas des 3 commandes annulées de décembre (accès présent, personne devant l'écran). Jusqu'à 5 commerces.
+- « Aller à… » (Ctrl K, ou ⌘ K sur Mac) en haut du menu de l'admin : taper quelques lettres trouve une page parmi les plus de 50 du menu (accents et majuscules ne comptent pas, flèches et Entrée).
+
+### Nouveau design, premiers écrans (maquettes du 25 décembre 2026)
+
+- Vrais pluriels partout : « 1 article », « 3 articles », « 0 course », « 2 messages non lus » au lieu de « article(s) ». Règle automatique dans `translate` (français : singulier pour 0 et 1 ; anglais : pour 1).
+- Plat ou rubrique sans photo : une illustration de sa catégorie (boissons, grillades, poisson, riz, plats locaux…) au lieu de pastilles « PL », « BO ». La photo du restaurant reste prioritaire.
+- Boutons + des plats : plus grands (40 px) et à l'intérieur de la carte, plus collés au bord de l'écran.
+- Caisse : la phrase « vous acceptez les conditions » une seule fois sur téléphone ; le bloc « rien à payer » réduit à une ligne, le détail de l'annulation se déplie.
+- Lien de suivi avec le code seul (`/suivi/ZD-…`) : le code est rempli, il reste le numéro. Avant : « Commande introuvable ».
+- Accueil : une vraie barre de recherche en haut au lieu d'une loupe seule.
+- Appli livreur : la course en cours passe tout en haut ; « Devenir Zed » attend la fin de la course.
+- Mobile money : « Mixx by Yas » partout à la place de l'ancien nom « T-Money » (conditions, aide, livreur, admin).
+
+### Temps réel d'abord : moins de relectures quand la connexion directe est ouverte
+
+- Avant : même avec la connexion temps réel ouverte, chaque écran relisait l'API à son rythme : suivi client toutes les 4 s, tablette du restaurant toutes les 5 s, livreur toutes les 10 s, compteurs de l'admin toutes les 15 s.
+- Maintenant : tant que la connexion temps réel est ouverte (le serveur signale chaque changement), les relectures de secours ralentissent : une par minute pour les suivis et l'admin, toutes les 10 s pour la tablette du restaurant (elle voit vite une session fermée à distance), toutes les 20 s pour le livreur. Dès que la connexion tombe, le rythme rapide reprend tout seul.
+- Rien ne change pour la sonnerie : une nouvelle commande arrive toujours par le signal temps réel, la notification et, en secours, la relecture.
+- Code : `adaptiveInterval` et `isRealtimeUp` dans `frontend/src/lib/live.ts`.
+
+### Partenaires : devis de livraison à l'avance
+
+- Avant : l'API partenaires donnait le prix de la livraison seulement à la création. Un partenaire (par exemple le Marché de Viewzo) ne pouvait pas montrer le prix à son client avant la confirmation de la boutique.
+- Maintenant : `POST /api/partenaires/v1/devis` avec les deux points et le poids renvoie le prix, la distance et un numéro de devis valable 15 min. Une livraison créée avec ce numéro (`quoteId`) garde le prix annoncé.
+- Le devis est signé (clé des jetons) et lié au partenaire, aux deux adresses (à 50 m près) et au poids. Rien n'est ajouté à la base.
+- Documentation : `backend/API-PARTENAIRES.md`. Tests : `src/partnerQuote.test.ts`.
 ### Agent MDM signé avec la clé de production
 
 - `mdm/public/agent-mdm.apk` remplacé par la version release signée avec la clé de production (secrets GitHub `ZEDEKA_MDM_*`), contrôlée par `verifier-apk.sh` : pas de débogage, pas la clé de test du dépôt.

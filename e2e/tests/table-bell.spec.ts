@@ -60,7 +60,7 @@ test("sonnerie de table : addition demandée, J'arrive, Fait, sonnerie coupée",
     await panel.getByRole("status").filter({ hasText: "Table 4" }).getByRole("button", { name: "Fait" }).click();
     await expect(panel.getByRole("region", { name: "Appels des tables" })).toHaveCount(0);
     await panel.reload();
-    await expect(panel.getByText(/Temps moyen de réponse sur 7 jours : .* · 1 appel\(s\)/)).toBeVisible();
+    await expect(panel.getByText(/Temps moyen de réponse sur 7 jours : .* · 1 appel\b/)).toBeVisible();
     await panel.screenshot({ path: shots("5-reglage-sonnerie") });
   });
 

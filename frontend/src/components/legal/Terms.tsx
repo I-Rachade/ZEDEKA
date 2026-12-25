@@ -64,7 +64,7 @@ export default function Terms() {
       <section>
         <h2>6. Paiement</h2>
         <ul>
-          <li>En espèces à la livraison, ou par mobile money (T-Money, Flooz) lorsque ce mode est proposé. Zedeka ne vous demande jamais votre code secret mobile money.</li>
+          <li>En espèces à la livraison, ou par mobile money (Mixx by Yas, ex-T-Money, ou Flooz) lorsque ce mode est proposé. Zedeka ne vous demande jamais votre code secret mobile money.</li>
           <li>Pour les repas, Zedeka encaisse le prix au nom et pour le compte du restaurant, et les frais de livraison pour son propre compte.</li>
           <li>Un reçu est disponible sur simple demande.</li>
         </ul>

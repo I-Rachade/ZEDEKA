@@ -76,7 +76,7 @@ test("mode caisse : nouvelle commande en grand, trois affichages, étapes en un 
   await test.step("la plus ancienne nouvelle commande s'affiche en grand", async () => {
     const alert = panel.getByRole("alertdialog", { name: "Nouvelle commande" });
     await expect(alert.getByText(tableOrder.code)).toBeVisible();
-    await expect(alert.getByText("1 autre(s) commande(s) attendent aussi.")).toBeVisible();
+    await expect(alert.getByText("Une autre commande attend aussi.")).toBeVisible();
     await panel.screenshot({ path: shots("1-nouvelle-commande") });
     await alert.getByRole("button", { name: "Voir le tableau" }).click();
     await expect(alert).toBeHidden();

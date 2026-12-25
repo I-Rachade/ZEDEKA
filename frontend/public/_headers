@@ -20,3 +20,19 @@
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment
   Cache-Control: public, max-age=3600
+
+# Vidéos des Nouveautés et vidéos d'aide (dossiers public/videos-nouveautes et public/tutoriels).
+# Sans règle, chaque retour sur une vidéo déjà vue la retélécharge (1 à 7 Mo sur des forfaits mobiles).
+# Le téléphone la garde un jour, puis la revérifie en arrière-plan pendant une semaine sans faire attendre.
+/videos-nouveautes/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/tutoriels/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# Illustrations des catégories et des services (dossiers public/categories et public/services).
+/categories/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/services/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000

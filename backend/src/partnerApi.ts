@@ -7,7 +7,7 @@
 //   envoie position et statuts ; Zedeka les montre sur le suivi de son client. Zedeka garde le support client.
 // Le partage de la part prélevée sur la livraison (sharePercent, 50/50) est noté sur le partenaire ; il concerne
 // l'API 2 et n'est pas calculé ici. Relevé mensuel de l'API 1 : partnerStatement (audit du 15 décembre 2026).
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Order, PartnerOrder, PrismaClient } from "@prisma/client";
 import { cashDue } from "./driver.js";
 import type { Notifier } from "./notify.js";
@@ -245,4 +245,66 @@ export async function partnerStatement(prisma: PrismaClient, partnerId: string, 
   });
   const lines = links.map((l) => statementLine({ ...l.order, ref: l.ref }));
   return { partner, month, lines, totals: statementTotals(lines) };
+}
+
+// ----- Devis de livraison à l'avance (POST /devis) -----
+// Le partenaire demande le prix avant que son client valide le panier. Zedeka répond par un devis signé, valable
+// QUOTE_TTL_MS : une livraison créée avec ce devis (quoteId) garde le prix annoncé, même si la grille change entre-temps.
+// Le devis n'est pas rangé en base : il porte ses données, signées avec la clé des jetons (ADMIN_SECRET).
+export const QUOTE_TTL_MS = 15 * 60_000;
+export const QUOTE_PREFIX = "dq_";
+// Écart toléré entre les points du devis et ceux de la livraison : environ 50 m.
+export const QUOTE_POINT_TOLERANCE = 0.0005;
+
+type Point = { latitude: number; longitude: number };
+export type Quote = { partnerId: string; fee: number; extraFee: number; km: number | null; zoneId: string; pickup: Point; dropoff: Point; weightKg: number; expiresAt: number };
+
+const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
+
+export function signQuote(secret: string, q: Quote): string {
+  const body = Buffer.from(
+    JSON.stringify({
+      p: q.partnerId,
+      f: q.fee,
+      x: q.extraFee,
+      k: q.km,
+      z: q.zoneId,
+      a: [round5(q.pickup.latitude), round5(q.pickup.longitude), round5(q.dropoff.latitude), round5(q.dropoff.longitude)],
+      w: q.weightKg,
+      e: q.expiresAt,
+    }),
+  ).toString("base64url");
+  const sig = createHmac("sha256", `zedeka-quote:${secret}`).update(body).digest("base64url");
+  return `${QUOTE_PREFIX}${body}.${sig}`;
+}
+
+export type QuoteCheck = { ok: true; quote: Quote } | { ok: false; error: string };
+
+// Vérifie un devis pour une livraison : signature, partenaire, délai, mêmes points (à 50 m près), poids pas plus lourd.
+export function checkQuote(secret: string, id: string, partnerId: string, pickup: Point, dropoff: Point, weightKg: number, now = Date.now()): QuoteCheck {
+  const invalid = { ok: false as const, error: "Devis invalide" };
+  if (!secret || !id.startsWith(QUOTE_PREFIX)) return invalid;
+  const [body, sig] = id.slice(QUOTE_PREFIX.length).split(".");
+  if (!body || !sig) return invalid;
+  const expected = createHmac("sha256", `zedeka-quote:${secret}`).update(body).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return invalid;
+  let c: { p: string; f: number; x: number; k: number | null; z: string; a: number[]; w: number; e: number };
+  try {
+    c = JSON.parse(Buffer.from(body, "base64url").toString());
+  } catch {
+    return invalid;
+  }
+  if (c.p !== partnerId) return invalid;
+  if (now > c.e) return { ok: false, error: "Devis expiré : demandez un nouveau devis" };
+  const near = (x: number, y: number) => Math.abs(x - y) <= QUOTE_POINT_TOLERANCE;
+  if (!near(pickup.latitude, c.a[0]) || !near(pickup.longitude, c.a[1]) || !near(dropoff.latitude, c.a[2]) || !near(dropoff.longitude, c.a[3])) {
+    return { ok: false, error: "Les adresses ne correspondent pas au devis : demandez un nouveau devis" };
+  }
+  if (weightKg > c.w) return { ok: false, error: "Colis plus lourd que dans le devis : demandez un nouveau devis" };
+  return {
+    ok: true,
+    quote: { partnerId: c.p, fee: c.f, extraFee: c.x, km: c.k, zoneId: c.z, pickup: { latitude: c.a[0], longitude: c.a[1] }, dropoff: { latitude: c.a[2], longitude: c.a[3] }, weightKg: c.w, expiresAt: c.e },
+  };
 }

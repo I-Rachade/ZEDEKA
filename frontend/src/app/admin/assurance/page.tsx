@@ -263,7 +263,7 @@ function PaymentForm({ r, onDone }: { r: Row; onDone: () => void }) {
       <select name="method" defaultValue="CASH" aria-label={t("Moyen de paiement")} className={`${input} w-36`}>
         <option value="CASH">{t("Espèces")}</option>
         <option value="FLOOZ">Flooz</option>
-        <option value="TMONEY">T-Money</option>
+        <option value="TMONEY">Mixx by Yas</option>
       </select>
       <input name="reference" maxLength={40} placeholder={t("Référence (mobile money)")} aria-label={t("Référence")} className={`${input} w-48`} />
       <button className={button}>{t("Enregistrer")}</button>

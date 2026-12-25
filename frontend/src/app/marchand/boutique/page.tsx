@@ -122,7 +122,7 @@ export default function ShopPage() {
 
         <section className={`${card} card-line space-y-3 p-4`}>
           <h2 className="text-[17px] font-bold">{t("Reversements")}</h2>
-          <Field label="Numéro mobile money (Flooz ou T-Money)">
+          <Field label="Numéro mobile money (Mixx by Yas ou Flooz)">
             <input className={input} value={payoutPhone} onChange={(e) => setPayoutPhone(e.target.value)} inputMode="tel" placeholder={t("Facultatif")} />
           </Field>
         </section>

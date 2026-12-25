@@ -39,7 +39,7 @@ test("code promo activé sur l'accueil puis appliqué à la caisse", async ({ pa
     await page.getByRole("button", { name: "Ajouter Riz au poulet" }).click();
     await page.getByRole("button", { name: "Ajouter Jus de bissap" }).click();
     await page.getByRole("button", { name: "Ajouter encore Jus de bissap (1 dans le panier)" }).click();
-    await page.getByRole("link", { name: /^Commander · 3 article\(s\)/ }).click();
+    await page.getByRole("link", { name: /^Commander · 3 articles/ }).click();
     await expect(page.getByText("Ma position actuelle")).toBeVisible();
     await page.getByLabel("Votre nom").fill("Afi Promo");
     await page.getByLabel("Téléphone", { exact: true }).fill(uniquePhone());

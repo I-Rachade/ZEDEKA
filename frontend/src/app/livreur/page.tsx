@@ -186,9 +186,12 @@ export default function DriverHome() {
           <p className="mt-2 text-[13px] text-[#d3eede]">{t("Espèces à remettre à Zedeka avant {hour} h.", { hour: today.cashRemitHour })}</p>
         )}
         {deliveries && !online && !zedActive && <p className="mt-3 text-[13px] text-[#d3eede]">{t("Passez en ligne pour recevoir des courses")}</p>}
-        <div className="mt-3 empty:hidden">
-          <ZedHomeCard />
-        </div>
+        {/* Pendant une course, l'offre « Devenir Zed » attend : la course passe d'abord. */}
+        {!(deliveries && active.length > 0) && (
+          <div className="mt-3 empty:hidden">
+            <ZedHomeCard />
+          </div>
+        )}
         <div className="mt-3 empty:hidden">
           <MissionsCard />
         </div>
@@ -209,7 +212,7 @@ export default function DriverHome() {
           }}
         />
       )}
-      <div className="space-y-4 px-4 py-4">
+      <div className="flex flex-col gap-4 px-4 py-4">
         <PushBanner api={driverClient} what="course proposée" />
         {current && !zed?.ride && (
           // Client pris dans la rue ou qui appelle directement : le livreur note la course (un ou plusieurs arrêts).
@@ -277,6 +280,8 @@ export default function DriverHome() {
             <UpcomingRides />
           </>
         )}
+        {/* Course en cours tout en haut quand il y en a une (maquette du 25/12) : le reste passe dessous. */}
+        <div className={`space-y-4 ${deliveries && active.length > 0 ? "order-first" : ""}`}>
         {deliveries && <h2 className="text-[17px] font-bold">{t("Course en cours")}</h2>}
         {!deliveries ? (
           current?.zed?.status === "ACTIVE" &&
@@ -346,6 +351,7 @@ export default function DriverHome() {
             })}
           </ul>
         )}
+        </div>
 
         {deliveries && <BonusCard />}
 

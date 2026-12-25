@@ -27,7 +27,7 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
     await page.getByRole("button", { name: "Ajouter Jus de bissap" }).click();
     await page.getByRole("button", { name: "Ajouter encore Jus de bissap (1 dans le panier)" }).click();
     // La barre mène droit à la caisse, sans passer par le panier ni par un choix de compte.
-    const bar = page.getByRole("link", { name: /^Commander · 3 article\(s\)/ });
+    const bar = page.getByRole("link", { name: /^Commander · 3 articles/ });
     await expect(bar).toContainText(fcfa(3500));
     await bar.click();
 
@@ -49,7 +49,7 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
     await expect(summary.getByText(fcfa(4500))).toBeVisible();
 
     // Pas de case à cocher : la phrase sous le bouton vaut accord.
-    await expect(page.getByText("En commandant, vous acceptez les").first()).toBeVisible();
+    await expect(page.getByText("En commandant, vous acceptez les").last()).toBeVisible();
     await page.getByRole("button", { name: /^Commander/ }).click();
 
     await expect(page.getByRole("heading", { name: "C'est commandé !" })).toBeVisible();

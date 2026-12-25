@@ -160,7 +160,7 @@ const en: Record<string, string> = {
   "vers": "around",
   "Heure du ramassage": "Pickup time",
   "L'équipe passe ces jours-là. Les autres jours, appuyez sur « Venez ramasser ».": "The team comes on these days. On other days, tap “Pick up now”.",
-  "Numéro mobile money (Flooz ou T-Money)": "Mobile money number (Flooz or T-Money)",
+  "Numéro mobile money (Mixx by Yas ou Flooz)": "Mobile money number (Mixx by Yas or Flooz)",
   "Enregistré.": "Saved.",
   "Enregistrement…": "Saving…",
   "Enregistrer": "Save",

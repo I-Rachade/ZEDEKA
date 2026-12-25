@@ -14,7 +14,7 @@ import { distanceKm, km, restorePosition, usePosition, useSession } from "@/lib/
 import { publicAddress } from "@/lib/address";
 import { useT } from "@/lib/i18n/client";
 import { FAVORITES_KEY, useStored, writeStored } from "@/lib/device";
-import { initials, patternClass } from "@/lib/pattern";
+import { dishArt, initials, patternClass } from "@/lib/pattern";
 import ItemDialog from "./ItemDialog";
 import { describe, fromPrice, unitPrice, useRestaurantCart } from "./useRestaurantCart";
 import { THUMB_SIDE, thumbOf } from "@/lib/media";
@@ -204,15 +204,18 @@ export default function RestaurantView({
                         {item.imageUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element -- photos fournies par les restaurants ; décorative : le bouton porte déjà le nom du plat
                           <img src={thumbOf(item.imageUrl)} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover" />
+                        ) : dishArt(item.name, item.category) ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka de la catégorie (plat sans photo)
+                          <img src={dishArt(item.name, item.category)!} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover opacity-90" />
                         ) : (
-                          <span className="block h-[104px] w-10" aria-hidden="true" />
+                          <span className="block h-[104px] w-12" aria-hidden="true" />
                         )}
                         {open && !soldOut(item) && (
                           <button
                             type="button"
                             onClick={() => quickAdd(item)}
                             aria-label={n > 0 ? t("Ajouter encore {name} ({n} dans le panier)", { name: item.name, n }) : t("Ajouter {name}", { name: item.name })}
-                            className={`hit absolute -bottom-1.5 -right-1.5 grid h-9 min-w-9 place-items-center rounded-full px-2 font-semibold shadow-md ring-2 ring-white transition active:scale-90 ${n > 0 ? "bg-emerald-600 text-white" : "bg-surface text-emerald-700"}`}
+                            className={`hit absolute -bottom-1.5 right-1 grid h-10 min-w-10 place-items-center rounded-full px-2 font-semibold shadow-md ring-2 ring-white transition active:scale-90 ${n > 0 ? "bg-emerald-600 text-white" : "bg-surface text-emerald-700"}`}
                           >
                             {n > 0 ? (
                               <span key={n} className="anim-bump text-sm">

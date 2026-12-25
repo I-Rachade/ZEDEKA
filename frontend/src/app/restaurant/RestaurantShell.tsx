@@ -17,7 +17,7 @@ import { tr } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 import { isPosMode } from "./caisse/mode";
 import { onPulseRefresh, pendingIds, publishPulse, type Pulse, type PulseCounts } from "./pulse";
-import { onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
+import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 
 type Counts = PulseCounts;
 
@@ -111,8 +111,9 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     let stopped = false;
     load();
     loadStatus();
-    // 5 s : l'alarme des tables et des nouvelles commandes sonne vite, même avec l'onglet en arrière-plan.
-    const timer = setInterval(load, 5_000);
+    // 5 s sans temps réel : l'alarme des tables et des nouvelles commandes sonne vite, même avec l'onglet en
+    // arrière-plan. Temps réel ouvert : le serveur signale chaque commande, relecture de secours toutes les 20 s.
+    const stopTimer = adaptiveInterval(load, 5_000, 10_000);
     const stopRefresh = onPulseRefresh(load);
     const stopLive = onRealtime(load);
     const stopLost = onSessionLost(() => {
@@ -123,7 +124,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     window.addEventListener("zedeka:settings-changed", loadStatus);
     const stop = () => {
       stopped = true;
-      clearInterval(timer);
+      stopTimer();
       stopRefresh();
       stopLive();
       window.removeEventListener("zedeka:orders-changed", load);

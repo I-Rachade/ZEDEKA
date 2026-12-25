@@ -2,6 +2,11 @@
 
 ## 2.0.0 (en cours)
 
+### Vidéos et illustrations gardées par le téléphone
+
+- Les vidéos des Nouveautés (128 Mo au total, 1 à 7 Mo chacune) et les vidéos d'aide n'avaient aucune règle de cache : revenir sur une vidéo déjà vue la retéléchargeait. Elles sont maintenant gardées un jour, puis revérifiées en arrière-plan. Les illustrations des catégories et des services sont gardées une semaine.
+- Les vidéos étaient déjà chargées seulement à l'approche (une avant, une après) : rien à changer de ce côté.
+
 ### Admin : restaurants que personne ne regarde, et « Aller à… »
 
 - Tableau de bord, bloc « À traiter » : chaque commerce ouvert en ce moment, avec un accès, mais dont l'écran n'a pas donné signe de vie depuis 10 min et qui n'a pas de notifications, apparaît en rouge avec « Appeler ». C'est le cas des 3 commandes annulées de décembre (accès présent, personne devant l'écran). Jusqu'à 5 commerces.

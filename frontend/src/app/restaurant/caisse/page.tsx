@@ -238,7 +238,7 @@ export default function PosPage() {
               className="flex h-10 items-center gap-2 rounded-full bg-emerald-600 px-3 text-sm font-semibold text-white"
             >
               <Icon name="plus" />
-              <span className="hidden sm:inline">{t("Commande comptoir")}</span>
+              <span className="hidden sm:inline">{t("Vente au comptoir")}</span>
             </Link>
           )}
           <OpenSwitch api={restaurantClient} state={me} onChange={loadSide} />

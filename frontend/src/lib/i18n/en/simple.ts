@@ -188,6 +188,17 @@ const en: Record<string, string> = {
   "Ouvert en permanence": "Always open",
   "Fermer un moment": "Close for a while",
   "Les clients ne peuvent plus commander jusqu'à la réouverture, quels que soient les horaires.": "Customers can't order until you reopen, whatever the opening hours.",
+  "Ça m'intéresse": "I'm interested",
+  "Ces outils ne sont pas encore ouverts pour votre commerce.": "These tools aren't open for your business yet.",
+  "Avis des clients": "Customer reviews",
+  "Une tablette où les clients laissent une note.": "A tablet where customers leave a rating.",
+  "Les clients réservent une table.": "Customers book a table.",
+  "Montrer vos plats en vidéo et prendre les commandes.": "Show your dishes on video and take orders.",
+  "Vos vidéos sur la page Nouveautés de l'appli.": "Your videos on the app's What's new page.",
+  "Paiements des clients avec leur solde Zedeka.": "Customer payments with their Zedeka balance.",
+  "Avis, réservations…": "Reviews, bookings…",
+  "Touchez les plats, puis envoyez en cuisine.": "Tap the dishes, then send to the kitchen.",
+  "Table ou prénom": "Table or first name",
 };
 
 export default en;

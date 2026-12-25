@@ -93,12 +93,13 @@ function CrmList() {
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[760px] text-sm">
+          {/* Livreurs : 3 chiffres utiles au lieu de 6 ; le reste dans la fiche (écran validé le 25/12). L'export garde tout. */}
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="text-left text-xs text-stone-500">
               <tr className="border-b border-stone-200">
                 <th className="px-3 py-2 font-medium">{t(TYPE_LABEL[type])}</th>
                 <th className="px-3 py-2 font-medium">{t("Score")}</th>
-                {data.columns.map((c) => (
+                {shownColumns(type, data.columns).map((c) => (
                   <th key={c.key} className="px-3 py-2 font-medium">
                     {t(c.label)}
                   </th>
@@ -114,14 +115,14 @@ function CrmList() {
                     <Link href={profileHref(type, r.id)} className="font-semibold hover:underline">
                       {r.name}
                     </Link>
-                    <span className="block text-xs text-stone-500">{[r.phone, r.subtitle].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-xs text-stone-500">{r.subtitle || r.phone}</span>
                   </td>
                   <td className="px-3 py-2">
                     <span className={`inline-block w-11 rounded-md py-0.5 text-center font-bold ${SCORE_STYLE[r.color]}`} title={r.score === null ? t("Pas encore assez d'activité") : undefined}>
                       {r.score ?? "–"}
                     </span>
                   </td>
-                  {data.columns.map((c) => (
+                  {shownColumns(type, data.columns).map((c) => (
                     <td key={c.key} className="px-3 py-2 tabular-nums">
                       {r.cols[c.key]}
                     </td>
@@ -141,7 +142,7 @@ function CrmList() {
                   <td className="px-3 py-2 text-xs">
                     {r.nextTask ? (
                       <>
-                        <span className="font-medium">{dueLabel(r.nextTask.dueAt, t, locale)}</span>
+                        <span className="font-semibold text-emerald-700">{dueLabel(r.nextTask.dueAt, t, locale)}</span>
                         <span className="block text-stone-500">{r.nextTask.title}</span>
                       </>
                     ) : (
@@ -157,4 +158,9 @@ function CrmList() {
       )}
     </div>
   );
+}
+
+const DRIVER_KEYS = ["delivered", "rating", "complaints"];
+function shownColumns<C extends { key: string }>(type: string, columns: C[]): C[] {
+  return type === "DRIVER" ? DRIVER_KEYS.map((k) => columns.find((c) => c.key === k)).filter((c): c is C => !!c) : columns;
 }

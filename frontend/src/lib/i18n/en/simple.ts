@@ -212,6 +212,18 @@ const en: Record<string, string> = {
   "Pas encore ouvert": "Not open yet",
   "Fermé pour le moment": "Closed for now",
   "Une commande reçue par téléphone, WhatsApp ou au bureau.": "An order received by phone, WhatsApp or at the office.",
+  "Sans dépôt · {n}": "No deposit · {n}",
+  "Avec dépôt · {n}": "With deposit · {n}",
+  "Réglé par relevés": "Settled by statements",
+  "Faire un dépôt": "Make a deposit",
+  "Espèces chez les livreurs": "Cash held by riders",
+  "{n} livreur(s)": "{n} rider(s)",
+  "Restaurants sans dépôt": "Restaurants without a deposit",
+  "Réglés par relevés": "Settled by statements",
+  "Dépôts sous {amount}": "Deposits under {amount}",
+  "Dépôts bas": "Low deposits",
+  "À recharger": "To top up",
+  "Aucune alerte": "No alert",
 };
 
 export default en;

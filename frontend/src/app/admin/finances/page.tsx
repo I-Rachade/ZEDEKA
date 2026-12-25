@@ -93,12 +93,29 @@ export default function FinancePage() {
   };
 
   const held = cash.data?.drivers.filter((d) => d.orders.length > 0) ?? [];
+  // Trois chiffres en haut : espèces chez les livreurs, restaurants sans dépôt, dépôts bas (écran validé le 25/12).
+  const deposits = useAdmin<{ threshold: number; restaurants: { active: boolean; low: boolean }[] }>("/finance/deposits");
+  const cashOut = held.reduce((n, d) => n + Math.max(0, d.cashHeld), 0);
+  const noDeposit = deposits.data?.restaurants.filter((r) => !r.active).length;
+  const low = deposits.data?.restaurants.filter((r) => r.active && r.low).length;
 
   return (
     <DirectorEdits>
       <PageHeader icon="wallet" title="Finances" description="Espèces à récupérer auprès des livreurs, relevés et versements aux restaurants." />
       <ErrorNote message={action.error ?? cash.error ?? preview.error ?? settlements.error} />
 
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Kpi label="Espèces chez les livreurs" value={cash.data ? fcfa(cashOut) : "…"} hint={t("{n} livreur(s)", { n: held.length })} />
+        <Kpi label="Restaurants sans dépôt" value={noDeposit ?? "…"} hint={t("Réglés par relevés")} />
+        <Kpi
+          label={deposits.data ? t("Dépôts sous {amount}", { amount: fcfa(deposits.data.threshold) }) : "Dépôts bas"}
+          value={low ?? "…"}
+          hint={low ? t("À recharger") : t("Aucune alerte")}
+          alert={!!low}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
       <Card title="Espèces détenues par les livreurs">
         {!cash.data ? (
           <Loading />
@@ -144,6 +161,7 @@ export default function FinancePage() {
       </Card>
 
       <DepositsCard />
+      </div>
 
       <PartnerRemittancesCard />
       <RefundsCard />
@@ -271,5 +289,16 @@ function PayButtons({ settlement, onPay, onTransfer }: { settlement: Settlement;
         </button>
       )}
     </>
+  );
+}
+
+function Kpi({ label, value, hint, alert = false }: { label: string; value: string | number; hint: string; alert?: boolean }) {
+  const t = useT();
+  return (
+    <div className="rounded-xl border border-stone-200 bg-surface p-4">
+      <p className="text-xs text-stone-500">{t(label)}</p>
+      <p className={`mt-1 text-2xl font-bold tabular-nums ${alert ? "text-red-700" : ""}`}>{value}</p>
+      <p className="text-xs text-stone-500">{hint}</p>
+    </div>
   );
 }

@@ -86,6 +86,7 @@ jobs:
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
       - name: Refuser un APK de débogage ou signé avec la clé de test
         run: |
+          set -o pipefail  # sans lui, « | tee » masque un refus du contrôle
           cp app/build/outputs/apk/release/app-release.apk agent-mdm.apk
           ./verifier-apk.sh agent-mdm.apk | tee empreinte.txt
           echo "::notice::$(grep AGENT_APK_CHECKSUM empreinte.txt)"

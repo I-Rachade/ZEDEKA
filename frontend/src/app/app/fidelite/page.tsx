@@ -7,6 +7,7 @@ import { useHydrated } from "@/lib/device";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { fcfa } from "@/lib/api";
 import { card, primary, secondary, TopBar } from "../ui";
+import { Referral } from "../parrainage/Referral";
 
 // Fidélité et Zedeka+ : points gagnés sur chaque commande livrée (échangés contre une livraison offerte à la caisse),
 // et l'abonnement Zedeka+ (livraison des repas offerte ou réduite pour un prix fixe par mois, payé à l'équipe).
@@ -51,7 +52,7 @@ export default function LoyaltyPage() {
 
   return (
     <div>
-      <TopBar title="Fidélité et Zedeka+" back="/app/profil" />
+      <TopBar title="Fidélité, parrainage et Zedeka+" back="/app/profil" />
       <div className="space-y-4 px-4 py-4">
         {!hydrated ? null : !session ? (
           <section className={`${card} space-y-3 p-4`}>
@@ -63,31 +64,6 @@ export default function LoyaltyPage() {
           </section>
         ) : (
           <>
-            {plus?.enabled && (
-              <section className="deep-green space-y-3 rounded-[12px] p-4 text-white">
-                <p className="font-display text-2xl font-extrabold">Zedeka+</p>
-                <p className="text-[15px]">
-                  {plus.deliveryDiscount >= 100
-                    ? t("Livraison des repas offerte dès {min} de panier, pour {fee} par mois.", { min: fcfa(plus.minSubtotal), fee: fcfa(plus.monthlyFee) })
-                    : t("Livraison des repas à -{pct} % dès {min} de panier, pour {fee} par mois.", { pct: plus.deliveryDiscount, min: fcfa(plus.minSubtotal), fee: fcfa(plus.monthlyFee) })}
-                </p>
-                {plus.active && plus.until ? (
-                  <p className="rounded-xl bg-white/15 p-3 text-sm font-semibold">{t("Vous êtes abonné jusqu'au {date}. La remise s'applique d'office à la caisse.", { date: day(plus.until) })}</p>
-                ) : plus.requestedAt ? (
-                  <div className="space-y-2">
-                    <p className="rounded-xl bg-white/15 p-3 text-sm">{t("Demande envoyée : l'équipe Zedeka vous appelle pour le paiement (mobile money ou espèces), puis active votre abonnement.")}</p>
-                    <button type="button" onClick={() => plusRequest("DELETE")} disabled={busy} className="text-sm underline">
-                      {t("Annuler la demande")}
-                    </button>
-                  </div>
-                ) : (
-                  <button type="button" onClick={() => plusRequest("POST")} disabled={busy} className={`${secondary} bg-white text-emerald-900`}>
-                    {busy ? "…" : t("S'abonner à Zedeka+")}
-                  </button>
-                )}
-              </section>
-            )}
-
             {p && (
               <section className={`${card} space-y-3 p-4`}>
                 <div className="flex items-end justify-between">
@@ -114,10 +90,34 @@ export default function LoyaltyPage() {
               </section>
             )}
 
-            <Link href="/app/parrainage" className={`${card} flex items-center justify-between gap-3 p-4`}>
-              <span className="font-semibold">{t("Parrainage : livraisons offertes")}</span>
-              <span className="font-bold">›</span>
-            </Link>
+            {/* Ce que le client a déjà gagné d'abord (points, parrainage), Zedeka+ en bas (écran validé le 25/12). */}
+            <Referral embedded />
+
+            {plus?.enabled && (
+              <section className="deep-green space-y-3 rounded-[12px] p-4 text-white">
+                <p className="font-display text-2xl font-extrabold">Zedeka+</p>
+                <p className="text-[15px]">
+                  {plus.deliveryDiscount >= 100
+                    ? t("Livraison des repas offerte dès {min} de panier, pour {fee} par mois.", { min: fcfa(plus.minSubtotal), fee: fcfa(plus.monthlyFee) })
+                    : t("Livraison des repas à -{pct} % dès {min} de panier, pour {fee} par mois.", { pct: plus.deliveryDiscount, min: fcfa(plus.minSubtotal), fee: fcfa(plus.monthlyFee) })}
+                </p>
+                {plus.active && plus.until ? (
+                  <p className="rounded-xl bg-white/15 p-3 text-sm font-semibold">{t("Vous êtes abonné jusqu'au {date}. La remise s'applique d'office à la caisse.", { date: day(plus.until) })}</p>
+                ) : plus.requestedAt ? (
+                  <div className="space-y-2">
+                    <p className="rounded-xl bg-white/15 p-3 text-sm">{t("Demande envoyée : l'équipe Zedeka vous appelle pour le paiement (mobile money ou espèces), puis active votre abonnement.")}</p>
+                    <button type="button" onClick={() => plusRequest("DELETE")} disabled={busy} className="text-sm underline">
+                      {t("Annuler la demande")}
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => plusRequest("POST")} disabled={busy} className={`${secondary} bg-white text-emerald-900`}>
+                    {busy ? "…" : t("S'abonner à Zedeka+")}
+                  </button>
+                )}
+              </section>
+            )}
+
 
             {data && data.history.length > 0 && (
               <section className={`${card} p-4`}>

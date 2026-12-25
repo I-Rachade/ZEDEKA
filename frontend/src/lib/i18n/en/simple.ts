@@ -149,6 +149,14 @@ const en: Record<string, string> = {
   "Un client vous arrête dans la rue ou vous appelle : notez la course pour qu'elle compte.": "A customer stops you in the street or calls you: log the ride so it counts.",
   "Ici (ma position)": "Here (my position)",
   "Outils": "Tools",
+  "Ajoutez votre numéro mobile money pour être payé plus vite.": "Add your mobile money number to get paid faster.",
+  "Le livreur encaisse le prix chez le client": "The rider collects the price from the customer",
+  "Zedeka vous reverse, moins la livraison si votre boutique la paie": "Zedeka pays you back, minus delivery if your shop pays it",
+  "Payé en ligne : seule la livraison est retenue": "Paid online: only delivery is deducted",
+  "Le client envoie sa position": "The customer sends their location",
+  "J'ai l'adresse": "I have the address",
+  "Placer le point sur la carte (facultatif)": "Place the point on the map (optional)",
+  "Le paiement": "Payment",
 };
 
 export default en;

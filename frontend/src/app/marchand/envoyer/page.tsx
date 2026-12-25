@@ -40,11 +40,6 @@ type Row = {
   weightKg: number;
 };
 
-const MODES: { value: Mode; label: string }[] = [
-  { value: "link", label: "Lien au client" },
-  { value: "address", label: "Adresse" },
-  { value: "map", label: "Sur la carte" },
-];
 
 let nextKey = 1;
 
@@ -190,12 +185,12 @@ export default function SendPage() {
     <div>
       <TopBar title="Nouvel envoi" back="/marchand" />
       <div className="space-y-4 px-4 pb-44 pt-4">
-        <Link href="/marchand/boutique" className={`${card} card-line flex items-center gap-3 p-4`}>
+        <Link href="/marchand/boutique" className={`${card} flex items-center gap-3 p-4`}>
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-emerald-600/10 text-emerald-700">
             <Icon name="store" className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[12px] uppercase tracking-wide text-stone-500">{t("Ramassage")}</span>
+            <span className="block text-[12px] text-stone-500">{t("Ramassage")}</span>
             <span className="block truncate font-medium">{m.pickupAddress}</span>
           </span>
           <Icon name="edit" className="h-4 w-4 text-stone-400" />
@@ -205,7 +200,7 @@ export default function SendPage() {
           const issue = showErrors ? problem(r) : null;
           const q = quote?.lines[i];
           return (
-            <section key={r.key} id={`colis-${r.key}`} aria-label={t("Colis {n}", { n: i + 1 })} className={`${card} card-line space-y-3 p-4 ${issue ? "ring-2 ring-red-400" : ""}`}>
+            <section key={r.key} id={`colis-${r.key}`} aria-label={t("Colis {n}", { n: i + 1 })} className={`${card} space-y-3 p-4 ${issue ? "ring-2 ring-red-400" : ""}`}>
               <div className="flex items-center justify-between">
                 <h2 className="text-[17px] font-bold">{t("Colis {n}", { n: i + 1 })}</h2>
                 {rows.length > 1 && (
@@ -214,51 +209,68 @@ export default function SendPage() {
                   </button>
                 )}
               </div>
+              {/* Trois blocs titrés (le client, le colis, le paiement), libellés au-dessus sans majuscules, deux choix
+                  pour le lieu (écran validé le 25/12). */}
+              <p className="text-[13px] font-semibold text-stone-700">{t("Le client")}</p>
               <div className="grid grid-cols-2 gap-2">
                 <input className={input} value={r.recipientName} onChange={(e) => update(r.key, { recipientName: e.target.value })} placeholder={t("Nom du client")} aria-label={t("Nom du client")} autoComplete="off" />
                 <input className={input} value={r.recipientPhone} onChange={(e) => update(r.key, { recipientPhone: e.target.value })} placeholder={t("Téléphone")} aria-label={t("Téléphone du client")} inputMode="tel" autoComplete="off" />
               </div>
 
               <div>
-                <p className="mb-2 text-[12px] uppercase tracking-wide text-stone-500">{t("Où livrer")}</p>
+                <p className="mb-1 block text-[13px] font-semibold text-stone-700">{t("Où livrer ?")}</p>
                 <div role="radiogroup" aria-label={t("Où livrer")} className="flex gap-1 rounded-xl bg-stone-100 p-1">
-                  {MODES.map((mo) => (
-                    <button key={mo.value} type="button" role="radio" aria-checked={r.mode === mo.value} onClick={() => update(r.key, { mode: mo.value })} className={segment(r.mode === mo.value)}>
-                      {t(mo.label)}
-                    </button>
-                  ))}
-                </div>
-                {r.mode === "link" && <p className="mt-2 text-[13px] text-stone-600">{t("Après l'envoi, un message WhatsApp prêt à partir demande au client de partager sa position (24 h).")}</p>}
-                {r.mode !== "link" && (
-                  <input
-                    className={`${input} mt-2`}
-                    value={r.address}
-                    onChange={(e) => update(r.key, { address: e.target.value })}
-                    placeholder={t("Quartier et repère (portail bleu, face à la pharmacie…)")}
-                    aria-label={t("Adresse et repère")}
-                  />
-                )}
-                {r.mode === "map" && (
-                  <button type="button" onClick={() => setMapFor(r.key)} className={`${secondary} mt-2 !py-3 !text-[15px]`}>
-                    <Icon name="pin" className="h-5 w-5" />
-                    {r.point ? t("Point placé · modifier") : t("Placer le point sur la carte")}
+                  <button type="button" role="radio" aria-checked={r.mode === "link"} onClick={() => update(r.key, { mode: "link" })} className={segment(r.mode === "link")}>
+                    {t("Le client envoie sa position")}
                   </button>
+                  <button type="button" role="radio" aria-checked={r.mode !== "link"} onClick={() => update(r.key, { mode: r.point ? "map" : "address" })} className={segment(r.mode !== "link")}>
+                    {t("J'ai l'adresse")}
+                  </button>
+                </div>
+                {r.mode === "link" && (
+                  <p className="mt-2 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-[13px] text-emerald-900">
+                    <Icon name="chat" className="mt-0.5 h-4 w-4 shrink-0" />
+                    {t("Après l'envoi, un message WhatsApp prêt à partir demande au client de partager sa position (24 h).")}
+                  </p>
+                )}
+                {r.mode !== "link" && (
+                  <>
+                    <input
+                      className={`${input} mt-2`}
+                      value={r.address}
+                      onChange={(e) => update(r.key, { address: e.target.value })}
+                      placeholder={t("Quartier et repère (portail bleu, face à la pharmacie…)")}
+                      aria-label={t("Adresse et repère")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        update(r.key, { mode: "map" });
+                        setMapFor(r.key);
+                      }}
+                      className="mt-2 inline-flex items-center gap-1.5 text-[14px] font-semibold text-emerald-700"
+                    >
+                      <Icon name="pin" className="h-4 w-4" />
+                      {r.point ? t("Point placé · modifier") : t("Placer le point sur la carte (facultatif)")}
+                    </button>
+                  </>
                 )}
               </div>
 
+              <p className="pt-1 text-[13px] font-semibold text-stone-700">{t("Le paiement")}</p>
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="mb-1 block text-[12px] uppercase tracking-wide text-stone-500">{t("À encaisser (FCFA)")}</span>
+                  <span className="mb-1 block text-[13px] text-stone-600">{t("À encaisser (FCFA)")}</span>
                   <input className={input} value={r.codAmount} onChange={(e) => update(r.key, { codAmount: e.target.value.replace(/[^\d]/g, "") })} placeholder={t("0 : déjà payé")} inputMode="numeric" />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[12px] uppercase tracking-wide text-stone-500">{t("N° de commande")}</span>
+                  <span className="mb-1 block text-[13px] text-stone-600">{t("N° de commande")}</span>
                   <input className={input} value={r.merchantRef} onChange={(e) => update(r.key, { merchantRef: e.target.value })} placeholder={t("Facultatif")} maxLength={40} />
                 </label>
               </div>
 
               <div>
-                <p className="mb-2 text-[12px] uppercase tracking-wide text-stone-500">{t("Livraison payée par")}</p>
+                <p className="mb-1 text-[13px] text-stone-600">{t("Livraison payée par")}</p>
                 <div role="radiogroup" aria-label={t("Livraison payée par")} className="flex gap-1 rounded-xl bg-stone-100 p-1">
                   <button type="button" role="radio" aria-checked={r.payer === "SENDER"} onClick={() => update(r.key, { payer: "SENDER" })} className={segment(r.payer === "SENDER")}>
                     {t("Ma boutique")}
@@ -269,6 +281,7 @@ export default function SendPage() {
                 </div>
               </div>
 
+              <p className="pt-1 text-[13px] font-semibold text-stone-700">{t("Le colis")}</p>
               <div className="grid grid-cols-2 gap-2">
                 <select className={input} value={r.parcelCategoryId} onChange={(e) => update(r.key, { parcelCategoryId: e.target.value })} aria-label={t("Type de colis")}>
                   {categories.map((c) => (
@@ -363,7 +376,11 @@ export default function SendPage() {
             update(mapFor, { point: p });
             setMapFor(null);
           }}
-          onClose={() => setMapFor(null)}
+          onClose={() => {
+            // Fermée sans point : on revient à l'adresse écrite, le point reste facultatif.
+            if (!rows.find((r) => r.key === mapFor)?.point) update(mapFor, { mode: "address" });
+            setMapFor(null);
+          }}
         />
       )}
 
@@ -415,7 +432,7 @@ function SentView({ sent, onAgain }: { sent: Sent; onAgain: () => void }) {
         </div>
         <ul className="space-y-3">
           {sent.parcels.map((p) => (
-            <li key={p.code} className={`${card} card-line space-y-3 p-4`}>
+            <li key={p.code} className={`${card} space-y-3 p-4`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{p.recipientName}</span>

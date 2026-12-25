@@ -10,6 +10,7 @@ import { useT } from "@/lib/i18n/client";
 import { useRestaurants } from "./data";
 import AdCarousel from "./AdCarousel";
 import Offers from "./Offers";
+import PlacePicker from "./PlacePicker";
 import { CUISINES } from "./cuisines";
 import ServiceCards from "./ServiceCards";
 import ShopsNearby from "./boutiques/ShopsNearby";
@@ -32,7 +33,7 @@ const CHIPS: { key: Chip; label: string; icon?: "heart" }[] = [
 
 const hasOffer = (r: AppRestaurant) => Boolean(r.promoBadge) || r.deliveryFee === 0;
 
-// Accueil : en-tête vert (loupe de recherche, notifications, messages), puis une feuille blanche arrondie. En tête, la bannière
+// Accueil : en-tête vert (« Livrer à », barre de recherche, notifications, messages), puis une feuille blanche arrondie. En tête, la bannière
 // (publicités de l'admin et publicités pour marchands, restaurants et livreurs), puis les trois services à égalité
 // (repas, colis, course Zed) et des raccourcis, et enfin « Commander un repas » : catégories en ronds, filtres
 // en pastilles, « À la une sur Zedeka », offres, rangées thématiques et la liste complète.
@@ -111,11 +112,16 @@ export default function AppHome() {
   return (
     <div className="page-enter">
       <header className="hero-shine px-4 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))] text-white">
+        {/* « Livrer à » en haut (écran validé le 25/12) : on sait tout de suite où on livre, et les frais deviennent exacts. */}
+        <div className="mb-3">
+          <PlacePicker onGreen />
+        </div>
         <div className="flex items-center gap-3">
           {/* Recherche : une vraie barre (maquette du 25/12), plus lisible qu'une loupe seule ; elle ouvre la page
-              Recherche (restaurants, plats et services). L'adresse se choisit toujours à la commande. */}
+              Recherche (restaurants, plats et services). */}
           <Link
             href="/app/recherche"
+            data-home-search
             aria-label={t("Rechercher")}
             className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-white px-4 text-[15px] text-stone-500 shadow-[0_4px_14px_rgb(0_0_0/0.12)]"
           >

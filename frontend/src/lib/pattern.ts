@@ -12,7 +12,8 @@ export function initials(name: string): string {
 }
 
 // Illustration générique (public/categories/<clé>.webp, photos Zedeka) pour un plat ou une rubrique sans photo,
-// trouvée d'après les mots de son nom. Aucune correspondance : null (le motif et les initiales restent).
+// trouvée d'après les mots de son nom. Aucune correspondance : le plat local, jamais de lettres sur un motif
+// (écrans validés le 25/12 : plus de « PL », « CTA »).
 const ART: [RegExp, string][] = [
   [/boisson|jus|bissap|soda|coca|eau|bi[eè]re|th[eé]|caf[eé]|cocktail|smoothie|drink/i, "boisson"],
   [/dessert|g[aâ]teau|glace|cr[eê]pe|beignet|yaourt|patisserie|pâtisserie|sucr/i, "dessert"],
@@ -25,11 +26,11 @@ const ART: [RegExp, string][] = [
   [/riz|attiéké|attieke|couscous|spaghetti|p[aâ]tes|macaroni/i, "riz"],
   [/fufu|foufou|akoum[eé]|pâte|ablo|kom|gboma|sauce|ragout|ragoût|local|plat/i, "local"],
 ];
-export function dishArt(...names: (string | null | undefined)[]): string | null {
+export function dishArt(...names: (string | null | undefined)[]): string {
   for (const name of names) {
     if (!name) continue;
     const hit = ART.find(([re]) => re.test(name));
     if (hit) return `/categories/${hit[1]}.webp`;
   }
-  return null;
+  return "/categories/local.webp";
 }

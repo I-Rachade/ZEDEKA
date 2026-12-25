@@ -14,7 +14,7 @@ import { distanceKm, km, restorePosition, usePosition, useSession } from "@/lib/
 import { publicAddress } from "@/lib/address";
 import { useT } from "@/lib/i18n/client";
 import { FAVORITES_KEY, useStored, writeStored } from "@/lib/device";
-import { dishArt, initials, patternClass } from "@/lib/pattern";
+import { dishArt } from "@/lib/pattern";
 import ItemDialog from "./ItemDialog";
 import { describe, fromPrice, unitPrice, useRestaurantCart } from "./useRestaurantCart";
 import { THUMB_SIDE, thumbOf } from "@/lib/media";
@@ -99,7 +99,8 @@ export default function RestaurantView({
   // La première bannière image du commerce sert de couverture, en entier sur toute la largeur (le serveur la met dans coverUrl).
   const allBanners = restaurant.banners ?? [];
   const coverBanner = allBanners.find((b) => b.kind === "IMAGE") ?? null;
-  const cover = coverBanner?.url ?? restaurant.coverUrl ?? null;
+  // Sans photo : l'illustration de sa cuisine, d'après ses rubriques (écran validé le 25/12 : toujours une couverture).
+  const cover = coverBanner?.url ?? restaurant.coverUrl ?? dishArt(restaurant.name, ...restaurant.menuItems.slice(0, 6).map((m) => m.category));
   // Les autres bannières restent dans le carrousel sous la fiche, sans répéter celle du haut.
   const banners = coverBanner ? allBanners.filter((b) => b.id !== coverBanner.id) : allBanners;
   // Pourcentage sur toute la carte, sans minimum : prix remisés, l'ancien barré (le serveur applique la remise).
@@ -204,11 +205,9 @@ export default function RestaurantView({
                         {item.imageUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element -- photos fournies par les restaurants ; décorative : le bouton porte déjà le nom du plat
                           <img src={thumbOf(item.imageUrl)} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover" />
-                        ) : dishArt(item.name, item.category) ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka de la catégorie (plat sans photo)
-                          <img src={dishArt(item.name, item.category)!} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover opacity-90" />
                         ) : (
-                          <span className="block h-[104px] w-12" aria-hidden="true" />
+                          // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka de la catégorie (plat sans photo)
+                          <img src={dishArt(item.name, item.category)} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover opacity-90" />
                         )}
                         {open && !soldOut(item) && (
                           <button
@@ -249,12 +248,10 @@ export default function RestaurantView({
           {/* Photo de couverture, boutons ronds par-dessus, puis la carte d'identité qui la chevauche. */}
           <header className="-mx-4 sm:mx-0">
             <div
-              className={`relative overflow-hidden sm:rounded-[12px] ${coverBanner ? "aspect-[16/9]" : "h-56 sm:h-64"} ${cover ? "bg-stone-200" : patternClass(restaurant.name)} ${open ? "" : "grayscale"}`}
+              className={`relative overflow-hidden sm:rounded-[12px] ${coverBanner ? "aspect-[16/9]" : "h-56 sm:h-64"} bg-stone-200 ${open ? "" : "grayscale"}`}
             >
-              {cover && (
-                // eslint-disable-next-line @next/next/no-img-element -- bannière ou photo d'un plat du restaurant
-                <img src={cover} alt={coverBanner?.title ?? ""} decoding="async" fetchPriority="high" className="h-full w-full object-cover" />
-              )}
+              {/* eslint-disable-next-line @next/next/no-img-element -- bannière, photo d'un plat du restaurant ou illustration Zedeka */}
+              <img src={cover} alt={coverBanner?.title ?? ""} decoding="async" fetchPriority="high" className="h-full w-full object-cover" />
               <div className="absolute inset-x-0 top-0 flex justify-between px-4 pt-[calc(0.75rem+env(safe-area-inset-top))]">
                 <button
                   type="button"
@@ -282,9 +279,8 @@ export default function RestaurantView({
                   // eslint-disable-next-line @next/next/no-img-element -- logo fourni par le restaurant
                   <img src={restaurant.logoUrl} alt={t("Logo de {name}", { name: restaurant.name })} decoding="async" className={`h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-stone-200 ${open ? "" : "grayscale"}`} />
                 ) : (
-                  <span className={`${patternClass(restaurant.name)} font-display relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl`}>
-                    <span className="rounded-md bg-surface/90 px-1 text-[13px] font-extrabold text-ink">{initials(restaurant.name)}</span>
-                  </span>
+                  // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka d'après la cuisine (pas de logo)
+                  <img src={dishArt(restaurant.name, ...restaurant.menuItems.slice(0, 6).map((m) => m.category))} alt="" decoding="async" className={`h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-stone-200 ${open ? "" : "grayscale"}`} />
                 )}
                 <div className="min-w-0 flex-1">
                   <h1 className="text-[22px] font-bold leading-tight">{restaurant.name}</h1>

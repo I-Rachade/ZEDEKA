@@ -157,6 +157,9 @@ const en: Record<string, string> = {
   "J'ai l'adresse": "I have the address",
   "Placer le point sur la carte (facultatif)": "Place the point on the map (optional)",
   "Le paiement": "Payment",
+  "Placé sur la carte": "Placed on the map",
+  "Zedeka vous reverse vos encaissements sur ce numéro.": "Zedeka pays your collections to this number.",
+  "Les colis sont payés selon la distance.": "Parcels are priced by distance.",
 };
 
 export default en;

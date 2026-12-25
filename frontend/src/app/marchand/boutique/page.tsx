@@ -74,57 +74,74 @@ export default function ShopPage() {
           </div>
         )}
 
-        <section className={`${card} card-line space-y-3 p-4`}>
+        <section className={`${card} space-y-3 p-4`}>
           <Field label="Nom de la boutique">
             <input className={input} value={shopName} onChange={(e) => setShopName(e.target.value)} required minLength={2} maxLength={80} placeholder={t("Ex. Ama Fashion")} />
           </Field>
-          <Field label="Téléphone de la boutique">
+          <Field label="Téléphone">
             <input className={input} value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" />
           </Field>
         </section>
 
-        <section className={`${card} card-line space-y-3 p-4`}>
+        <section className={`${card} space-y-3 p-4`}>
           <h2 className="text-[17px] font-bold">{t("Point de ramassage")}</h2>
           <Field label="Adresse et repère">
             <input className={input} value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} required minLength={3} maxLength={300} placeholder={t("Quartier, rue, repère")} />
           </Field>
-          <button type="button" onClick={() => setMap(true)} className={secondary}>
-            <Icon name="pin" className="h-5 w-5" />
-            {point ? t("Position placée · modifier") : t("Placer la boutique sur la carte")}
-          </button>
-          {!point && <p className="text-[13px] text-stone-500">{t("Recommandé : avec la position, chaque colis est payé selon la distance, sans attendre de confirmation.")}</p>}
-
-          <div>
-            <p className="mb-2 text-[12px] uppercase tracking-wide text-stone-500">{t("Ramassage habituel")}</p>
-            <div className="flex flex-wrap gap-2">
-              {DAY_ORDER.map((d) => {
-                const on = days.includes(d);
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setDays((ds) => (on ? ds.filter((x) => x !== d) : [...ds, d].sort()))}
-                    className={`rounded-full px-3 py-2 text-[14px] font-semibold transition ${on ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`}
-                  >
-                    {t(WEEK_DAYS[d])}
-                  </button>
-                );
-              })}
+          {point ? (
+            <div className="flex items-center gap-3 rounded-2xl border border-stone-200 p-3">
+              <Icon name="pin" className="h-5 w-5 shrink-0 text-emerald-700" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold">{t("Placé sur la carte")}</p>
+                <p className="text-[13px] text-stone-500">{t("Les colis sont payés selon la distance.")}</p>
+              </div>
+              <button type="button" onClick={() => setMap(true)} className="text-[15px] font-semibold text-emerald-700">
+                {t("Modifier")}
+              </button>
             </div>
-            <label className="mt-2 flex items-center gap-2 text-[15px]">
-              <span className="text-stone-600">{t("vers")}</span>
-              <input type="time" className={`${input} !w-32`} value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Heure du ramassage")} />
-            </label>
-            <p className="mt-1 text-[13px] text-stone-500">{t("L'équipe passe ces jours-là. Les autres jours, appuyez sur « Venez ramasser ».")}</p>
-          </div>
+          ) : (
+            <>
+              <button type="button" onClick={() => setMap(true)} className={secondary}>
+                <Icon name="pin" className="h-5 w-5" />
+                {t("Placer la boutique sur la carte")}
+              </button>
+              <p className="text-[13px] text-stone-500">{t("Recommandé : avec la position, chaque colis est payé selon la distance, sans attendre de confirmation.")}</p>
+            </>
+          )}
         </section>
 
-        <section className={`${card} card-line space-y-3 p-4`}>
-          <h2 className="text-[17px] font-bold">{t("Reversements")}</h2>
+        <section className={`${card} space-y-3 p-4`}>
+          <h2 className="text-[17px] font-bold">{t("Ramassage habituel")}</h2>
+          <div className="grid grid-cols-7 gap-1.5">
+            {DAY_ORDER.map((d) => {
+              const on = days.includes(d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={t(WEEK_DAYS[d])}
+                  onClick={() => setDays((ds) => (on ? ds.filter((x) => x !== d) : [...ds, d].sort()))}
+                  className={`h-11 rounded-xl text-[15px] font-bold transition ${on ? "bg-emerald-700 text-white" : "bg-stone-100 text-stone-500"}`}
+                >
+                  {t(WEEK_DAYS[d]).charAt(0)}
+                </button>
+              );
+            })}
+          </div>
+          <label className="flex items-center justify-between gap-2 text-[15px]">
+            <span className="text-stone-600">{t("Vers")}</span>
+            <input type="time" className={`${input} !w-36 text-right font-semibold`} value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Heure du ramassage")} />
+          </label>
+          <p className="text-[13px] text-stone-500">{t("L'équipe passe ces jours-là. Les autres jours, appuyez sur « Venez ramasser ».")}</p>
+        </section>
+
+        <section className={`${card} space-y-3 p-4`}>
+          <h2 className="text-[17px] font-bold">{t("Paiement")}</h2>
           <Field label="Numéro mobile money (Mixx by Yas ou Flooz)">
             <input className={input} value={payoutPhone} onChange={(e) => setPayoutPhone(e.target.value)} inputMode="tel" placeholder={t("Facultatif")} />
           </Field>
+          {!payoutPhone && <p className="text-[13px] text-stone-500">{t("Zedeka vous reverse vos encaissements sur ce numéro.")}</p>}
         </section>
 
         {creating && <TermsConsent checked={terms} onChange={setTerms} />}
@@ -173,7 +190,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   const t = useT();
   return (
     <label className="block">
-      <span className="mb-1 block text-[12px] uppercase tracking-wide text-stone-500">{t(label)}</span>
+      <span className="mb-1 block text-[14px] font-semibold text-stone-700">{t(label)}</span>
       {children}
     </label>
   );

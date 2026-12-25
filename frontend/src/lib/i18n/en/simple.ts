@@ -72,6 +72,11 @@ const en: Record<string, string> = {
   "Cela prend très peu de place sur le téléphone.": "This takes very little space on the phone.",
   "Tout est envoyé": "Everything is sent",
   "Envois": "Sending",
+  "Le repère guide le livreur.": "The landmark guides the rider.",
+  "Exemple : « portail bleu en face de la pharmacie du Bon Pasteur ».": "Example: \"blue gate opposite the Bon Pasteur pharmacy\".",
+  "Enregistrez votre maison ou votre bureau : vous commandez plus vite et le livreur vous trouve mieux.": "Save your home or office: you order faster and the rider finds you more easily.",
+  "Chercher une réponse": "Search for an answer",
+  "Aucune réponse. Écrivez-nous sur WhatsApp.": "No answer. Write to us on WhatsApp.",
 };
 
 export default en;

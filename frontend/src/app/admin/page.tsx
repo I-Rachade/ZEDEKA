@@ -248,6 +248,17 @@ export default function DashboardPage() {
     .map((o) => ({ ...o, age: minutesSince(o.createdAt) }))
     .sort((a, b) => b.age - a.age);
   const zoneMax = Math.max(1, ...(data.byZone ?? []).map((z) => z.count));
+  const alerts = [
+    ...(data.todo ?? []).filter((x) => x.tone === "red" || x.tone === "orange").map((x) => ({ text: x.text, href: x.href, action: x.action, red: x.tone === "red" })),
+    ...toHandle
+      .filter((o) => o.age >= URGENT_MIN)
+      .map((o) => ({
+        text: t("{code} attend un livreur depuis {n} min", { code: o.code, n: o.age }),
+        href: `/admin/commandes/${o.id}`,
+        action: "Affecter",
+        red: false,
+      })),
+  ].slice(0, 3);
 
   return (
     <div className="space-y-4">
@@ -278,6 +289,26 @@ export default function DashboardPage() {
             n: data.pendingDrivers,
           })}
         </Link>
+      )}
+
+      {/* Barre d'alertes : les 3 urgences du moment, en haut, avec leur action (écran validé le 25/12). */}
+      {alerts.length > 0 && (
+        <div className="grid gap-3 md:grid-cols-3">
+          {alerts.map((a, i) => (
+            <div key={i} className={`rounded-xl border p-3 text-sm ${a.red ? "border-red-200 bg-red-50 text-red-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
+              <p className="line-clamp-2 font-semibold">{a.text}</p>
+              {a.href.startsWith("tel:") ? (
+                <a href={a.href} className="mt-1 inline-block font-semibold underline">
+                  {t(a.action)}
+                </a>
+              ) : (
+                <Link href={a.href} className="mt-1 inline-block font-semibold underline">
+                  {t(a.action)}
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
       {/* Planche 9 : compteurs du jour côte à côte, revenu face au seuil. */}

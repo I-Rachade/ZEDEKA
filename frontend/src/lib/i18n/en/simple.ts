@@ -199,6 +199,8 @@ const en: Record<string, string> = {
   "Avis, réservations…": "Reviews, bookings…",
   "Touchez les plats, puis envoyez en cuisine.": "Tap the dishes, then send to the kitchen.",
   "Table ou prénom": "Table or first name",
+  "Repas et colis : statut, paiement et livreur.": "Meals and parcels: status, payment and rider.",
+  "{code} attend un livreur depuis {n} min": "{code} has been waiting for a rider for {n} min",
 };
 
 export default en;

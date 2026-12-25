@@ -142,6 +142,9 @@ const en: Record<string, string> = {
   "Vous recevez seulement les courses dont le retrait et le client sont dans ce rayon. Gardez la localisation activée.": "You only receive rides whose pickup and customer are within this radius. Keep location on.",
   "Jusqu'où j'accepte d'aller": "How far I'm willing to go",
   "À montrer au bureau": "To show at the office",
+  "Retour au profil": "Back to profile",
+  "Aucun défi en ce moment": "No challenge right now",
+  "L'équipe vous prévient quand un nouveau défi commence.": "The team will let you know when a new challenge starts.",
 };
 
 export default en;

@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { onRealtime } from "@/lib/realtime";
 import { useCallback, useEffect, useState } from "react";
-import { card, input, primary, Skeleton, TopBar } from "@/app/app/ui";
+import { card, Empty, input, primary, Skeleton, TopBar } from "@/app/app/ui";
 import { fcfa } from "@/lib/api";
 import { driverFetch, mapsUrl, tel } from "@/lib/driver";
 import NavigationScreen from "@/components/NavigationScreen";
@@ -175,12 +176,14 @@ export default function DriverMissions() {
         {!data ? (
           <Skeleton rows={3} />
         ) : !data.codes.length && !data.active.length ? (
-          <section className={`${card} space-y-2 p-5 text-center`}>
-            <p className="text-[36px]" aria-hidden="true">
-              🧰
-            </p>
-            <p className="font-semibold">{t("Aucun service dans votre profil")}</p>
-            <p className="text-sm text-stone-600">{t("Demandez à Zedeka d'ajouter les services que vous savez faire (courses, gaz, lessive, ménage, dépannage).")}</p>
+          // Icône au lieu de l'emoji valise, et un retour vers « Plus » du profil (écran validé le 25/12).
+          <section className={card}>
+            <Empty icon="box" title="Aucun service dans votre profil">
+              {t("Demandez à Zedeka d'ajouter les services que vous savez faire (courses, gaz, lessive, ménage, dépannage).")}
+            </Empty>
+            <Link href="/livreur/profil" className="block border-t border-stone-100 p-3 text-center text-[14px] font-semibold text-emerald-700">
+              {t("Retour au profil")}
+            </Link>
           </section>
         ) : (
           <>

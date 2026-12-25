@@ -27,6 +27,37 @@ Adresse de base : `https://<api zedeka>/api/partenaires/v1`
 - Clé absente, fausse, ou partenaire suspendu : `401`.
 - Zedeka ne garde que l'empreinte SHA-256 de la clé. Clé perdue : on en crée une nouvelle (l'ancienne cesse de marcher).
 
+### Devis à l'avance (avant que votre client valide son panier)
+
+`POST /devis`
+
+```json
+{
+  "pickup":  { "latitude": 6.13, "longitude": 1.23 },
+  "dropoff": { "latitude": 6.15, "longitude": 1.21 },
+  "weightKg": 1
+}
+```
+
+Réponse `200` :
+
+```json
+{
+  "quoteId": "dq_…",
+  "deliveryFee": 500,
+  "currency": "XOF",
+  "distanceKm": 2.4,
+  "expiresAt": "2026-12-25T08:15:00.000Z"
+}
+```
+
+- Le prix est celui de la grille Zedeka au moment du devis. Montrez-le à votre client au panier.
+- Envoyez ensuite `quoteId` dans `POST /livraisons` : tant que le devis est valable (15 min), le prix annoncé est
+  gardé, même si la grille change entre-temps.
+- Refus `409` si le devis a expiré, si les adresses ont bougé de plus de 50 m environ, ou si le colis est plus
+  lourd que dans le devis. Demandez alors un nouveau devis.
+- Sans `quoteId`, `POST /livraisons` calcule le prix comme avant.
+
 ### API 1 — Asigame Live confie une livraison à Zedeka
 
 `POST /livraisons`
@@ -40,7 +71,8 @@ Adresse de base : `https://<api zedeka>/api/partenaires/v1`
   "payer": "CUSTOMER",
   "paymentMethod": "CASH",
   "weightKg": 1,
-  "note": "Fragile"
+  "note": "Fragile",
+  "quoteId": "dq_…"
 }
 ```
 
@@ -49,7 +81,7 @@ Adresse de base : `https://<api zedeka>/api/partenaires/v1`
 - `codAmount` : prix des articles à encaisser à la livraison (0 si déjà payé).
 - `payer` : `MERCHANT` (le marchand paie la livraison) ou `CUSTOMER` (le client la paie à la livraison).
 - `paymentMethod` : `CASH` ou `MOBILE_MONEY`.
-- Prix : grille Zedeka (distance et zone), comme pour un colis Zedeka.
+- Prix : grille Zedeka (distance et zone), comme pour un colis Zedeka. Avec `quoteId` (facultatif), le prix du devis.
 
 Réponse `201` (même forme pour toutes les lectures) :
 

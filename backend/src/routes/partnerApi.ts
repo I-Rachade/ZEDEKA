@@ -8,7 +8,7 @@ import type { Notifier } from "../notify.js";
 import { afterCancelled, OPEN } from "../orderFlow.js";
 import { priceParcel } from "../parcel.js";
 import { formatFcfa } from "../pricing.js";
-import { hashPartnerToken, KEY_PREFIX, newPartnerToken, newWebhookSecret, partnerStatement, partnerView } from "../partnerApi.js";
+import { checkQuote, hashPartnerToken, KEY_PREFIX, QUOTE_TTL_MS, signQuote, newPartnerToken, newWebhookSecret, partnerStatement, partnerView } from "../partnerApi.js";
 import { codeMatches } from "../receipt.js";
 import { isDirector, staffName } from "../team.js";
 import { createOrderWithCode, firstError, getSettings, phone, webUrl } from "../util.js";
@@ -33,7 +33,12 @@ const deliveryInput = z.object({
   paymentMethod: z.enum(["CASH", "MOBILE_MONEY"]).default("CASH"),
   weightKg: z.number().min(0.1).max(50).default(1),
   note: z.string().trim().max(500).optional(),
+  // Devis demandé avant (POST /devis) : le prix annoncé est gardé s'il est encore valable.
+  quoteId: z.string().trim().max(600).optional(),
 });
+
+// Devis à l'avance : seulement les points et le poids, avant que le client du partenaire valide son panier.
+const quoteInput = z.object({ pickup: point, dropoff: point, weightKg: z.number().min(0.1).max(50).default(1) });
 
 const acceptInput = z.object({ courier: z.object({ name: z.string().trim().min(1).max(80), phone }) });
 const positionInput = point;
@@ -73,7 +78,7 @@ function send(res: Response, status: number, error: string) {
 
 const partnerOf = (res: Response) => res.locals.apiPartner as ApiPartner;
 
-export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notifier }) {
+export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notifier; secret?: string }) {
   const router = Router();
 
   // Clé API du partenaire : refusée si absente, inconnue ou si le partenaire est suspendu.
@@ -99,6 +104,21 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
     return partnerView(link.order, link, { windowSec: p.priorityWindowSec, driverName: d?.name, position });
   }
 
+  // Devis de livraison à l'avance : prix, distance et numéro de devis valable 15 min (src/partnerApi.ts signQuote).
+  router.post("/devis", async (req, res) => {
+    const p = partnerOf(res);
+    if (!config.secret) return send(res, 503, "Devis indisponible");
+    const parsed = quoteInput.safeParse(req.body);
+    if (!parsed.success) return send(res, 400, firstError(parsed.error));
+    const input = parsed.data;
+    const [settings, category] = await Promise.all([getSettings(prisma), prisma.parcelCategory.findFirst({ where: { active: true }, orderBy: [{ surcharge: "asc" }, { perKgFee: "asc" }] })]);
+    if (!category) return send(res, 503, "Aucune catégorie de colis active chez Zedeka");
+    const price = await priceParcel(prisma, settings, input.pickup, input.dropoff, category, input.weightKg);
+    const expiresAt = Date.now() + QUOTE_TTL_MS;
+    const quoteId = signQuote(config.secret, { partnerId: p.id, fee: price.fee, extraFee: price.extraFee, km: price.km, zoneId: price.zoneId, pickup: input.pickup, dropoff: input.dropoff, weightKg: input.weightKg, expiresAt });
+    res.json({ quoteId, deliveryFee: price.fee + price.extraFee, currency: "XOF", distanceKm: price.km, expiresAt: new Date(expiresAt).toISOString() });
+  });
+
   router.post("/livraisons", async (req, res) => {
     const p = partnerOf(res);
     const parsed = deliveryInput.safeParse(req.body);
@@ -112,7 +132,15 @@ export function partnerApiRouter(prisma: PrismaClient, config: { notifier: Notif
     }
     const [settings, category] = await Promise.all([getSettings(prisma), prisma.parcelCategory.findFirst({ where: { active: true }, orderBy: [{ surcharge: "asc" }, { perKgFee: "asc" }] })]);
     if (!category) return send(res, 503, "Aucune catégorie de colis active chez Zedeka");
-    const price = await priceParcel(prisma, settings, input.pickup, input.dropoff, category, input.weightKg);
+    let price: { zoneId: string; km: number | null; fee: number; extraFee: number };
+    if (input.quoteId) {
+      // Devis encore valable : le prix annoncé au client du partenaire est gardé.
+      const checked = checkQuote(config.secret ?? "", input.quoteId, p.id, input.pickup, input.dropoff, input.weightKg);
+      if (!checked.ok) return send(res, 409, checked.error);
+      price = checked.quote;
+    } else {
+      price = await priceParcel(prisma, settings, input.pickup, input.dropoff, category, input.weightKg);
+    }
     const payer = input.payer === "CUSTOMER" ? "RECIPIENT" : "SENDER";
     const delivery = price.fee + price.extraFee;
     const total = input.codAmount + (payer === "RECIPIENT" ? delivery : 0);

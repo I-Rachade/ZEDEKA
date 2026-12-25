@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Partenaires : devis de livraison à l'avance
+
+- Avant : l'API partenaires donnait le prix de la livraison seulement à la création. Un partenaire (par exemple le Marché de Viewzo) ne pouvait pas montrer le prix à son client avant la confirmation de la boutique.
+- Maintenant : `POST /api/partenaires/v1/devis` avec les deux points et le poids renvoie le prix, la distance et un numéro de devis valable 15 min. Une livraison créée avec ce numéro (`quoteId`) garde le prix annoncé.
+- Le devis est signé (clé des jetons) et lié au partenaire, aux deux adresses (à 50 m près) et au poids. Rien n'est ajouté à la base.
+- Documentation : `backend/API-PARTENAIRES.md`. Tests : `src/partnerQuote.test.ts`.
+
 ### Site et appli client deux fois plus légers à l'ouverture
 
 - Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.

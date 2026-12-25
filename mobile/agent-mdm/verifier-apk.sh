@@ -30,8 +30,8 @@ fi
 # Empreinte SHA-256 du certificat de mobile/agent-mdm/app/agent-test.keystore (clé publique, mot de passe versionné).
 TEST_CERT_SHA256="92c6e73e3bbcfed544318fecfd94a8a3fb2092802b1ea8e70be12facb1bb10bf"
 CERTS=$("$APKSIGNER" verify --print-certs "$APK")
-# Selon la version d'apksigner, la ligne commence par « Signer #1 » ou par « Signer (minSdkVersion=…) ».
-CERT=$(printf '%s\n' "$CERTS" | sed -n 's/^Signer[^:]*certificate SHA-256 digest: *//p' | head -1 | tr 'A-F' 'a-f' | tr -d ': ')
+# Selon la version d'apksigner, la ligne commence par « Signer #1 », « Signer (minSdkVersion=…) » ou « V2 Signer: ».
+CERT=$(printf '%s\n' "$CERTS" | grep -m1 -i 'certificate SHA-256 digest:' | sed 's/.*digest: *//' | tr 'A-F' 'a-f' | tr -d ': ' || true)
 if [ -z "$CERT" ]; then
   echo "REFUS : signature illisible. Sortie d'apksigner :" >&2
   printf '%s\n' "$CERTS" | grep -i "signer\|certificate\|verif" >&2 || true

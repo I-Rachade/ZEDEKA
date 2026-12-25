@@ -19,6 +19,8 @@ test("passage du français à l'anglais et retour", async ({ page, context, newR
   await expect(page.getByRole("button", { name: "Create an account in 1 minute" })).toBeVisible();
 
   // Message d'erreur de l'API traduit lui aussi.
+  // Le dictionnaire anglais arrive après le rechargement (serveur de dev lent) : on attend qu'il soit chargé avant de saisir.
+  await page.waitForLoadState("networkidle");
   await page.getByLabel("Phone number").fill(uniquePhone());
   await page.getByLabel("PIN code").fill("4826");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

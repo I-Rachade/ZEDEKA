@@ -104,6 +104,14 @@ const en: Record<string, string> = {
   "Demander de l'aide sur WhatsApp": "Ask for help on WhatsApp",
   "Bonjour Zedeka, je ne retrouve pas ma commande {code}.": "Hello Zedeka, I can't find my order {code}.",
   "Toucher pour ajuster sur la carte": "Tap to adjust on the map",
+  "Commander ensemble, payer une seule livraison": "Order together, pay one delivery",
+  "Partagez un lien à vos collègues ou à la famille. Chacun choisit ses plats avec son prénom. Tout arrive en une seule livraison.": "Share a link with your colleagues or family. Everyone picks their dishes with their first name. Everything arrives in one delivery.",
+  "En 3 étapes": "In 3 steps",
+  "Vous créez le groupe": "You create the group",
+  "Vous partagez le lien sur WhatsApp": "You share the link on WhatsApp",
+  "Vous validez quand tout le monde a choisi": "You confirm once everyone has chosen",
+  "Se connecter pour créer le groupe": "Sign in to create the group",
+  "Créer le groupe": "Create the group",
 };
 
 export default en;

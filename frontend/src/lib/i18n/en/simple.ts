@@ -88,6 +88,14 @@ const en: Record<string, string> = {
   "Il vous apporte tout chez vous.": "They bring everything to your door.",
   "Prix à voir avec le conducteur, sur place.": "Agree the price with the driver, on the spot.",
   "Message pour {name}": "Message {name}",
+  "Connexion par e-mail": "Log in with email",
+  "Connexion par téléphone": "Log in with phone",
+  "Pas encore de compte ?": "No account yet?",
+  "Créer un compte en 1 minute": "Create an account in 1 minute",
+  "Votre compte garde vos adresses et vos commandes sur tous vos téléphones.": "Your account keeps your addresses and orders on all your phones.",
+  "Espace client": "Customer area",
+  "Bon retour !": "Welcome back!",
+  "Créer un compte": "Create an account",
 };
 
 export default en;

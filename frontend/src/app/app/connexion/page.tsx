@@ -3,12 +3,12 @@
 import TermsConsent from "@/components/legal/TermsConsent";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import Logo from "@/components/Logo";
 import PinField from "@/components/PinField";
 import { Icon, type IconName } from "@/components/panel/icons";
 import { customerFetch, getSession, pinLogin, requestCode, requestEmailCode, saveSession, setPin, verifyCode, verifyEmailCode } from "@/lib/customer";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { card, input, primary, TopBar } from "../ui";
+import { AuthCard, AuthHero } from "@/components/AuthHero";
 import { safeNext } from "@/lib/safeNext";
 
 // Compte client : connexion par numéro ou e-mail et code PIN, inscription avec un code SMS,
@@ -76,21 +76,10 @@ function Login() {
   const tabs = view.name === "login" || view.name === "register";
   const back = tabs ? undefined : () => go({ name: "login" });
 
-  return (
-    <div>
-      <TopBar title={view.name === "forgot" && !view.noPin ? t("Code PIN oublié") : t("Mon compte")} back={tabs ? true : undefined} onBack={view.name === "profile" ? undefined : back} action={<LanguageSwitch className="mr-2" />} />
-      <div className="space-y-5 px-4 py-6">
-        {tabs && (
-          <>
-            <Logo tagline />
-            <Segmented
-              options={[t("Connexion"), t("Inscription")]}
-              active={view.name === "login" ? 0 : 1}
-              onChange={(i) => go({ name: i === 0 ? "login" : "register" })}
-            />
-          </>
-        )}
-
+  // Connexion et inscription : bandeau vert et carte, comme toutes les connexions (écran validé le 25/12). Téléphone
+  // et PIN d'abord, l'e-mail devient un petit lien ; « Créer un compte » remplace les onglets.
+  const body = (
+    <>
         {view.name === "login" && (
           <form
             onSubmit={(e) => {
@@ -106,18 +95,20 @@ function Login() {
             }}
             className="space-y-4"
           >
-            <ViaChoice via={via} onChange={setVia} />
             <Identifier via={via} />
             <PinField name="pin" label={t("Code PIN")} hint={t("4 chiffres")} />
-            <div className="text-right">
-              <button type="button" onClick={() => go({ name: "forgot" })} className="hit text-[15px] font-semibold text-emerald-700">
-                {t("Code PIN oublié ?")}
-              </button>
-            </div>
             <ErrorNote message={error} />
             <button disabled={busy} className={primary}>
               {busy ? t("Connexion…") : t("Se connecter")}
             </button>
+            <div className="flex items-center justify-between gap-3 text-[14px]">
+              <button type="button" onClick={() => go({ name: "forgot" })} className="hit font-semibold text-emerald-700">
+                {t("Code PIN oublié ?")}
+              </button>
+              <button type="button" onClick={() => setVia(via === "phone" ? "email" : "phone")} className="hit text-stone-500">
+                {via === "phone" ? t("Connexion par e-mail") : t("Connexion par téléphone")}
+              </button>
+            </div>
           </form>
         )}
 
@@ -247,7 +238,33 @@ function Login() {
             </button>
           </form>
         )}
+    </>
+  );
+
+  if (tabs)
+    return (
+      <div className="pb-10">
+        <AuthHero space="Espace client" title={view.name === "login" ? "Bon retour !" : "Créer un compte"} back="/app" />
+        <AuthCard>{body}</AuthCard>
+        <p className="mt-5 px-4 text-center text-[15px] text-stone-600">
+          {view.name === "login" ? t("Pas encore de compte ?") : t("Déjà un compte ?")}{" "}
+          <button type="button" onClick={() => go({ name: view.name === "login" ? "register" : "login" })} className="font-semibold text-emerald-700">
+            {view.name === "login" ? t("Créer un compte en 1 minute") : t("Se connecter")}
+          </button>
+        </p>
+        {view.name === "login" && (
+          <div className="mx-4 mt-4 flex items-center gap-3 rounded-[16px] bg-surface p-4 ring-1 ring-stone-200">
+            <Icon name="shield" className="h-6 w-6 shrink-0 text-emerald-700" />
+            <p className="text-[14px] leading-snug text-stone-600">{t("Votre compte garde vos adresses et vos commandes sur tous vos téléphones.")}</p>
+          </div>
+        )}
       </div>
+    );
+
+  return (
+    <div>
+      <TopBar title={view.name === "forgot" && !view.noPin ? t("Code PIN oublié") : t("Mon compte")} onBack={view.name === "profile" ? undefined : back} action={<LanguageSwitch className="mr-2" />} />
+      <div className="space-y-5 px-4 py-6">{body}</div>
     </div>
   );
 }
@@ -403,26 +420,6 @@ function PinPair() {
       <PinField name="pin2" label={t("Confirmez le code PIN")} />
       <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t("Évitez 1234, 0000 ou votre année de naissance.")}</p>
     </>
-  );
-}
-
-// Contrôle à deux onglets, façon iOS.
-function Segmented({ options, active, onChange }: { options: string[]; active: number; onChange: (i: number) => void }) {
-  return (
-    <div role="tablist" className="grid grid-cols-2 rounded-[11px] bg-stone-200/80 p-[3px] text-[15px] font-semibold">
-      {options.map((label, i) => (
-        <button
-          key={label}
-          type="button"
-          role="tab"
-          aria-selected={i === active}
-          onClick={() => onChange(i)}
-          className={`hit rounded-[8px] py-2 transition ${i === active ? "bg-surface text-ink shadow-[0_3px_8px_rgb(0_0_0/0.12),0_0_1px_rgb(0_0_0/0.04)]" : "text-stone-500"}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
   );
 }
 

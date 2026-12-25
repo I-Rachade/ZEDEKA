@@ -6,17 +6,17 @@ import { expect, test, uniquePhone } from "./fixtures";
 test("passage du français à l'anglais et retour", async ({ page, context, newRestaurant }) => {
   const restaurant = await newRestaurant();
   await page.goto("/app/connexion");
-  await expect(page.getByRole("tab", { name: "Inscription" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer un compte en 1 minute" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Se connecter", exact: true })).toBeVisible();
 
   await page.getByRole("group", { name: "Langue" }).getByRole("button", { name: "EN" }).click();
-  await expect(page.getByRole("tab", { name: "Sign up" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create an account in 1 minute" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === "lang")?.value).toBe("en");
 
   // Le choix reste après rechargement.
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Sign up" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create an account in 1 minute" })).toBeVisible();
 
   // Message d'erreur de l'API traduit lui aussi.
   await page.getByLabel("Phone number").fill(uniquePhone());
@@ -33,7 +33,7 @@ test("passage du français à l'anglais et retour", async ({ page, context, newR
   // Retour au français.
   await page.goto("/app/connexion");
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "FR" }).click();
-  await expect(page.getByRole("tab", { name: "Inscription" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer un compte en 1 minute" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Se connecter", exact: true })).toBeVisible();
 });
@@ -49,15 +49,15 @@ test("passage à l'anglais sans rechargement : dictionnaire chargé à part, tex
     if ((await res.text().catch(() => "")).includes("Fast delivery · {n} min or less")) english.push(res.url());
   });
   await page.goto("/app/connexion");
-  await expect(page.getByRole("tab", { name: "Inscription" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer un compte en 1 minute" })).toBeVisible();
   // Repère posé dans la page : il disparaîtrait avec un rechargement.
   await page.evaluate(() => Object.assign(window, { sansRechargement: true }));
   expect(english).toEqual([]);
 
   await page.getByRole("group", { name: "Langue" }).getByRole("button", { name: "EN" }).click();
   // Aucun texte français entre le clic et l'arrivée du dictionnaire : l'onglet passe directement en anglais.
-  await expect(page.getByRole("tab", { name: "Sign up" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Inscription" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create an account in 1 minute" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer un compte en 1 minute" })).toHaveCount(0);
   expect(english).toHaveLength(1);
 
   // Navigation interne vers l'accueil : titres calculés en anglais, toujours sans rechargement.

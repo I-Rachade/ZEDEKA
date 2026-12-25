@@ -7,7 +7,7 @@ test("inscription par SMS puis connexion par code PIN", async ({ page }) => {
   const phone = uniquePhone();
   await page.goto("/app/connexion");
 
-  await page.getByRole("tab", { name: "Inscription" }).click();
+  await page.getByRole("button", { name: "Créer un compte en 1 minute" }).click();
   await page.getByPlaceholder("Prénom et nom").fill("Afi Mensah");
   await page.getByLabel("Numéro de téléphone").fill(phone);
   await page.getByRole("checkbox", { name: /J'accepte les/ }).check();

@@ -87,6 +87,7 @@ const en: Record<string, string> = {
   "Un livreur fait les achats pour vous.": "A rider does the shopping for you.",
   "Il vous apporte tout chez vous.": "They bring everything to your door.",
   "Prix à voir avec le conducteur, sur place.": "Agree the price with the driver, on the spot.",
+  "Message pour {name}": "Message {name}",
 };
 
 export default en;

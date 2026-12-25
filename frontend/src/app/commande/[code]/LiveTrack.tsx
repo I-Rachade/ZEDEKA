@@ -190,7 +190,7 @@ export default function LiveTrack(p: LiveTrackProps) {
                 <button
                   type="button"
                   onClick={() => document.querySelector<HTMLButtonElement>("#order-chat button")?.click()}
-                  aria-label={t("Écrire à {name}", { name: driver.firstName })}
+                  aria-label={t("Message pour {name}", { name: driver.firstName })}
                   className="grid h-11 w-11 place-items-center rounded-full bg-sun text-ink-deep"
                 >
                   <Icon name="chat" className="h-5 w-5" />

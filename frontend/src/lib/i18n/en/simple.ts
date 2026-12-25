@@ -66,6 +66,12 @@ const en: Record<string, string> = {
   "Prix bloqué : {total}. En général, un livreur accepte en quelques minutes.": "Price locked: {total}. A rider usually accepts within a few minutes.",
   "Recherches récentes": "Recent searches",
   "Suivre avec un code": "Track with a code",
+  "Fidélité, parrainage et Zedeka+": "Loyalty, referrals and Zedeka+",
+  "Économie de données": "Data saver",
+  "Moins de photos": "Fewer photos",
+  "Cela prend très peu de place sur le téléphone.": "This takes very little space on the phone.",
+  "Tout est envoyé": "Everything is sent",
+  "Envois": "Sending",
 };
 
 export default en;

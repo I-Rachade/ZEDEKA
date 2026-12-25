@@ -116,6 +116,18 @@ const en: Record<string, string> = {
   "Vous pouvez quand même :": "You can still:",
   "voir vos commandes déjà ouvertes": "see your orders already open",
   "appeler Zedeka :": "call Zedeka:",
+  "Client arrêté dans la rue ou qui vous appelle": "Customer who stops you or calls you",
+  "Photo de profil et pièce d'identité, à l'équipe Zedeka": "Profile photo and ID, to the Zedeka team",
+  "Photo de profil, à l'équipe Zedeka": "Profile photo, to the Zedeka team",
+  "Pièce d'identité, à l'équipe Zedeka": "ID, to the Zedeka team",
+  "À encaisser :": "To collect:",
+  "Vous êtes en ligne": "You are online",
+  "Vous êtes hors ligne": "You are offline",
+  "Vous recevez les courses": "You receive rides",
+  "Touchez pour recevoir des courses": "Tap to receive rides",
+  "Gagné": "Earned",
+  "À remettre": "To hand over",
+  "Une alarme sonne dès qu'une course vous est proposée.": "An alarm rings as soon as a ride is offered to you.",
 };
 
 export default en;

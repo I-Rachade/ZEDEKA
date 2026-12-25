@@ -15,10 +15,10 @@ export function ParcelStatusPill({ status }: { status: ParcelStatus }) {
   return <span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${color}`}>{t(label)}</span>;
 }
 
-// Grande carte verte en haut de l'accueil et de l'argent : aplat vert de la marque (comme l'en-tête des
-// maquettes), filet jaune en bas, angles droits.
+// Grande carte verte en haut de l'accueil et de l'argent : aplat vert de la marque, coins arrondis comme l'appli
+// client (écran validé le 25/12).
 export function Hero({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`border-b-4 border-sun bg-emerald-600 p-5 text-white ${className}`}>{children}</div>;
+  return <div className={`rounded-[24px] bg-emerald-700 p-5 text-white ${className}`}>{children}</div>;
 }
 
 export const shortDate = (iso: string, locale: string) =>

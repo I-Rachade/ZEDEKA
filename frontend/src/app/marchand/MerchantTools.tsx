@@ -7,7 +7,8 @@ import { useT } from "@/lib/i18n/client";
 const TOOLS: { href: string; label: string; icon: IconName }[] = [
   { href: "/marchand/caisse", label: "Caisse", icon: "receipt" },
   { href: "/marchand/stock", label: "Stock", icon: "grid" },
-  { href: "/marchand/logistique", label: "Logistique", icon: "box" },
+  // Logistique (pas encore ouverte) retirée des outils ; « Mes livreurs » la remplace (écran validé le 25/12).
+  { href: "/marchand/livreurs", label: "Mes livreurs", icon: "heart" },
 ];
 
 // Accès rapide de l'accueil marchand : caisse (POS), gestion de stock, logistique Zedeka (entrepôt, retours).

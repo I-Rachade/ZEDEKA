@@ -148,6 +148,7 @@ const en: Record<string, string> = {
   "Course hors appli": "Off-app ride",
   "Un client vous arrête dans la rue ou vous appelle : notez la course pour qu'elle compte.": "A customer stops you in the street or calls you: log the ride so it counts.",
   "Ici (ma position)": "Here (my position)",
+  "Outils": "Tools",
 };
 
 export default en;

@@ -22,7 +22,7 @@ const TABS: { href: string; label: string; icon: IconName }[] = [
 ];
 
 // Cadre de l'appli marchand : largeur d'un téléphone (centrée sur ordinateur), onglets en bas avec le gros bouton
-// « Envoyer » au milieu. Sans session : connexion ; connecté sans boutique : création de la boutique.
+// « Envoyer » au milieu, bouton arrondi ; coins arrondis comme l'appli client (écran validé le 25/12). Sans session : connexion ; connecté sans boutique : création de la boutique.
 export default function MerchantShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -57,7 +57,7 @@ export default function MerchantShell({ children }: { children: React.ReactNode 
     if (me && !me.merchant && pathname !== "/marchand/boutique") router.replace("/marchand/boutique");
   }, [me, pathname, router]);
 
-  if (login) return <div className="flat-ui mx-auto min-h-screen max-w-md bg-stone-50">{children}</div>;
+  if (login) return <div className="mx-auto min-h-screen max-w-md bg-stone-50">{children}</div>;
   if (!hydrated || !session || !me) {
     return (
       <div className="grid min-h-screen place-items-center bg-stone-50" aria-busy="true">
@@ -70,7 +70,7 @@ export default function MerchantShell({ children }: { children: React.ReactNode 
 
   return (
     <MerchantContext.Provider value={{ me, reload }}>
-      <div className="flat-ui mx-auto min-h-screen max-w-md overflow-x-clip bg-surface pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+      <div className="app-bg mx-auto min-h-screen max-w-md overflow-x-clip pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
         <main id="contenu">{children}</main>
         {ready && (
           <nav className="glass hairline-t fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)]">
@@ -83,7 +83,7 @@ export default function MerchantShell({ children }: { children: React.ReactNode 
                       aria-current={pathname.startsWith("/marchand/envoyer") ? "page" : undefined}
                       className="-mt-6 flex flex-col items-center gap-1 text-[11px] font-semibold text-emerald-700 transition active:scale-95"
                     >
-                      <span className="grid h-[56px] w-[56px] place-items-center bg-emerald-600 text-white ring-4 ring-white">
+                      <span className="grid h-[56px] w-[56px] place-items-center rounded-[18px] bg-emerald-600 text-white shadow-lg ring-4 ring-white">
                         <Icon name="plus" className="h-8 w-8" />
                       </span>
                       {t("Envoyer")}

@@ -70,7 +70,7 @@ function PaperTile({ kind, label, hint, required, updatedAt, onPick, busy = fals
           {!missing && "✓ "}
           {t(label)}
         </span>
-        {missing && <span className="relative text-[11px] text-stone-500">{required ? t("Pas encore ajoutée") : t(hint)}</span>}
+        {missing && <span className="relative text-[11px] text-stone-500">{required ? t("À montrer au bureau") : t(hint)}</span>}
         {onPick && (
           <input
             type="file"

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { InstallPrompt } from "@/components/AppRuntime";
 import PinField from "@/components/PinField";
-import { Icon } from "@/components/panel/icons";
+import { Icon, type IconName } from "@/components/panel/icons";
 import { usePush } from "@/components/panel/partner";
 import { card, primary, secondary, Skeleton, TopBar } from "@/app/app/ui";
 import { driverFetch, driverLogout, setDriverPin, tel, type DriverKit, type DriverProfile } from "@/lib/driver";
@@ -23,7 +23,9 @@ export default function DriverProfilePage() {
   const router = useRouter();
   const push = usePush(driverClient);
   const [me, setMe] = useState<DriverProfile | null>(null);
-  const zedActive = useDriver().current?.zed?.status === "ACTIVE";
+  const driver = useDriver().current;
+  const zedActive = driver?.zed?.status === "ACTIVE";
+  const noPhoto = !!driver?.missingDocuments?.includes("SELFIE");
   const [test, setTest] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const [kit, setKit] = useState<DriverKit | null>(null);
@@ -50,26 +52,18 @@ export default function DriverProfilePage() {
               ) : (
                 <span className="grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-xl font-bold text-emerald-800">{me.name.charAt(0)}</span>
               )}
-              <div>
-                <p className="text-lg font-semibold">{me.name}</p>
-                <p className="text-sm text-stone-500">{me.phone}</p>
-                <p className="text-xs font-medium text-emerald-700">{me.employment === "STAFF" ? t("Salarié Zedeka") : t("Livreur indépendant")}</p>
+              <div className="min-w-0">
+                <p className="truncate text-lg font-semibold">{me.name}</p>
+                {/* Une ligne de résumé et ce qui manque, dit en haut (écran validé le 25/12). */}
+                <p className="text-[13px] text-stone-500">
+                  {[t(VEHICLE[me.vehicle]), me.zone?.name.split(" – ")[0] ?? t("Toutes zones"), t("{n} livraison(s)", { n: me.delivered })].join(" · ")}
+                </p>
+                <p className="text-[13px] text-stone-500">
+                  {me.phone} · <span className="font-medium text-emerald-700">{me.employment === "STAFF" ? t("Salarié Zedeka") : t("Livreur indépendant")}</span>
+                </p>
+                {noPhoto && <span className="mt-1 inline-block rounded-full bg-red-50 px-2 py-0.5 text-[12px] font-semibold text-red-700">{t("Photo manquante")}</span>}
               </div>
             </div>
-            <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
-              <div className="rounded-xl bg-stone-50 p-2">
-                <dt className="text-xs text-stone-500">{t("Véhicule")}</dt>
-                <dd className="font-semibold">{t(VEHICLE[me.vehicle])}</dd>
-              </div>
-              <div className="rounded-xl bg-stone-50 p-2">
-                <dt className="text-xs text-stone-500">{t("Zone")}</dt>
-                <dd className="font-semibold">{me.zone?.name.split(" – ")[0] ?? t("Toutes")}</dd>
-              </div>
-              <div className="rounded-xl bg-stone-50 p-2">
-                <dt className="text-xs text-stone-500">{t("Livraisons")}</dt>
-                <dd className="font-semibold">{me.delivered}</dd>
-              </div>
-            </dl>
             <p className="mt-3 text-xs text-stone-500">{t("Livreur depuis le {date}. Pour changer ces informations, appelez la répartition.", { date: new Date(me.createdAt).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) })}</p>
           </section>
         )}
@@ -99,48 +93,32 @@ export default function DriverProfilePage() {
 
         <ChangePin hasPin={me?.hasPin ?? true} />
 
-        {zedActive && (
-          <Link href="/livreur/ecole" className={`${card} flex items-center justify-between gap-3 p-4`}>
-            <span className="flex items-center gap-2 font-semibold">
-              <span aria-hidden="true">🎒</span> {t("Transport scolaire")}
-            </span>
-            <span className="font-bold">›</span>
-          </Link>
-        )}
-        <Link href="/livreur/moto" className={`${card} flex items-center justify-between gap-3 p-4`}>
-          <span className="flex items-center gap-2 font-semibold">
-            <Icon name="rider" className="h-5 w-5" /> {me?.employment === "STAFF" ? t("Ma moto du jour") : t("Ma moto (leasing)")}
-          </span>
-          <span className="font-bold">›</span>
-        </Link>
-
-        <Link href="/livreur/defis" className={`${card} flex items-center justify-between gap-3 p-4`}>
-          <span className="flex items-center gap-2 font-semibold">
-            <Icon name="chart" className="h-5 w-5" /> {t("Mes défis")}
-          </span>
-          <span className="font-bold">›</span>
-        </Link>
-
-        <Link href="/livreur/assurance" className={`${card} flex items-center justify-between gap-3 p-4`}>
-          <span className="flex items-center gap-2 font-semibold">
-            <Icon name="shield" className="h-5 w-5" /> {t("Assurance et crédit")}
-          </span>
-          <span className="font-bold">›</span>
-        </Link>
-
-        <Link href="/recharge" className={`${card} flex items-center justify-between gap-3 p-4`}>
-          <span className="flex items-center gap-2 font-semibold">
-            <Icon name="fire" className="h-5 w-5" /> {t("Recharge et échange de batterie")}
-          </span>
-          <span className="font-bold">›</span>
-        </Link>
-
-        <Link href="/livreur/favoris" className={`${card} flex items-center justify-between gap-3 p-4`}>
-          <span className="flex items-center gap-2 font-semibold">
-            <Icon name="heart" className="h-5 w-5" /> {t("Livreur favori")}
-          </span>
-          <span className="font-bold">›</span>
-        </Link>
+        {/* Pages secondaires regroupées dans « Plus » (écran validé le 25/12). */}
+        <section>
+          <h2 className="px-1 pb-2 text-[12px] font-semibold uppercase tracking-wide text-stone-500">{t("Plus")}</h2>
+          <ul className={`${card} divide-y divide-stone-100`}>
+            {(
+              [
+                zedActive ? ["/livreur/ecole", "user", t("Transport scolaire")] : null,
+                ["/livreur/moto", "rider", me?.employment === "STAFF" ? t("Ma moto du jour") : t("Ma moto (leasing)")],
+                ["/livreur/defis", "chart", t("Mes défis")],
+                ["/livreur/assurance", "shield", t("Assurance et crédit")],
+                ["/recharge", "fire", t("Recharge et échange de batterie")],
+                ["/livreur/favoris", "heart", t("Livreur favori")],
+              ].filter(Boolean) as [string, IconName, string][]
+            ).map(([href, icon, label]) => (
+              <li key={href}>
+                <Link href={href} className="flex min-h-14 items-center gap-3 px-4 py-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <Icon name={icon} className="h-5 w-5" />
+                  </span>
+                  <span className="flex-1 font-medium">{label}</span>
+                  <Icon name="chevron" className="h-4 w-4 text-stone-400" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <section className={`${card} flex items-center justify-between gap-3 p-4`}>
           <h2 className="flex items-center gap-2 font-semibold">
@@ -223,13 +201,15 @@ export default function DriverProfilePage() {
 // Rayon de livraison : l'indépendant choisit jusqu'où il veut aller depuis sa position ; l'attribution automatique
 // ne lui propose que les courses dont le retrait et l'adresse du client sont dans ce rayon. Celui d'un salarié est
 // réglé par la répartition (affiché ici en lecture).
-const RADIUS_CHOICES = [null, 2, 3, 5, 8, 10, 15] as const;
+const RADIUS_CHOICES = [2, 3, 5, 8, 10, 15, null] as const;
 
 function DeliveryRadius({ me, onSaved }: { me: DriverProfile; onSaved: (km: number | null) => void }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const label = (km: number | null) => (km == null ? t("Sans limite") : t("{km} km", { km }));
+  const at = RADIUS_CHOICES.indexOf((me.deliveryRadiusKm ?? null) as (typeof RADIUS_CHOICES)[number]);
+  const [pos, setPos] = useState(at >= 0 ? at : RADIUS_CHOICES.length - 1);
   const staff = me.employment === "STAFF";
   const save = async (km: number | null) => {
     if (km === me.deliveryRadiusKm) return;
@@ -248,7 +228,7 @@ function DeliveryRadius({ me, onSaved }: { me: DriverProfile; onSaved: (km: numb
   return (
     <section className={`${card} space-y-3 p-4`}>
       <h2 className="flex items-center gap-2 font-semibold">
-        <Icon name="pin" className="h-5 w-5" /> {t("Rayon de livraison")}
+        <Icon name="pin" className="h-5 w-5" /> {t("Jusqu'où j'accepte d'aller")}
       </h2>
       {staff ? (
         <p className="text-sm text-stone-600">
@@ -258,24 +238,26 @@ function DeliveryRadius({ me, onSaved }: { me: DriverProfile; onSaved: (km: numb
         </p>
       ) : (
         <>
-          <p className="text-sm text-stone-600">{t("Choisissez jusqu'où vous voulez aller. On vous propose seulement les courses dont le retrait et le client sont dans ce rayon autour de vous. Gardez la localisation activée.")}</p>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("Rayon de livraison")}>
-            {RADIUS_CHOICES.map((km) => {
-              const on = (me.deliveryRadiusKm ?? null) === km;
-              return (
-                <button
-                  key={km ?? "none"}
-                  role="radio"
-                  aria-checked={on}
-                  disabled={busy}
-                  onClick={() => save(km)}
-                  className={`rounded-full border px-3 py-1.5 text-sm font-medium ${on ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 bg-white text-stone-700"}`}
-                >
-                  {label(km)}
-                </button>
-              );
-            })}
+          {/* Curseur au lieu de 7 boutons : de 2 km à « Sans limite » (écran validé le 25/12). */}
+          <div className="flex items-baseline justify-between">
+            <p className="text-[20px] font-bold">{label(RADIUS_CHOICES[pos])}</p>
+            <p className="text-[12px] text-stone-500">{t("Sans limite")}</p>
           </div>
+          <input
+            type="range"
+            min={0}
+            max={RADIUS_CHOICES.length - 1}
+            step={1}
+            value={pos}
+            disabled={busy}
+            aria-label={t("Rayon de livraison")}
+            aria-valuetext={label(RADIUS_CHOICES[pos])}
+            onChange={(e) => setPos(Number(e.target.value))}
+            onPointerUp={() => save(RADIUS_CHOICES[pos])}
+            onKeyUp={() => save(RADIUS_CHOICES[pos])}
+            className="w-full accent-emerald-600"
+          />
+          <p className="text-[13px] text-stone-500">{t("Vous recevez seulement les courses dont le retrait et le client sont dans ce rayon. Gardez la localisation activée.")}</p>
           {me.deliveryRadiusKm != null && !RADIUS_CHOICES.includes(me.deliveryRadiusKm as (typeof RADIUS_CHOICES)[number]) && (
             <p className="text-xs text-stone-500">{t("Rayon actuel : {km} km.", { km: me.deliveryRadiusKm })}</p>
           )}

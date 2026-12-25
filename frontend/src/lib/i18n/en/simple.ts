@@ -138,6 +138,10 @@ const en: Record<string, string> = {
   "La somme s'ajoute ici": "The amount is added here",
   "Vous la remettez à la répartition, la remise est notée ici": "You hand it to dispatch, the handover is recorded here",
   "Aucune remise pour l'instant.": "No handover yet.",
+  "Photo manquante": "Photo missing",
+  "Vous recevez seulement les courses dont le retrait et le client sont dans ce rayon. Gardez la localisation activée.": "You only receive rides whose pickup and customer are within this radius. Keep location on.",
+  "Jusqu'où j'accepte d'aller": "How far I'm willing to go",
+  "À montrer au bureau": "To show at the office",
 };
 
 export default en;

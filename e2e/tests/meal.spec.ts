@@ -49,7 +49,7 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
     await expect(summary.getByText(fcfa(4500))).toBeVisible();
 
     // Pas de case à cocher : la phrase sous le bouton vaut accord.
-    await expect(page.getByText("En commandant, vous acceptez les").first()).toBeVisible();
+    await expect(page.getByText("En commandant, vous acceptez les").last()).toBeVisible();
     await page.getByRole("button", { name: /^Commander/ }).click();
 
     await expect(page.getByRole("heading", { name: "C'est commandé !" })).toBeVisible();

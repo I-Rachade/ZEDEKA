@@ -88,6 +88,15 @@ export default function PosPage() {
   const [menu, setMenu] = useState(false);
   const [later, setLater] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  const [online, setOnline] = useState(true);
+  // Réseau visible en haut : la cuisine sait tout de suite si les commandes peuvent ne plus arriver (écran validé le 25/12).
+  useEffect(() => {
+    const up = () => setOnline(navigator.onLine);
+    up();
+    window.addEventListener("online", up);
+    window.addEventListener("offline", up);
+    return () => (window.removeEventListener("online", up), window.removeEventListener("offline", up));
+  }, []);
 
   useEffect(() => {
     setLayoutState(readLayout());
@@ -198,12 +207,23 @@ export default function PosPage() {
           </span>
           <div className="min-w-0 leading-tight">
             <p className="truncate font-bold">{me?.name ?? t("Restaurant")}</p>
-            <p className="hidden text-xs text-stone-500 sm:block">
-              {t("Mode caisse")}
+            <p className="flex items-center gap-1.5 text-xs text-stone-500">
+              <span className={`h-2 w-2 rounded-full ${online && !error ? "bg-emerald-500" : "bg-red-500"}`} aria-hidden />
+              <span className={online && !error ? "" : "font-semibold text-red-700"}>{online && !error ? t("En ligne") : t("Connexion perdue")}</span>
+              <span className="hidden sm:inline">· {t("Mode caisse")}</span>
             </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <p className="hidden text-[19px] font-bold tabular-nums lg:block" aria-label={t("Heure")}>
+            {new Date(now).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+          </p>
+          <span
+            className={`hidden items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold md:inline-flex ${soundBlocked ? "bg-red-100 text-red-700" : "bg-sun/90 text-ink"}`}
+          >
+            <Icon name={soundBlocked ? "mute" : "bell"} className="h-3.5 w-3.5" />
+            {soundBlocked ? t("Sonnerie bloquée") : t("Sonnerie active")}
+          </span>
           {today && (
             <div className="hidden text-right leading-tight md:block">
               <p className="text-xs text-stone-500">{t("Aujourd'hui")}</p>

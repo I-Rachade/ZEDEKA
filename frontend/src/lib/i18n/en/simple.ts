@@ -173,6 +173,9 @@ const en: Record<string, string> = {
   "Disponibles": "Available",
   "Me prévenir": "Notify me",
   "Bientôt sur Zedeka": "Coming soon to Zedeka",
+  "Connexion perdue": "Connection lost",
+  "Sonnerie bloquée": "Ringtone blocked",
+  "Sonnerie active": "Ringtone on",
 };
 
 export default en;

@@ -21,7 +21,7 @@ test("le gérant remonte une rubrique et un plat, le client voit le nouvel ordre
   await owner.screenshot({ path: shots("1-ordre"), fullPage: true });
   await owner.getByRole("button", { name: "Enregistrer l'ordre" }).click();
   await expect(owner.getByText("Ordre enregistré.")).toBeVisible();
-  const names = await owner.locator("ul.divide-y > li p.font-medium").allTextContents();
+  const names = await owner.locator("ul.grid > li .p-3 > div > p.font-semibold").allTextContents();
   expect(names).toEqual(["Jus de bissap", "Fufu sauce graine", "Riz au poulet"]);
 
   const customer = await actor();

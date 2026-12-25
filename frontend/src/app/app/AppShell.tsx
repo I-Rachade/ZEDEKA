@@ -105,11 +105,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {soon.length > 0 && (
                 <>
                   <p className="pt-3 text-[12px] font-semibold uppercase tracking-wide text-stone-400">{tr("Bientôt")}</p>
-                  <div className="space-y-2">
+                  <ul aria-label={tr("Bientôt")} className="space-y-2">
                     {soon.map((m) => (
-                      <SoonChoice key={m.code} module={m} title={text(m).label} />
+                      <li key={m.code}>
+                        <SoonChoice module={m} title={text(m).label} />
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </>
               )}
               {moduleOn(services, "PARCEL") && recent.length > 0 && (

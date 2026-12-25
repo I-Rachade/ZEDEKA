@@ -36,6 +36,11 @@
 - Maintenant : `POST /api/partenaires/v1/devis` avec les deux points et le poids renvoie le prix, la distance et un numéro de devis valable 15 min. Une livraison créée avec ce numéro (`quoteId`) garde le prix annoncé.
 - Le devis est signé (clé des jetons) et lié au partenaire, aux deux adresses (à 50 m près) et au poids. Rien n'est ajouté à la base.
 - Documentation : `backend/API-PARTENAIRES.md`. Tests : `src/partnerQuote.test.ts`.
+### Agent MDM signé avec la clé de production
+
+- `mdm/public/agent-mdm.apk` remplacé par la version release signée avec la clé de production (secrets GitHub `ZEDEKA_MDM_*`), contrôlée par `verifier-apk.sh` : pas de débogage, pas la clé de test du dépôt.
+- `AGENT_APK_CHECKSUM` (QR de mise en service) mis à jour pour cette clé.
+- Téléphones déjà enrôlés avec l'ancien agent (clé de test) : Android refuse la mise à jour signée d'une autre clé. Ils doivent être libérés (code de déblocage ou remise à zéro) puis réenrôlés avec un nouveau QR.
 
 ### Site et appli client deux fois plus légers à l'ouverture
 

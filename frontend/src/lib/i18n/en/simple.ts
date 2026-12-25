@@ -99,6 +99,10 @@ const en: Record<string, string> = {
   "Prêt pour vos courses ?": "Ready for your rides?",
   "Espace restaurant et commerce": "Restaurant and shop area",
   "Recevez vos commandes": "Receive your orders",
+  "Nous ne trouvons pas cette commande": "We can't find this order",
+  "Le code ressemble à ZD-K7MQ-3XPA. Vous le trouvez dans le SMS ou le message WhatsApp reçu.": "The code looks like ZD-K7MQ-3XPA. You'll find it in the SMS or WhatsApp message you received.",
+  "Demander de l'aide sur WhatsApp": "Ask for help on WhatsApp",
+  "Bonjour Zedeka, je ne retrouve pas ma commande {code}.": "Hello Zedeka, I can't find my order {code}.",
 };
 
 export default en;

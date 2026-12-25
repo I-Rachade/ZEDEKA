@@ -82,6 +82,8 @@ export const RECENT_KEY = "zedeka.recent";
 // Restaurants mis en favori (cœur sur la photo de couverture), gardés sur l'appareil.
 export const FAVORITES_KEY = "zedeka.favorites";
 export const FIRST_ORDER_KEY = "zedeka.ordered";
+// Dernières recherches tapées (page Recherche), pour les relancer d'un toucher.
+export const SEARCHES_KEY = "zedeka.searches";
 
 export function rememberOrder(kind: RecentOrder["kind"], code: string) {
   const list = readStored<RecentOrder[]>(RECENT_KEY) ?? [];

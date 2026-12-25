@@ -64,6 +64,7 @@ const en: Record<string, string> = {
   "Vous êtes prévenu dès qu'un livreur accepte.": "You'll be notified as soon as a rider accepts.",
   "Recherche du livreur le plus proche": "Finding the nearest rider",
   "Prix bloqué : {total}. En général, un livreur accepte en quelques minutes.": "Price locked: {total}. A rider usually accepts within a few minutes.",
+  "Recherches récentes": "Recent searches",
 };
 
 export default en;

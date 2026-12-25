@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { distanceKm, locateMe, usePosition } from "@/lib/customer";
+import { SEARCHES_KEY, useStored, writeStored } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import { useRestaurants } from "../data";
 import { CUISINES } from "../cuisines";
@@ -41,6 +42,16 @@ export default function FoodHome() {
     const timer = setTimeout(() => setQ(text.trim()), 250);
     return () => clearTimeout(timer);
   }, [text]);
+  // Recherches récentes (écran validé le 25/12) : gardées 1,5 s après la frappe, un toucher les relance.
+  const searches = useStored<string[]>(SEARCHES_KEY) ?? [];
+  useEffect(() => {
+    if (q.length < 2) return;
+    const timer = setTimeout(() => {
+      const prev = (JSON.parse(localStorage.getItem(SEARCHES_KEY) ?? "[]") as string[]).filter((x) => x.toLowerCase() !== q.toLowerCase());
+      writeStored(SEARCHES_KEY, [q, ...prev].slice(0, 6));
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [q]);
   const results = useRestaurants(q.length >= 2 ? q : "");
   // Services du bouton du milieu qui répondent à la recherche (ouverts ou annoncés).
   const services = useServices();
@@ -101,14 +112,39 @@ export default function FoodHome() {
           )}
         </label>
 
+        {!text && searches.length > 0 && (
+          <section aria-label={t("Recherches récentes")} className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[12px] font-semibold uppercase tracking-wide text-stone-500">{t("Recherches récentes")}</h2>
+              <button type="button" onClick={() => writeStored(SEARCHES_KEY, [])} className="hit text-[13px] font-medium text-emerald-700">
+                {t("Effacer")}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {searches.map((s) => (
+                <button key={s} type="button" onClick={() => setText(s)} className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-2 text-[14px] ring-1 ring-stone-200">
+                  <Icon name="clock" className="h-3.5 w-3.5 text-stone-400" />
+                  {s}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         {categories.length > 0 && (
+          // Vraies photos de plats, comme les ronds de l'accueil (écran validé le 25/12 : plus d'emoji).
           <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label={t("Catégories")} data-noswipe>
-            {[{ key: "", label: "Tout", emoji: "🍽️" }, ...categories].map((c) => {
+            {[{ key: "", label: "Tout", emoji: "", image: undefined as string | undefined }, ...categories].map((c) => {
               const on = (category ?? "") === c.key;
               return (
                 <button key={c.key} type="button" onClick={() => setCategory(c.key && category !== c.key ? c.key : null)} aria-pressed={on} className="flex w-[68px] shrink-0 flex-col items-center gap-1">
-                  <span className={`grid h-[68px] w-[68px] place-items-center rounded-[12px] text-[30px] ${on ? "deep-green" : "card-gloss"}`} aria-hidden="true">
-                    {c.emoji}
+                  <span className={`grid h-[64px] w-[64px] place-items-center overflow-hidden rounded-full text-[30px] transition ${on ? "ring-2 ring-emerald-700 ring-offset-2" : "bg-stone-100"}`} aria-hidden="true">
+                    {c.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- petite photo locale, déjà au bon format
+                      <img src={c.image} alt="" width={64} height={64} decoding="async" className="h-full w-full object-cover" />
+                    ) : (
+                      <Icon name="grid" className="h-7 w-7 text-emerald-700" />
+                    )}
                   </span>
                   <span className={`text-[13px] ${on ? "font-semibold text-emerald-700" : "text-stone-700"}`}>{t(c.label)}</span>
                 </button>

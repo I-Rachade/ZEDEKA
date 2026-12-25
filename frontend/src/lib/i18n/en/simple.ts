@@ -96,6 +96,9 @@ const en: Record<string, string> = {
   "Espace client": "Customer area",
   "Bon retour !": "Welcome back!",
   "Créer un compte": "Create an account",
+  "Prêt pour vos courses ?": "Ready for your rides?",
+  "Espace restaurant et commerce": "Restaurant and shop area",
+  "Recevez vos commandes": "Receive your orders",
 };
 
 export default en;

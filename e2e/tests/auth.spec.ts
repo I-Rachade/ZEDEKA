@@ -74,7 +74,7 @@ test("livreur : l'ancien lien mène à l'inscription, la connexion propose livre
 
   // Même chose avec l'e-mail.
   await page.goto("/livreur/connexion");
-  await page.getByRole("button", { name: "E-mail" }).click();
+  await page.getByRole("button", { name: "Connexion par e-mail" }).click();
   await page.getByLabel("Adresse e-mail").fill(email);
   await page.getByLabel("Code PIN").fill("4826");
   await page.getByRole("button", { name: "Se connecter" }).click();

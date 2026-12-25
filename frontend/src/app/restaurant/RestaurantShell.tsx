@@ -113,7 +113,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     loadStatus();
     // 5 s sans temps réel : l'alarme des tables et des nouvelles commandes sonne vite, même avec l'onglet en
     // arrière-plan. Temps réel ouvert : le serveur signale chaque commande, relecture de secours toutes les 20 s.
-    const stopTimer = adaptiveInterval(load, 5_000, 20_000);
+    const stopTimer = adaptiveInterval(load, 5_000, 10_000);
     const stopRefresh = onPulseRefresh(load);
     const stopLive = onRealtime(load);
     const stopLost = onSessionLost(() => {

@@ -112,6 +112,10 @@ const en: Record<string, string> = {
   "Vous validez quand tout le monde a choisi": "You confirm once everyone has chosen",
   "Se connecter pour créer le groupe": "Sign in to create the group",
   "Créer le groupe": "Create the group",
+  "Vérifiez les données mobiles ou le Wi-Fi. Votre panier est gardé sur ce téléphone.": "Check your mobile data or Wi-Fi. Your cart is kept on this phone.",
+  "Vous pouvez quand même :": "You can still:",
+  "voir vos commandes déjà ouvertes": "see your orders already open",
+  "appeler Zedeka :": "call Zedeka:",
 };
 
 export default en;

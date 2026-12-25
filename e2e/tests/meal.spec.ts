@@ -139,10 +139,11 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
     // Une étape à la fois : la livraison (adresse, appel du client) reste verrouillée avant le ramassage.
     const locked = app.getByText("L'adresse et le contact du client s'afficheront une fois la commande récupérée.");
     await expect(locked).toBeVisible();
-    await expect(app.getByRole("link", { name: "Client", exact: true })).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Appeler (appli)", exact: true })).toHaveCount(0);
     await expect(pickedUp).toHaveAttribute("aria-disabled", "false");
     await pickedUp.press("Enter");
-    await expect(app.getByRole("link", { name: "Client", exact: true })).toBeVisible();
+    // Repas : le client est appelé dans l'appli, par Internet (tests/call.spec.ts).
+    await expect(app.getByRole("button", { name: "Appeler (appli)", exact: true })).toBeVisible();
     await expect(locked).toHaveCount(0);
     const delivered = app.getByRole("button", { name: "Glisser : commande livrée" });
     await expect(delivered).toHaveAttribute("aria-disabled", "false");

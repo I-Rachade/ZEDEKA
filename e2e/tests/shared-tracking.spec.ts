@@ -50,6 +50,8 @@ test("lien de suivi partagé et suivi par code depuis l'onglet Commandes", async
   await test.step("dans l'appli, l'onglet Commandes suit une livraison avec son code", async () => {
     const app = await actor();
     await app.goto("/app/commandes");
+    // Le champ est replié derrière un petit lien (écran validé le 25/12).
+    await app.getByRole("button", { name: "Suivre avec un code" }).click();
     const field = app.getByLabel("Suivre une livraison avec son code", { exact: true });
     await field.fill("zd-0000-0000");
     await app.getByRole("button", { name: "Suivre", exact: true }).click();

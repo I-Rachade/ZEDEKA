@@ -23,6 +23,8 @@ export default function CodeTrack() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Replié par défaut (écran validé le 25/12) : un client connecté s'en sert rarement, un petit lien suffit.
+  const [open, setOpen] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -43,6 +45,14 @@ export default function CodeTrack() {
     }
   }
 
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="hit mx-4 mt-1 inline-flex items-center gap-1.5 text-[14px] font-medium text-emerald-700">
+        <Icon name="search" className="h-4 w-4" />
+        {t("Suivre avec un code")}
+      </button>
+    );
+
   return (
     <form onSubmit={submit} className="mx-4 mt-2 rounded-[12px] bg-surface p-3 shadow-sm">
       <label htmlFor="track-code" className="block px-1 pb-2 text-[13px] font-semibold text-stone-600">
@@ -53,6 +63,7 @@ export default function CodeTrack() {
           <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
           <input
             id="track-code"
+            autoFocus
             value={code}
             onChange={(e) => {
               setCode(e.target.value);

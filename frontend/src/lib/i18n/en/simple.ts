@@ -65,6 +65,7 @@ const en: Record<string, string> = {
   "Recherche du livreur le plus proche": "Finding the nearest rider",
   "Prix bloqué : {total}. En général, un livreur accepte en quelques minutes.": "Price locked: {total}. A rider usually accepts within a few minutes.",
   "Recherches récentes": "Recent searches",
+  "Suivre avec un code": "Track with a code",
 };
 
 export default en;

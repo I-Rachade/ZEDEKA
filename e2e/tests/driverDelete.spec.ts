@@ -19,6 +19,7 @@ test("le directeur supprime un livreur en tapant « supprimer »", async ({ acto
 
   for (const d of [fresh, veteran]) {
     const row = page.locator("li", { hasText: d.name });
+    await page.getByRole("button", { name: `Détails de ${d.name}` }).click();
     await expect(row.getByRole("button", { name: "Supprimer" })).toBeVisible();
     if (d === fresh) await row.screenshot({ path: "test-results/livreur-supprimer.png" });
     await row.getByRole("button", { name: "Supprimer" }).click();

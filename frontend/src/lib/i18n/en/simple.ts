@@ -201,6 +201,17 @@ const en: Record<string, string> = {
   "Table ou prénom": "Table or first name",
   "Repas et colis : statut, paiement et livreur.": "Meals and parcels: status, payment and rider.",
   "{code} attend un livreur depuis {n} min": "{code} has been waiting for a rider for {n} min",
+  "{n} livreur(s), {m} en ligne.": "{n} rider(s), {m} online.",
+  "Tous · {n}": "All · {n}",
+  "En ligne · {n}": "Online · {n}",
+  "Pièces manquantes · {n}": "Missing documents · {n}",
+  "Nom ou téléphone": "Name or phone",
+  "Chercher un livreur": "Search a rider",
+  "Détails de {name}": "Details of {name}",
+  "{n} pièce(s) manquante(s)": "{n} missing document(s)",
+  "Pas encore ouvert": "Not open yet",
+  "Fermé pour le moment": "Closed for now",
+  "Une commande reçue par téléphone, WhatsApp ou au bureau.": "An order received by phone, WhatsApp or at the office.",
 };
 
 export default en;

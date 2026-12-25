@@ -140,6 +140,10 @@ export function DocsEditor({ driver, onSaved, onClose }: { driver: Pick<Driver, 
 
 // Pièces du livreur dans la liste de l'admin : miniatures (ouvertes en grand au clic), pièces manquantes et,
 // pour le directeur et l'adjoint, l'ajout des pièces.
+// Nombre de pièces obligatoires manquantes (colonne « Dossier » de la liste).
+export const missingDocs = (driver: Pick<Driver, "zedDocuments">) =>
+  KINDS.filter((k) => k.required && !(driver.zedDocuments ?? []).some((d) => d.kind === k.kind)).length;
+
 export function DriverDocs({ driver, showPhotos, onSaved }: { driver: Driver; showPhotos: boolean; onSaved?: () => Promise<unknown> | void }) {
   const t = useT();
   const [editing, setEditing] = useState(false);

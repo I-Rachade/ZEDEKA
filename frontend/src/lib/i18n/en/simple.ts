@@ -77,6 +77,15 @@ const en: Record<string, string> = {
   "Enregistrez votre maison ou votre bureau : vous commandez plus vite et le livreur vous trouve mieux.": "Save your home or office: you order faster and the rider finds you more easily.",
   "Chercher une réponse": "Search for an answer",
   "Aucune réponse. Écrivez-nous sur WhatsApp.": "No answer. Write to us on WhatsApp.",
+  "Les courses de tous les jours, livrées chez vous à Lomé.": "Everyday shopping, delivered to your door in Lomé.",
+  "Comment ça marche": "How it works",
+  "Riz, huile, savon…": "Rice, oil, soap…",
+  "Ordonnance, soins…": "Prescriptions, care…",
+  "Bouteille, bidons…": "Gas bottle, water cans…",
+  "Boissons, conserves…": "Drinks, canned food…",
+  "Choisissez une boutique ou envoyez votre liste.": "Pick a shop or send your list.",
+  "Un livreur fait les achats pour vous.": "A rider does the shopping for you.",
+  "Il vous apporte tout chez vous.": "They bring everything to your door.",
 };
 
 export default en;

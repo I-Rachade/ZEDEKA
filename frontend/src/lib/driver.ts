@@ -1,6 +1,7 @@
 "use client";
 
 import { currentLang, dateLocale, tr } from "@/lib/i18n";
+import type { CallApi, CallInfo, CallState } from "./voiceCall";
 import { API_URL } from "./api";
 import { readStored, useStored, writeStored } from "./device";
 
@@ -311,6 +312,18 @@ export type DriverChallenge = { id: string; title: string; target: number; rewar
 
 export function driverFetch<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   return request<T>(path, { ...init, token: getDriverSession()?.token });
+}
+
+// Appel dans l'appli avec le client de la course (par Internet, sans numéro).
+export function driverCallApi(orderId: string): CallApi {
+  const base = `/orders/${encodeURIComponent(orderId)}/call`;
+  return {
+    read: () => driverFetch<CallState>(base).catch(() => null),
+    ice: () => driverFetch<{ iceServers: RTCIceServer[] }>(`${base}/ice`),
+    start: (offer) => driverFetch<CallInfo>(base, { method: "POST", body: { offer } }),
+    answer: (id, answer) => driverFetch<CallInfo>(`${base}/${encodeURIComponent(id)}/answer`, { method: "POST", body: { answer } }),
+    end: (id, reason = "HANGUP") => driverFetch<CallInfo>(`${base}/${encodeURIComponent(id)}/end`, { method: "POST", body: { reason } }),
+  };
 }
 
 // Choisir ou changer le PIN : le serveur coupe les autres sessions et renvoie un nouveau jeton pour cet appareil.

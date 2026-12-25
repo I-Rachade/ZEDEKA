@@ -37,6 +37,7 @@ import { driverFinanceRoutes } from "./driverFinance.js";
 import { leaseBlockError, leaseSummary } from "../lease.js";
 import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favoriteDispatch } from "../favorites.js";
 import { driverChatRoutes } from "../chat.js";
+import { type CallConfig, driverCallRoutes } from "../voiceCall.js";
 import { radiusInput } from "../deliveryRadius.js";
 import { breakStreak, deliveredCounts } from "../driverBonus.js";
 import { foodDeliveryFee, parcelDeliveryFee } from "../delivery.js";
@@ -63,6 +64,8 @@ type Config = {
   routeFetcher?: RouteFetcher;
   // Délai d'attente d'un itinéraire : plus long avec notre serveur, qui peut être en train de démarrer.
   routeTimeoutMs?: number;
+  // Appel dans l'appli avec le client (src/voiceCall.ts).
+  calls?: CallConfig;
 };
 
 const phoneInput = z.string().transform((v, ctx) => {
@@ -526,6 +529,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   pushRoutes(router, prisma, notifier, "driver", (res) => res.locals.driverId, "/livreur", config.secret);
   // Messagerie écrite avec le client de la course (src/chat.ts).
   driverChatRoutes(router, prisma, notifier);
+  // Appel dans l'appli avec le client, par Internet (src/voiceCall.ts).
+  driverCallRoutes(router, prisma, notifier, config.calls ?? {});
 
   // Itinéraire de l'écran « Naviguer » (course, course Zed, mission) : de la position du livreur au point d'arrivée.
   router.get("/route", async (req, res) => {

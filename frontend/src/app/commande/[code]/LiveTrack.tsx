@@ -2,10 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TopBar } from "@/app/app/ui";
 import { Icon } from "@/components/panel/icons";
-import { readChat, readDetails, readLive, type GeoPoint, type OrderDetails } from "@/lib/api";
+import { CallButton, CallOverlay } from "@/components/VoiceCall";
+import { customerCallApi, readChat, readDetails, readLive, type GeoPoint, type OrderDetails } from "@/lib/api";
+import { useVoiceCall } from "@/lib/voiceCall";
 import { useI18n } from "@/lib/i18n/client";
 
 const LiveMap = dynamic(() => import("./LiveMap"), { ssr: false, loading: () => <div className="skeleton h-full w-full" /> });
@@ -52,10 +54,22 @@ export default function LiveTrack(p: LiveTrackProps) {
   const [offset] = useState(() => p.now - Date.now());
   // Numéro du livreur pour l'appel direct : seulement pour qui a commandé, pendant la course (sinon, appel par Zedeka).
   const [directPhone, setDirectPhone] = useState<string | null>(null);
+  // Appel dans l'appli (par Internet, numéro caché) : ouvert comme la conversation, pour qui a commandé.
+  const [chatOpen, setChatOpen] = useState(false);
+  const callApi = useMemo(() => (chatOpen ? customerCallApi(p.code) : null), [chatOpen, p.code]);
+  const voice = useVoiceCall(callApi);
+  const inApp = chatOpen && voice.supported;
 
   useEffect(() => {
     let alive = true;
-    readChat(p.code, true).then((c) => alive && setDirectPhone(c?.driverPhone ?? null), () => {});
+    readChat(p.code, true).then(
+      (c) => {
+        if (!alive) return;
+        setDirectPhone(c?.driverPhone ?? null);
+        setChatOpen(!!c?.open);
+      },
+      () => {},
+    );
     return () => {
       alive = false;
     };
@@ -196,7 +210,9 @@ export default function LiveTrack(p: LiveTrackProps) {
                   <Icon name="chat" className="h-5 w-5" />
                 </button>
               )}
-              {directPhone ? (
+              {inApp ? (
+                <CallButton call={voice} label={t("Appeler {name} dans l'appli", { name: driver.firstName })} />
+              ) : directPhone ? (
                 <a href={`tel:${directPhone}`} aria-label={t("Appeler {name}", { name: driver.firstName })} className="grid h-11 w-11 place-items-center rounded-full bg-[#0a6a3f] text-white">
                   <Icon name="phone" className="h-5 w-5" />
                 </a>
@@ -212,12 +228,15 @@ export default function LiveTrack(p: LiveTrackProps) {
               <span>🛵 {t(VEHICLE[driver.vehicle])}</span>
               {driver.plate && <span className="rounded-md bg-ink-deep px-2 py-1 font-mono text-[13px] font-bold text-white">{driver.plate}</span>}
             </div>
-            <p className="mt-2 text-center text-[12px] text-stone-500">{directPhone
+            <p className="mt-2 text-center text-[12px] text-stone-500">{inApp
+                ? t("Le bouton vert appelle {name} dans l'appli, par Internet : vos numéros restent cachés.", { name: driver.firstName })
+                : directPhone
                 ? t("Le bouton vert appelle {name} directement. Vous pouvez aussi lui écrire ci-dessous.", { name: driver.firstName })
                 : t("L'appel passe par Zedeka : le numéro du livreur reste caché.")}</p>
           </div>
         )}
       </section>
+      <CallOverlay call={voice} peer={d?.driver?.firstName ?? t("Votre livreur")} fallback={directPhone ? { href: `tel:${directPhone}`, label: "Appel téléphonique normal" } : null} />
     </>
   );
 }

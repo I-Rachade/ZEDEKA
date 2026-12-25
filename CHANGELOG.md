@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### Appel dans l'appli entre le client et le livreur
+
+- Le client appelle son livreur depuis le suivi (bouton vert), et le livreur appelle le client (repas) ou l'expéditeur (colis) depuis sa course, par Internet : aucun numéro n'est montré. Écran d'appel avec Répondre / Refuser, minuteur, micro coupé et Raccrocher.
+- Appel entrant : sonnerie et vibration dans la page, et notification qui sonne quand l'appli est fermée (client avec un compte, livreur). Sonnerie de 45 s, appel de 30 min au plus, un seul appel à la fois par commande.
+- Mêmes règles que la conversation écrite : ouvert dès que le livreur a accepté la course, fermé à la livraison. En cas d'échec ou sans réponse, l'écran propose l'appel téléphonique normal.
+- Le destinataire d'un colis, qui n'a pas l'appli, est toujours appelé au téléphone.
+- Relais TURN de Cloudflare Realtime à brancher (TURN_KEY_ID et TURN_KEY_API_TOKEN) pour les réseaux mobiles qui bloquent la voix ; sans lui, STUN seul.
+- Applis Android et iOS client et livreur : permission du micro ajoutée (nouvelle version à installer pour appeler depuis l'appli ; dans le navigateur, ça marche tout de suite).
+
 ### Vidéos et illustrations gardées par le téléphone
 
 - Les vidéos des Nouveautés (128 Mo au total, 1 à 7 Mo chacune) et les vidéos d'aide n'avaient aucune règle de cache : revenir sur une vidéo déjà vue la retéléchargeait. Elles sont maintenant gardées un jour, puis revérifiées en arrière-plan. Les illustrations des catégories et des services sont gardées une semaine.

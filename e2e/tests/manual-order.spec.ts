@@ -13,7 +13,7 @@ test("l'équipe saisit une livraison de repas et un colis demandés par WhatsApp
   await expect(page).toHaveURL(/\/admin$/);
 
   await page.goto("/admin/commandes");
-  await page.getByRole("link", { name: "Nouvelle commande" }).click();
+  await page.getByRole("link", { name: "Nouvelle commande", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/commandes\/nouvelle$/);
 
   // Livraison de repas, demandée sur WhatsApp.

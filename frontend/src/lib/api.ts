@@ -1,4 +1,5 @@
 import { tr } from "@/lib/i18n";
+import type { CallApi, CallInfo, CallState } from "./voiceCall";
 
 // Même domaine que le site : /api/* est envoyé à l'API par le Worker du site (worker.ts), ou par `next dev`.
 export const API_URL = "";
@@ -433,6 +434,24 @@ export type CustomerChat = ChatThreadData & { driverFirstName: string | null; dr
 export async function readChat(code: string, peek = false): Promise<CustomerChat | null> {
   const res = await fetch(`${API_URL}/api/chat/${encodeURIComponent(code)}${peek ? "?peek=1" : ""}`, { cache: "no-store", headers: { ...customerAuth(), ...receiptKeyHeader(code) } });
   return res.ok ? (res.json() as Promise<CustomerChat>) : null;
+}
+// Appel dans l'appli avec le livreur (par Internet, sans numéro) : mêmes droits que la conversation.
+export function customerCallApi(code: string): CallApi {
+  const base = `/api/chat/${encodeURIComponent(code)}/call`;
+  return {
+    read: async () => {
+      const res = await fetch(`${API_URL}${base}`, { cache: "no-store", headers: { ...customerAuth(), ...receiptKeyHeader(code) } });
+      return res.ok ? (res.json() as Promise<CallState>) : null;
+    },
+    ice: async () => {
+      const res = await fetch(`${API_URL}${base}/ice`, { cache: "no-store", headers: { ...customerAuth(), ...receiptKeyHeader(code) } });
+      if (!res.ok) throw new Error(tr("L'appel n'a pas abouti."));
+      return res.json() as Promise<{ iceServers: RTCIceServer[] }>;
+    },
+    start: (offer) => apiPost<CallInfo>(base, { offer }, receiptKeyHeader(code)),
+    answer: (id, answer) => apiPost<CallInfo>(`${base}/${encodeURIComponent(id)}/answer`, { answer }, receiptKeyHeader(code)),
+    end: (id, reason = "HANGUP") => apiPost<CallInfo>(`${base}/${encodeURIComponent(id)}/end`, { reason }, receiptKeyHeader(code)),
+  };
 }
 export const sendChat = (code: string, body: string) => apiPost<ChatMessage>(`/api/chat/${encodeURIComponent(code)}`, { body }, receiptKeyHeader(code));
 

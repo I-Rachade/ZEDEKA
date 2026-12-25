@@ -499,6 +499,7 @@ model Order {
   storeSale           Boolean               @default(false)
   // Messagerie écrite entre le client et le livreur (src/chat.ts), gardée comme archive de la livraison.
   messages            ChatMessage[]
+  voiceCalls          VoiceCall[]
   // Lien avec un partenaire par API (src/partnerApi.ts) : commande reçue d'Asigame Live ou course proposée à ses
   // livreurs. Table à part : D1 limite une table à 100 colonnes.
   partnerLink         PartnerOrder?
@@ -647,6 +648,7 @@ model Driver {
   financeRequests   RiderFinance[]
   favoriteOf        FavoriteDriver[]
   chatMessages      ChatMessage[]
+  voiceCalls        VoiceCall[]
   mobileTransfers   MobileTransfer[]
 }
 
@@ -1595,6 +1597,26 @@ model ChatMessage {
 
   @@index([orderId, createdAt])
   @@index([driverId, createdAt])
+}
+
+// Appel dans l'appli (par Internet, WebRTC) entre le client et le livreur d'une commande (src/voiceCall.ts).
+// Le numéro de l'autre n'est jamais montré. offer et answer : descriptions de session (SDP) avec leurs candidats.
+model VoiceCall {
+  id         String    @id @default(cuid())
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId    String
+  driver     Driver?   @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  driverId   String?
+  caller     String // CUSTOMER ou DRIVER
+  status     String    @default("RINGING") // RINGING, ACTIVE, ENDED
+  endReason  String? // HANGUP, DECLINED, MISSED, CANCELLED, FAILED
+  offer      String
+  answer     String?
+  createdAt  DateTime  @default(now())
+  answeredAt DateTime?
+  endedAt    DateTime?
+
+  @@index([orderId, createdAt])
 }
 
 // --- Suivi CRM (admin) ---

@@ -42,11 +42,10 @@
     "GEOFENCE": "6.1319,1.2228,700",
     "TOKEN_MINUTES": "60",
     // Empreinte du certificat de l'APK Agent MDM (/agent-mdm.apk) pour le QR de mise en service.
-    // ATTENTION : valeur actuelle = clé de TEST du dépôt (publique) ; l'APK servi est aussi une version de débogage.
-    // À remplacer dans la même PR que mdm/public/agent-mdm.apk : nouvelle clé → secrets GitHub ZEDEKA_MDM_* →
-    // APK release (Actions « Agent MDM Android ») → valeur affichée par verifier-apk.sh ici → réenrôlement des
-    // téléphones. Procédure complète : mobile/agent-mdm/README.md, « Clé de production ».
-    "AGENT_APK_CHECKSUM": "ksbnPju8_tVEMY_s_ZSoo_sgkoArHqjnC-EvrLG7EL8"
+    // Clé de production (secrets GitHub ZEDEKA_MDM_*), depuis le 25 décembre 2026 : certificat SHA-256
+    // 353f7b84303e99ad89c889eb89464adcb4dc8ba91659509bad037dbd4e40f91b. À changer seulement avec un nouvel APK
+    // signé d'une autre clé, dans la même PR que mdm/public/agent-mdm.apk (mobile/agent-mdm/README.md).
+    "AGENT_APK_CHECKSUM": "NT97hDA-ma2JyInriUZK3LTci6kWWVCbrQN9vU5A-Rs"
   },
 
   // Alertes graves envoyées au back-office Zedeka (notification au directeur et à l'adjoint), voir pushToZedeka.

@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Agent MDM signé avec la clé de production
+
+- `mdm/public/agent-mdm.apk` remplacé par la version release signée avec la clé de production (secrets GitHub `ZEDEKA_MDM_*`), contrôlée par `verifier-apk.sh` : pas de débogage, pas la clé de test du dépôt.
+- `AGENT_APK_CHECKSUM` (QR de mise en service) mis à jour pour cette clé.
+- Téléphones déjà enrôlés avec l'ancien agent (clé de test) : Android refuse la mise à jour signée d'une autre clé. Ils doivent être libérés (code de déblocage ou remise à zéro) puis réenrôlés avec un nouveau QR.
+
 ### Site et appli client deux fois plus légers à l'ouverture
 
 - Avant : chaque page envoyait au téléphone tout le dictionnaire anglais (environ 130 Ko compressés), même aux clients en français. C'était plus lourd que React lui-même.

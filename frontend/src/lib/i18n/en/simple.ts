@@ -131,6 +131,13 @@ const en: Record<string, string> = {
   "Cette semaine": "This week",
   "Aucune course sur cette période. Restez en ligne aux heures de repas.": "No rides in this period. Stay online at mealtimes.",
   "Comment est calculée ma part ?": "How is my share calculated?",
+  "Rien à remettre": "Nothing to hand over",
+  "{n} livraison(s)": "{n} delivery(ies)",
+  "Remettez la somme à la répartition en fin de service.": "Hand the amount to dispatch at the end of your shift.",
+  "Le client vous paie en espèces": "The customer pays you in cash",
+  "La somme s'ajoute ici": "The amount is added here",
+  "Vous la remettez à la répartition, la remise est notée ici": "You hand it to dispatch, the handover is recorded here",
+  "Aucune remise pour l'instant.": "No handover yet.",
 };
 
 export default en;

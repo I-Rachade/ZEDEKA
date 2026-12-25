@@ -176,6 +176,11 @@ const en: Record<string, string> = {
   "Connexion perdue": "Connection lost",
   "Sonnerie bloquée": "Ringtone blocked",
   "Sonnerie active": "Ringtone on",
+  "La tablette sonne dès qu'une commande arrive. Gardez-la allumée et branchée.": "The tablet rings as soon as an order comes in. Keep it on and plugged in.",
+  "Ouvrir la cuisine": "Open the kitchen",
+  "Vente au comptoir": "Counter sale",
+  "{n} plat(s) sans photo": "{n} dish(es) without a photo",
+  "Horaires pas encore remplis": "Opening hours not filled in yet",
 };
 
 export default en;

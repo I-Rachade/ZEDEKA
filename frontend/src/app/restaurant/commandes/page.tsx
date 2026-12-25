@@ -5,7 +5,6 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import DataTable, { type Column } from "@/components/panel/DataTable";
 import { Icon } from "@/components/panel/icons";
 import {
-  STATUS_LABEL,
   StatusPill,
   type OrderStatus,
 } from "@/components/panel/status";
@@ -22,22 +21,25 @@ import { fcfa, lineLabel } from "@/lib/api";
 import { formatTime } from "@/lib/admin";
 import { hasKitchenScreen, type Me, type RestaurantOrder } from "@/lib/restaurant";
 import { useOnNewOrder } from "../useNewOrders";
+import { useOnOrdersChanged } from "../pulse";
 import OrderBoard from "./OrderBoard";
 import { useRestaurant } from "../useRestaurant";
 import type { T } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 
-type Tab = OrderStatus | "ALL";
-const TABS: Tab[] = [
-  "PENDING",
-  "CONFIRMED",
-  "PREPARING",
-  "READY",
-  "PICKED_UP",
-  "DELIVERED",
-  "CANCELLED",
-  "ALL",
-];
+// Trois onglets au lieu de neuf : à traiter, terminées, annulées ; « Toutes » sert à la recherche (écran validé le 25/12).
+type Tab = "TODO" | "DONE" | "CANCELLED" | "ALL";
+const TABS: Tab[] = ["TODO", "DONE", "CANCELLED", "ALL"];
+const TAB_LABEL: Record<Tab, string> = { TODO: "À traiter", DONE: "Terminées", CANCELLED: "Annulées", ALL: "Toutes" };
+const TAB_STATUSES: Record<Tab, OrderStatus[]> = {
+  TODO: ["PENDING", "CONFIRMED", "PREPARING", "READY"],
+  DONE: ["PICKED_UP", "DELIVERED"],
+  CANCELLED: ["CANCELLED"],
+  ALL: [],
+};
+// Ancien lien ?statut=PREPARING : on ouvre l'onglet qui contient ce statut.
+const tabOf = (s: string | null): Tab | null =>
+  !s ? null : s === "ALL" ? "ALL" : (TABS.find((t) => TAB_STATUSES[t].includes(s as OrderStatus)) ?? null);
 
 const columns = (t: T): Column<RestaurantOrder>[] => [
   {
@@ -91,10 +93,8 @@ export default function RestaurantOrdersPage() {
 function Orders() {
   const params = useSearchParams();
   const urlQ = params.get("q") ?? "";
-  const urlTab = params.get("statut") as Tab | null;
-  const [tab, setTab] = useState<Tab>(
-    urlTab && TABS.includes(urlTab) ? urlTab : urlQ ? "ALL" : "PENDING",
-  );
+  const urlTab = tabOf(params.get("statut"));
+  const [tab, setTab] = useState<Tab>(urlTab ?? (urlQ ? "ALL" : "TODO"));
   const [q, setQ] = useState(urlQ);
   // « En direct » (tableau) par défaut ; la liste complète reste dans l'onglet « Historique ».
   const [view, setView] = useState<"LIVE" | "LIST">(
@@ -119,7 +119,7 @@ function Orders() {
     }
   }, [urlQ]);
   useEffect(() => {
-    if (urlTab && TABS.includes(urlTab)) {
+    if (urlTab) {
       setTab(urlTab);
       setView("LIST");
     } else if (!urlQ) setView("LIVE");
@@ -127,9 +127,13 @@ function Orders() {
 
   const filter = new URLSearchParams(q ? { q } : {});
   const listParams = new URLSearchParams(filter);
-  if (tab !== "ALL") listParams.set("status", tab);
+  if (tab === "TODO") listParams.set("active", "1");
+  else if (tab === "DONE") listParams.set("done", "1");
+  else if (tab === "CANCELLED") listParams.set("status", "CANCELLED");
   const orders = useRestaurant<RestaurantOrder[]>(`/orders?${listParams}`);
-  const counts = useRestaurant<Record<Tab, number>>(`/orders/counts?${filter}`);
+  const counts = useRestaurant<Record<OrderStatus | "ALL", number>>(`/orders/counts?${filter}`);
+  const countOf = (t: Tab) =>
+    counts.data && (t === "ALL" ? counts.data.ALL : TAB_STATUSES[t].reduce((n, s) => n + (counts.data?.[s] ?? 0), 0));
   const { reload: reloadOrders } = orders;
   const { reload: reloadCounts } = counts;
   const refresh = useCallback(
@@ -137,6 +141,8 @@ function Orders() {
     [reloadOrders, reloadCounts],
   );
   useOnNewOrder(refresh);
+  // Plus de bouton « Actualiser » : la liste suit les changements toute seule.
+  useOnOrdersChanged(refresh);
 
   return (
     <div>
@@ -147,9 +153,6 @@ function Orders() {
         description="Acceptez les nouvelles commandes, suivez la préparation et signalez quand elles sont prêtes."
         actions={
           <>
-            <button onClick={refresh} className={buttonGhost}>
-              {tr("Actualiser")}
-            </button>
             <button onClick={() => window.print()} className={buttonGhost}>
               <Icon name="print" className="h-4 w-4" />
               {tr("Imprimer la liste")}
@@ -191,8 +194,8 @@ function Orders() {
           <Tabs
             tabs={TABS.map((t) => ({
               value: t,
-              label: t === "ALL" ? "Toutes" : STATUS_LABEL[t],
-              count: counts.data?.[t],
+              label: TAB_LABEL[t],
+              count: countOf(t) ?? undefined,
             }))}
             value={tab}
             onChange={setTab}

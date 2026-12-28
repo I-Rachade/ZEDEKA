@@ -38,16 +38,32 @@ test("marchand : boutique, envoi groupé avec contre-remboursement, livraison et
     await call("PATCH", "/marchand/me", token, { pickupLatitude: 6.13, pickupLongitude: 1.22 });
   });
 
+  await test.step("un seul colis : trois étapes, une question par étape", async () => {
+    await page.goto("/marchand/envoyer");
+    await expect(page.getByRole("heading", { name: "Qui reçoit le colis ?" })).toBeVisible();
+    await page.getByRole("button", { name: "Suivant : le colis" }).click();
+    await expect(page.getByRole("region", { name: "Colis 1" }).getByRole("alert")).toContainText("Nom du destinataire");
+    await page.getByLabel("Nom du client").fill("Yawa Doe");
+    await page.getByLabel("Téléphone du client").fill(uniquePhone());
+    await page.getByRole("button", { name: "Suivant : le colis" }).click();
+    await expect(page.getByRole("heading", { name: "Quel colis ?" })).toBeVisible();
+    await page.getByRole("button", { name: "Suivant : le paiement" }).click();
+    await expect(page.getByRole("heading", { name: "Qui paie quoi ?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Envoyer le colis" })).toBeVisible();
+    await page.getByRole("button", { name: "Retour" }).click();
+    await expect(page.getByRole("heading", { name: "Quel colis ?" })).toBeVisible();
+  });
+
   await test.step("envoi groupé : un colis saisi, un autre collé depuis une liste", async () => {
     await page.goto("/marchand/envoyer");
     const first = page.getByRole("region", { name: "Colis 1" });
     await first.getByLabel("Nom du client").fill("Afi Mensah");
     await first.getByLabel("Téléphone du client").fill(uniquePhone());
-    await first.getByPlaceholder("0 : déjà payé").fill("15000");
-
     await page.getByRole("button", { name: "Coller une liste" }).click();
     await page.getByLabel("Liste des clients").fill(`Kossi Agbo ; ${uniquePhone()} ; Bè Kpota, portail bleu ; 8000 ; #1042`);
     await page.getByRole("button", { name: "Ajouter" }).click();
+    // Plusieurs colis : tous les colis s'affichent l'un sous l'autre, le montant se saisit sur chaque ligne.
+    await first.getByPlaceholder("0 : déjà payé").fill("15000");
     const second = page.getByRole("region", { name: "Colis 2" });
     await expect(second.getByLabel("Nom du client")).toHaveValue("Kossi Agbo");
     await expect(second.getByLabel("Adresse et repère")).toHaveValue("Bè Kpota, portail bleu");
@@ -100,6 +116,17 @@ test("marchand : boutique, envoi groupé avec contre-remboursement, livraison et
     await page.reload();
     await expect(page.getByText("Rien en attente.")).toBeVisible();
     await expect(page.getByRole("list").getByText(fcfa(net))).toBeVisible();
+  });
+
+  await test.step("« Me prévenir » sur un outil pas encore ouvert : noté, et visible dans l'admin", async () => {
+    await page.goto("/marchand/plus");
+    const row = page.getByRole("listitem").filter({ hasText: "Entrepôt Zedeka" });
+    await row.getByRole("button", { name: "Me prévenir" }).click();
+    await expect(row.getByRole("status")).toHaveText("C'est noté");
+    await page.reload();
+    await expect(row.getByRole("status")).toHaveText("C'est noté");
+    const waiting = await admin.get<{ code: string; partners: { name: string }[] }[]>("/admin/services/interests");
+    expect(waiting.find((x) => x.code === "WAREHOUSE")?.partners.map((p) => p.name)).toContain("Ama Fashion");
   });
 
   await ctx.dispose();

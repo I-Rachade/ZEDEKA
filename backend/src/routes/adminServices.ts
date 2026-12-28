@@ -5,6 +5,7 @@ import { getSettings } from "../util.js";
 import { HttpError, write } from "./adminWrite.js";
 import { invalidateServices, listModules, MODULE_CODES, MODULES, NOT_BUILT } from "../services.js";
 import type { Staff } from "../team.js";
+import { interestsByTool } from "../toolInterest.js";
 
 const price = z.number().int().min(0, "Prix positif").max(100_000, "100 000 FCFA au plus");
 const moduleInput = z.object({ state: z.enum(["ON", "SOON", "OFF"]), basePrice: price, unitPrice: price });
@@ -17,6 +18,11 @@ export function adminServicesRouter(prisma: PrismaClient) {
 
   router.get("/services", async (_req, res) => {
     res.json(await listModules(prisma));
+  });
+
+  // Commerces qui attendent un outil pas encore ouvert (« Me prévenir » / « Ça m'intéresse »).
+  router.get("/services/interests", async (_req, res) => {
+    res.json(await interestsByTool(prisma));
   });
 
   router.patch(

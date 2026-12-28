@@ -7,6 +7,7 @@ import { Icon } from "@/components/panel/icons";
 import { LiveSalePanel } from "@/components/live/LiveSalePanel";
 import { useT } from "@/lib/i18n/client";
 import { LOGIN_HREF, merchantFetch, NeedsLogin } from "@/lib/merchant";
+import { InterestButton, useToolInterests } from "@/components/panel/ToolInterest";
 import { useMerchant } from "../MerchantShell";
 
 // Vente en live de l'appli marchand : les articles vendus sont ceux du stock avec un prix. Chaque commande
@@ -35,19 +36,27 @@ export default function MerchantLivePage() {
             </span>
             <h2 className="mt-4 text-[19px] font-bold">{t("Bientôt sur Zedeka")}</h2>
             <p className="mt-1 text-[15px] text-stone-500">{t("La vente en live n'est pas activée pour votre boutique. Contactez Zedeka pour l'activer.")}</p>
-            <a
-              href={`https://wa.me/22878278744?text=${encodeURIComponent(`Bonjour Zedeka, prévenez-moi quand « Vente en live » sera ouvert. Boutique : ${m.shopName}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${primary} mt-5`}
-            >
-              {t("Me prévenir")}
-            </a>
+            <LiveNotify />
           </div>
         ) : (
           <LiveSalePanel fetcher={merchantFetch} merchant header={false} onAuthError={onAuthError} />
         )}
       </div>
     </div>
+  );
+}
+
+// « Me prévenir » : noté chez Zedeka, l'équipe voit les boutiques qui attendent la vente en live.
+function LiveNotify() {
+  const interests = useToolInterests(merchantFetch);
+  return (
+    <>
+      <InterestButton tool="LIVE" asked={interests.tools.includes("LIVE")} onAsk={interests.ask} className={`${primary} mt-5`} />
+      {interests.error && (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          {interests.error}
+        </p>
+      )}
+    </>
   );
 }

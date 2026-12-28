@@ -197,19 +197,22 @@ export default function PosPage() {
   const kitchen = hasKitchenScreen(me);
   const views = { tableau: BoardView, file: QueueView, caisse: SplitView };
   const View = views[layout === "tableau" && !kitchen ? "file" : layout];
+  // Tableau cuisine sur fond sombre : les cartes blanches ressortent, lisibles à deux mètres (écran validé le 25/12).
+  const dark = View === BoardView;
+  const muted = dark ? "text-white/60" : "text-stone-500";
 
   return (
-    <div className="flex h-dvh flex-col bg-stone-50 text-ink">
-      <header className="flex items-center justify-between gap-2 border-b border-stone-200 bg-surface px-3 py-3 sm:px-5">
+    <div className={`flex h-dvh flex-col ${dark ? "bg-[#0d1a13] text-white" : "bg-stone-50 text-ink"}`} data-theme-kitchen={dark ? "dark" : undefined}>
+      <header className={`flex items-center justify-between gap-2 border-b px-3 py-3 sm:px-5 ${dark ? "border-white/10 bg-[#0d1a13]" : "border-stone-200 bg-surface"}`}>
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-600 text-lg font-extrabold text-white">
             Z
           </span>
           <div className="min-w-0 leading-tight">
             <p className="truncate font-bold">{me?.name ?? t("Restaurant")}</p>
-            <p className="flex items-center gap-1.5 text-xs text-stone-500">
+            <p className={`flex items-center gap-1.5 text-xs ${muted}`}>
               <span className={`h-2 w-2 rounded-full ${online && !error ? "bg-emerald-500" : "bg-red-500"}`} aria-hidden />
-              <span className={online && !error ? "" : "font-semibold text-red-700"}>{online && !error ? t("En ligne") : t("Connexion perdue")}</span>
+              <span className={online && !error ? "" : `font-semibold ${dark ? "text-red-300" : "text-red-700"}`}>{online && !error ? t("En ligne") : t("Connexion perdue")}</span>
               <span className="hidden sm:inline">· {t("Mode caisse")}</span>
             </p>
           </div>
@@ -226,7 +229,7 @@ export default function PosPage() {
           </span>
           {today && (
             <div className="hidden text-right leading-tight md:block">
-              <p className="text-xs text-stone-500">{t("Aujourd'hui")}</p>
+              <p className={`text-xs ${muted}`}>{t("Aujourd'hui")}</p>
               <p className="text-sm font-bold">
                 {t("{n} cmd", { n: today.orders })} · {fcfa(today.sales)}
               </p>
@@ -260,9 +263,9 @@ export default function PosPage() {
       )}
 
       {lists ? (
-        <View lists={lists} now={now} move={move} />
+        <View lists={lists} now={now} move={move} dark={dark} />
       ) : (
-        <div className="grid flex-1 place-items-center text-stone-500">
+        <div className={`grid flex-1 place-items-center ${muted}`}>
           {error ? null : t("Chargement…")}
         </div>
       )}

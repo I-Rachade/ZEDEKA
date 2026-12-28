@@ -4,27 +4,28 @@ import { Icon, type IconName } from "@/components/panel/icons";
 import { ErrorNote, Loading, PageHeader } from "@/components/panel/ui";
 import type { Me } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
+import { restaurantFetch } from "@/lib/restaurant";
+import { InterestButton, useToolInterests, type ToolCode } from "@/components/panel/ToolInterest";
 import { useRestaurant } from "../useRestaurant";
 
-type Tool = { label: string; hint: string; icon: IconName; on: boolean };
+type Tool = { label: string; hint: string; icon: IconName; on: boolean; tool: ToolCode };
 
 // Outils pas encore ouverts pour ce commerce, réunis ici au lieu d'un bandeau rouge « pas activée » sur chaque page
-// (écran validé le 25/12). « Ça m'intéresse » prépare un message WhatsApp à Zedeka : l'équipe voit qui attend quoi.
+// (écran validé le 25/12). « Ça m'intéresse » est noté chez Zedeka : l'équipe voit qui attend quoi (page Services de l'admin).
 export default function RestaurantSoonPage() {
   const t = useT();
   const { data, error } = useRestaurant<Me>("/me");
+  const interests = useToolInterests(restaurantFetch);
   if (error) return <ErrorNote message={error} />;
   if (!data) return <Loading />;
   const tools: Tool[] = [
-    { label: "Avis des clients", hint: "Une tablette où les clients laissent une note.", icon: "comment", on: !!data.feedbackEnabled },
-    { label: "Réservations", hint: "Les clients réservent une table.", icon: "clock", on: !!data.reservationsEnabled },
-    { label: "Vente en live", hint: "Montrer vos plats en vidéo et prendre les commandes.", icon: "reel", on: !!data.liveEnabled },
-    { label: "Vidéos Nouveautés", hint: "Vos vidéos sur la page Nouveautés de l'appli.", icon: "sound", on: !!data.reelsEnabled },
-    { label: "Solde Zedeka", hint: "Paiements des clients avec leur solde Zedeka.", icon: "wallet", on: false },
+    { label: "Avis des clients", hint: "Une tablette où les clients laissent une note.", icon: "comment", on: !!data.feedbackEnabled, tool: "FEEDBACK" },
+    { label: "Réservations", hint: "Les clients réservent une table.", icon: "clock", on: !!data.reservationsEnabled, tool: "RESERVATIONS" },
+    { label: "Vente en live", hint: "Montrer vos plats en vidéo et prendre les commandes.", icon: "reel", on: !!data.liveEnabled, tool: "LIVE" },
+    { label: "Vidéos Nouveautés", hint: "Vos vidéos sur la page Nouveautés de l'appli.", icon: "sound", on: !!data.reelsEnabled, tool: "REELS" },
+    { label: "Solde Zedeka", hint: "Paiements des clients avec leur solde Zedeka.", icon: "wallet", on: false, tool: "WALLET" },
   ];
   const soon = tools.filter((x) => !x.on);
-  const href = (label: string) =>
-    `https://wa.me/22878278744?text=${encodeURIComponent(`Bonjour Zedeka, « ${label} » m'intéresse pour ${data.name}.`)}`;
   return (
     <div className="space-y-4">
       <PageHeader icon="grid" title="Bientôt sur Zedeka" description="Ces outils ne sont pas encore ouverts pour votre commerce." />
@@ -36,12 +37,11 @@ export default function RestaurantSoonPage() {
             </span>
             <p className="mt-3 font-semibold">{t(x.label)}</p>
             <p className="mt-0.5 flex-1 text-sm text-stone-500">{t(x.hint)}</p>
-            <a href={href(x.label)} target="_blank" rel="noopener noreferrer" className="mt-3 rounded-lg border border-emerald-200 py-2 text-center text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
-              {t("Ça m'intéresse")}
-            </a>
+            <InterestButton tool={x.tool} asked={interests.tools.includes(x.tool)} onAsk={interests.ask} label="Ça m'intéresse" className="mt-3 rounded-lg border border-emerald-200 py-2 text-center text-sm hover:bg-emerald-50" />
           </li>
         ))}
       </ul>
+      {interests.error && <ErrorNote message={interests.error} />}
     </div>
   );
 }

@@ -1,14 +1,14 @@
 "use client";
 
 import { DialogBox } from "@/components/DialogBox";
-import TableBell from "./TableBell";
+import TableBellButton, { TableBellProvider, TableServiceHero } from "./TableBell";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { daySummary, WEEK } from "@/components/panel/OpeningHoursEditor";
 import { DAYS } from "@/lib/restaurant";
-import { fcfa, soldOut, type MenuItem, type ParcelPricing, type Restaurant } from "@/lib/api";
+import { fcfa, soldOut, type BellSize, type MenuItem, type ParcelPricing, type Restaurant, type ZoneServiceInfo } from "@/lib/api";
 import { useDeliveryFee } from "@/lib/deliveryQuote";
 import { distanceKm, km, restorePosition, usePosition, useSession } from "@/lib/customer";
 import { publicAddress } from "@/lib/address";
@@ -58,7 +58,19 @@ function WeekHours({ hours }: { hours: { day: number; open: string; close: strin
 // panier fixe à droite sur grand écran et barre en bas sur téléphone.
 // table : carte ouverte depuis le QR code d'une table (commande sur place, servie à table), ou depuis la borne de
 // commande du restaurant (kiosk : le client commande seul et paie au comptoir ; number vaut 0).
-export type TableContext = { number: number; zone?: string; token: string; calls?: boolean; kiosk?: boolean };
+// focus, bellSize, waiter, services : réglages de la zone de la table (mise en avant du service, taille du bouton
+// « Appeler », prénom du serveur, services proposés).
+export type TableContext = {
+  number: number;
+  zone?: string;
+  token: string;
+  calls?: boolean;
+  kiosk?: boolean;
+  focus?: "MENU" | "SERVICE";
+  bellSize?: BellSize;
+  waiter?: string | null;
+  services?: ZoneServiceInfo[];
+};
 
 // pricing : tarif des repas (réglages), pour l'aperçu du prix de la livraison selon la distance du client.
 export default function RestaurantView({
@@ -233,9 +245,12 @@ export default function RestaurantView({
                   );
   };
 
-  return (
-    <div className={table ? "pb-24 lg:pb-0" : "pb-28 lg:pb-0"}>
-      <nav aria-label={t("Fil d'Ariane")} className="mb-3 hidden text-sm text-stone-500 sm:block">
+  // Client à table (QR code) : il reste sur ce restaurant, sans lien vers l'accueil (ni fil d'Ariane, ni retour, ni favori).
+  const seated = !!table && !table.kiosk;
+  const bell = seated && table.calls !== false;
+  const page = (
+    <div className={table ? (table.bellSize && table.bellSize !== "SMALL" ? "pb-32 lg:pb-0" : "pb-24 lg:pb-0") : "pb-28 lg:pb-0"}>
+      <nav aria-label={t("Fil d'Ariane")} className={`mb-3 hidden text-sm text-stone-500 ${seated ? "" : "sm:block"}`}>
         <Link href="/app" className="hover:underline">
           {t("Accueil")}
         </Link>{" "}
@@ -256,16 +271,19 @@ export default function RestaurantView({
               {/* eslint-disable-next-line @next/next/no-img-element -- bannière, photo d'un plat du restaurant ou illustration Zedeka */}
               <img src={cover} alt={coverBanner?.title ?? ""} decoding="async" fetchPriority="high" className="h-full w-full object-cover" />
               <div className="absolute inset-x-0 top-0 flex justify-between px-4 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+                {!seated && (
+                  <button
+                    type="button"
+                    onClick={() => (window.history.length > 1 ? router.back() : router.push("/app"))}
+                    aria-label={t("Retour")}
+                    className="grid h-11 w-11 place-items-center rounded-full bg-surface text-stone-800 shadow-md sm:hidden"
+                  >
+                    <Icon name="back" className="h-5 w-5" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => (window.history.length > 1 ? router.back() : router.push("/app"))}
-                  aria-label={t("Retour")}
-                  className="grid h-11 w-11 place-items-center rounded-full bg-surface text-stone-800 shadow-md sm:hidden"
-                >
-                  <Icon name="back" className="h-5 w-5" />
-                </button>
-                <button
-                  type="button"
+                  hidden={seated}
                   onClick={toggleFavorite}
                   aria-pressed={favorite}
                   aria-label={favorite ? t("Retirer des favoris") : t("Ajouter aux favoris")}
@@ -320,7 +338,7 @@ export default function RestaurantView({
                   </span>
                 </p>
               )}
-              {table && !table.kiosk && (
+              {table && !table.kiosk && !(bell && table.focus === "SERVICE") && (
                 <p className="mt-3 flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
                   <span className="grid h-11 min-w-11 shrink-0 place-items-center rounded-xl bg-emerald-600 px-2 text-lg font-bold text-white">{table.number}</span>
                   <span>
@@ -364,6 +382,10 @@ export default function RestaurantView({
               </div>
             )}
           </header>
+
+          {/* Zone « Service » : le serveur et les services d'abord, la carte en dessous. */}
+          {bell && table.focus === "SERVICE" && <TableServiceHero onMenu={() => document.getElementById("carte")?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
+          <span id="carte" className="block scroll-mt-4" aria-hidden="true" />
 
           {cart.otherCart && (
             <p className="mt-3 rounded-xl bg-stone-100 p-3 text-sm text-stone-700">
@@ -500,7 +522,7 @@ export default function RestaurantView({
       )}
 
       {/* Sonnerie de table : appeler le serveur ou demander l'addition depuis le QR code. */}
-      {table && !table.kiosk && table.calls !== false && <TableBell token={table.token} number={table.number} lifted={cart.count > 0} />}
+      {bell && <TableBellButton lifted={cart.count > 0} />}
 
       {cart.count > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
@@ -550,6 +572,13 @@ export default function RestaurantView({
         />
       )}
     </div>
+  );
+  return bell ? (
+    <TableBellProvider token={table.token} number={table.number} zone={table.zone} waiter={table.waiter} services={table.services} size={table.bellSize}>
+      {page}
+    </TableBellProvider>
+  ) : (
+    page
   );
 }
 

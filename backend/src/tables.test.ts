@@ -73,7 +73,16 @@ describe("commande à table", () => {
   it("le QR code donne le restaurant et le numéro de la table", async () => {
     const { app } = db();
     const res = await request(app).get(`/api/tables/${TOKEN}`).expect(200);
-    expect(res.body).toEqual({ number: 5, restaurant: { slug: "chez-ama", name: "Chez Ama" }, calls: true });
+    expect(res.body).toEqual({
+      number: 5,
+      restaurant: { slug: "chez-ama", name: "Chez Ama" },
+      calls: true,
+      focus: "MENU",
+      bellSize: "SMALL",
+      waiter: null,
+      services: [],
+      availability: { open: true, reason: null },
+    });
     await request(app).get("/api/tables/inconnu").expect(404);
   });
 
@@ -170,6 +179,9 @@ describe("zones de tables", () => {
         update: async ({ where, data }: { where: { id: string }; data: { name: string } }) => Object.assign(zones.find((z) => z.id === where.id)!, data),
         delete: async ({ where }: { where: { id: string } }) => zones.splice(zones.findIndex((z) => z.id === where.id), 1),
       },
+      restaurant: { findUnique: async () => ({ active: true, temporarilyClosed: false, closedUntil: null, openingHours: [] }) },
+      restaurantStaff: { findMany: async () => [] },
+      zoneService: { deleteMany: async () => ({ count: 0 }) },
       tableZoneItem: {
         deleteMany: async ({ where }: { where: { zoneId: string } }) => (rules = rules.filter((r) => r.zoneId !== where.zoneId)),
         create: async ({ data }: { data: (typeof rules)[number] }) => rules.push(data),
@@ -189,7 +201,7 @@ describe("zones de tables", () => {
 
     await request(app).post("/tables/zones").send({ name: "  " }).expect(400);
     const created = await request(app).post("/tables/zones").send({ name: "Rooftop", from: 4, to: 6 }).expect(201);
-    expect(created.body.zones).toEqual([{ id: "z1", name: "Rooftop", items: [] }]);
+    expect(created.body.zones).toEqual([{ id: "z1", name: "Rooftop", items: [], openingHours: [], openMode: "FOLLOW", openUntil: null, availability: { open: true, reason: null } }]);
     expect(created.body.menu).toHaveLength(1);
     expect(tables.filter((t) => t.zoneId === "z1").map((t) => t.number)).toEqual([4, 5, 6]);
 

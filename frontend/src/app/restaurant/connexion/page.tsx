@@ -33,7 +33,7 @@ export default function RestaurantLoginPage() {
       localStorage.setItem(MODE_KEY, mode);
       if (mode === "pin") await restaurantPinLogin(field("phone"), field("pin"));
       else await restaurantLogin(field("email"), field("password"));
-      router.replace(getRestaurantRole() === "CASHIER" ? "/restaurant/commandes" : "/restaurant");
+      router.replace(getRestaurantRole() === "CASHIER" ? "/restaurant/commandes" : getRestaurantRole() === "WAITER" ? "/restaurant/mes-tables" : "/restaurant");
     } catch (err) {
       setError((err as Error).message);
     } finally {

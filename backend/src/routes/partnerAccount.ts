@@ -38,6 +38,8 @@ type Deps = {
   email?: EmailSender;
   store: PartnerStore;
   subject: (res: Response) => string;
+  /** Abonnements aux notifications d'une autre personne que le compte (serveur du restaurant). */
+  push?: { role: (res: Response) => string; subject: (res: Response) => string };
 };
 
 const RESET_TTL_MS = 15 * 60_000;
@@ -160,10 +162,24 @@ export function sessionGuard(deps: Pick<Deps, "secret" | "store" | "subject">) {
 }
 
 // Abonnements Web Push d'un navigateur pour le compte connecté.
-export function pushRoutes(router: Router, prisma: PrismaClient, notifier: Notifier, role: string, subject: (res: Response) => string, testUrl: string, secret: string) {
+// push : rôle et sujet des abonnements selon la personne connectée, s'ils diffèrent du compte (serveur d'un restaurant :
+// « restaurant-waiter » avec son identifiant, pour ne recevoir que les appels de ses tables). Le temps réel reste celui
+// du compte.
+export function pushRoutes(
+  router: Router,
+  prisma: PrismaClient,
+  notifier: Notifier,
+  role: string,
+  accountSubject: (res: Response) => string,
+  testUrl: string,
+  secret: string,
+  push?: { role: (res: Response) => string; subject: (res: Response) => string },
+) {
+  const roleFor = (res: Response) => (push ? push.role(res) : role);
+  const subject = (res: Response) => (push ? push.subject(res) : accountSubject(res));
   // Ticket de connexion temps réel (src/live.ts) : les écrans de ce compte, et toute l'équipe pour l'admin.
   router.get("/realtime", (_req, res) => {
-    const own = channelOf(role, subject(res));
+    const own = channelOf(role, accountSubject(res));
     const channels = [own, role === "admin" ? "admin" : null].filter((c): c is string => Boolean(c));
     res.set("Cache-Control", "no-store").json({ ticket: issueLiveTicket(secret, channels) });
   });
@@ -184,9 +200,9 @@ export function pushRoutes(router: Router, prisma: PrismaClient, notifier: Notif
       return;
     }
     const { endpoint, keys } = parsed.data;
-    const data = { role, subject: subject(res), p256dh: keys.p256dh, auth: keys.auth, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
+    const data = { role: roleFor(res), subject: subject(res), p256dh: keys.p256dh, auth: keys.auth, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
     await prisma.pushSubscription.upsert({ where: { endpoint }, update: data, create: { endpoint, ...data } });
-    res.status(201).json({ ok: true, devices: await prisma.pushSubscription.count({ where: { role, subject: subject(res) } }) });
+    res.status(201).json({ ok: true, devices: await prisma.pushSubscription.count({ where: { role: roleFor(res), subject: subject(res) } }) });
   });
 
   // Application Android ou iOS : jeton Firebase (FCM) à la place d'un abonnement de navigateur.
@@ -199,23 +215,23 @@ export function pushRoutes(router: Router, prisma: PrismaClient, notifier: Notif
     const endpoint = NATIVE_PREFIX + parsed.data.token;
     // ringer : l'application Android sait faire sonner un appel entrant (version 2.1 et plus).
     const ringer = parsed.data.platform === "android" && Boolean(parsed.data.ringer);
-    const data = { role, subject: subject(res), p256dh: "", auth: parsed.data.platform, ringer, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
+    const data = { role: roleFor(res), subject: subject(res), p256dh: "", auth: parsed.data.platform, ringer, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
     await prisma.pushSubscription.upsert({ where: { endpoint }, update: data, create: { endpoint, ...data } });
-    res.status(201).json({ ok: true, devices: await prisma.pushSubscription.count({ where: { role, subject: subject(res) } }) });
+    res.status(201).json({ ok: true, devices: await prisma.pushSubscription.count({ where: { role: roleFor(res), subject: subject(res) } }) });
   });
 
   router.delete("/push", async (req, res) => {
     const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
-    await prisma.pushSubscription.deleteMany({ where: { endpoint, role, subject: subject(res) } });
+    await prisma.pushSubscription.deleteMany({ where: { endpoint, role: roleFor(res), subject: subject(res) } });
     res.status(204).end();
   });
 
   router.get("/push", async (_req, res) => {
-    res.json({ devices: await prisma.pushSubscription.count({ where: { role, subject: subject(res) } }) });
+    res.json({ devices: await prisma.pushSubscription.count({ where: { role: roleFor(res), subject: subject(res) } }) });
   });
 
   router.post("/push/test", async (_req, res) => {
-    const sent = await notifier.push(role, subject(res), { title: "Zedeka", body: "Les notifications fonctionnent sur cet appareil.", url: testUrl, tag: "test" });
+    const sent = await notifier.push(roleFor(res), subject(res), { title: "Zedeka", body: "Les notifications fonctionnent sur cet appareil.", url: testUrl, tag: "test" });
     res.json({ sent });
   });
 }
@@ -268,5 +284,5 @@ export function partnerPrivateRoutes(router: Router, deps: Deps, panelPath: stri
     res.status(204).end();
   });
 
-  pushRoutes(router, prisma, notifier, role, subject, panelPath, secret);
+  pushRoutes(router, prisma, notifier, role, subject, panelPath, secret, deps.push);
 }

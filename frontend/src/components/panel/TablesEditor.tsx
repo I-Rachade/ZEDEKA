@@ -7,14 +7,35 @@ import { button, buttonGhost, Card, Empty, input } from "@/components/panel/ui";
 import { Icon } from "@/components/panel/icons";
 import { useT } from "@/lib/i18n/client";
 import { fcfa } from "@/lib/api";
+import OpeningHoursEditor from "@/components/panel/OpeningHoursEditor";
+import type { OpeningSlot } from "@/lib/restaurant";
 
-export type Table = { id: string; number: number; token: string; zoneId?: string | null };
+// waiterId : serveur attribué à la table (vide : celui de sa zone).
+export type Table = { id: string; number: number; token: string; zoneId?: string | null; waiterId?: string | null };
 // Zone de tables (ex. tables 1 à 5 « Entrée », 6 à 10 « Rooftop ») et règles de ses plats : retiré de la carte
 // (hidden) ou écart de prix en FCFA (extra, sur le plat et ses variantes).
 type ZoneRule = { menuItemId: string; hidden: boolean; extra: number };
-type Zone = { id: string; name: string; items: ZoneRule[] };
+// Réglages de la zone (28 décembre 2026) : serveur, mise en avant (la carte ou le service), taille du bouton
+// « Appeler », ouverture (suit le restaurant, hors service, ouverte restaurant fermé ; pour une durée) et horaires
+// propres, services proposés aux clients de ses tables.
+type ZoneService = { id: string; name: string; hint: string | null; icon: string | null };
+type OpenMode = "FOLLOW" | "CLOSED" | "OPEN";
+type Zone = {
+  id: string;
+  name: string;
+  items: ZoneRule[];
+  waiterId?: string | null;
+  focus?: "MENU" | "SERVICE";
+  bellSize?: "SMALL" | "MEDIUM" | "LARGE";
+  openMode?: OpenMode;
+  openUntil?: string | null;
+  openingHours?: OpeningSlot[];
+  services?: ZoneService[];
+  availability?: { open: boolean; reason: string | null };
+};
+type StaffMember = { id: string; name: string; role: string };
 type ZoneMenuItem = { id: string; name: string; category: string; price: number; available: boolean; onSiteOnly: boolean; variants: { name: string; price: number }[] };
-type Zones = { zones: Zone[]; menu: ZoneMenuItem[] };
+type Zones = { zones: Zone[]; menu: ZoneMenuItem[]; staff?: StaffMember[] };
 type Run = (fn: () => Promise<unknown>) => Promise<boolean>;
 type Fetcher = (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
 
@@ -102,9 +123,16 @@ export default function TablesEditor({
               restaurant={restaurant}
               zone={zoneName(table.zoneId)}
               zones={zones?.zones ?? []}
+              staff={zones?.staff ?? []}
               onZone={(zoneId) =>
                 run(async () => {
                   await fetcher(`${base}/tables/${table.id}`, { method: "PATCH", body: { zoneId } });
+                  await reload();
+                })
+              }
+              onWaiter={(waiterId) =>
+                run(async () => {
+                  await fetcher(`${base}/tables/${table.id}`, { method: "PATCH", body: { waiterId } });
                   await reload();
                 })
               }
@@ -136,7 +164,9 @@ function TableCard({
   restaurant,
   zone,
   zones,
+  staff,
   onZone,
+  onWaiter,
   onRenew,
   onDelete,
 }: {
@@ -145,7 +175,9 @@ function TableCard({
   restaurant: string;
   zone: string;
   zones: Zone[];
+  staff: StaffMember[];
   onZone: (zoneId: string | null) => void;
+  onWaiter: (waiterId: string | null) => void;
   onRenew: () => void;
   onDelete: () => void;
 }) {
@@ -178,6 +210,19 @@ function TableCard({
           </select>
         </label>
       )}
+      {staff.length > 0 && (
+        <label className="mt-2 flex items-center gap-2 text-xs text-stone-600 print:hidden">
+          {t("Serveur")}
+          <select value={table.waiterId ?? ""} onChange={(e) => onWaiter(e.target.value || null)} className={`${input} w-auto py-1`}>
+            <option value="">{zoneWaiter(zones, staff, table.zoneId) ? t("Celui de la zone ({name})", { name: zoneWaiter(zones, staff, table.zoneId)! }) : t("Toute l'équipe")}</option>
+            {staff.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="mt-3 flex flex-wrap justify-center gap-2 print:hidden">
         {png && (
           <a href={png} download={`qr-table-${table.number}.png`} className={buttonGhost}>
@@ -197,6 +242,12 @@ function TableCard({
     </li>
   );
 }
+
+// Prénom et nom du serveur de la zone d'une table (pour « Celui de la zone »).
+const zoneWaiter = (zones: Zone[], staff: StaffMember[], zoneId?: string | null) => {
+  const id = zones.find((z) => z.id === zoneId)?.waiterId;
+  return id ? (staff.find((m) => m.id === id)?.name ?? null) : null;
+};
 
 // Zones de tables : regrouper les tables (ex. 1 à 5 « Entrée », 6 à 10 « Rooftop »), puis, par zone, retirer des plats
 // de la carte ou changer leur prix. Une table sans zone garde la carte et les prix normaux.
@@ -220,6 +271,7 @@ function ZonesCard({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [settings, setSettings] = useState<string | null>(null);
   const call = (path: string, method: string, body?: unknown) =>
     run(async () => {
       await onChange((await fetcher(`${base}/tables/zones${path}`, { method, body })) as Zones);
@@ -268,13 +320,21 @@ function ZonesCard({
               <li key={zone.id} className="py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{zone.name}</p>
+                    <p className="flex flex-wrap items-center gap-2 font-semibold">
+                      {zone.name}
+                      <ZoneStatus zone={zone} />
+                    </p>
                     <p className="text-xs text-stone-500">
                       {numbers.length ? t("Tables {list}", { list: numbers.join(", ") }) : t("Aucune table dans cette zone")}
                       {" · "}
                       {hidden || priced ? t("{hidden} plat(s) retiré(s), {priced} prix changé(s)", { hidden, priced }) : t("Carte et prix normaux")}
+                      {zone.waiterId && ` · ${t("Serveur : {name}", { name: zones.staff?.find((m) => m.id === zone.waiterId)?.name ?? "—" })}`}
+                      {zone.services?.length ? ` · ${t("{n} service(s)", { n: zone.services.length })}` : ""}
                     </p>
                   </div>
+                  <button type="button" onClick={() => setSettings(settings === zone.id ? null : zone.id)} className={buttonGhost} aria-expanded={settings === zone.id}>
+                    <Icon name="sliders" className="h-4 w-4" /> {t("Service et ouverture")}
+                  </button>
                   <button type="button" onClick={() => setEditing(editing === zone.id ? null : zone.id)} className={buttonGhost}>
                     <Icon name="menu" className="h-4 w-4" /> {t("Plats et prix")}
                   </button>
@@ -304,6 +364,7 @@ function ZonesCard({
                   </button>
                 </div>
                 <AddRange onAdd={(f, x) => call(`/${zone.id}`, "PATCH", range(f, x))} />
+                {settings === zone.id && <ZoneSettings zone={zone} staff={zones.staff ?? []} call={(path, method, body) => call(`/${zone.id}${path}`, method, body)} />}
                 {editing === zone.id && <ZoneMenu zone={zone} menu={zones.menu} onSave={(items) => call(`/${zone.id}/items`, "PUT", { items }).then((ok) => ok && setEditing(null))} />}
               </li>
             );
@@ -401,5 +462,213 @@ function ZoneMenu({ zone, menu, onSave }: { zone: Zone; menu: ZoneMenuItem[]; on
       ))}
       <button className={`${button} mt-3`}>{t("Enregistrer la zone")}</button>
     </form>
+  );
+}
+
+// Ouverture réelle de la zone : ouverte, fermée (horaires ou restaurant fermé) ou hors service.
+function ZoneStatus({ zone }: { zone: Zone }) {
+  const t = useT();
+  if (!zone.availability) return null;
+  const until = zone.openUntil ? new Date(zone.openUntil).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lome" }) : null;
+  const label =
+    zone.openMode === "CLOSED"
+      ? t("Hors service")
+      : zone.openMode === "OPEN"
+        ? t("Ouverte à part")
+        : zone.availability.open
+          ? t("Ouverte")
+          : t("Fermée");
+  const tone = zone.availability.open ? "bg-emerald-100 text-emerald-800" : zone.openMode === "CLOSED" ? "bg-red-100 text-red-800" : "bg-stone-200 text-stone-700";
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`} title={zone.availability.reason ?? undefined}>
+      {label}
+      {until ? ` · ${t("jusqu'à {time}", { time: until })}` : ""}
+    </span>
+  );
+}
+
+// Réglages de service et d'ouverture d'une zone, et ses services (ajout, renommage, ordre, suppression).
+function ZoneSettings({ zone, staff, call }: { zone: Zone; staff: StaffMember[]; call: (path: string, method: string, body?: unknown) => Promise<boolean> }) {
+  const t = useT();
+  const [mode, setMode] = useState<OpenMode>(zone.openMode ?? "FOLLOW");
+  const [openFor, setOpenFor] = useState<"30m" | "1h" | "tomorrow" | "indefinite">("indefinite");
+  const [hours, setHours] = useState<OpeningSlot[]>(zone.openingHours ?? []);
+  const [ownHours, setOwnHours] = useState((zone.openingHours ?? []).length > 0);
+  const [name, setName] = useState("");
+  const [icon, setIcon] = useState("");
+  const [hint, setHint] = useState("");
+  const services = zone.services ?? [];
+  const patch = (body: Record<string, unknown>) => call("", "PATCH", body);
+  const move = (i: number, d: number) => {
+    const ids = services.map((s) => s.id);
+    const j = i + d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    void call("/services/order", "PUT", { ids });
+  };
+  const seg = (on: boolean) => `px-3 py-1.5 text-sm ${on ? "bg-emerald-600 font-semibold text-white" : "bg-surface text-stone-700 hover:bg-stone-50"}`;
+
+  return (
+    <div className="mt-3 space-y-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+      <div className="grid gap-4 md:grid-cols-3">
+        <div>
+          <p className="text-xs font-bold uppercase text-stone-500">{t("Ce qui est mis en avant")}</p>
+          <div className="mt-1 inline-flex overflow-hidden rounded-lg border border-stone-300" role="group" aria-label={t("Ce qui est mis en avant")}>
+            <button type="button" aria-pressed={zone.focus !== "SERVICE"} onClick={() => patch({ focus: "MENU" })} className={seg(zone.focus !== "SERVICE")}>
+              {t("La carte")}
+            </button>
+            <button type="button" aria-pressed={zone.focus === "SERVICE"} onClick={() => patch({ focus: "SERVICE" })} className={seg(zone.focus === "SERVICE")}>
+              {t("Le service")}
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-stone-500">{t("La carte reste visible : le client peut toujours commander.")}</p>
+        </div>
+        <div>
+          <p className="text-xs font-bold uppercase text-stone-500">{t("Taille du bouton « Appeler »")}</p>
+          <div className="mt-1 inline-flex overflow-hidden rounded-lg border border-stone-300" role="group" aria-label={t("Taille du bouton « Appeler »")}>
+            {(
+              [
+                ["SMALL", t("Petit")],
+                ["MEDIUM", t("Moyen")],
+                ["LARGE", t("Grand")],
+              ] as const
+            ).map(([size, label]) => (
+              <button key={size} type="button" aria-pressed={(zone.bellSize ?? "SMALL") === size} onClick={() => patch({ bellSize: size })} className={seg((zone.bellSize ?? "SMALL") === size)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="block text-sm">
+          <span className="text-xs font-bold uppercase text-stone-500">{t("Serveur de la zone")}</span>
+          <select value={zone.waiterId ?? ""} onChange={(e) => patch({ waiterId: e.target.value || null })} className={`${input} mt-1`}>
+            <option value="">{t("Toute l'équipe")}</option>
+            {staff.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs text-stone-500">
+            {staff.some((m) => m.role === "WAITER") ? t("Sans serveur : toute l'équipe est prévenue.") : t("Ajoutez vos serveurs dans Équipe (rôle Serveur / Serveuse).")}
+          </span>
+        </label>
+      </div>
+
+      <div className="rounded-lg border border-stone-200 bg-surface p-3">
+        <p className="text-xs font-bold uppercase text-stone-500">{t("Ouverture de la zone")}</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <select value={mode} onChange={(e) => setMode(e.target.value as OpenMode)} aria-label={t("Ouverture de la zone")} className={`${input} w-auto`}>
+            <option value="FOLLOW">{t("Suit le restaurant")}</option>
+            <option value="CLOSED">{t("Hors service")}</option>
+            <option value="OPEN">{t("Ouverte même si le restaurant est fermé")}</option>
+          </select>
+          {mode !== "FOLLOW" && (
+            <select value={openFor} onChange={(e) => setOpenFor(e.target.value as typeof openFor)} aria-label={t("Pendant")} className={`${input} w-auto`}>
+              <option value="30m">{t("30 minutes")}</option>
+              <option value="1h">{t("1 heure")}</option>
+              <option value="tomorrow">{t("Jusqu'à demain matin")}</option>
+              <option value="indefinite">{t("Jusqu'à nouvel ordre")}</option>
+            </select>
+          )}
+          <button type="button" onClick={() => patch({ openMode: mode, openFor })} className={button}>
+            {t("Appliquer")}
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-stone-500">{t("Zone fermée : ni commande ni appel depuis ses tables. Après la durée choisie, la zone suit de nouveau le restaurant.")}</p>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={ownHours}
+            onChange={(e) => {
+              setOwnHours(e.target.checked);
+              if (!e.target.checked) {
+                setHours([]);
+                void patch({ openingHours: [] });
+              }
+            }}
+            className="h-4 w-4"
+          />
+          {t("Horaires propres à la zone (ex. bar ouvert plus tard)")}
+        </label>
+        {ownHours && (
+          <div className="mt-2 space-y-2">
+            <OpeningHoursEditor hours={hours} onChange={setHours} />
+            <button type="button" onClick={() => patch({ openingHours: hours })} className={buttonGhost}>
+              {t("Enregistrer les horaires de la zone")}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-lg border border-stone-200 bg-surface p-3">
+        <p className="text-xs font-bold uppercase text-stone-500">{t("Services de la zone")}</p>
+        <p className="mt-1 text-xs text-stone-500">{t("Toujours proposés en plus : appeler le serveur, l'addition, autre demande.")}</p>
+        {services.length > 0 && (
+          <ul className="mt-2 divide-y divide-stone-100">
+            {services.map((sv, i) => (
+              <li key={sv.id} className="flex items-center gap-2 py-1.5 text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-sun-soft">{sv.icon || "🛎️"}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold">{sv.name}</span>
+                  {sv.hint && <span className="text-stone-500"> · {sv.hint}</span>}
+                </span>
+                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className={`${buttonGhost} px-2 py-1`} aria-label={t("Monter {name}", { name: sv.name })}>
+                  ↑
+                </button>
+                <button type="button" onClick={() => move(i, 1)} disabled={i === services.length - 1} className={`${buttonGhost} px-2 py-1`} aria-label={t("Descendre {name}", { name: sv.name })}>
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = window.prompt(t("Nouveau nom du service"), sv.name)?.trim();
+                    if (next && next !== sv.name) await call(`/services/${sv.id}`, "PATCH", { name: next });
+                  }}
+                  className={`${buttonGhost} px-2 py-1`}
+                  aria-label={t("Renommer {name}", { name: sv.name })}
+                >
+                  <Icon name="edit" className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => (await askConfirm(t("Retirer le service {name} ?", { name: sv.name }), t("Retirer"), { destructive: true })) && call(`/services/${sv.id}`, "DELETE")}
+                  className={`${buttonGhost} px-2 py-1 text-red-700`}
+                  aria-label={t("Retirer {name}", { name: sv.name })}
+                >
+                  <Icon name="trash" className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            call("/services", "POST", { name, icon, hint }).then((ok) => {
+              if (!ok) return;
+              setName("");
+              setIcon("");
+              setHint("");
+            });
+          }}
+          className="mt-2 flex flex-wrap items-end gap-2"
+        >
+          <label className="text-sm">
+            {t("Icône")}
+            <input value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={4} placeholder="🧊" className={`${input} mt-1 w-16 text-center`} />
+          </label>
+          <label className="text-sm">
+            {t("Service")}
+            <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Glaçons")} className={`${input} mt-1 w-40`} />
+          </label>
+          <label className="text-sm">
+            {t("Petite phrase (facultatif)")}
+            <input maxLength={60} value={hint} onChange={(e) => setHint(e.target.value)} placeholder={t("Un seau de glaçons")} className={`${input} mt-1 w-56`} />
+          </label>
+          <button className={button}>{t("Ajouter un service")}</button>
+        </form>
+      </div>
+    </div>
   );
 }

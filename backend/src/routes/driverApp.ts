@@ -48,6 +48,7 @@ import { feeSummary } from "../driverFee.js";
 import type { PaymentProvider } from "../payments/provider.js";
 import { driverWalletAccess, proWalletRouter } from "./walletPro.js";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
+import { versionHandler } from "../appVersion.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -614,6 +615,15 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     }
     res.status(204).end();
   });
+
+  // Version de l'appli Android à l'ouverture (écrans de mise à jour validés le 28/12).
+  router.post(
+    "/app-version",
+    versionHandler(prisma, "DRIVER", async (res) => {
+      const d = await prisma.driver.findUnique({ where: { id: res.locals.driverId as string }, select: { id: true, name: true, phone: true } });
+      return d ? { id: d.id, name: d.name, phone: d.phone } : null;
+    }),
+  );
 
   // « Me prévenir » des outils pas encore ouverts (page Plus du livreur, écran validé le 25/12).
   router.get("/interests", async (_req, res) => {

@@ -3287,3 +3287,30 @@ model ToolInterest {
   @@unique([partnerType, partnerId, tool])
   @@index([tool])
 }
+
+// Appli Android installée (une ligne par appli et par téléphone) : version dite à chaque ouverture
+// (src/appVersion.ts, écrans validés le 28 décembre 2026). Sert à la page Versions des applis de l'admin.
+model AppInstall {
+  id          String   @id @default(cuid())
+  app         String // CLIENT, DRIVER, RESTAURANT, MERCHANT ou ADMIN
+  deviceId    String // tiré au hasard et gardé dans l'appli
+  personId    String // client, livreur, restaurant, marchand ou membre de l'équipe connecté
+  personName  String
+  phone       String?
+  version     String // 2.1.0
+  build       Int // 20100
+  platform    String // android ou ios
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@unique([app, deviceId])
+  @@index([app, lastSeenAt])
+}
+
+// Message de mise à jour choisi par l'équipe pour chaque appli : IMPORTANT (fenêtre à chaque ouverture),
+// DISCRET (bandeau qu'on peut fermer) ou AUCUN. Sans ligne : valeur par défaut de src/appVersion.ts.
+model AppUpdateLevel {
+  app       String   @id
+  level     String
+  updatedAt DateTime @default(now()) @updatedAt
+}

@@ -2,6 +2,17 @@
 
 ## 2.0.0 (en cours)
 
+### Prévenir des nouvelles versions des applis Android (écrans validés par Rachade le 28 décembre 2026)
+
+- Les applis ouvrent le site en ligne : le message marche tout de suite, aussi chez ceux qui ont une ancienne version (1.0.0 et plus), sans nouvel APK.
+- Client : petit bandeau « Nouvelle version de l'appli » ; fermé, il revient 3 jours plus tard.
+- Livreur, restaurant, marchand et admin : fenêtre « Mise à jour importante » à l'ouverture ; « Plus tard » la cache jusqu'à la prochaine ouverture.
+- « Mettre à jour » montre les étapes. Version 2.x : télécharger puis installer par-dessus, on reste connecté. Version 1.x (autre signature) : télécharger, désinstaller l'ancienne, installer, se reconnecter.
+- Le fichier se télécharge depuis la release GitHub (le navigateur du téléphone s'ouvre ; la vue de l'appli ne sait pas télécharger).
+- Admin, Réglages > « Versions des applis » : nombre de téléphones à jour et en retard par appli, liste des personnes pas à jour avec « Prévenir sur WhatsApp », et message par appli (Important, Discret, Aucun ; directeur seul).
+- Dernière version dans `frontend/src/lib/appRelease.ts` (`LATEST_APK`), à changer à chaque nouvelle release ; la page Découvrir la reprend.
+- Base de données : tables `AppInstall` et `AppUpdateLevel` (migration 0138, ajout seul).
+
 ### Appel entrant qui sonne, appli ou site fermés (demande de Rachade du 28 décembre 2026)
 
 - Client, livreur, restaurant, admin et marchand : un appel dans l'appli sonne même quand l'appli ou le site est fermé.

@@ -32,6 +32,7 @@ import type { Notifier } from "../notify.js";
 import type { FileStore } from "../storage.js";
 import { requireAccess, sameMailbox, type AdminAccess } from "../access.js";
 import { pushRoutes } from "./partnerAccount.js";
+import { levelInput, setUpdateLevel, versionHandler, versionReport } from "../appVersion.js";
 import { configProblems } from "../config.js";
 import { getSettings } from "../util.js";
 import { MASTER, seesMoney, staffMay, type Staff } from "../team.js";
@@ -171,6 +172,20 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(adminScreensRouter(prisma, { frontendOrigin: config.frontendOrigin, online: config.online }));
   // Chaque membre a ses propres abonnements (sujet = son id) : les pop-ups suivent son rôle et ses réglages.
   pushRoutes(router, prisma, config.notifier, "admin", (res) => (res.locals.staff as Staff).id ?? "admin", "/admin", config.adminSecret);
+  // Versions des applis (écrans validés le 28 décembre 2026) : chaque membre dit la version de son appli admin ; la page
+  // Versions des applis liste qui a encore une ancienne version et règle le message (directeur seul, voir team.ts).
+  router.post("/app-version", versionHandler(prisma, "ADMIN", async (res) => {
+    const staff = res.locals.staff as Staff;
+    return { id: staff.id ?? "admin", name: staff.name, phone: null };
+  }));
+  router.get("/settings/app-versions", async (_req, res) => {
+    res.json(await versionReport(prisma));
+  });
+  router.put("/settings/app-versions", async (req, res) => {
+    const parsed = levelInput.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Choix invalide" });
+    res.json({ levels: await setUpdateLevel(prisma, parsed.data.app, parsed.data.level) });
+  });
   // Appels directs dans l'appli (src/directCall.ts) : l'équipe appelle livreurs, restaurants, boutiques et marchands,
   // et répond à « Appeler Zedeka ». Le compte du directeur (sans id) répond sous « admin ».
   mountDirectCallRoutes(router, prisma, config.notifier, config.calls ?? {}, (res) => ({ party: { kind: "TEAM" }, user: (res.locals.staff as Staff).id ?? "admin" }));

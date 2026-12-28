@@ -1,5 +1,7 @@
 "use client";
 
+import AppUpdate from "@/components/AppUpdate";
+import type { UpdateLevel, VersionReport } from "@/lib/appVersion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -16,6 +18,9 @@ import OngoingPill from "./OngoingPill";
 import { ServiceTrio, TRIO_MODULES } from "./ServiceCards";
 import { LogoMark } from "@/components/Logo";
 import { NEWS_HREF, NewsBubble, useNewsNudge } from "./NewsNudge";
+
+// Version de l'appli Android (écrans de mise à jour validés le 28/12) : notée pour le client connecté.
+const reportVersion = (body: VersionReport) => customerFetch<{ level: UpdateLevel }>("/app-version", { method: "POST", body });
 
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/app", label: "Accueil", icon: "home" },
@@ -67,6 +72,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <main id="contenu">{children}</main>
       {/* Appel dans l'appli du livreur ou du conducteur Zed, où que soit le client dans l'appli. */}
       <IncomingCallBanner read={session ? readCustomerIncoming : null} />
+      <AppUpdate report={session ? reportVersion : null} />
       {count > 0 && cart && pathname.startsWith("/app") && !pathname.startsWith("/app/connexion") && !pathname.startsWith("/app/zed") && !pathname.startsWith("/app/services") && !pathname.startsWith("/app/nouveautes") && (
         <Link
           href={`/r/${cart.slug}`}

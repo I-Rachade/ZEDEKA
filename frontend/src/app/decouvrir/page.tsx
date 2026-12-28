@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import { LATEST_APK } from "@/lib/appRelease";
 import { CopierNumero, Tarifs } from "./Interactif";
 import s from "./decouvrir.module.css";
 
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 
 const NUMERO = "+228 78 27 87 44";
 const WA = "https://wa.me/22878278744";
-const VERSION = "version 2.1.0 du 28 déc. 2026";
+const VERSION = `version ${LATEST_APK.version} du ${LATEST_APK.date}`;
 
 const icones = {
   client: (

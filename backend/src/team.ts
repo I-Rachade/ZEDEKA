@@ -23,6 +23,7 @@ const DISPATCHER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["POST", /^\/fleet\/[^/]+\/(assign|release)$/],
   ["ANY", /^\/push(\/|$)/],
   ["ANY", /^\/notifications(\/|$)/],
+  ["ANY", /^\/app-version$/],
   // Appels dans l'appli (src/directCall.ts) : livreurs, restaurants, boutiques, marchands, et journal des appels.
   ["ANY", /^\/calls(\/|$)/],
 ];
@@ -79,6 +80,8 @@ const COMMON_ROUTES: [method: "GET" | "ANY", path: RegExp][] = [
   ["GET", /^\/(me|nav)$/],
   ["ANY", /^\/push(\/|$)/],
   ["ANY", /^\/notifications(\/|$)/],
+  // Version de l'appli Android, dite à chaque ouverture (écrans de mise à jour du 28 décembre 2026).
+  ["ANY", /^\/app-version$/],
 ];
 const common = (method: string, path: string) => COMMON_ROUTES.some(([m, re]) => (m === "ANY" || m === method) && re.test(path));
 

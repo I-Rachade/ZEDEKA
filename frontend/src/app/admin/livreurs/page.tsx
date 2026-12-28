@@ -6,7 +6,7 @@ import { fcfa } from "@/lib/api";
 import { button, buttonGhost, Card, ErrorNote, input, Loading, PageHeader } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
 import { useT } from "@/lib/i18n/client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/panel/icons";
 import { ConfirmDelete } from "../ConfirmDelete";
@@ -54,6 +54,20 @@ function signupDocuments(d: Driver): string[] {
   } catch {
     return [];
   }
+}
+
+// Grand écran (1280 px et plus) : la fiche s'affiche à droite du tableau.
+const WIDE = "(min-width: 1280px)";
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(WIDE);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
 }
 
 export default function DriversPage() {
@@ -108,6 +122,169 @@ export default function DriversPage() {
       (!needle || d.name.toLowerCase().includes(needle) || d.phone.replace(/\s/g, "").includes(needle.replace(/\s/g, ""))),
   );
   const payroll = staff.reduce((s, d) => s + (d.monthlySalary ?? 0), 0);
+  const [menu, setMenu] = useState<string | null>(null);
+  const wide = useWide();
+  const openDriver = wide ? shown.find((d) => d.id === open) : undefined;
+
+  // Fiche d'un livreur : sous sa ligne sur téléphone, à droite du tableau sur grand écran (écran validé le 25/12).
+  const detail = (d: Driver) => (
+    <section aria-label={t("Fiche de {name}", { name: d.name })} className="space-y-2 px-2 pb-3 pt-1">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className={`min-w-48 flex-1 ${d.active ? "" : "opacity-50"}`}>
+        <p className="font-medium">
+          <span className={`mr-1 inline-block h-2 w-2 rounded-full ${d.online ? "bg-emerald-500" : "bg-stone-300"}`} />
+          {d.name}
+          <span
+            className={`ml-2 rounded-full px-2 py-1 text-xs font-medium ${d.employment === "STAFF" ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-600"}`}
+          >
+            {t(EMPLOYMENT_LABEL[d.employment])}
+          </span>
+        </p>
+        <p className="text-sm text-stone-500">
+          <a href={`tel:${d.phone.replace(/ /g, "")}`}>{d.phone}</a> · {t("{n} course(s) aujourd'hui", { n: d.ordersToday ?? 0 })}
+          {d.hasPin === false && ` · ${t("sans code PIN")}`}
+          {d.rating ? ` · ★ ${d.rating.toFixed(1)} (${d.ratingCount})` : ""}
+          {director && d.employment === "STAFF" && ` · ${d.monthlySalary ? t("{amount} par mois", { amount: fcfa(d.monthlySalary) }) : t("salaire à saisir")}`}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        <button onClick={() => patch(d.id, { online: !d.online })} className={buttonGhost} disabled={!d.active}>
+          {d.online ? t("Hors ligne") : t("En ligne")}
+        </button>
+        {/* Désactiver et Supprimer rangés dans « … » pour éviter les erreurs (écran validé le 25/12). */}
+        <div className="relative">
+          <button type="button" onClick={() => setMenu(menu === d.id ? null : d.id)} aria-expanded={menu === d.id} aria-label={t("Plus d'actions")} className={`${buttonGhost} px-3!`}>
+            ⋯
+          </button>
+          {menu === d.id && (
+            <div className="absolute right-0 z-20 mt-1 grid min-w-40 rounded-lg border border-stone-200 bg-surface p-1 shadow-lg">
+              <button type="button" onClick={() => (setMenu(null), patch(d.id, { active: !d.active, online: false }))} className="rounded-md px-3 py-2 text-left text-sm hover:bg-stone-100">
+                {d.active ? t("Désactiver") : t("Activer")}
+              </button>
+              {manages && (
+                <button type="button" onClick={() => (setMenu(null), setRemoving(d))} className="rounded-md px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50">
+                  {t("Supprimer")}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+    <div className="flex flex-wrap gap-2 text-sm">
+      {manages && (
+        <>
+          <select
+            aria-label={t("Statut de {name}", { name: d.name })}
+            value={d.employment}
+            onChange={(e) => patch(d.id, { employment: e.target.value as Employment })}
+            className={`${input} w-auto!`}
+          >
+            {Object.entries(EMPLOYMENT_LABEL).map(([v, label]) => (
+              <option key={v} value={v}>
+                {t(label)}
+              </option>
+            ))}
+          </select>
+          <input
+            key={d.email ?? "sans-email"}
+            aria-label={t("E-mail de {name}", { name: d.name })}
+            type="email"
+            defaultValue={d.email ?? ""}
+            placeholder={t("E-mail (connexion)")}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v !== (d.email ?? "")) patch(d.id, { email: v || null });
+            }}
+            className={`${input} w-56!`}
+          />
+          {director && d.employment === "STAFF" && (
+            <label className="flex items-center gap-1">
+              <input
+                key={d.monthlySalary ?? "vide"}
+                aria-label={t("Salaire mensuel de {name}", { name: d.name })}
+                type="number"
+                min={0}
+                step={500}
+                defaultValue={d.monthlySalary ?? ""}
+                placeholder={t("Salaire mensuel")}
+                onBlur={(e) => {
+                  const v = e.target.value === "" ? null : Number(e.target.value);
+                  if (v !== d.monthlySalary) patch(d.id, { monthlySalary: v });
+                }}
+                className={`${input} w-36!`}
+              />
+              {t("FCFA / mois")}
+            </label>
+          )}
+        </>
+      )}
+      <select
+        aria-label={t("Véhicule de {name}", { name: d.name })}
+        value={d.vehicle}
+        onChange={(e) => patch(d.id, { vehicle: e.target.value as Vehicle })}
+        className={`${input} w-auto!`}
+      >
+        {Object.entries(VEHICLE_LABEL).map(([v, label]) => (
+          <option key={v} value={v}>
+            {t(label)}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={t("Zone de {name}", { name: d.name })}
+        value={d.zoneId ?? ""}
+        onChange={(e) => patch(d.id, { zoneId: e.target.value || null })}
+        className={`${input} w-auto!`}
+      >
+        <option value="">{t("Toutes zones")}</option>
+        {zones.data?.map((z) => (
+          <option key={z.id} value={z.id}>
+            {z.name}
+          </option>
+        ))}
+      </select>
+      {d.employment === "STAFF" ? (
+        <select
+          aria-label={t("Rayon de livraison de {name}", { name: d.name })}
+          title={t("Rayon de livraison autour de sa position : on ne lui propose que les courses dont le retrait et le client sont dans ce rayon.")}
+          value={d.deliveryRadiusKm ?? ""}
+          onChange={(e) => patch(d.id, { deliveryRadiusKm: e.target.value ? Number(e.target.value) : null })}
+          className={`${input} w-auto!`}
+        >
+          <option value="">{t("Rayon : sans limite")}</option>
+          {RADIUS_KM.map((km) => (
+            <option key={km} value={km}>
+              {t("Rayon : {km} km", { km })}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className="self-center text-xs text-stone-500" title={t("Un livreur indépendant choisit son rayon dans son application.")}>
+          {d.deliveryRadiusKm == null ? t("Rayon : sans limite (choisi par le livreur)") : t("Rayon : {km} km (choisi par le livreur)", { km: d.deliveryRadiusKm })}
+        </span>
+      )}
+      <button
+        onClick={() => {
+          const pin = window.prompt(t("Nouveau code PIN de {name} (4 chiffres). Donnez-le-lui par téléphone ; il pourra le changer dans son profil.", { name: d.name }));
+          if (pin) patch(d.id, { pin: pin.trim() });
+        }}
+        className={buttonGhost}
+      >
+        {d.hasPin === false ? t("Donner un code PIN") : t("Nouveau code PIN")}
+      </button>
+      {manages && d.employment === "FREELANCE" && (
+        <Link href={`/admin/leasing?livreur=${d.id}`} className={buttonGhost}>
+          {t("Moto en leasing")}
+        </Link>
+      )}
+    </div>
+    <ServiceCodes driver={d} editable={manages} onChange={(codes) => setServices(d, codes)} />
+    <DriverDocs driver={d} showPhotos={manages} onSaved={reload} />
+    {manages && d.employment === "FREELANCE" && <DriverBag driverId={d.id} />}
+    {manages && d.employment === "FREELANCE" && <DriverFee driverId={d.id} />}
+    </section>
+  );
 
   return (
     <div className="space-y-4">
@@ -182,6 +359,7 @@ export default function DriversPage() {
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Nom ou téléphone")} aria-label={t("Chercher un livreur")} className={`${input} ml-auto w-56!`} />
               </div>
             )}
+            <div className={openDriver ? "grid grid-cols-[minmax(0,1fr)_400px] items-start gap-4" : ""}>
             <ul className="divide-y divide-stone-100">
               {shown.map((d) => {
                 const miss = missingDocs(d);
@@ -209,158 +387,13 @@ export default function DriversPage() {
                     </span>
                     <Icon name="chevron" className={`h-4 w-4 text-stone-400 transition ${isOpen ? "rotate-90" : ""}`} />
                   </button>
-                  {isOpen && (
-                  <div className="space-y-2 px-2 pb-3 pt-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className={`min-w-48 flex-1 ${d.active ? "" : "opacity-50"}`}>
-                      <p className="font-medium">
-                        <span className={`mr-1 inline-block h-2 w-2 rounded-full ${d.online ? "bg-emerald-500" : "bg-stone-300"}`} />
-                        {d.name}
-                        <span
-                          className={`ml-2 rounded-full px-2 py-1 text-xs font-medium ${d.employment === "STAFF" ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-600"}`}
-                        >
-                          {t(EMPLOYMENT_LABEL[d.employment])}
-                        </span>
-                      </p>
-                      <p className="text-sm text-stone-500">
-                        <a href={`tel:${d.phone.replace(/ /g, "")}`}>{d.phone}</a> · {t("{n} course(s) aujourd'hui", { n: d.ordersToday ?? 0 })}
-                        {d.hasPin === false && ` · ${t("sans code PIN")}`}
-                        {d.rating ? ` · ★ ${d.rating.toFixed(1)} (${d.ratingCount})` : ""}
-                        {director && d.employment === "STAFF" && ` · ${d.monthlySalary ? t("{amount} par mois", { amount: fcfa(d.monthlySalary) }) : t("salaire à saisir")}`}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      <button onClick={() => patch(d.id, { online: !d.online })} className={buttonGhost} disabled={!d.active}>
-                        {d.online ? t("Hors ligne") : t("En ligne")}
-                      </button>
-                      <button onClick={() => patch(d.id, { active: !d.active, online: false })} className={buttonGhost}>
-                        {d.active ? t("Désactiver") : t("Activer")}
-                      </button>
-                      {manages && (
-                        <button onClick={() => setRemoving(d)} className={`${buttonGhost} text-red-700! hover:bg-red-50!`}>
-                          {t("Supprimer")}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 text-sm">
-                    {manages && (
-                      <>
-                        <select
-                          aria-label={t("Statut de {name}", { name: d.name })}
-                          value={d.employment}
-                          onChange={(e) => patch(d.id, { employment: e.target.value as Employment })}
-                          className={`${input} w-auto!`}
-                        >
-                          {Object.entries(EMPLOYMENT_LABEL).map(([v, label]) => (
-                            <option key={v} value={v}>
-                              {t(label)}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          key={d.email ?? "sans-email"}
-                          aria-label={t("E-mail de {name}", { name: d.name })}
-                          type="email"
-                          defaultValue={d.email ?? ""}
-                          placeholder={t("E-mail (connexion)")}
-                          onBlur={(e) => {
-                            const v = e.target.value.trim();
-                            if (v !== (d.email ?? "")) patch(d.id, { email: v || null });
-                          }}
-                          className={`${input} w-56!`}
-                        />
-                        {director && d.employment === "STAFF" && (
-                          <label className="flex items-center gap-1">
-                            <input
-                              key={d.monthlySalary ?? "vide"}
-                              aria-label={t("Salaire mensuel de {name}", { name: d.name })}
-                              type="number"
-                              min={0}
-                              step={500}
-                              defaultValue={d.monthlySalary ?? ""}
-                              placeholder={t("Salaire mensuel")}
-                              onBlur={(e) => {
-                                const v = e.target.value === "" ? null : Number(e.target.value);
-                                if (v !== d.monthlySalary) patch(d.id, { monthlySalary: v });
-                              }}
-                              className={`${input} w-36!`}
-                            />
-                            {t("FCFA / mois")}
-                          </label>
-                        )}
-                      </>
-                    )}
-                    <select
-                      aria-label={t("Véhicule de {name}", { name: d.name })}
-                      value={d.vehicle}
-                      onChange={(e) => patch(d.id, { vehicle: e.target.value as Vehicle })}
-                      className={`${input} w-auto!`}
-                    >
-                      {Object.entries(VEHICLE_LABEL).map(([v, label]) => (
-                        <option key={v} value={v}>
-                          {t(label)}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label={t("Zone de {name}", { name: d.name })}
-                      value={d.zoneId ?? ""}
-                      onChange={(e) => patch(d.id, { zoneId: e.target.value || null })}
-                      className={`${input} w-auto!`}
-                    >
-                      <option value="">{t("Toutes zones")}</option>
-                      {zones.data?.map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {z.name}
-                        </option>
-                      ))}
-                    </select>
-                    {d.employment === "STAFF" ? (
-                      <select
-                        aria-label={t("Rayon de livraison de {name}", { name: d.name })}
-                        title={t("Rayon de livraison autour de sa position : on ne lui propose que les courses dont le retrait et le client sont dans ce rayon.")}
-                        value={d.deliveryRadiusKm ?? ""}
-                        onChange={(e) => patch(d.id, { deliveryRadiusKm: e.target.value ? Number(e.target.value) : null })}
-                        className={`${input} w-auto!`}
-                      >
-                        <option value="">{t("Rayon : sans limite")}</option>
-                        {RADIUS_KM.map((km) => (
-                          <option key={km} value={km}>
-                            {t("Rayon : {km} km", { km })}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="self-center text-xs text-stone-500" title={t("Un livreur indépendant choisit son rayon dans son application.")}>
-                        {d.deliveryRadiusKm == null ? t("Rayon : sans limite (choisi par le livreur)") : t("Rayon : {km} km (choisi par le livreur)", { km: d.deliveryRadiusKm })}
-                      </span>
-                    )}
-                    <button
-                      onClick={() => {
-                        const pin = window.prompt(t("Nouveau code PIN de {name} (4 chiffres). Donnez-le-lui par téléphone ; il pourra le changer dans son profil.", { name: d.name }));
-                        if (pin) patch(d.id, { pin: pin.trim() });
-                      }}
-                      className={buttonGhost}
-                    >
-                      {d.hasPin === false ? t("Donner un code PIN") : t("Nouveau code PIN")}
-                    </button>
-                    {manages && d.employment === "FREELANCE" && (
-                      <Link href={`/admin/leasing?livreur=${d.id}`} className={buttonGhost}>
-                        {t("Moto en leasing")}
-                      </Link>
-                    )}
-                  </div>
-                  <ServiceCodes driver={d} editable={manages} onChange={(codes) => setServices(d, codes)} />
-                  <DriverDocs driver={d} showPhotos={manages} onSaved={reload} />
-                  {manages && d.employment === "FREELANCE" && <DriverBag driverId={d.id} />}
-                  {manages && d.employment === "FREELANCE" && <DriverFee driverId={d.id} />}
-                  </div>
-                  )}
+                  {isOpen && !wide && detail(d)}
                 </li>
                 );
               })}
             </ul>
+            {openDriver && <aside className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl border border-stone-200 p-2">{detail(openDriver)}</aside>}
+            </div>
             {manages && (
               <form
                 onSubmit={async (e) => {

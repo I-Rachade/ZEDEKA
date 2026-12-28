@@ -279,6 +279,11 @@ const en: Record<string, string> = {
   "points": "points",
   "amis invités": "friends invited",
   "Téléphone et PIN": "Phone and PIN",
+  "« {name} » est sur la carte.": "“{name}” is on the menu.",
+  "Date et heure": "Date and time",
+  "Fiche de {name}": "{name}'s profile",
+  "Plus d'actions": "More actions",
+  "Touchez une commande en rouge pour l'affecter au livreur libre le plus proche.": "Tap an order in red to assign it to the nearest free driver.",
 };
 
 export default en;

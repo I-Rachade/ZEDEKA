@@ -93,12 +93,14 @@ export default function DispatchMap({
   ongoing,
   drivers,
   onAssign,
+  compact,
 }: {
   map: DispatchMapData;
   unassigned: AdminOrder[];
   ongoing: AdminOrder[];
   drivers: Driver[];
   onAssign: (orderId: string, driverId: string) => void;
+  compact?: boolean; // tableau de bord : carte plus basse, sans les compteurs (déjà dans les chiffres du jour)
 }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
@@ -223,10 +225,10 @@ export default function DispatchMap({
     : 0;
 
   return (
-    <div className="relative h-[620px] overflow-hidden rounded-lg border border-stone-200 bg-stone-200">
+    <div className={`relative overflow-hidden rounded-lg border border-stone-200 bg-stone-200 ${compact ? "h-[360px]" : "h-[620px]"}`}>
       <div ref={box} className="absolute inset-0 z-0" />
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex flex-wrap items-start justify-between gap-2">
-        <div className="pointer-events-auto flex flex-wrap gap-2">
+        <div className={`pointer-events-auto flex flex-wrap gap-2 ${compact ? "invisible" : ""}`}>
           <Counter value={enRoute} label="en route" />
           <Counter value={data.counts.kitchen} label="en cuisine" />
           <Counter

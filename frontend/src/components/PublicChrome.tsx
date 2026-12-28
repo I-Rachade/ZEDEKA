@@ -8,7 +8,7 @@ import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { LEGAL_LINKS } from "@/lib/legal";
 import TableLock from "@/components/TableLock";
 
-// Client à table (QR code) : ramené sur sa table pendant 4 h, quel que soit le cadre de la page ouverte.
+// Client à table (QR code) : ramené sur sa table jusqu'à l'addition réglée (1 h au plus), quel que soit le cadre de la page ouverte.
 export default function PublicChrome({ children }: { children: React.ReactNode }) {
   return (
     <>

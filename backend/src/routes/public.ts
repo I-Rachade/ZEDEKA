@@ -1,4 +1,5 @@
 import { liveCommission, liveOrderTerms, markLiveOrdered } from "../liveSale.js";
+import { tableBillPaidAt } from "../tableSession.js";
 import { ON_SITE_ONLY } from "../onSiteOnly.js";
 import { popularItemIds } from "../popularItems.js";
 import { issueLiveTicket } from "../live.js";
@@ -878,6 +879,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       ? await prisma.restaurantTable.findUnique({
           where: { token: req.params.token },
           select: {
+            id: true,
+            restaurantId: true,
             number: true,
             waiter: { select: { name: true, active: true } },
             zone: {
@@ -902,6 +905,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
     // Serveur de la table, sinon de sa zone : le client ne voit que son prénom.
     const waiter = [table.waiter, table.zone?.waiter].find((w) => w?.active);
+    // Addition réglée : fin de la session du client à table (components/TableLock.tsx côté site).
+    const billPaidAt = await tableBillPaidAt(prisma, table).catch(() => null);
     res.json({
       number: table.number,
       // Zone de la table (ex. « Rooftop »), affichée sur la carte ; absente sans zone.
@@ -915,6 +920,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       services: table.zone?.services ?? [],
       // Ouverture de la table (zone, sinon restaurant) : fermée, ni commande ni appel.
       availability: zoneAvailability(table.restaurant, table.zone),
+      billPaidAt,
     });
   });
 

@@ -1,4 +1,5 @@
 import { Router, type Response } from "express";
+import { ON_SITE_ONLY } from "../onSiteOnly.js";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { billingError, COMPANY_KINDS, companiesOf, invoiceFor, MONTH, monthOf, spentThisMonth } from "../companies.js";
@@ -321,8 +322,9 @@ export function companyCustomerRoutes(router: Router, prisma: PrismaClient, noti
     const input = parsed.data;
     const customer = await me(res);
     if (!customer) return send(res, 401, "Connexion requise");
-    const restaurant = await prisma.restaurant.findFirst({ where: { slug: input.restaurantSlug, active: true, deletedAt: null }, select: { id: true } });
+    const restaurant = await prisma.restaurant.findFirst({ where: { slug: input.restaurantSlug, active: true, deletedAt: null }, select: { id: true, onlineOrders: true } });
     if (!restaurant) return send(res, 404, "Restaurant introuvable");
+    if (restaurant.onlineOrders === false) return send(res, 403, ON_SITE_ONLY);
     if (input.companyId && !(await companiesOf(prisma, customer.phone)).some((c) => c.id === input.companyId))
       return send(res, 403, "Votre numéro n'est pas inscrit dans ce compte entreprise");
     const open = await prisma.groupOrder.count({ where: { hostCustomerId: customer.id, status: "OPEN" } });

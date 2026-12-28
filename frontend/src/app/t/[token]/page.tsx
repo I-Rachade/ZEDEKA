@@ -23,7 +23,7 @@ export default async function TablePage({ params }: Props) {
   const tb = found.table;
   return (
     <>
-      {/* Le client reste sur sa table pendant 4 h : les autres pages du site le ramènent ici (components/TableLock). */}
+      {/* Le client reste sur sa table jusqu'à l'addition réglée, 1 h au plus depuis sa dernière visite : les autres pages du site le ramènent ici (components/TableLock). */}
       <TableLockStart token={token} />
       <RestaurantView
         restaurant={found.restaurant}

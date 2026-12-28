@@ -25,7 +25,7 @@ export function shopPublicRouter(prisma: PrismaClient) {
     const category = typeof req.query.category === "string" ? req.query.category : null;
     const filter = categoryFilter(category, typeof req.query.group === "string" ? req.query.group : null);
     const commerces = await prisma.restaurant.findMany({
-      where: { active: true, deletedAt: null, kind: "SHOP", ...(filter ? { shopCategory: filter } : {}), menuItems: { some: { available: true } } },
+      where: { active: true, deletedAt: null, onlineOrders: true, kind: "SHOP", ...(filter ? { shopCategory: filter } : {}), menuItems: { some: { available: true } } },
       orderBy: { name: "asc" },
       take: 100,
       select: {

@@ -378,6 +378,8 @@ export type AdminRestaurant = {
   shopCategory?: string | null;
   reviewNewItems?: boolean;
   reelsEnabled?: boolean; // le commerce publie ses vidéos Nouveautés (10 au plus)
+  // false : partenaire « sur place seulement » (pas de commande en ligne ni de livraison).
+  onlineOrders?: boolean;
   // Modules en option : borne, caisse comptoir, réservations, tablette d'avis.
   kioskEnabled?: boolean;
   counterEnabled?: boolean;

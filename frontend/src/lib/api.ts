@@ -52,6 +52,8 @@ export type Restaurant = {
   // Type de commerce : restaurant (par défaut) ou boutique, et bannières en haut de sa page.
   kind?: "RESTAURANT" | "SHOP";
   shopCategory?: string | null;
+  // false : partenaire « sur place seulement » (commande depuis le QR d'une table ou la borne, pas en ligne).
+  onlineOrders?: boolean;
   banners?: { id: string; kind: "IMAGE" | "VIDEO"; url: string; posterUrl: string | null; title: string; menuItemId: string | null }[];
   address: string;
   logoUrl: string | null;
@@ -223,7 +225,7 @@ export type TableInfo = {
 };
 // Sonnerie de table : appel en cours vu par le client (prénom du serveur une fois « J'arrive » touché).
 export type TableCallKind = "WAITER" | "BILL" | "OTHER" | "SERVICE";
-export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; canRingAgainAt: string };
+export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; reminded?: boolean; escalated?: boolean; canRingAgainAt: string };
 export const createTableOrder = (order: NewTableOrder) => apiPost<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
 // Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.
 export type KioskMode = "SUR_PLACE" | "A_EMPORTER";

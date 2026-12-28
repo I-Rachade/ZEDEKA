@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 // Client qui a scanné le QR code d'une table : il reste sur le restaurant, en mode « sur place », jusqu'à ce que
-// l'addition soit réglée, au plus 1 h après le scan (règle du 28 décembre 2026, avant : 4 h). Les autres pages du
-// site client le ramènent sur sa table ; le suivi de sa commande et les pages légales restent ouverts. Un nouveau
-// scan (autre table) remplace la table retenue. Les espaces de l'équipe (restaurant, admin, livreur, marchand) ne
+// l'addition soit réglée, au plus 1 h après le scan ou son dernier retour sur la table (règle du 28 décembre 2026,
+// avant : 4 h). Les autres pages du site client le ramènent sur sa table ; le suivi de sa commande et les pages
+// légales restent ouverts. Un nouveau scan (autre table) remplace la table retenue. Les espaces de l'équipe (restaurant, admin, livreur, marchand) ne
 // sont jamais bloqués. L'addition est réglée quand l'équipe marque « Fait » la demande d'addition ou encaisse les
 // commandes de la table (billPaidAt de GET /api/tables/:token, src/tableSession.ts côté API).
 
@@ -46,15 +46,15 @@ export function tableLockTarget(pathname: string, lock: Lock | null): string | n
   return `/t/${lock.token}`;
 }
 
-// Posé sur la page de la table : ouvre la session au scan. Un retour sur la même table (le client y est ramené) ne la
-// prolonge pas : l'heure compte depuis le scan. Puis surveille l'addition : réglée après le scan, la session finit.
+// Posé sur la page de la table : ouvre la session au scan. Chaque retour sur la même table la prolonge d'une heure
+// (l'heure de début reste celle du scan). Puis surveille l'addition : réglée après le scan, la session finit.
 export function TableLockStart({ token }: { token: string }) {
   useEffect(() => {
     let since = Date.now();
     try {
       const current = readLock();
       if (current?.token === token) since = current.since;
-      else localStorage.setItem(KEY, JSON.stringify({ token, since, until: since + TABLE_LOCK_MS } satisfies Lock));
+      localStorage.setItem(KEY, JSON.stringify({ token, since, until: Date.now() + TABLE_LOCK_MS } satisfies Lock));
     } catch {
       // Navigation privée sans stockage : pas de blocage.
       return;

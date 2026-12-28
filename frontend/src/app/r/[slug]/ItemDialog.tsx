@@ -13,12 +13,14 @@ export default function ItemDialog({
   item,
   open,
   shop = false,
+  closedText,
   onAdd,
   onClose,
 }: {
   item: MenuItem;
   open: boolean;
   shop?: boolean; // commerce de type Boutique : « article », « Boutique fermée »
+  closedText?: string; // texte du bouton quand on ne peut pas commander (sinon « Restaurant fermé »)
   onAdd: (variantId: string | undefined, addonIds: string[], quantity: number, choices: string[], note?: string, units?: number) => void;
   onClose: () => void;
 }) {
@@ -302,7 +304,9 @@ export default function ItemDialog({
           >
             <span className="truncate">
               {!open
-                ? shop
+                ? closedText
+                  ? closedText
+                  : shop
                   ? t("Boutique fermée")
                   : t("Restaurant fermé")
                 : gone

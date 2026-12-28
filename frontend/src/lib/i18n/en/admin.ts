@@ -1231,6 +1231,11 @@ const en: Record<string, string> = {
   "Écran fermé : à appeler": "Screen closed: call them",
   "Écran vu le {time}": "Screen last seen {time}",
   "Écran jamais ouvert": "Screen never opened",
+  "Mode du partenaire": "Partner mode",
+  "Livraison et commande en ligne": "Delivery and online ordering",
+  "Visible dans l'appli client : livraison, à emporter, WhatsApp, plus le sur place.": "Visible in the customer app: delivery, takeaway, WhatsApp, plus on-site.",
+  "Partenaire sur place seulement": "On-site partner only",
+  "Pas dans l'appli client ni de livraison. QR de table, borne, caisse et espace commerce marchent.": "Not in the customer app, no delivery. Table QR codes, kiosk, till and merchant space still work.",
 };
 
 export default en;

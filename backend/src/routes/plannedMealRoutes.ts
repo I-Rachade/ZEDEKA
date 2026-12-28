@@ -74,7 +74,7 @@ export function plannedMealCustomerRoutes(router: Router, prisma: PrismaClient) 
     const active = await prisma.plannedMeal.count({ where: { customerId: res.locals.customerId, status: { in: ["ACTIVE", "PAUSED"] } } });
     if (active >= 10) return void res.status(400).json({ error: "Vous avez déjà 10 repas planifiés : annulez-en un d'abord" });
     const restaurant = await prisma.restaurant.findFirst({
-      where: { slug: input.restaurantSlug, active: true, deletedAt: null },
+      where: { slug: input.restaurantSlug, active: true, deletedAt: null, onlineOrders: true },
       select: { id: true, name: true, zoneId: true, latitude: true, longitude: true, minOrderAmount: true, active: true, temporarilyClosed: true, closedUntil: true, openingHours: true },
     });
     if (!restaurant) return void res.status(404).json({ error: "Restaurant introuvable" });

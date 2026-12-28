@@ -52,6 +52,8 @@ export type Restaurant = {
   // Type de commerce : restaurant (par défaut) ou boutique, et bannières en haut de sa page.
   kind?: "RESTAURANT" | "SHOP";
   shopCategory?: string | null;
+  // false : partenaire « sur place seulement » (commande depuis le QR d'une table ou la borne, pas en ligne).
+  onlineOrders?: boolean;
   banners?: { id: string; kind: "IMAGE" | "VIDEO"; url: string; posterUrl: string | null; title: string; menuItemId: string | null }[];
   address: string;
   logoUrl: string | null;

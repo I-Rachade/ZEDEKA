@@ -109,7 +109,9 @@ function ringer() {
   };
 }
 
-export function useVoiceCall(api: CallApi | null) {
+export function useVoiceCall(api: CallApi | null, opts: { outgoingOnly?: boolean } = {}) {
+  // outgoingOnly : on ne fait qu'appeler d'ici ; un appel entrant est laissé au bandeau global (pas de double sonnerie).
+  const outgoingOnly = !!opts.outgoingOnly;
   const [state, setState] = useState<CallState | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +189,7 @@ export function useVoiceCall(api: CallApi | null) {
     const c = s.call;
     // Appel de l'autre qui sonne : on le montre (sauf si on est déjà dans un appel).
     if (c && !c.mine && c.status === "RINGING" && !callId.current) {
+      if (outgoingOnly) return;
       callId.current = c.id;
       setLastEnd(null);
       setPhase("incoming");
@@ -218,7 +221,7 @@ export function useVoiceCall(api: CallApi | null) {
         finish("FAILED");
       });
     }
-  }, [finish]);
+  }, [finish, outgoingOnly]);
 
   useLiveRefresh(() => void refresh(), { enabled: !!api, every: 4000 });
   // Pendant la sonnerie et l'appel : relecture rapide, même quand le temps réel est ouvert.

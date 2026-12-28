@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 const NUMERO = "+228 78 27 87 44";
 const WA = "https://wa.me/22878278744";
-const VERSION = "version du 12 nov. 2026";
+const VERSION = "version 2.0.0 du 28 déc. 2026";
 
 const icones = {
   client: (
@@ -187,7 +187,7 @@ export default function Decouvrir() {
                   <Link className={s.btnWeb} href={a.web}>
                     Ouvrir sur le web
                   </Link>
-                  <span className={`${s.meta} ${s.tnum}`}>APK · 6 Mo · {VERSION}</span>
+                  <span className={`${s.meta} ${s.tnum}`}>APK · 5 Mo · {VERSION}</span>
                   {a.id === "restaurant" && (
                     <a href={`${WA}?text=PARTENAIRE`} className={s.meta} style={{ textDecoration: "underline", color: "var(--vert)", fontWeight: 600 }}>
                       Pas encore partenaire ? Devenir restaurant partenaire

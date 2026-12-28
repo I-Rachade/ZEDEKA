@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DialogBox } from "@/components/DialogBox";
 import { Icon } from "@/components/panel/icons";
-import { customerFetch, useSession, type Address, type Profile } from "@/lib/customer";
+import { customerFetch, customerZedCallApi, useSession, type Address, type Profile } from "@/lib/customer";
+import { CallOverlay } from "@/components/VoiceCall";
+import { useVoiceCall } from "@/lib/voiceCall";
 import { useHydrated } from "@/lib/device";
 import { tel } from "@/lib/driver";
 import { useI18n } from "@/lib/i18n/client";
@@ -122,6 +124,11 @@ export default function ZedCall() {
     const timer = setInterval(() => load(ride.id), ride.status === "SEARCHING" ? POLL_MS : POLL_MS * 2);
     return () => clearInterval(timer);
   }, [live, ride, load]);
+  // Appel dans l'appli avec le conducteur (par Internet, numéros cachés), dès qu'il a accepté la course.
+  const withDriver = !!ride && (ride.status === "ACCEPTED" || ride.status === "ONBOARD") && !!ride.driver;
+  const rideId = ride?.id;
+  const zedCall = useMemo(() => (withDriver && rideId ? customerZedCallApi(rideId) : null), [withDriver, rideId]);
+  const voice = useVoiceCall(zedCall);
 
   const fresh = !ride || ride.status === "CANCELLED" || ride.status === "NO_DRIVER" || (ride.status === "COMPLETED" && ride.rating !== null);
   const showMap = Boolean(session) && ride !== undefined && fresh;
@@ -379,11 +386,18 @@ export default function ZedCall() {
             ) : (
               <p className="rounded-xl bg-stone-100 p-3 text-sm text-stone-700">{t("Mettez-vous d'accord sur le prix avec le conducteur avant de monter.")}</p>
             )}
-            {ride.driver.phone && (
-              <a href={tel(ride.driver.phone)} className={primary}>
+            {voice.open && voice.supported ? (
+              <button type="button" onClick={() => void voice.call()} disabled={voice.phase !== "idle" && voice.phase !== "ended"} className={`${primary} disabled:opacity-60`}>
                 <Icon name="phone" className="h-5 w-5" /> {t("Appeler le conducteur")}
-              </a>
+              </button>
+            ) : (
+              ride.driver.phone && (
+                <a href={tel(ride.driver.phone)} className={primary}>
+                  <Icon name="phone" className="h-5 w-5" /> {t("Appeler le conducteur")}
+                </a>
+              )
             )}
+            <CallOverlay call={voice} peer={ride.driver.name.split(" ")[0]} fallback={ride.driver.phone ? { href: tel(ride.driver.phone), label: "Appel téléphonique normal" } : null} />
             {ride.status === "ACCEPTED" && (
               <button disabled={busy} onClick={() => act("cancel")} className="w-full py-2 text-sm font-semibold text-red-700">
                 {t("Annuler")}

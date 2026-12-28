@@ -37,7 +37,8 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+          // Micro : appel dans l'appli entre le client et le livreur (lib/voiceCall.ts), sur ce site seulement.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(self)" },
           ...(dev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
         ],
       },

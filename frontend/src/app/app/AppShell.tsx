@@ -9,7 +9,8 @@ import { ZED_COLORS } from "@/lib/zed";
 import { moduleOn, useModuleText, useServices, type ServiceModule } from "@/lib/services";
 import { RECENT_KEY, useStored, type RecentOrder } from "@/lib/device";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { customerFetch, restorePosition, useSession } from "@/lib/customer";
+import { customerFetch, readCustomerIncoming, restorePosition, useSession } from "@/lib/customer";
+import { IncomingCallBanner } from "@/components/VoiceCall";
 import { ticketFrom, useRealtime } from "@/lib/realtime";
 import OngoingPill from "./OngoingPill";
 import { ServiceTrio, TRIO_MODULES } from "./ServiceCards";
@@ -64,6 +65,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto min-h-screen max-w-md overflow-x-clip app-bg pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
       <main id="contenu">{children}</main>
+      {/* Appel dans l'appli du livreur ou du conducteur Zed, où que soit le client dans l'appli. */}
+      <IncomingCallBanner read={session ? readCustomerIncoming : null} />
       {count > 0 && cart && pathname.startsWith("/app") && !pathname.startsWith("/app/connexion") && !pathname.startsWith("/app/zed") && !pathname.startsWith("/app/services") && !pathname.startsWith("/app/nouveautes") && (
         <Link
           href={`/r/${cart.slug}`}

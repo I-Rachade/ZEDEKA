@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { IncomingCallBanner } from "@/components/VoiceCall";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/components/AppRuntime";
 import { Icon, type IconName } from "@/components/panel/icons";
 import { useRinging, useWakeLock } from "@/components/panel/partner";
-import { driverFetch, flushQueue, pendingSteps, useDriverSession, useQueue, type Current } from "@/lib/driver";
+import { driverFetch, flushQueue, pendingSteps, useDriverSession, useQueue, type Current, readDriverIncoming } from "@/lib/driver";
 import { tr } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
@@ -197,6 +198,8 @@ export default function DriverShell({ children }: { children: React.ReactNode })
           </div>
         )}
         <main id="contenu">{children}</main>
+        {/* Appel du client dans l'appli, où que soit le livreur dans l'appli. */}
+        <IncomingCallBanner read={readDriverIncoming} />
         {current?.zed?.offer && !current.offers[0] && <ZedOfferAlarm key={current.zed.offer.id} offer={current.zed.offer} serverTime={current.serverTime} onDone={reload} />}
         {current?.offers[0] && <OfferAlarm key={current.offers[0].id} offer={current.offers[0]} serverTime={current.serverTime} onDone={reload} />}
         <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-surface pb-[env(safe-area-inset-bottom)]">

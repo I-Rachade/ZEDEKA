@@ -1,6 +1,7 @@
 "use client";
 
 import { currentLang, dateLocale, tr } from "@/lib/i18n";
+import { callApiOn, type CallApi, type IncomingCall } from "./voiceCall";
 import { API_URL } from "./api";
 import { readStored, useStored, writeStored } from "./device";
 
@@ -312,6 +313,12 @@ export type DriverChallenge = { id: string; title: string; target: number; rewar
 export function driverFetch<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   return request<T>(path, { ...init, token: getDriverSession()?.token });
 }
+
+// Appel dans l'appli avec le client de la course, ou d'une course Zed (par Internet, sans numéro).
+export const driverCallApi = (orderId: string): CallApi => callApiOn(driverFetch, `/orders/${encodeURIComponent(orderId)}/call`);
+// Appel du client qui sonne en ce moment (bandeau dans toute l'appli livreur).
+export const readDriverIncoming = () => driverFetch<IncomingCall | null>("/calls/incoming");
+export const driverZedCallApi = (rideId: string): CallApi => callApiOn(driverFetch, `/zed/rides/${encodeURIComponent(rideId)}/call`);
 
 // Choisir ou changer le PIN : le serveur coupe les autres sessions et renvoie un nouveau jeton pour cet appareil.
 export async function setDriverPin(pin: FormDataEntryValue | null, currentPin?: FormDataEntryValue) {

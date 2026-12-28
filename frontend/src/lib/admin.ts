@@ -426,6 +426,8 @@ export type AdminOrder = {
   id: string;
   // Messagerie écrite entre le client et le livreur (détail de la commande seulement).
   messages?: { id: string; from: "CUSTOMER" | "DRIVER"; body: string; at: string; readAt: string | null; driverName: string | null }[];
+  // Appels dans l'appli : endReason vide = en cours ; seconds = durée après le décroché.
+  calls?: { id: string; from: "CUSTOMER" | "DRIVER"; at: string; endReason: "HANGUP" | "DECLINED" | "MISSED" | "CANCELLED" | "FAILED" | null; seconds: number | null; driverName: string | null }[];
   code: string;
   restaurantId?: string | null;
   type: "FOOD" | "PARCEL";

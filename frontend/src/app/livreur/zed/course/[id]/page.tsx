@@ -1,10 +1,12 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { card, input, primary, Skeleton, TopBar } from "@/app/app/ui";
-import { driverFetch, mapsUrl, rideStops, tel, type ZedRide } from "@/lib/driver";
+import { driverFetch, driverZedCallApi, mapsUrl, rideStops, tel, type ZedRide } from "@/lib/driver";
+import { CallButton, CallOverlay } from "@/components/VoiceCall";
+import { useVoiceCall } from "@/lib/voiceCall";
 import { useT } from "@/lib/i18n/client";
 import { useDriver } from "../../../DriverShell";
 import SwipeButton from "../../../SwipeButton";
@@ -69,6 +71,9 @@ export default function ZedCourse() {
     const timer = setInterval(load, 10_000);
     return () => clearInterval(timer);
   }, [load]);
+  // Appel dans l'appli avec le client (par Internet, numéros cachés), et appel entrant du client.
+  const callApi = useMemo(() => driverZedCallApi(String(id)), [id]);
+  const voice = useVoiceCall(callApi);
 
   async function step(path: string, body?: unknown, leave = false) {
     setBusy(true);
@@ -149,11 +154,16 @@ export default function ZedCourse() {
                 {ride.accuracy !== null && ride.accuracy >= 5 && ride.status === "ACCEPTED" && ` · ${t("Position à {n} m près", { n: Math.round(ride.accuracy) })}`}
               </p>
             </div>
-            {open && (
-              <a href={tel(ride.customer.phone)} aria-label={t("Appeler")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
-                <Icon name="phone" className="h-5 w-5" />
-              </a>
+            {open && voice.open && voice.supported ? (
+              <CallButton call={voice} label={t("Appeler le client dans l'appli")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-white" />
+            ) : (
+              open && (
+                <a href={tel(ride.customer.phone)} aria-label={t("Appeler")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
+                  <Icon name="phone" className="h-5 w-5" />
+                </a>
+              )
             )}
+            <CallOverlay call={voice} peer={client.split(" ")[0]} fallback={ride.customer.phone ? { href: tel(ride.customer.phone), label: "Appel téléphonique normal" } : null} />
           </div>
           <div className="mt-3 flex gap-1" aria-hidden="true">
             {["Acceptée", "Arrivé", "À bord", "Terminée"].map((l, i) => (

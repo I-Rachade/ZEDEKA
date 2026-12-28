@@ -282,10 +282,11 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", mdmHooksRouter(notifier, config.mdm));
   app.use(
     "/api/admin",
-    adminRouter(prisma, { adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, broadcasts: config.broadcasts ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
+    adminRouter(prisma, { calls: config.calls, adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, broadcasts: config.broadcasts ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
   );
 
   app.use("/api/marchand", merchantAppRouter(prisma, {
+    calls: config.calls,
     payments: config.payments ?? null,
       secret,
       notifier,
@@ -297,7 +298,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
       liveAnalyzer: config.liveAnalyzer ?? null,
     }));
 
-  app.use("/api/restaurant", restaurantPanelRouter(prisma, { secret, notifier, payments: config.payments ?? null, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null, liveReader: config.liveReader ?? null, liveAnalyzer: config.liveAnalyzer ?? null }));
+  app.use("/api/restaurant", restaurantPanelRouter(prisma, { calls: config.calls, secret, notifier, payments: config.payments ?? null, devCodes, files, frontendOrigin: config.frontendOrigin, email: config.emailSender, zedekaWhatsapp: config.zedekaWhatsapp, liveInvite: config.liveInvite ?? null, liveReader: config.liveReader ?? null, liveAnalyzer: config.liveAnalyzer ?? null }));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     // Envoi refusé avant la route (JSON illisible, corps trop gros) : réponse 4xx sans détail, ce n'est pas une panne.

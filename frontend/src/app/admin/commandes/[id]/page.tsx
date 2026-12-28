@@ -264,6 +264,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   <p>{o.restaurant?.name}</p>
                   <p>{o.restaurant?.phone}</p>
                   <ContactButtons
+                    inApp={o.restaurantId ? `restaurant:${o.restaurantId}` : undefined}
                     phone={o.restaurant?.phone}
                     message={t("Bonjour, ici Zedeka, à propos de la commande {code}.", { code: o.code })}
                     request={handlesRequests ? { source: "RESTAURANT", name: o.restaurant?.name, orderId: o.id, restaurantId: o.restaurantId ?? undefined } : undefined}
@@ -377,7 +378,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   </a>
                 </p>
               )}
-              {o.driver && <ContactButtons phone={o.driver.phone} message={t("Bonjour {name}, ici Zedeka, à propos de la course {code}.", { name: o.driver.name, code: o.code })} />}
+              {o.driver && <ContactButtons inApp={`driver:${o.driver.id}`} phone={o.driver.phone} message={t("Bonjour {name}, ici Zedeka, à propos de la course {code}.", { name: o.driver.name, code: o.code })} />}
               {o.cancellationReason && (
                 <p className="mt-2 text-sm text-red-700">
                   {t("Annulée :")} {o.cancellationReason}

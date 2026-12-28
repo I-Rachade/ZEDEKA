@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { useT } from "@/lib/i18n/client";
 import { useLiveRefresh } from "@/lib/live";
-import { ANSWER_KEY, type IncomingCall, type useVoiceCall } from "@/lib/voiceCall";
+import { ANSWER_KEY, type IncomingCall, type useVoiceCall, wasDeclined } from "@/lib/voiceCall";
 
 type Call = ReturnType<typeof useVoiceCall>;
 
@@ -136,7 +136,8 @@ export function IncomingCallBanner({ read }: { read: (() => Promise<IncomingCall
   const [now, setNow] = useState(() => Date.now());
   const check = useCallback(() => {
     if (!read) return;
-    read().then(setCall, () => {});
+    // Certains clients de l'API rendent {} au lieu de null quand rien ne sonne.
+    read().then((c) => setCall(c?.callId ? c : null), () => {});
   }, [read]);
   useLiveRefresh(check, { enabled: !!read, every: 5000 });
   useEffect(() => {
@@ -144,9 +145,9 @@ export function IncomingCallBanner({ read }: { read: (() => Promise<IncomingCall
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [call]);
-  const ringing = !!call && new Date(call.ringsUntil).getTime() > now;
-  // L'écran de la course est déjà ouvert : c'est lui qui sonne.
-  const here = !!call && pathname === call.url.split("?")[0];
+  const ringing = !!call && new Date(call.ringsUntil).getTime() > now && !wasDeclined(call.callId);
+  // L'écran de la course (ou de cette personne, pour un appel direct) est déjà ouvert : c'est lui qui sonne.
+  const here = !!call && (call.kind === "direct" ? `${pathname}${typeof window === "undefined" ? "" : window.location.search}`.startsWith(call.url) : pathname === call.url.split("?")[0]);
   const visible = ringing && !here;
   useEffect(() => {
     if (!visible) return;

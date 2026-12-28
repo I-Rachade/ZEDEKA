@@ -1625,6 +1625,30 @@ model VoiceCall {
   @@index([driverId, status])
 }
 
+// Appel direct dans l'appli, sans commande (src/directCall.ts) : équipe ↔ livreurs, restaurants, boutiques et marchands,
+// livreurs salariés entre eux. Une partie : « team », « driver:<id> », « restaurant:<id> » ou « merchant:<id> ».
+// line : les deux parties triées (« driver:a|team »). callerUser / answeredBy : le compte, sur une ligne partagée
+// (membre de l'équipe ou du restaurant). Pas de clé étrangère : la ligne garde le journal même si une partie disparaît.
+model DirectCall {
+  id          String    @id @default(cuid())
+  line        String
+  callerParty String
+  callerUser  String
+  calleeParty String
+  answeredBy  String?
+  status      String    @default("RINGING") // RINGING, ACTIVE, ENDED
+  endReason   String? // HANGUP, DECLINED, MISSED, CANCELLED, FAILED
+  offer       String
+  answer      String?
+  createdAt   DateTime  @default(now())
+  answeredAt  DateTime?
+  endedAt     DateTime?
+
+  @@index([line, createdAt])
+  @@index([calleeParty, status, createdAt])
+  @@index([createdAt])
+}
+
 // --- Suivi CRM (admin) ---
 // entityType : DRIVER, CUSTOMER, RESTAURANT ou MERCHANT. entityId : id de la personne ; pour un client, son numéro
 // (+228…), pour suivre aussi les commandes passées sans compte. Voir src/crm.ts et src/routes/adminCrm.ts.

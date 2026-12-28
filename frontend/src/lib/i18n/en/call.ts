@@ -42,6 +42,17 @@ const en: Record<string, string> = {
   "Annulé": "Cancelled",
   "Interrompu": "Dropped",
   "En cours": "In progress",
+  // Appels directs (équipe, livreurs salariés, restaurants, marchands)
+  "Dans l'appli": "In the app",
+  "Appeler dans l'appli": "Call in the app",
+  "Appels avec {name}": "Calls with {name}",
+  "Membre de l'équipe": "Team member",
+  "Sonne": "Ringing",
+  "Appels": "Calls",
+  "Collègues salariés": "Salaried colleagues",
+  "Hors service": "Off duty",
+  "Derniers appels": "Recent calls",
+  "Passé": "Made",
 };
 
 export default en;

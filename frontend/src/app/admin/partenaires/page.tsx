@@ -63,6 +63,7 @@ export default function PartnersPage() {
                 )}
               </div>
               <ContactButtons
+                inApp={`restaurant:${r.id}`}
                 phone={r.phone}
                 message={t("Bonjour {name}, ici Zedeka.", { name: r.name })}
                 request={{ source: "RESTAURANT", name: r.name, restaurantId: r.id }}

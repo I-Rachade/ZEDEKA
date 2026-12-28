@@ -317,7 +317,9 @@ export function driverFetch<T>(path: string, init: { method?: string; body?: unk
 // Appel dans l'appli avec le client de la course, ou d'une course Zed (par Internet, sans numéro).
 export const driverCallApi = (orderId: string): CallApi => callApiOn(driverFetch, `/orders/${encodeURIComponent(orderId)}/call`);
 // Appel du client qui sonne en ce moment (bandeau dans toute l'appli livreur).
-export const readDriverIncoming = () => driverFetch<IncomingCall | null>("/calls/incoming");
+// Appel de la course d'abord, sinon appel direct (équipe ou collègue salarié, src/directCall.ts).
+export const readDriverIncoming = async () =>
+  (await driverFetch<IncomingCall | null>("/calls/incoming").catch(() => null)) ?? (await driverFetch<IncomingCall | null>("/calls/direct-incoming"));
 export const driverZedCallApi = (rideId: string): CallApi => callApiOn(driverFetch, `/zed/rides/${encodeURIComponent(rideId)}/call`);
 
 // Choisir ou changer le PIN : le serveur coupe les autres sessions et renvoie un nouveau jeton pour cet appareil.

@@ -7,7 +7,8 @@ import { useLiveRefresh } from "@/lib/live";
 // montré. L'API garde l'offre de l'appelant et la réponse de l'appelé ; la voix passe directement d'un téléphone à
 // l'autre (ou par le relais TURN de Cloudflare quand le réseau l'exige).
 
-export type CallFrom = "CUSTOMER" | "DRIVER";
+// CUSTOMER ou DRIVER (commande) ; « team », « driver:<id> »… (appel direct, API src/directCall.ts).
+export type CallFrom = string;
 export type CallEndReason = "HANGUP" | "DECLINED" | "MISSED" | "CANCELLED" | "FAILED";
 export type CallInfo = {
   id: string;
@@ -21,7 +22,8 @@ export type CallInfo = {
   answeredAt: string | null;
   ringsUntil: string;
 };
-export type CallState = { open: boolean; call: CallInfo | null };
+// peer et closed : appel direct seulement (nom de la personne appelée, raison quand l'appel n'est pas permis).
+export type CallState = { open: boolean; call: CallInfo | null; closed?: string | null; peer?: { key: string; name: string; detail: string | null } };
 
 // Routes du client (/api/chat/:code/call) ou du livreur (/api/livreur/orders/:id/call).
 export type CallApi = {
@@ -45,10 +47,32 @@ export function callApiOn(fetcher: Fetcher, base: string): CallApi {
 }
 
 // Appel qui sonne ailleurs dans l'appli (bandeau « … vous appelle ») : url de l'écran qui y répond.
-export type IncomingCall = { callId: string; kind: "order" | "ride"; code: string; name: string | null; url: string; ringsUntil: string };
+export type IncomingCall = { callId: string; kind: "order" | "ride" | "direct"; code: string; name: string | null; url: string; ringsUntil: string };
 
 // Appel accepté depuis le bandeau : l'écran de la course décroche dès qu'il voit cet appel sonner.
 export const ANSWER_KEY = "zedeka.answerCall";
+
+// Appels refusés sur cet appareil. Sur une ligne partagée (équipe, restaurant), « Refuser » ne coupe que chez soi :
+// l'appel sonne encore ailleurs, cet écran et le bandeau ne doivent plus le montrer.
+const DECLINED_KEY = "zedeka.declinedCalls";
+export function wasDeclined(id: string): boolean {
+  try {
+    return (JSON.parse(window.sessionStorage.getItem(DECLINED_KEY) ?? "[]") as string[]).includes(id);
+  } catch {
+    return false;
+  }
+}
+function rememberDeclined(id: string) {
+  try {
+    const list = (JSON.parse(window.sessionStorage.getItem(DECLINED_KEY) ?? "[]") as string[]).filter((x) => x !== id).slice(-20);
+    window.sessionStorage.setItem(DECLINED_KEY, JSON.stringify([...list, id]));
+  } catch {
+    // stockage indisponible : l'appel pourra sonner encore jusqu'à la fin de la sonnerie
+  }
+}
+
+// Routes d'un appel direct avec une personne (« team », « driver:<id> »…) sur le client de l'API de l'appli.
+export const directCallApi = (fetcher: Fetcher, peer: string): CallApi => callApiOn(fetcher, `/calls/with/${encodeURIComponent(peer)}`);
 
 // Phase vue à l'écran.
 export type Phase = "idle" | "starting" | "calling" | "incoming" | "connecting" | "active" | "ended";
@@ -189,7 +213,7 @@ export function useVoiceCall(api: CallApi | null, opts: { outgoingOnly?: boolean
     const c = s.call;
     // Appel de l'autre qui sonne : on le montre (sauf si on est déjà dans un appel).
     if (c && !c.mine && c.status === "RINGING" && !callId.current) {
-      if (outgoingOnly) return;
+      if (outgoingOnly || wasDeclined(c.id)) return;
       callId.current = c.id;
       setLastEnd(null);
       setPhase("incoming");
@@ -295,6 +319,7 @@ export function useVoiceCall(api: CallApi | null, opts: { outgoingOnly?: boolean
     const a = apiRef.current;
     const id = callId.current;
     const declining = phase === "incoming";
+    if (declining && id) rememberDeclined(id);
     finish(declining ? "DECLINED" : "HANGUP");
     if (a && id) await a.end(id, declining ? "DECLINED" : "HANGUP").catch(() => {});
   }, [phase, finish]);
@@ -318,7 +343,7 @@ export function useVoiceCall(api: CallApi | null, opts: { outgoingOnly?: boolean
     void accept();
   }, [autoAnswer, phase, state, accept]);
 
-  return { open: !!state?.open, phase, error, muted, startedAt, lastEnd, call, accept, hangUp, toggleMute, dismiss, supported: webrtcSupported() };
+  return { open: !!state?.open, closed: state?.closed ?? null, peer: state?.peer ?? null, phase, error, muted, startedAt, lastEnd, call, accept, hangUp, toggleMute, dismiss, supported: webrtcSupported() };
 }
 
 type MemoryStream = { local: MediaStream | null };

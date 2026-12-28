@@ -13,7 +13,10 @@ export function ContactButtons({
   phone,
   message,
   request,
+  inApp,
 }: {
+  // Appel dans l'appli (src/directCall.ts) : « restaurant:<id> », « driver:<id> »…, sans numéro.
+  inApp?: string;
   phone: string | null | undefined;
   message?: string;
   request?: { source: RequestSource; name?: string | null; orderId?: string; restaurantId?: string; subject?: string };
@@ -29,6 +32,11 @@ export function ContactButtons({
     : null;
   return (
     <div className="mt-1 flex flex-wrap gap-2 print:hidden">
+      {inApp && (
+        <a href={`/admin/appels?avec=${encodeURIComponent(inApp)}&appeler=1`} className={`${small} border-emerald-600 bg-emerald-700 text-white hover:bg-emerald-800`}>
+          <Icon name="phone" className="h-3.5 w-3.5" /> {t("Dans l'appli")}
+        </a>
+      )}
       <a href={telLink(phone)} className={small}>
         <Icon name="phone" className="h-3.5 w-3.5" /> {t("Appeler")}
       </a>

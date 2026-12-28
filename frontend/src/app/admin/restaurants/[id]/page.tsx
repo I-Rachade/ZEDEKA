@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminCallLink } from "@/components/DirectCalls";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
@@ -224,7 +225,12 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
           // eslint-disable-next-line @next/next/no-img-element -- logo fourni par le restaurant
           <img src={data.logoUrl} alt={t("Logo de {name}", { name: data.name })} className="h-12 w-12 rounded-full object-cover" />
         )}
-        <PageHeader icon="store" title={data.name} description={`${data.address} · ${t("page client /r/{slug}", { slug: data.slug })}`} />
+        <PageHeader
+          icon="store"
+          title={data.name}
+          description={`${data.address} · ${t("page client /r/{slug}", { slug: data.slug })}`}
+          actions={<AdminCallLink peer={`restaurant:${data.id}`} />}
+        />
       </div>
 
       <PositionBlock restaurant={data} run={action.run} reload={reload} />

@@ -2,6 +2,16 @@
 
 ## 2.0.0 (en cours)
 
+### Appels dans l'appli pour toute l'équipe (plan validé par Rachade le 28 décembre 2026)
+
+- L'équipe Zedeka appelle n'importe quel livreur, restaurant ou marchand dans l'appli : bouton « Dans l'appli » sur les fiches (partenaires, restaurant, marchands, livreurs, détail d'une commande) et nouvelle page Admin « Appels » (menu Livraisons) avec le journal de tous les appels directs (qui, quel membre de l'équipe a décroché, durée, fin).
+- Appli livreur : nouvel onglet « Appels ». « Appeler Zedeka » pour tous ; les livreurs salariés voient leurs collègues salariés et peuvent les appeler quand ils sont en service. Les livreurs indépendants ne s'appellent pas entre eux.
+- Restaurants (y compris la caisse) et marchands : « Appeler Zedeka » dans l'appli, et bandeau « Équipe Zedeka vous appelle » sur tous les écrans.
+- Lignes partagées : un appel vers l'équipe sonne chez tous les membres qui peuvent appeler (pas RH ni comptable), un appel vers un restaurant sonne sur tous ses comptes ; le premier qui répond prend l'appel, refuser ne coupe que chez soi.
+- Mêmes limites que l'appel client ↔ livreur : 45 s de sonnerie, 30 min au plus, 6 appels en 10 min, aucun numéro montré, aucun enregistrement, offres de connexion effacées en fin d'appel.
+- Applis Android et iOS admin, restaurant et marchand : permission du micro ajoutée (nouvelle version à installer ; dans le navigateur, ça marche tout de suite).
+- Base de données : table `DirectCall` (migration 0135, ajout seul).
+
 ### Appel dans l'appli entre le client et le livreur
 
 - Le client appelle son livreur depuis le suivi (bouton vert), et le livreur appelle le client (repas) ou l'expéditeur (colis) depuis sa course, par Internet : aucun numéro n'est montré. Écran d'appel avec Répondre / Refuser, minuteur, micro coupé et Raccrocher.

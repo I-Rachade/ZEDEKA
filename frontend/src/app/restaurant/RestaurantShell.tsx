@@ -1,5 +1,7 @@
 "use client";
 
+import { IncomingCallBanner } from "@/components/VoiceCall";
+import type { IncomingCall } from "@/lib/voiceCall";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ConnectionBanner from "@/components/panel/ConnectionBanner";
@@ -18,6 +20,9 @@ import { useT } from "@/lib/i18n/client";
 import { isPosMode } from "./caisse/mode";
 import { onPulseRefresh, pendingIds, publishPulse, type Pulse, type PulseCounts } from "./pulse";
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
+
+// Appel de l'équipe Zedeka qui sonne (src/directCall.ts) : tous les comptes du commerce le voient.
+const readRestaurantIncoming = () => restaurantFetch<IncomingCall | null>("/calls/incoming");
 
 type Counts = PulseCounts;
 
@@ -139,7 +144,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   }, [login, router]);
 
   // La caissière n'ouvre que les commandes, le mode caisse et son compte : les autres pages la renvoient aux commandes.
-  const cashierBlocked = role === "CASHIER" && !login && !/^\/restaurant\/(commandes|caisse|compte|livraison|reservations)(\/|$)/.test(pathname);
+  const cashierBlocked = role === "CASHIER" && !login && !/^\/restaurant\/(commandes|caisse|compte|livraison|reservations|appels)(\/|$)/.test(pathname);
   useEffect(() => {
     if (cashierBlocked) router.replace("/restaurant/commandes");
   }, [cashierBlocked, router]);
@@ -173,6 +178,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
           </div>
         )}
         {ready && <TableCallsAlarm />}
+        {ready && <IncomingCallBanner read={readRestaurantIncoming} />}
         <RestaurantRoleContext.Provider value={role}>{ready && !cashierBlocked ? children : null}</RestaurantRoleContext.Provider>
       </>
     );
@@ -196,7 +202,14 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       ...(cashier ? [{ href: "/restaurant/commandes?statut=READY", label: "Prêtes", icon: "bag" as const, count: counts?.READY }] : []),
     ],
   };
-  const account: NavGroup = { title: "Compte", items: [{ href: "/restaurant/compte", label: "Mon compte", icon: "user" }] };
+  // « Appeler Zedeka » (src/directCall.ts) : pour tous les comptes, caissière comprise.
+  const account: NavGroup = {
+    title: "Compte",
+    items: [
+      { href: "/restaurant/appels", label: "Appeler Zedeka", icon: "phone" },
+      { href: "/restaurant/compte", label: "Mon compte", icon: "user" },
+    ],
+  };
   // Caissière : commandes seulement. Gérant et manageuse : tout l'espace, avec l'équipe.
   const nav: NavGroup[] = cashier
     ? [orders, account]
@@ -245,6 +258,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       {watch}
       {ready && <PushBanner api={restaurantClient} what="nouvelle commande" />}
       {ready && <TableCallsAlarm />}
+      {ready && <IncomingCallBanner read={readRestaurantIncoming} />}
       {ready && !cashierBlocked ? children : null}
     </Shell>
     </RestaurantRoleContext.Provider>

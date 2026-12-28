@@ -1,5 +1,7 @@
 "use client";
 
+import { IncomingCallBanner } from "@/components/VoiceCall";
+import type { IncomingCall } from "@/lib/voiceCall";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Shell, { type NavBadge, type NavGroup, type NavItem } from "@/components/panel/Shell";
@@ -7,6 +9,8 @@ import { adminFetch, BACK_OFFICE_HOME, backOfficeMayOpen, getToken, onSessionExp
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 import NotificationCenter from "./NotificationCenter";
 import SessionExpired from "./SessionExpired";
+
+const readAdminIncoming = () => adminFetch<IncomingCall | null>("/calls/incoming");
 
 type Counts = {
   newOrders: number;
@@ -124,7 +128,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
   if (expired) return <SessionExpired />;
   // Appli mobile (/admin/mobile) : plein écran, sans le menu ; le temps réel et les contrôles d'accès restent.
-  if (pathname.startsWith("/admin/mobile")) return <>{children}</>;
+  // Appel d'un livreur, d'un commerce ou d'un marchand (« Appeler Zedeka ») : bandeau partout, rôles qui décrochent.
+  const callBanner = role !== "HR" && role !== "ACCOUNTANT" ? <IncomingCallBanner read={readAdminIncoming} /> : null;
+  if (pathname.startsWith("/admin/mobile"))
+    return (
+      <>
+        {callBanner}
+        {children}
+      </>
+    );
 
   // Ressources humaines : l'outil RH. Comptable : comptabilité, finances, rapport et leasing.
   const backOfficeNav: NavGroup[] | null =
@@ -159,6 +171,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         { href: "/admin/dispatch", label: "Répartition", icon: "dispatch", count: counts?.toDispatch, badges: badges.dispatch },
         { href: "/admin/commandes", label: "Commandes", icon: "orders", count: counts?.newOrders, badges: badges.orders },
         { href: "/admin/colis", label: "Colis", icon: "box", badges: badges.parcels },
+        // Appels dans l'appli avec livreurs, restaurants, boutiques et marchands (écran validé le 28/12).
+        { href: "/admin/appels", label: "Appels", icon: "phone" },
         { href: "/admin/repas-planifies", label: "Repas planifiés", icon: "clock", show: notDispatcher },
         { href: "/admin/bilan", label: "Bilan du jour", icon: "shield", show: director },
         { href: "/admin/services/demandes", label: "Demandes services", icon: "grid" },
@@ -235,6 +249,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       onSearch={backOfficeHome ? undefined : (q) => router.push(`/admin/commandes?q=${encodeURIComponent(q)}`)}
       headerActions={<NotificationCenter role={staff?.role} />}
     >
+      {callBanner}
       {children}
     </Shell>
   );

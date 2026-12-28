@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/panel/icons";
+import { IncomingCallBanner } from "@/components/VoiceCall";
+import type { IncomingCall } from "@/lib/voiceCall";
 import { useSession } from "@/lib/customer";
 import { useHydrated } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
@@ -13,6 +15,9 @@ import { ticketFrom, useRealtime } from "@/lib/realtime";
 type Ctx = { me: Me | null; reload: () => Promise<void> };
 const MerchantContext = createContext<Ctx>({ me: null, reload: async () => {} });
 export const useMerchant = () => useContext(MerchantContext);
+
+// Appel de l'équipe Zedeka qui sonne (src/directCall.ts) : bandeau partout dans l'appli.
+const readMerchantIncoming = () => merchantFetch<IncomingCall | null>("/calls/incoming");
 
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/marchand", label: "Accueil", icon: "home" },
@@ -71,6 +76,7 @@ export default function MerchantShell({ children }: { children: React.ReactNode 
   return (
     <MerchantContext.Provider value={{ me, reload }}>
       <div className="app-bg mx-auto min-h-screen max-w-md overflow-x-clip pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+        {ready && <IncomingCallBanner read={readMerchantIncoming} />}
         <main id="contenu">{children}</main>
         {ready && (
           <nav className="glass hairline-t fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)]">

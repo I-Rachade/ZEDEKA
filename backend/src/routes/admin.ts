@@ -1,4 +1,6 @@
 import { adminPlannedMealsRouter } from "./plannedMealRoutes.js";
+import { directCallLog, mountDirectCallRoutes } from "../directCall.js";
+import type { CallConfig } from "../voiceCall.js";
 import { adminCompaniesRouter } from "./companyRoutes.js";
 import { Router } from "express";
 import { z } from "zod";
@@ -62,7 +64,7 @@ import { adminAccountingRouter } from "./adminAccounting.js";
 import { adminBroadcastsRouter, type BroadcastConfig } from "./adminBroadcasts.js";
 import { adminWalletsRouter } from "./adminWallets.js";
 
-type AdminConfig = { adminPassword: string; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig; payments?: PaymentProvider | null; broadcasts?: BroadcastConfig | null };
+type AdminConfig = { calls?: CallConfig; adminPassword: string; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig; payments?: PaymentProvider | null; broadcasts?: BroadcastConfig | null };
 
 
 export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
@@ -169,6 +171,12 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(adminScreensRouter(prisma, { frontendOrigin: config.frontendOrigin, online: config.online }));
   // Chaque membre a ses propres abonnements (sujet = son id) : les pop-ups suivent son rôle et ses réglages.
   pushRoutes(router, prisma, config.notifier, "admin", (res) => (res.locals.staff as Staff).id ?? "admin", "/admin", config.adminSecret);
+  // Appels directs dans l'appli (src/directCall.ts) : l'équipe appelle livreurs, restaurants, boutiques et marchands,
+  // et répond à « Appeler Zedeka ». Le compte du directeur (sans id) répond sous « admin ».
+  mountDirectCallRoutes(router, prisma, config.notifier, config.calls ?? {}, (res) => ({ party: { kind: "TEAM" }, user: (res.locals.staff as Staff).id ?? "admin" }));
+  router.get("/calls/log", async (req, res) => {
+    res.json(await directCallLog(prisma, config.notifier, 100, typeof req.query.avec === "string" ? req.query.avec : null));
+  });
   // « Alertes critiques seulement » pour cet appareil (appli mobile de l'admin) : lu et réglé par l'adresse
   // d'abonnement du navigateur, limité aux abonnements du membre connecté.
   router.post("/push/critical", async (req, res) => {

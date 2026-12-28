@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 const NUMERO = "+228 78 27 87 44";
 const WA = "https://wa.me/22878278744";
-const VERSION = "version 2.0.0 du 28 déc. 2026";
+const VERSION = "version 2.0.1 du 28 déc. 2026";
 
 const icones = {
   client: (

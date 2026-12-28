@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { callApiOn, type CallApi, type IncomingCall } from "./voiceCall";
 import { tr } from "@/lib/i18n";
 import { API_URL, type Zone } from "./api";
 import { readStored, useStored, writeStored } from "./device";
@@ -268,3 +269,8 @@ export async function findRecipient(phone: string): Promise<KnownRecipient | nul
   const last = await customerFetch<{ recipientName: string | null; address: string; latitude: number | null; longitude: number | null }>(`/recipients/${encodeURIComponent(phone)}`).catch(() => null);
   return last && { name: last.recipientName ?? "", address: last.address, latitude: last.latitude, longitude: last.longitude };
 }
+
+// Appel dans l'appli avec le conducteur d'une course Zed (par Internet, sans numéro).
+export const customerZedCallApi = (rideId: string): CallApi => callApiOn(customerFetch, `/zed/${encodeURIComponent(rideId)}/call`);
+// Appel du livreur ou du conducteur qui sonne en ce moment (bandeau dans toute l'appli).
+export const readCustomerIncoming = () => customerFetch<IncomingCall | null>("/calls/incoming");

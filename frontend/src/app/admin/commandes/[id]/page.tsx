@@ -84,6 +84,9 @@ const CLOSED_BY = {
   DRIVER: "Clôturée par le livreur",
 } as const;
 
+// Fin d'un appel dans l'appli sans conversation (journal de la commande).
+const CALL_END = { HANGUP: "Terminé", DECLINED: "Refusé", MISSED: "Manqué", CANCELLED: "Annulé", FAILED: "Interrompu" } as const;
+
 export default function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: o, error, reload } = useAdmin<AdminOrder>(`/orders/${id}`);
@@ -327,6 +330,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   </li>
                 ))}
               </ol>
+            </Card>
+          )}
+
+          {(o.calls?.length ?? 0) > 0 && (
+            // Appels dans l'appli entre le client et le livreur : qui a appelé, quand, durée, fin.
+            <Card title="Appels client ↔ livreur" icon="phone">
+              <ul className="space-y-1 text-sm">
+                {o.calls!.map((c) => (
+                  <li key={c.id} className="flex justify-between gap-3">
+                    <span>
+                      {formatTime(c.at)} · {c.from === "DRIVER" ? t("{name} appelle le client", { name: c.driverName ?? t("Livreur") }) : t("Le client appelle le livreur")}
+                    </span>
+                    <span className="text-stone-500">
+                      {c.seconds !== null ? `${Math.floor(c.seconds / 60)} min ${String(c.seconds % 60).padStart(2, "0")} s` : c.endReason ? t(CALL_END[c.endReason]) : t("En cours")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
 

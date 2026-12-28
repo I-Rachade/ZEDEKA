@@ -2,11 +2,11 @@
 
 import { DialogBox } from "@/components/DialogBox";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { card, input, primary, secondary, Skeleton, TopBar } from "@/app/app/ui";
 import { fcfa } from "@/lib/api";
-import { driverFetch, ISSUE_KINDS, mapsUrl, NetworkError, sendStep, shownStatus, tel, timeOf, useQueue, type DriverOrder } from "@/lib/driver";
+import { driverCallApi, driverFetch, ISSUE_KINDS, mapsUrl, NetworkError, sendStep, shownStatus, tel, timeOf, useQueue, type DriverOrder } from "@/lib/driver";
 import { useDriver } from "../../DriverShell";
 import SwipeButton from "../../SwipeButton";
 import { useT } from "@/lib/i18n/client";
@@ -14,6 +14,8 @@ import { useLiveRefresh } from "@/lib/live";
 import LiveMap from "@/app/commande/[code]/LiveMap";
 import NavigationScreen from "@/components/NavigationScreen";
 import CourseChat from "./CourseChat";
+import { CallButton, CallOverlay } from "@/components/VoiceCall";
+import { useVoiceCall } from "@/lib/voiceCall";
 
 type Sheet = "handover" | "issue" | null;
 
@@ -74,6 +76,10 @@ export default function CoursePage() {
   }, [load]);
   // Relue toutes les 8 s et dès qu'une notification arrive : la clôture par le client s'affiche aussitôt.
   useLiveRefresh(load, { every: 8000 });
+  // Appel dans l'appli avec le client (par Internet, numéros cachés), et appel entrant du client.
+  const callApi = useMemo(() => driverCallApi(String(id)), [id]);
+  const voice = useVoiceCall(callApi);
+  const overlay = <CallOverlay call={voice} peer={order?.customerName.split(" ")[0] ?? t("Client")} fallback={order?.customerPhone ? { href: tel(order.customerPhone), label: "Appel téléphonique normal" } : null} />;
 
   if (error) {
     return (
@@ -159,9 +165,15 @@ export default function CoursePage() {
   const address = pickedUp ? order.address : pickupAddress;
   const phone = pickedUp ? dropPhone : (order.restaurant?.phone ?? order.customerPhone);
   const articles = order.items.reduce((n, it) => n + it.quantity, 0);
+  // L'appel dans l'appli joint la personne qui a commandé : le client d'un repas, l'expéditeur d'un colis. Le
+  // destinataire d'un colis n'a pas l'appli : on l'appelle toujours au téléphone.
+  const inApp = voice.open && voice.supported;
+  const inAppPickup = inApp && !order.restaurant && !pickedUp;
+  const inAppDrop = inApp && (order.type !== "PARCEL" || !order.recipientPhone);
 
   return (
     <div>
+      {overlay}
       <div className="relative h-[38vh] min-h-[220px] bg-stone-200 [&_.leaflet-bottom]:!bottom-7">
         <LiveMap key={pickedUp ? "drop" : "pickup"} from={from} to={to} driver={me} fromEmoji={order.type === "FOOD" ? "🍗" : "📦"} />
         <div className="absolute inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-[500] flex items-center justify-between gap-2">
@@ -221,11 +233,15 @@ export default function CoursePage() {
                 <p className="mt-1 text-[12px] text-stone-500">{t("{km} km", { km: left!.toFixed(1).replace(".", ",") })}</p>
               </div>
             ) : (
+              inAppPickup ? (
+                <CallButton call={voice} label={t("Appeler l'expéditeur dans l'appli")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-white" />
+              ) : (
               phone &&
               !pickedUp && (
                 <a href={tel(phone)} aria-label={order.restaurant ? t("Appeler le restaurant") : t("Appeler l'expéditeur")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
                   <Icon name="phone" className="h-5 w-5" />
                 </a>
+              )
               )
             )}
           </div>
@@ -302,9 +318,15 @@ export default function CoursePage() {
             </section>
             {!done && (
               <div className="grid grid-cols-2 gap-2">
-                <a href={tel(dropPhone)} className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-sun px-4 py-3 font-bold text-ink-deep">
-                  <Icon name="phone" className="h-5 w-5" /> {t("Client")}
-                </a>
+                {inAppDrop ? (
+                  <button type="button" onClick={() => void voice.call()} disabled={voice.phase !== "idle" && voice.phase !== "ended"} className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-sun px-4 py-3 font-bold text-ink-deep disabled:opacity-60">
+                    <Icon name="phone" className="h-5 w-5" /> {t("Appeler (appli)")}
+                  </button>
+                ) : (
+                  <a href={tel(dropPhone)} className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-sun px-4 py-3 font-bold text-ink-deep">
+                    <Icon name="phone" className="h-5 w-5" /> {t("Client")}
+                  </a>
+                )}
                 <button onClick={() => setSheet("issue")} className="inline-flex items-center justify-center gap-2 rounded-[10px] border border-red-300 bg-surface px-4 py-3 font-bold text-red-700">
                   ⚠ {t("Un problème ?")}
                 </button>

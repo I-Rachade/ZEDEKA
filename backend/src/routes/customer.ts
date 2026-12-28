@@ -12,6 +12,7 @@ import { firstError, getSettings, sendPrismaError, isMissing, patchOf } from "..
 import { silentNotifier, type Notifier } from "../notify.js";
 import { pushRoutes } from "./partnerAccount.js";
 import { type RoutingConfig, zedCustomerRoutes } from "./zedApp.js";
+import { type CallConfig, customerAccountCallRoutes } from "../voiceCall.js";
 import { serviceCustomerRoutes } from "./serviceApp.js";
 import { customerSchoolRoutes } from "./customerSchool.js";
 import { plannedMealCustomerRoutes } from "./plannedMealRoutes.js";
@@ -23,7 +24,8 @@ import { customerLoyaltyRoutes } from "./customerLoyalty.js";
 import { freeDeliveryCredits, plusState } from "../loyalty.js";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 
-type Config = OtpConfig & { email?: EmailSender; notifier?: Notifier; routing?: RoutingConfig };
+// calls : appel dans l'appli avec le conducteur Zed et bandeau d'appel entrant (src/voiceCall.ts).
+type Config = OtpConfig & { email?: EmailSender; notifier?: Notifier; routing?: RoutingConfig; calls?: CallConfig };
 
 const phoneInput = z.string().transform((v, ctx) => {
   const phone = normalizePhone(v);
@@ -270,6 +272,7 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
   // Notifications de suivi des commandes : navigateur (Web Push) ou application Zedeka (Firebase).
   pushRoutes(router, prisma, config.notifier ?? silentNotifier, "customer", (res) => res.locals.customerId, "/app/commandes", config.secret);
   zedCustomerRoutes(router, prisma, config.notifier ?? silentNotifier, config.routing, config.secret);
+  customerAccountCallRoutes(router, prisma, config.notifier ?? silentNotifier, config.calls ?? {});
   serviceCustomerRoutes(router, prisma, config.notifier ?? silentNotifier);
   customerLoyaltyRoutes(router, prisma, config.notifier ?? silentNotifier);
   // Transport scolaire : abonnements écolier (parent) et étudiant.

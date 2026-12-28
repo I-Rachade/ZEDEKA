@@ -8,11 +8,14 @@ import type { PrismaClient } from "@prisma/client";
 //   passe du gérant, ni les comptes des autres manageuses.
 // - CASHIER : la caissière. Commandes qui arrivent et en cours (accepter, prête, remise), encaissement au
 //   comptoir et messages au livreur. Ni carte, ni réglages, ni relevés, ni équipe, ni chiffre d'affaires.
+// - WAITER : le serveur ou la serveuse (28 décembre 2026). Les appels et les demandes de SES tables (attribuées à la
+//   table ou à sa zone) et de celles sans serveur, et les commandes de ses tables à servir (« Servie »). Ni caisse,
+//   ni carte, ni réglages.
 
-export type RestaurantRole = "OWNER" | "MANAGER" | "CASHIER";
+export type RestaurantRole = "OWNER" | "MANAGER" | "CASHIER" | "WAITER";
 export type RestaurantStaffRole = Exclude<RestaurantRole, "OWNER">;
 
-export const RESTAURANT_ROLE_LABEL: Record<RestaurantRole, string> = { OWNER: "Gérant", MANAGER: "Manageuse", CASHIER: "Caissière" };
+export const RESTAURANT_ROLE_LABEL: Record<RestaurantRole, string> = { OWNER: "Gérant", MANAGER: "Manageuse", CASHIER: "Caissière", WAITER: "Serveur" };
 
 const CASHIER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["GET", /^\/(me|pulse|orders|orders\/counts|realtime)$/],
@@ -35,18 +38,36 @@ const CASHIER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["POST", /^\/table-calls\/[^/]+\/(ack|done)$/],
 ];
 
+const WAITER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
+  ["GET", /^\/(me|pulse|realtime|my-tables)$/],
+  // « Servie » sur une commande de ses tables (le contrôle de la table est dans la route).
+  ["POST", /^\/orders\/[^/]+\/status$/],
+  ["GET", /^\/table-calls$/],
+  ["POST", /^\/table-calls\/[^/]+\/(ack|done)$/],
+  ["POST", /^\/(password|sessions\/logout-all)$/],
+  ["ANY", /^\/push(\/|$)/],
+  ["ANY", /^\/calls(\/|$)/],
+];
+
 // Champs des réglages qui décrivent le restaurant lui-même : réservés au gérant (et à Zedeka).
 export const OWNER_SETTINGS_FIELDS = ["phone", "address", "logoUrl", "payoutPhone"] as const;
 
 export function restaurantRoleMay(role: RestaurantRole, method: string, path: string): boolean {
   if (role === "OWNER" || role === "MANAGER") return true; // limites fines de la manageuse dans les routes
+  if (role === "WAITER") return WAITER_ROUTES.some(([m, re]) => (m === "ANY" || m === method) && re.test(path));
   return CASHIER_ROUTES.some(([m, re]) => (m === "ANY" || m === method) && re.test(path));
 }
 
-// La manageuse gère les caissières ; le gérant gère toute l'équipe.
+// La manageuse gère les caissières et les serveurs ; le gérant gère toute l'équipe.
 export function mayManageMember(actor: RestaurantRole, target: RestaurantStaffRole): boolean {
-  return actor === "OWNER" || (actor === "MANAGER" && target === "CASHIER");
+  return actor === "OWNER" || (actor === "MANAGER" && (target === "CASHIER" || target === "WAITER"));
 }
+
+// Serveur connecté : son identifiant (il ne voit que ses tables) ; null pour les autres rôles.
+export const waiterIdOf = (res: Response) => {
+  const a = res.locals.restaurantActor as RestaurantActor | undefined;
+  return a?.role === "WAITER" ? a.memberId : null;
+};
 
 export type RestaurantActor = { role: RestaurantRole; memberId: string | null; name: string };
 

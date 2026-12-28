@@ -205,10 +205,25 @@ export const ACTIVE_PROMO_KEY = "zedeka.promo";
 
 // Commande sur place, depuis le QR code d'une table : ni adresse ni numéro de téléphone obligatoire.
 export type NewTableOrder = Omit<NewOrder, "customerPhone" | "fulfillment" | "address"> & { tableToken: string; customerPhone?: string };
-export type TableInfo = { number: number; zone?: string; restaurant: { slug: string; name: string }; calls?: boolean }; // zone : ex. « Rooftop »
+// Service d'une zone de tables (ex. Glaçons), proposé aux clients de ses tables.
+export type ZoneServiceInfo = { id: string; name: string; hint: string | null; icon: string | null };
+export type BellSize = "SMALL" | "MEDIUM" | "LARGE";
+// zone : ex. « Rooftop » ; focus : ce que la zone met en avant (la carte ou le service) ; waiter : prénom du serveur ;
+// availability : ouverture de la table (sa zone, sinon le restaurant).
+export type TableInfo = {
+  number: number;
+  zone?: string;
+  restaurant: { slug: string; name: string };
+  calls?: boolean;
+  focus?: "MENU" | "SERVICE";
+  bellSize?: BellSize;
+  waiter?: string | null;
+  services?: ZoneServiceInfo[];
+  availability?: { open: boolean; reason: string | null };
+};
 // Sonnerie de table : appel en cours vu par le client (prénom du serveur une fois « J'arrive » touché).
-export type TableCallKind = "WAITER" | "BILL" | "OTHER";
-export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; canRingAgainAt: string };
+export type TableCallKind = "WAITER" | "BILL" | "OTHER" | "SERVICE";
+export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; canRingAgainAt: string };
 export const createTableOrder = (order: NewTableOrder) => apiPost<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
 // Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.
 export type KioskMode = "SUR_PLACE" | "A_EMPORTER";

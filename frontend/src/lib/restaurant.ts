@@ -35,7 +35,7 @@ export const getRestaurantName = () => read(NAME_KEY);
 // Rôle retenu à la connexion (affichage immédiat du menu) ; /me fait foi.
 export const getRestaurantRole = (): RestaurantRole => {
   const r = read(ROLE_KEY);
-  return r === "MANAGER" || r === "CASHIER" ? r : "OWNER";
+  return r === "MANAGER" || r === "CASHIER" || r === "WAITER" ? r : "OWNER";
 };
 
 export function saveRestaurantSession(token: string, name?: string) {
@@ -161,13 +161,31 @@ async function openSession(path: string, credentials: Record<string, string>) {
 }
 
 // Gérant (compte créé par Zedeka), manageuse ou caissière (équipe créée par le gérant).
-export type RestaurantRole = "OWNER" | "MANAGER" | "CASHIER";
+export type RestaurantRole = "OWNER" | "MANAGER" | "CASHIER" | "WAITER";
 // Temps de préparation annoncé quand le restaurant accepte en un geste (alarme, liste, fiche).
 export const DEFAULT_PREP_MINUTES = 15;
 
-export const ROLE_LABEL: Record<RestaurantRole, string> = { OWNER: "Gérant", MANAGER: "Manageuse", CASHIER: "Caissière" };
+export const ROLE_LABEL: Record<RestaurantRole, string> = { OWNER: "Gérant", MANAGER: "Manageuse", CASHIER: "Caissière", WAITER: "Serveur / Serveuse" };
 
-export type TeamMember = { id: string; name: string; email: string; role: "MANAGER" | "CASHIER"; active: boolean; lastLoginAt: string | null; createdAt: string };
+// zones, tables : ce qui est attribué à un serveur (rôle WAITER).
+export type TeamMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: "MANAGER" | "CASHIER" | "WAITER";
+  active: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+  zones?: { name: string }[];
+  tables?: { number: number }[];
+};
+
+// « Mes tables » du serveur : ses tables, les appels en cours, les commandes de ses tables pas encore servies.
+export type MyTables = {
+  tables: { id: string; number: number; zone: string | null }[];
+  calls: PanelTableCall[];
+  orders: { id: string; code: string; status: "CONFIRMED" | "PREPARING" | "READY"; tableNumber: number; createdAt: string; items: { name: string; variantName: string | null; quantity: number }[] }[];
+};
 
 export type OpeningSlot = { day: number; open: string; close: string };
 
@@ -205,7 +223,24 @@ export type Me = {
 };
 
 // Sonnerie de table : appels ouverts (« J'arrive » pas encore touché) ou pris en charge, et temps de réponse sur 7 jours.
-export type PanelTableCall = { id: string; tableNumber: number; kind: "WAITER" | "BILL" | "OTHER"; payment: string | null; note: string | null; status: "OPEN" | "ACK"; label: string; rungAt: string; ackAt: string | null; ackBy: string | null; reminded: boolean };
+// waiterName : serveur attribué à la table (null : toute l'équipe) ; mine : appel pour la personne connectée.
+export type PanelTableCall = {
+  id: string;
+  tableNumber: number;
+  kind: "WAITER" | "BILL" | "OTHER" | "SERVICE";
+  payment: string | null;
+  note: string | null;
+  serviceName?: string | null;
+  status: "OPEN" | "ACK";
+  label: string;
+  rungAt: string;
+  ackAt: string | null;
+  ackBy: string | null;
+  reminded: boolean;
+  waiterId?: string | null;
+  waiterName?: string | null;
+  mine?: boolean;
+};
 export type TableCalls = { calls: PanelTableCall[]; stats: { answered: number; avgResponseSec: number | null } };
 
 // Le restaurant ne reçoit pas la rémunération du livreur.

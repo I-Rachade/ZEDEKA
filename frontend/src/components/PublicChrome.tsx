@@ -6,9 +6,20 @@ import Logo, { LogoMark } from "@/components/Logo";
 import AppShell from "@/app/app/AppShell";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { LEGAL_LINKS } from "@/lib/legal";
+import TableLock from "@/components/TableLock";
+
+// Client à table (QR code) : ramené sur sa table pendant 4 h, quel que soit le cadre de la page ouverte.
+export default function PublicChrome({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <TableLock />
+      <Chrome>{children}</Chrome>
+    </>
+  );
+}
 
 // En-tête du site public ; l'application client, l'application livreur, l'appli marchand, l'admin et l'espace restaurant ont leur propre cadre.
-export default function PublicChrome({ children }: { children: React.ReactNode }) {
+function Chrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const t = useT();
   const panel = /^\/(admin|restaurant)(\/|$)/.test(pathname) && !pathname.endsWith("/connexion");
@@ -18,17 +29,20 @@ export default function PublicChrome({ children }: { children: React.ReactNode }
   // Colis et suivi vivent dans le cadre de l'application client (barre du haut et onglets), comme l'accueil.
   // Commande groupée et repas planifié aussi : on reste dans l'appli, avec la barre du bas (écran validé le 25/12).
   if (/^\/(colis|suivi|commande|groupe|hors-ligne)(\/|$)/.test(pathname) || /^\/r\/[^/]+\/(groupe|planifier)$/.test(pathname)) return <AppShell>{children}</AppShell>;
-  // Borne de commande et tablette d'avis posées dans un restaurant : aucun lien vers le reste du site (le client ne doit pas en sortir).
-  if (/^\/(borne|avis)(\/|$)/.test(pathname))
+  // Borne de commande, tablette d'avis et QR code d'une table : aucun lien vers le reste du site (le client ne doit pas
+  // en sortir). À table, la carte reste en plein écran sur téléphone, comme dans l'application.
+  if (/^\/(borne|avis|t)(\/|$)/.test(pathname)) {
+    const seated = /^\/t\//.test(pathname);
     return (
       <>
-        <header className="relative flex justify-center px-4 pt-5">
+        <header className={`relative flex justify-center px-4 pt-5 ${seated ? "max-sm:pb-3" : ""}`}>
           <Logo size="sm" />
           <LanguageSwitch className="absolute right-4 top-5" />
         </header>
-        <main id="contenu" className="mx-auto max-w-6xl px-4 py-5">{children}</main>
+        <main id="contenu" className={`mx-auto max-w-6xl px-4 ${seated ? "pb-6 sm:py-5" : "py-5"}`}>{children}</main>
       </>
     );
+  }
   // Lien de position reçu par le destinataire d'un colis : le logo seul, sans liens vers le reste du site.
   if (/^\/position(\/|$)/.test(pathname))
     return (

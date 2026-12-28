@@ -13,6 +13,7 @@ import { useRestaurantRole } from "../RestaurantRole";
 const ROLE_HELP: Record<TeamMember["role"], string> = {
   CASHIER: "Voit les commandes qui arrivent et en cours, les accepte, encaisse au comptoir et prévient le livreur. Pas de carte, de réglages, de relevés ni d'équipe.",
   MANAGER: "Gère le restaurant comme le gérant (commandes, carte, tables, horaires, relevés) et les caissières. Ne change pas le numéro, l'adresse ni le logo du restaurant.",
+  WAITER: "Reçoit les appels et les demandes de ses tables et zones (attribuées dans Tables et QR codes). Voit les commandes de ses tables et les marque « Servie ». Ni caisse, ni carte, ni réglages.",
 };
 
 // Équipe du restaurant : le gérant ajoute caissières et manageuses, la manageuse ajoute des caissières.
@@ -28,8 +29,8 @@ export default function RestaurantTeamPage() {
   if (!data) return <Loading />;
 
   const owner = role === "OWNER";
-  const canManage = (m: TeamMember) => owner || m.role === "CASHIER";
-  const roles: TeamMember["role"][] = owner ? ["CASHIER", "MANAGER"] : ["CASHIER"];
+  const canManage = (m: TeamMember) => owner || m.role === "CASHIER" || m.role === "WAITER";
+  const roles: TeamMember["role"][] = owner ? ["CASHIER", "WAITER", "MANAGER"] : ["CASHIER", "WAITER"];
 
   const save = (id: string | null, body: Record<string, unknown>) =>
     action.run(async () => {
@@ -116,7 +117,7 @@ export default function RestaurantTeamPage() {
         </Card>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {roles.map((r) => (
           <div key={r} className="rounded-xl border border-stone-200 bg-surface p-3 text-sm">
             <p className="font-semibold">{t(ROLE_LABEL[r])}</p>
@@ -126,7 +127,7 @@ export default function RestaurantTeamPage() {
       </div>
 
       {data.length === 0 ? (
-        <Empty>{t("Aucun membre pour l'instant. Ajoutez vos caissières et votre manageuse.")}</Empty>
+        <Empty>{t("Aucun membre pour l'instant. Ajoutez vos caissières, vos serveurs et votre manageuse.")}</Empty>
       ) : (
         <div className="space-y-2">
           {data.map((m) => (
@@ -142,6 +143,16 @@ export default function RestaurantTeamPage() {
                       {!m.active && <span className="ml-1 rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-900">{t("Désactivé")}</span>}
                     </p>
                     <p className="truncate text-sm text-stone-600">{m.email}</p>
+                    {m.role === "WAITER" && (
+                      <p className="text-sm text-emerald-800">
+                        {m.zones?.length || m.tables?.length
+                          ? [
+                              ...(m.zones ?? []).map((z) => t("Zone {name}", { name: z.name })),
+                              ...(m.tables?.length ? [t("table(s) {list}", { list: m.tables.map((x) => x.number).join(", ") })] : []),
+                            ].join(" · ")
+                          : t("Aucune table attribuée : attribuez-lui une zone ou des tables dans Tables et QR codes.")}
+                      </p>
+                    )}
                     <p className="text-xs text-stone-500">{m.lastLoginAt ? t("Dernière connexion : {date}", { date: formatTime(m.lastLoginAt) }) : t("Jamais connecté")}</p>
                   </div>
                   {canManage(m) && (

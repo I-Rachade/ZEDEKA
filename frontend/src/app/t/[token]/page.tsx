@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
 import RestaurantView from "@/app/r/[slug]/RestaurantView";
 import { getTable, loadTable } from "./loadTable";
+import { TableLockStart } from "@/components/TableLock";
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -19,5 +20,15 @@ export default async function TablePage({ params }: Props) {
   const { token } = await params;
   const found = await loadTable(token);
   if (!found) notFound();
-  return <RestaurantView restaurant={found.restaurant} table={{ number: found.table.number, zone: found.table.zone, token, calls: found.table.calls }} />;
+  const tb = found.table;
+  return (
+    <>
+      {/* Le client reste sur sa table pendant 4 h : les autres pages du site le ramènent ici (components/TableLock). */}
+      <TableLockStart token={token} />
+      <RestaurantView
+        restaurant={found.restaurant}
+        table={{ number: tb.number, zone: tb.zone, token, calls: tb.calls, focus: tb.focus, bellSize: tb.bellSize, waiter: tb.waiter, services: tb.services }}
+      />
+    </>
+  );
 }

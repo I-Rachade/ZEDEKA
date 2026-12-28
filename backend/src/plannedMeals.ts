@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { ON_SITE_ONLY } from "./onSiteOnly.js";
 import { z } from "zod";
 import { foodDeliveryFee, zoneForPoint } from "./delivery.js";
 import { foodRoadKm } from "./roadDistance.js";
@@ -144,6 +145,7 @@ const restaurantSelect = {
   minOrderAmount: true,
   commissionRate: true,
   kind: true,
+  onlineOrders: true,
 } as const;
 
 const itemSelect = {
@@ -225,6 +227,7 @@ export type FoodOrderInput = {
 export async function placeFoodOrder(prisma: PrismaClient, notifier: Notifier, input: FoodOrderInput, now = new Date()) {
   const restaurant = await prisma.restaurant.findUnique({ where: { id: input.restaurantId }, select: restaurantSelect });
   if (!restaurant || restaurant.deletedAt) throw new PlanError("Ce restaurant n'est plus sur Zedeka");
+  if (restaurant.onlineOrders === false) throw new PlanError(ON_SITE_ONLY);
   const open = availability(restaurant, now);
   if (!open.open) throw new PlanError(open.reason ?? "Le restaurant est fermé");
   if (input.latitude === null || input.longitude === null) throw new PlanError("Point de livraison manquant");

@@ -89,6 +89,9 @@ export default function RestaurantView({
   const [cartOpen, setCartOpen] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
   const open = restaurant.availability.open;
+  // Partenaire « sur place seulement » : la carte se consulte, mais on ne commande que depuis le QR d'une table ou la borne.
+  const onSiteOnly = !table && restaurant.onlineOrders === false;
+  const canOrder = open && !onSiteOnly;
   // Commerce de type Boutique : mêmes écrans, avec les mots d'une boutique (article au lieu de plat).
   const shop = restaurant.kind === "SHOP";
   const t = useT();
@@ -209,7 +212,7 @@ export default function RestaurantView({
                           // eslint-disable-next-line @next/next/no-img-element -- illustration Zedeka de la catégorie (plat sans photo)
                           <img src={dishArt(item.name, item.category)} alt="" loading="lazy" decoding="async" width={THUMB_SIDE} height={THUMB_SIDE} onClick={() => setOpened(item)} className="h-[104px] w-[104px] cursor-pointer rounded-2xl object-cover opacity-90" />
                         )}
-                        {open && !soldOut(item) && (
+                        {canOrder && !soldOut(item) && (
                           <button
                             type="button"
                             onClick={() => quickAdd(item)}
@@ -288,11 +291,16 @@ export default function RestaurantView({
                 </div>
                 <span className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold ${open ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"}`}>{open ? t("Ouvert") : t("Fermé")}</span>
               </div>
-              <StatsRow restaurant={restaurant} fee={fee} feeFrom={feeFrom} table={!!table} />
+              <StatsRow restaurant={restaurant} fee={fee} feeFrom={feeFrom} table={!!table || onSiteOnly} />
               <WeekHours hours={restaurant.openingHours ?? []} />
-              {tooFar && !table && (
+              {tooFar && !table && !onSiteOnly && (
                 <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                   <strong>{t("Trop loin pour la livraison")}</strong> {t("Vous pouvez commander à emporter.")}
+                </p>
+              )}
+              {onSiteOnly && (
+                <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                  <strong>{t("Sur place seulement.")}</strong> {t("Ce restaurant ne livre pas. Pour commander, scannez le QR code de votre table.")}
                 </p>
               )}
               {!open && (
@@ -323,7 +331,7 @@ export default function RestaurantView({
                 </p>
               )}
             </div>
-            {!table && (
+            {!table && !onSiteOnly && (
               <div className="mx-4 sm:mx-0">
                 <PromoTicket restaurant={restaurant} subtotal={cart.subtotal} deliveryFee={fee ?? 0} />
               </div>
@@ -463,7 +471,7 @@ export default function RestaurantView({
                           price={priceOf(item)}
                           struck={struckOf(item)}
                           count={cart.countFor(item.id)}
-                          canAdd={open && !soldOut(item)}
+                          canAdd={canOrder && !soldOut(item)}
                           onOpen={() => setOpened(item)}
                           onAdd={() => quickAdd(item)}
                           onSiteBadge={!!table?.kiosk}
@@ -531,7 +539,8 @@ export default function RestaurantView({
         <ItemDialog
           key={opened.id}
           item={opened}
-          open={open}
+          open={canOrder}
+          closedText={onSiteOnly ? t("Sur place seulement") : undefined}
           shop={shop}
           onClose={() => setOpened(null)}
           onAdd={(variantId, addonIds, quantity, choices, note, units) => {

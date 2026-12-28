@@ -1,4 +1,5 @@
 import { liveCommission, liveOrderTerms, markLiveOrdered } from "../liveSale.js";
+import { ON_SITE_ONLY } from "../onSiteOnly.js";
 import { popularItemIds } from "../popularItems.js";
 import { issueLiveTicket } from "../live.js";
 import { afterCancelled, OPEN, statusUpdate } from "../orderFlow.js";
@@ -200,7 +201,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       getSettings(prisma),
       prisma.restaurant.findMany({
         // Les boutiques (commerces de type SHOP) ont leur rubrique : la liste des repas ne montre que les restaurants.
-        where: { active: true, kind: "RESTAURANT", menuItems: { some: { available: true, onSiteOnly: false } } },
+        where: { active: true, onlineOrders: true, kind: "RESTAURANT", menuItems: { some: { available: true, onSiteOnly: false } } },
         orderBy: { name: "asc" },
         select: {
           id: true,
@@ -367,6 +368,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         deliveryTimeMax: true,
         minOrderAmount: true,
         active: true,
+        onlineOrders: true,
         temporarilyClosed: true,
         closedUntil: true,
         openingHours: true,
@@ -547,6 +549,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     }
     if (!restaurant) {
       res.status(404).json({ error: "Restaurant introuvable" });
+      return;
+    }
+    // Partenaire « sur place seulement » : seules les commandes depuis une table ou la borne passent.
+    if (!onSite && restaurant.onlineOrders === false) {
+      res.status(403).json({ error: ON_SITE_ONLY });
       return;
     }
     // Zone : celle du point de livraison, sinon celle choisie (anciens écrans), sinon celle du restaurant.

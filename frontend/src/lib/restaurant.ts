@@ -209,6 +209,11 @@ export type Me = {
   openingHours: OpeningSlot[];
   minOrderAmount: number;
   tableCallsEnabled: boolean;
+  // Demande sans réponse : collègues prévenus après callHelpMin minutes (null : pas de relance), gérant après
+  // callManagerMin (null : jamais) ; ZONE : collègues de la même zone d'abord.
+  callHelpMin?: number | null;
+  callManagerMin?: number | null;
+  callHelpScope?: "ZONE" | "ALL";
   reelsEnabled?: boolean; // vidéos Nouveautés activées par l'équipe
   // Modules en option allumés par l'équipe dans le backoffice.
   kioskEnabled?: boolean;
@@ -237,6 +242,13 @@ export type PanelTableCall = {
   ackAt: string | null;
   ackBy: string | null;
   reminded: boolean;
+  // Relance par étapes (28 décembre 2026) : escalated, gérant prévenu ; help, renfort pour un collègue ; ring, l'écran
+  // de la personne connectée sonne ; waitingSince, attente depuis ; sentBy, envoyé par le gérant.
+  escalated?: boolean;
+  help?: boolean;
+  ring?: boolean;
+  waitingSince?: string;
+  sentBy?: string | null;
   waiterId?: string | null;
   waiterName?: string | null;
   mine?: boolean;

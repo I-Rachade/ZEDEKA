@@ -87,6 +87,11 @@ model Restaurant {
   tables              RestaurantTable[]
   tableZones          TableZone[]
   tableCallsEnabled   Boolean                @default(true) // sonnerie de table (appel serveur, addition)
+  // Demande sans réponse (0139) : collègues prévenus après callHelpMin (vide : pas de relance), gérant après
+  // callManagerMin (vide : jamais) ; callHelpScope : ZONE (même zone d'abord) ou ALL.
+  callHelpMin         Int?                   @default(2)
+  callManagerMin      Int?                   @default(4)
+  callHelpScope       String                 @default("ZONE")
   kioskToken          String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
   feedbackToken       String?                @unique // lien secret de la tablette d'avis (feedback.ts), null : pas de tablette
   tableCalls          TableCall[]
@@ -256,7 +261,11 @@ model TableCall {
   note         String?
   status       String          @default("OPEN") // OPEN | ACK (« J'arrive ») | DONE | EXPIRED
   rungAt       DateTime        @default(now()) // dernière sonnerie (appel ou nouvel appui du client)
-  remindedAt   DateTime? // relance envoyée pour cette sonnerie
+  remindedAt   DateTime? // relance envoyée pour cette sonnerie (collègues prévenus)
+  openSince    DateTime? // attend « J'arrive » depuis (vide : rungAt) ; un nouvel appui ne le remet pas à zéro
+  escalatedAt  DateTime? // gérant et manageuse prévenus
+  helpZoneId   String? // zone des collègues prévenus à la relance ; vide : tous les serveurs
+  sentBy       String? // gérant ou manageuse qui a envoyé un serveur à la table
   ackAt        DateTime?
   ackBy        String?
   doneAt       DateTime?

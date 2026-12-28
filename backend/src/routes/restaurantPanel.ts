@@ -27,7 +27,7 @@ import { liveSaleRouter, type LiveInvite, type LiveReaderFactory } from "../live
 import type { LiveAnalyzer } from "../liveIntent.js";
 import { reservationsRouter } from "../reservations.js";
 import { feedbackPanelRouter } from "../feedback.js";
-import { activeTableCalls, tableCallPanelRouter } from "../tableCalls.js";
+import { activeTableCalls, CALL_HELP_SCOPES, tableCallPanelRouter } from "../tableCalls.js";
 import { alertLowDeposit, depositBalance, depositMovements } from "../deposit.js";
 import { CLIENT_KEY_PATTERN, ClientKeyTakenError, createOrderOnceByKey, createOrderWithCode, getSettings, phone, webUrl, zedekaWhatsapp } from "../util.js";
 import { addonInput, bannerInput, itemAddonsInput, MAX_BANNERS, menuItemInput, variantsInput } from "./adminCatalog.js";
@@ -56,6 +56,11 @@ const settingsInput = z.object({
   openingHours: openingHoursInput,
   minOrderAmount: z.number().int().min(0).max(1_000_000),
   tableCallsEnabled: z.boolean(),
+  // Demande sans réponse : collègues prévenus après callHelpMin minutes (null : pas de relance), puis le gérant après
+  // callManagerMin (null : jamais) ; ZONE : collègues de la même zone d'abord.
+  callHelpMin: z.number().int().min(1).max(10).nullable(),
+  callManagerMin: z.number().int().min(2).max(15).nullable(),
+  callHelpScope: z.enum(CALL_HELP_SCOPES),
   deliveryTimeMin: z.number().int().min(5).max(180),
   deliveryTimeMax: z.number().int().min(5).max(240),
   phone: z.string().trim().regex(/^\+?[0-9 ]{8,15}$/, "Numéro de téléphone invalide"),
@@ -1085,7 +1090,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   // --- Sonnerie de table : appels des clients assis (toute l'équipe, caissière comprise) ---
 
-  router.use("/table-calls", tableCallPanelRouter(prisma, me, (res) => (actorOf(res).memberId ? actorOf(res).name : ""), Date.now, waiterIdOf));
+  router.use("/table-calls", tableCallPanelRouter(prisma, me, (res) => (actorOf(res).memberId ? actorOf(res).name : ""), Date.now, waiterIdOf, config.notifier));
 
   // --- Réglages et relevés ---
 
@@ -1097,6 +1102,12 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         const min = data.deliveryTimeMin;
         const max = data.deliveryTimeMax;
         if (min !== undefined && max !== undefined && min > max) throw new HttpError(400, "Le délai minimum dépasse le maximum");
+        if (data.callHelpMin !== undefined || data.callManagerMin !== undefined) {
+          const cur = await prisma.restaurant.findUniqueOrThrow({ where: { id: me(res) }, select: { callHelpMin: true, callManagerMin: true } });
+          const help = data.callHelpMin !== undefined ? data.callHelpMin : cur.callHelpMin;
+          const manager = data.callManagerMin !== undefined ? data.callManagerMin : cur.callManagerMin;
+          if (help != null && manager != null && manager <= help) throw new HttpError(400, "Le gérant est prévenu après les serveurs : choisissez un délai plus long");
+        }
         if (actorOf(res).role !== "OWNER" && OWNER_SETTINGS_FIELDS.some((f) => data[f] !== undefined)) {
           throw new HttpError(403, "Le numéro, l'adresse, le logo et le numéro de reversement sont réservés au gérant");
         }

@@ -4,7 +4,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import type { Notifier, PushPayload } from "./notify.js";
 import { restaurantRoleMay } from "./restaurantTeam.js";
-import { CALL_COOLDOWN_MS, CALL_EXPIRE_MS, CALL_REMIND_MS, callLabel, remindTableCalls, tableCallPanelRouter, tableCallPublicRouter } from "./tableCalls.js";
+import { CALL_COOLDOWN_MS, callLabel, tableCallPanelRouter, tableCallPublicRouter } from "./tableCalls.js";
 
 const TOKEN = "AbCdEfGh1234";
 type Row = Record<string, unknown> & { id: string; status: string; rungAt: Date };
@@ -124,22 +124,7 @@ describe("sonnerie de table", () => {
     expect((await request(app).get(`/api/tables/${TOKEN}/call`)).body.call).toBeNull();
   });
 
-  it("sans réponse en 2 min : une seule relance ; appel oublié fermé au bout de 15 min", async () => {
-    const { app, prisma, notifier, pushes, calls, tick, at } = setup();
-    await request(app).post(`/api/tables/${TOKEN}/call`).send({ kind: "WAITER" });
-    tick(CALL_REMIND_MS - 1000);
-    expect(await remindTableCalls(prisma, notifier, at())).toEqual({ expired: 0, reminded: 0 });
-    tick(2000);
-    await remindTableCalls(prisma, notifier, at());
-    await remindTableCalls(prisma, notifier, at());
-    expect(pushes.map((p) => p.payload.title)).toEqual(["Table 7", "Toujours en attente : Table 7"]);
-    expect((await request(app).get("/panel")).body.calls[0].reminded).toBe(true);
-    tick(CALL_EXPIRE_MS);
-    await remindTableCalls(prisma, notifier, at());
-    expect(calls[0].status).toBe("EXPIRED");
-    // Le client peut sonner à nouveau.
-    await request(app).post(`/api/tables/${TOKEN}/call`).send({ kind: "WAITER" }).expect(201);
-  });
+  // Relance par étapes (2 min collègues, 4 min gérant) et appel oublié : src/relanceAppels.test.ts, sur une vraie base.
 
   it("sonnerie coupée par le restaurant, lien inconnu", async () => {
     const { app, pushes } = setup({ enabled: false });

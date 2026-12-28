@@ -2,6 +2,16 @@
 
 ## 2.0.0 (en cours)
 
+### Demande de table sans réponse : relance par étapes (écrans validés par Rachade le 28 décembre 2026)
+
+- 0 min : seul le serveur de la table sonne (comme avant).
+- 2 min sans « J'arrive » : ses collègues de la même zone sonnent (« Kossi ne répond pas »), puis tous les serveurs s'il n'y en a pas dans la zone. Ils voient la demande en « Renfort demandé » et peuvent répondre « J'y vais à sa place ». Le client lit « Kossi est occupé. Nous prévenons un autre serveur. »
+- 4 min : alerte rouge et sonnerie chez le gérant, la manageuse et la caisse, et chez tous les serveurs. Le gérant et la manageuse peuvent « Envoyer un serveur » : il sonne seul, avec « Envoyé par… ».
+- Seul serveur dans l'équipe : le gérant est prévenu dès 2 min.
+- Un nouvel appui du client ne remet pas le compteur à zéro.
+- Page Tables et QR codes, « Si personne ne répond » : délai des collègues (1, 2, 3, 5 min), délai du gérant (3, 4, 6 min ou jamais), même zone d'abord ou tous, ou relance coupée.
+- Base de données : délais du restaurant et suivi de la relance sur l'appel (migration 0139, ajout seul).
+
 ### Appel entrant qui sonne, appli ou site fermés (demande de Rachade du 28 décembre 2026)
 
 - Client, livreur, restaurant, admin et marchand : un appel dans l'appli sonne même quand l'appli ou le site est fermé.

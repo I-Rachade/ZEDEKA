@@ -10,6 +10,7 @@
 - Le destinataire d'un colis, qui n'a pas l'appli, est toujours appelé au téléphone.
 - Courses Zed : le client et le conducteur s'appellent aussi dans l'appli (dès que le conducteur accepte, jusqu'à la fin de la course).
 - Bandeau « … vous appelle » partout dans l'appli livreur et dans l'appli client connecté : « Répondre » ouvre la course et décroche d'un geste.
+- Accueil livreur, carte « Course en cours » : le bouton « Client » appelle maintenant dans l'appli (il ouvrait l'appli Téléphone). « Restaurant » (avant le retrait) et « Destinataire » (colis) gardent l'appel téléphonique.
 - Admin, détail d'une commande : journal des appels (qui a appelé, quand, durée, ou refusé / manqué).
 - Relais TURN de Cloudflare Realtime à brancher (TURN_KEY_ID et TURN_KEY_API_TOKEN) pour les réseaux mobiles qui bloquent la voix ; sans lui, STUN seul.
 - Applis Android et iOS client et livreur : permission du micro ajoutée (nouvelle version à installer pour appeler depuis l'appli ; dans le navigateur, ça marche tout de suite).

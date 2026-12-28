@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { PushBanner } from "@/components/panel/partner";
 import { card, Empty, Skeleton } from "@/app/app/ui";
 import { fcfa } from "@/lib/api";
-import { driverFetch, mapsUrl, shownStatus, tel, useDriverSession, useQueue, type DriverOrder } from "@/lib/driver";
+import { driverCallApi, driverFetch, mapsUrl, shownStatus, tel, useDriverSession, useQueue, type DriverOrder } from "@/lib/driver";
+import { CallOverlay } from "@/components/VoiceCall";
+import { useVoiceCall } from "@/lib/voiceCall";
 import { driverClient } from "./client";
 import { useDriver } from "./DriverShell";
 import ZedHomeCard from "./zed/ZedHomeCard";
@@ -324,7 +326,6 @@ export default function DriverHome() {
               // Vers le prochain arrêt : retrait, puis client (ou destinataire du colis) une fois récupérée.
               const picked = status === "PICKED_UP";
               const go = picked ? mapsUrl(o.latitude, o.longitude, o.address) : o.restaurant ? mapsUrl(o.restaurant.latitude, o.restaurant.longitude, o.restaurant.address) : mapsUrl(o.pickupLatitude, o.pickupLongitude, o.pickupAddress ?? "");
-              const phone = picked ? (o.type === "PARCEL" ? (o.recipientPhone ?? o.customerPhone) : o.customerPhone) : (o.restaurant?.phone ?? o.customerPhone);
               return (
                 <li key={o.id} className={`${card} overflow-hidden ring-2 ring-emerald-600/70`}>
                   <Link href={`/livreur/course/${o.id}`} className="block p-4 pb-3">
@@ -374,16 +375,7 @@ export default function DriverHome() {
                     </span>
                   </Link>
                   {/* Itinéraire et appel en un geste, sans ouvrir la course. */}
-                  <div className="grid grid-cols-2 gap-2 px-4 pb-4">
-                    <a href={go} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-2 rounded-xl font-semibold ring-1 ring-stone-200">
-                      <Icon name="map" className="h-5 w-5" />
-                      {t("Itinéraire")}
-                    </a>
-                    <a href={tel(phone)} className="flex min-h-11 items-center justify-center gap-2 rounded-xl font-semibold ring-1 ring-stone-200">
-                      <Icon name="phone" className="h-5 w-5" />
-                      {t("Appeler")}
-                    </a>
-                  </div>
+                  <CardActions order={o} picked={picked} go={go} />
                 </li>
               );
             })}
@@ -477,6 +469,48 @@ export default function DriverHome() {
           </section>
         )}
       </div>
+    </div>
+  );
+}
+
+// Boutons du bas de la carte « Course en cours ». Le client s'appelle dans l'appli (par Internet) ; le restaurant
+// avant le retrait et le destinataire d'un colis gardent l'appel téléphonique, car ils n'ont pas l'appli.
+function CardActions({ order: o, picked, go }: { order: DriverOrder; picked: boolean; go: string }) {
+  const t = useT();
+  const api = useMemo(() => driverCallApi(o.id), [o.id]);
+  const voice = useVoiceCall(api, { outgoingOnly: true });
+  const inApp = voice.open && voice.supported;
+  const recipient = picked && o.type === "PARCEL" && !!o.recipientPhone;
+  const other = !picked && o.restaurant?.phone ? { href: tel(o.restaurant.phone), label: t("Restaurant") } : recipient ? { href: tel(o.recipientPhone!), label: t("Destinataire") } : null;
+  const btn = "flex min-h-11 items-center justify-center gap-2 rounded-xl font-semibold ring-1 ring-stone-200";
+  const clientCall =
+    recipient ? null : inApp ? (
+      <button type="button" onClick={() => void voice.call()} disabled={voice.phase !== "idle" && voice.phase !== "ended"} className={`${btn} bg-emerald-600 text-white ring-emerald-600 disabled:opacity-60`}>
+        <Icon name="phone" className="h-5 w-5" />
+        {t("Client")}
+      </button>
+    ) : (
+      o.customerPhone && (
+        <a href={tel(o.customerPhone)} className={btn}>
+          <Icon name="phone" className="h-5 w-5" />
+          {t("Client")}
+        </a>
+      )
+    );
+  return (
+    <div className={`grid gap-2 px-4 pb-4 ${other && clientCall ? "grid-cols-3" : "grid-cols-2"}`}>
+      <a href={go} target="_blank" rel="noopener noreferrer" className={btn}>
+        <Icon name="map" className="h-5 w-5" />
+        {t("Itinéraire")}
+      </a>
+      {clientCall}
+      {other && (
+        <a href={other.href} className={btn}>
+          <Icon name="phone" className="h-5 w-5" />
+          {other.label}
+        </a>
+      )}
+      <CallOverlay call={voice} peer={o.customerName?.split(" ")[0] || t("Client")} fallback={o.customerPhone ? { href: tel(o.customerPhone), label: "Appel téléphonique normal" } : null} />
     </div>
   );
 }

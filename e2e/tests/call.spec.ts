@@ -113,6 +113,21 @@ test("appel dans l'appli : le client appelle, le livreur décroche, puis le clie
     await expect(screen.getByText("Appel terminé")).toBeVisible();
   });
 
+  await test.step("depuis l'accueil livreur, « Client » appelle dans l'appli (pas l'appli Téléphone)", async () => {
+    await rider.goto("/livreur");
+    // Fin de l'appel précédent côté serveur avant de rappeler.
+    await expect(page.getByRole("dialog", { name: `Appel avec ${driverFirst}` })).toHaveCount(0, { timeout: 10_000 });
+    const client = rider.getByRole("button", { name: "Client", exact: true });
+    await expect(client).toBeVisible({ timeout: 20_000 });
+    await expect(rider.getByRole("link", { name: "Client", exact: true })).toHaveCount(0);
+    await client.click();
+    await expect(rider.getByRole("dialog", { name: "Appel avec Afi" }).getByText("Ça sonne…")).toBeVisible();
+    const incoming = page.getByRole("dialog", { name: `Appel avec ${driverFirst}` });
+    await expect(incoming.getByText("Appel entrant dans l'appli")).toBeVisible({ timeout: 20_000 });
+    await incoming.getByRole("button", { name: "Refuser" }).click();
+    await expect(rider.getByRole("dialog", { name: "Appel avec Afi" }).getByText("Appel refusé")).toBeVisible();
+  });
+
   await ctx.dispose();
   await dctx.dispose();
 });

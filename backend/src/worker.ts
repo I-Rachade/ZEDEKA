@@ -242,8 +242,18 @@ async function retryAuditWithoutReport() {
 
 // 5 h 30 : lance le workflow du dépôt, pour que son rapport soit prêt au bilan de 6 h.
 async function dispatchReport() {
-  const repo = config.GITHUB_REPO ?? "I-Rachade/ZEDEKA";
-  if (config.GITHUB_DISPATCH_TOKEN && !(await dispatchRepoReport(config.GITHUB_DISPATCH_TOKEN, repo))) throw new Error("GitHub a refusé de lancer le bilan du dépôt");
+  if (!config.GITHUB_DISPATCH_TOKEN) return;
+  const refused = await dispatchRepoReport(config.GITHUB_DISPATCH_TOKEN, config.GITHUB_REPO ?? "I-Rachade/ZEDEKA");
+  if (refused) throw new Error(`GitHub a refusé de lancer le bilan du dépôt : ${refused}`);
+}
+
+// 6 h 30 : le bilan de 6 h a lu un rapport de la veille (lancement de 5 h 30 refusé ou workflow en retard) ? On relance
+// le workflow une fois, pour que le bilan refait à 7 h ait le rapport du jour.
+async function redispatchStaleReport() {
+  if (!config.GITHUB_DISPATCH_TOKEN) return;
+  const now = new Date();
+  const today = await prisma.securityAudit.findUnique({ where: { day: now.toISOString().slice(0, 10) }, select: { ci: true } });
+  if (today && reportIsStale(today.ci, now)) await dispatchReport();
 }
 
 async function dailyAudit() {
@@ -402,6 +412,7 @@ export default {
       new Date(controller.scheduledTime).getUTCHours() === 6 && minute === 0 ? dailyAudit().catch(cronFailed("bilan quotidien")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 7 && minute === 0 ? retryAuditWithoutReport().catch(cronFailed("bilan quotidien")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 5 && minute === 30 ? dispatchReport().catch(cronFailed("rapport du dépôt")) : null,
+      new Date(controller.scheduledTime).getUTCHours() === 6 && minute === 30 ? redispatchStaleReport().catch(cronFailed("rapport du dépôt")) : null,
       escalateUnanswered(prisma, notifier).catch(cronFailed("alertes")),
       // Commandes bloquées (cuisine, sans livreur, pas remise) et repas jamais acceptés annulés (src/alerts.ts).
       watchStuckOrders(prisma, notifier).catch(cronFailed("commandes bloquées")),

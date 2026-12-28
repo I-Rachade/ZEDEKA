@@ -224,6 +224,13 @@ const en: Record<string, string> = {
   "Dépôts bas": "Low deposits",
   "À recharger": "To top up",
   "Aucune alerte": "No alert",
+  "Un autre colis": "Another parcel",
+  "Plusieurs colis ? Coller une liste": "Several parcels? Paste a list",
+  "Suivant : le colis": "Next: the parcel",
+  "Suivant : le paiement": "Next: payment",
+  "Qui reçoit le colis ?": "Who receives the parcel?",
+  "Quel colis ?": "Which parcel?",
+  "Qui paie quoi ?": "Who pays what?",
 };
 
 export default en;

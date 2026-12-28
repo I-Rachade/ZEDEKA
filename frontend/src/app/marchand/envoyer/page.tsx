@@ -86,6 +86,7 @@ export default function SendPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  const [step, setStep] = useState(0);
   const [sent, setSent] = useState<Sent | null>(null);
   // Anti-doublon : un second appui (ou un nouvel essai après une coupure) ne recrée pas les colis déjà créés.
   const submitKey = useSubmitKey();
@@ -120,7 +121,11 @@ export default function SendPage() {
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const add = () => setRows((rs) => [...rs, blank(rs[rs.length - 1])]);
-  const remove = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
+  const remove = (key: number) => {
+    // Retour à un seul colis : on reste sur l'étape du paiement, tout est déjà rempli.
+    if (rows.length === 2) setStep(2);
+    setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
+  };
 
   // Devis : dès que toutes les lignes sont complètes, une demande après une courte pause de saisie.
   const ready = rows.length > 0 && rows.every((r) => !problem(r));
@@ -178,193 +183,281 @@ export default function SendPage() {
   }
 
   if (!m) return null;
-  if (sent) return <SentView sent={sent} onAgain={() => { setSent(null); setRows([blank(rows[rows.length - 1])]); setShowErrors(false); }} />;
+  if (sent) return <SentView sent={sent} onAgain={() => { setSent(null); setRows([blank(rows[rows.length - 1])]); setShowErrors(false); setStep(0); }} />;
 
   const cod = rows.reduce((s, r) => s + (Number(r.codAmount.replace(/[^\d]/g, "")) || 0), 0);
-  return (
-    <div>
-      <TopBar title="Nouvel envoi" back="/marchand" />
-      <div className="space-y-4 px-4 pb-44 pt-4">
-        <Link href="/marchand/boutique" className={`${card} flex items-center gap-3 p-4`}>
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-emerald-600/10 text-emerald-700">
-            <Icon name="store" className="h-5 w-5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[12px] text-stone-500">{t("Ramassage")}</span>
-            <span className="block truncate font-medium">{m.pickupAddress}</span>
-          </span>
-          <Icon name="edit" className="h-4 w-4 text-stone-400" />
-        </Link>
 
-        {rows.map((r, i) => {
-          const issue = showErrors ? problem(r) : null;
-          const q = quote?.lines[i];
-          return (
-            <section key={r.key} id={`colis-${r.key}`} aria-label={t("Colis {n}", { n: i + 1 })} className={`${card} space-y-3 p-4 ${issue ? "ring-2 ring-red-400" : ""}`}>
-              <div className="flex items-center justify-between">
-                <h2 className="text-[17px] font-bold">{t("Colis {n}", { n: i + 1 })}</h2>
-                {rows.length > 1 && (
-                  <button type="button" onClick={() => remove(r.key)} aria-label={t("Retirer le colis {n}", { n: i + 1 })} className="grid h-9 w-9 place-items-center rounded-full text-stone-400 active:bg-stone-100">
-                    <Icon name="trash" className="h-5 w-5" />
-                  </button>
-                )}
-              </div>
-              {/* Trois blocs titrés (le client, le colis, le paiement), libellés au-dessus sans majuscules, deux choix
-                  pour le lieu (écran validé le 25/12). */}
-              <p className="text-[13px] font-semibold text-stone-700">{t("Le client")}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <input className={input} value={r.recipientName} onChange={(e) => update(r.key, { recipientName: e.target.value })} placeholder={t("Nom du client")} aria-label={t("Nom du client")} autoComplete="off" />
-                <input className={input} value={r.recipientPhone} onChange={(e) => update(r.key, { recipientPhone: e.target.value })} placeholder={t("Téléphone")} aria-label={t("Téléphone du client")} inputMode="tel" autoComplete="off" />
-              </div>
+  // Blocs d'un colis : le client, le colis, le paiement. Un seul colis : un bloc par étape (écran validé le 25/12).
+  // Plusieurs colis (« Un autre colis » ou liste collée) : tous les colis l'un sous l'autre, comme avant.
+  const clientBlock = (r: Row) => (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        <input className={input} value={r.recipientName} onChange={(e) => update(r.key, { recipientName: e.target.value })} placeholder={t("Nom du client")} aria-label={t("Nom du client")} autoComplete="off" />
+        <input className={input} value={r.recipientPhone} onChange={(e) => update(r.key, { recipientPhone: e.target.value })} placeholder={t("Téléphone")} aria-label={t("Téléphone du client")} inputMode="tel" autoComplete="off" />
+      </div>
 
-              <div>
-                <p className="mb-1 block text-[13px] font-semibold text-stone-700">{t("Où livrer ?")}</p>
-                <div role="radiogroup" aria-label={t("Où livrer")} className="flex gap-1 rounded-xl bg-stone-100 p-1">
-                  <button type="button" role="radio" aria-checked={r.mode === "link"} onClick={() => update(r.key, { mode: "link" })} className={segment(r.mode === "link")}>
-                    {t("Le client envoie sa position")}
-                  </button>
-                  <button type="button" role="radio" aria-checked={r.mode !== "link"} onClick={() => update(r.key, { mode: r.point ? "map" : "address" })} className={segment(r.mode !== "link")}>
-                    {t("J'ai l'adresse")}
-                  </button>
-                </div>
-                {r.mode === "link" && (
-                  <p className="mt-2 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-[13px] text-emerald-900">
-                    <Icon name="chat" className="mt-0.5 h-4 w-4 shrink-0" />
-                    {t("Après l'envoi, un message WhatsApp prêt à partir demande au client de partager sa position (24 h).")}
-                  </p>
-                )}
-                {r.mode !== "link" && (
-                  <>
-                    <input
-                      className={`${input} mt-2`}
-                      value={r.address}
-                      onChange={(e) => update(r.key, { address: e.target.value })}
-                      placeholder={t("Quartier et repère (portail bleu, face à la pharmacie…)")}
-                      aria-label={t("Adresse et repère")}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        update(r.key, { mode: "map" });
-                        setMapFor(r.key);
-                      }}
-                      className="mt-2 inline-flex items-center gap-1.5 text-[14px] font-semibold text-emerald-700"
-                    >
-                      <Icon name="pin" className="h-4 w-4" />
-                      {r.point ? t("Point placé · modifier") : t("Placer le point sur la carte (facultatif)")}
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <p className="pt-1 text-[13px] font-semibold text-stone-700">{t("Le paiement")}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="mb-1 block text-[13px] text-stone-600">{t("À encaisser (FCFA)")}</span>
-                  <input className={input} value={r.codAmount} onChange={(e) => update(r.key, { codAmount: e.target.value.replace(/[^\d]/g, "") })} placeholder={t("0 : déjà payé")} inputMode="numeric" />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[13px] text-stone-600">{t("N° de commande")}</span>
-                  <input className={input} value={r.merchantRef} onChange={(e) => update(r.key, { merchantRef: e.target.value })} placeholder={t("Facultatif")} maxLength={40} />
-                </label>
-              </div>
-
-              <div>
-                <p className="mb-1 text-[13px] text-stone-600">{t("Livraison payée par")}</p>
-                <div role="radiogroup" aria-label={t("Livraison payée par")} className="flex gap-1 rounded-xl bg-stone-100 p-1">
-                  <button type="button" role="radio" aria-checked={r.payer === "SENDER"} onClick={() => update(r.key, { payer: "SENDER" })} className={segment(r.payer === "SENDER")}>
-                    {t("Ma boutique")}
-                  </button>
-                  <button type="button" role="radio" aria-checked={r.payer === "RECIPIENT"} onClick={() => update(r.key, { payer: "RECIPIENT" })} className={segment(r.payer === "RECIPIENT")}>
-                    {t("Le client")}
-                  </button>
-                </div>
-              </div>
-
-              <p className="pt-1 text-[13px] font-semibold text-stone-700">{t("Le colis")}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <select className={input} value={r.parcelCategoryId} onChange={(e) => update(r.key, { parcelCategoryId: e.target.value })} aria-label={t("Type de colis")}>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <select className={input} value={r.weightKg} onChange={(e) => update(r.key, { weightKg: Number(e.target.value) })} aria-label={t("Poids")}>
-                  {WEIGHTS.map((w) => (
-                    <option key={w.kg} value={w.kg}>
-                      {t(w.label)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {issue && (
-                <p role="alert" className="text-sm text-red-700">
-                  {t("À compléter")} : {t(issue)}
-                </p>
-              )}
-              {q && (
-                <p className="hairline-t flex flex-wrap justify-between gap-x-3 pt-3 text-[13px] text-stone-600">
-                  <span>
-                    {t("Livraison")} <strong className="text-ink">{fcfa(q.fee)}</strong>
-                    {q.km !== null ? ` · ${q.km} km` : q.waiting ? ` · ${t("prix fixé à la réception de la position")}` : q.toConfirm ? ` · ${t("prix minimum, à confirmer")}` : ""}
-                  </span>
-                  <span>
-                    {t("Le livreur encaisse")} <strong className="text-ink">{fcfa(q.toCollect)}</strong>
-                  </span>
-                </p>
-              )}
-            </section>
-          );
-        })}
-
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={add} disabled={rows.length >= 50} className={secondary}>
-            <Icon name="plus" className="h-5 w-5" /> {t("Un colis")}
+      <div>
+        <p className="mb-1 block text-[13px] font-semibold text-stone-700">{t("Où livrer ?")}</p>
+        <div role="radiogroup" aria-label={t("Où livrer")} className="flex gap-1 rounded-xl bg-stone-100 p-1">
+          <button type="button" role="radio" aria-checked={r.mode === "link"} onClick={() => update(r.key, { mode: "link" })} className={segment(r.mode === "link")}>
+            {t("Le client envoie sa position")}
           </button>
-          <button type="button" onClick={() => setPaste("")} className={secondary}>
-            <Icon name="doc" className="h-5 w-5" /> {t("Coller une liste")}
+          <button type="button" role="radio" aria-checked={r.mode !== "link"} onClick={() => update(r.key, { mode: r.point ? "map" : "address" })} className={segment(r.mode !== "link")}>
+            {t("J'ai l'adresse")}
+          </button>
+        </div>
+        {r.mode === "link" && (
+          <p className="mt-2 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-[13px] text-emerald-900">
+            <Icon name="chat" className="mt-0.5 h-4 w-4 shrink-0" />
+            {t("Après l'envoi, un message WhatsApp prêt à partir demande au client de partager sa position (24 h).")}
+          </p>
+        )}
+        {r.mode !== "link" && (
+          <>
+            <input
+              className={`${input} mt-2`}
+              value={r.address}
+              onChange={(e) => update(r.key, { address: e.target.value })}
+              placeholder={t("Quartier et repère (portail bleu, face à la pharmacie…)")}
+              aria-label={t("Adresse et repère")}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                update(r.key, { mode: "map" });
+                setMapFor(r.key);
+              }}
+              className="mt-2 inline-flex items-center gap-1.5 text-[14px] font-semibold text-emerald-700"
+            >
+              <Icon name="pin" className="h-4 w-4" />
+              {r.point ? t("Point placé · modifier") : t("Placer le point sur la carte (facultatif)")}
+            </button>
+          </>
+        )}
+      </div>
+
+    </>
+  );
+  const payBlock = (r: Row) => (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block">
+          <span className="mb-1 block text-[13px] text-stone-600">{t("À encaisser (FCFA)")}</span>
+          <input className={input} value={r.codAmount} onChange={(e) => update(r.key, { codAmount: e.target.value.replace(/[^\d]/g, "") })} placeholder={t("0 : déjà payé")} inputMode="numeric" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[13px] text-stone-600">{t("N° de commande")}</span>
+          <input className={input} value={r.merchantRef} onChange={(e) => update(r.key, { merchantRef: e.target.value })} placeholder={t("Facultatif")} maxLength={40} />
+        </label>
+      </div>
+
+      <div>
+        <p className="mb-1 text-[13px] text-stone-600">{t("Livraison payée par")}</p>
+        <div role="radiogroup" aria-label={t("Livraison payée par")} className="flex gap-1 rounded-xl bg-stone-100 p-1">
+          <button type="button" role="radio" aria-checked={r.payer === "SENDER"} onClick={() => update(r.key, { payer: "SENDER" })} className={segment(r.payer === "SENDER")}>
+            {t("Ma boutique")}
+          </button>
+          <button type="button" role="radio" aria-checked={r.payer === "RECIPIENT"} onClick={() => update(r.key, { payer: "RECIPIENT" })} className={segment(r.payer === "RECIPIENT")}>
+            {t("Le client")}
           </button>
         </div>
       </div>
 
-      {/* Récapitulatif fixe au-dessus des onglets. */}
-      <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md px-3">
-        <div className="glass space-y-2 rounded-[22px] p-3 shadow-[0_8px_30px_rgb(0_0_0/0.14)] ring-1 ring-black/5">
-          <p className="flex justify-between px-1 text-[13px] text-stone-600">
+    </>
+  );
+  const parcelBlock = (r: Row) => (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        <select className={input} value={r.parcelCategoryId} onChange={(e) => update(r.key, { parcelCategoryId: e.target.value })} aria-label={t("Type de colis")}>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <select className={input} value={r.weightKg} onChange={(e) => update(r.key, { weightKg: Number(e.target.value) })} aria-label={t("Poids")}>
+          {WEIGHTS.map((w) => (
+            <option key={w.kg} value={w.kg}>
+              {t(w.label)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+    </>
+  );
+  const lineFooter = (r: Row, i: number, issue: string | null) => {
+    const q = quote?.lines[i];
+    return (
+      <>
+        {issue && (
+          <p role="alert" className="text-sm text-red-700">
+            {t("À compléter")} : {t(issue)}
+          </p>
+        )}
+        {q && (
+          <p className="hairline-t flex flex-wrap justify-between gap-x-3 pt-3 text-[13px] text-stone-600">
             <span>
-              {t("{n} colis", { n: rows.length })} · {t("à encaisser")} <strong className="text-ink">{fcfa(cod)}</strong>
+              {t("Livraison")} <strong className="text-ink">{fcfa(q.fee)}</strong>
+              {q.km !== null ? ` · ${q.km} km` : q.waiting ? ` · ${t("prix fixé à la réception de la position")}` : q.toConfirm ? ` · ${t("prix minimum, à confirmer")}` : ""}
             </span>
             <span>
-              {t("Livraison")} <strong className="text-ink">{quote ? fcfa(quote.fees) : "–"}</strong>
+              {t("Le livreur encaisse")} <strong className="text-ink">{fcfa(q.toCollect)}</strong>
             </span>
           </p>
-          {quote?.flatRate && quote.flatRate.from > 0 && (
-            <p className="px-1 text-[12px] text-emerald-800">
-              {quote.flatRate.sentThisMonth >= quote.flatRate.from
-                ? t("Tarif boutique : {fee} par colis ce mois-ci", { fee: fcfa(quote.flatRate.fee) })
-                : t("Tarif boutique à {fee} par colis après {from} colis dans le mois ({n} envoyés)", { fee: fcfa(quote.flatRate.fee), from: quote.flatRate.from, n: quote.flatRate.sentThisMonth })}
-            </p>
-          )}
-          {chosenRoute && (
-            <div role="radiogroup" aria-label={t("Qui livre ?")} className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1">
-              <button type="button" role="radio" aria-checked={chosenRoute === "FAVORITE"} onClick={() => setRoute("FAVORITE")} className={segment(chosenRoute === "FAVORITE")}>
-                {t("À mon favori")}
-              </button>
-              <button type="button" role="radio" aria-checked={chosenRoute === "OPEN"} onClick={() => setRoute("OPEN")} className={segment(chosenRoute === "OPEN")}>
-                {t("À tous les livreurs")}
-              </button>
-            </div>
-          )}
-          {error && (
-            <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-          <button type="button" onClick={send} disabled={busy || !m.active} className={primary}>
-            {busy ? t("Envoi…") : rows.length > 1 ? t("Envoyer les {n} colis", { n: rows.length }) : t("Envoyer le colis")}
+        )}
+      </>
+    );
+  };
+
+  const wizard = rows.length === 1;
+  const STEPS = ["Qui reçoit le colis ?", "Quel colis ?", "Qui paie quoi ?"] as const;
+  const stepProblem = (r: Row, s: number) => {
+    const p = problem(r);
+    if (!p) return null;
+    const ofStep = p === "Type de colis" ? 1 : 0;
+    return ofStep === s ? p : null;
+  };
+  const next = () => {
+    const r = rows[0];
+    if (stepProblem(r, step)) {
+      setShowErrors(true);
+      return;
+    }
+    setShowErrors(false);
+    setStep((s) => s + 1);
+    window.scrollTo({ top: 0 });
+  };
+  const sendBar = (
+    <>
+    <p className="flex justify-between px-1 text-[13px] text-stone-600">
+      <span>
+        {t("{n} colis", { n: rows.length })} · {t("à encaisser")} <strong className="text-ink">{fcfa(cod)}</strong>
+      </span>
+      <span>
+        {t("Livraison")} <strong className="text-ink">{quote ? fcfa(quote.fees) : "–"}</strong>
+      </span>
+    </p>
+    {quote?.flatRate && quote.flatRate.from > 0 && (
+      <p className="px-1 text-[12px] text-emerald-800">
+        {quote.flatRate.sentThisMonth >= quote.flatRate.from
+          ? t("Tarif boutique : {fee} par colis ce mois-ci", { fee: fcfa(quote.flatRate.fee) })
+          : t("Tarif boutique à {fee} par colis après {from} colis dans le mois ({n} envoyés)", { fee: fcfa(quote.flatRate.fee), from: quote.flatRate.from, n: quote.flatRate.sentThisMonth })}
+      </p>
+    )}
+    {chosenRoute && (
+      <div role="radiogroup" aria-label={t("Qui livre ?")} className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1">
+        <button type="button" role="radio" aria-checked={chosenRoute === "FAVORITE"} onClick={() => setRoute("FAVORITE")} className={segment(chosenRoute === "FAVORITE")}>
+          {t("À mon favori")}
+        </button>
+        <button type="button" role="radio" aria-checked={chosenRoute === "OPEN"} onClick={() => setRoute("OPEN")} className={segment(chosenRoute === "OPEN")}>
+          {t("À tous les livreurs")}
+        </button>
+      </div>
+    )}
+    {error && (
+      <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+        {error}
+      </p>
+    )}
+      <button type="button" onClick={send} disabled={busy || !m.active} className={primary}>
+        {busy ? t("Envoi…") : rows.length > 1 ? t("Envoyer les {n} colis", { n: rows.length }) : t("Envoyer le colis")}
+      </button>
+    </>
+  );
+
+  return (
+    <div>
+      <TopBar
+        title="Nouvel envoi"
+        back={wizard && step > 0 ? undefined : "/marchand"}
+        onBack={wizard && step > 0 ? () => { setShowErrors(false); setStep((s) => s - 1); } : undefined}
+        action={wizard ? <span className="pr-2 text-[13px] text-stone-500">{t("{n} sur 3", { n: step + 1 })}</span> : undefined}
+      />
+      {wizard && (
+        <div className="flex gap-1.5 px-4 pt-3" aria-hidden="true">
+          {STEPS.map((_, i) => (
+            <span key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-emerald-600" : "bg-stone-200"}`} />
+          ))}
+        </div>
+      )}
+      <div className="space-y-4 px-4 pb-44 pt-4">
+        {(!wizard || step === 0) && (
+          <Link href="/marchand/boutique" className={`${card} flex items-center gap-3 p-4`}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-emerald-600/10 text-emerald-700">
+              <Icon name="store" className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] text-stone-500">{t("Ramassage")}</span>
+              <span className="block truncate font-medium">{m.pickupAddress}</span>
+            </span>
+            <Icon name="edit" className="h-4 w-4 text-stone-400" />
+          </Link>
+        )}
+
+        {wizard
+          ? rows.map((r) => {
+              const issue = showErrors ? stepProblem(r, step) : null;
+              return (
+                <section key={r.key} id={`colis-${r.key}`} aria-label={t("Colis {n}", { n: 1 })} className="space-y-3">
+                  <h1 className="text-[24px] font-bold leading-tight">{t(STEPS[step])}</h1>
+                  <div className={`${card} space-y-3 p-4 ${issue ? "ring-2 ring-red-400" : ""}`}>
+                    {step === 0 ? clientBlock(r) : step === 1 ? parcelBlock(r) : payBlock(r)}
+                    {lineFooter(r, 0, issue)}
+                  </div>
+                </section>
+              );
+            })
+          : rows.map((r, i) => {
+              const issue = showErrors ? problem(r) : null;
+              return (
+                <section key={r.key} id={`colis-${r.key}`} aria-label={t("Colis {n}", { n: i + 1 })} className={`${card} space-y-3 p-4 ${issue ? "ring-2 ring-red-400" : ""}`}>
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[17px] font-bold">{t("Colis {n}", { n: i + 1 })}</h2>
+                    {rows.length > 1 && (
+                      <button type="button" onClick={() => remove(r.key)} aria-label={t("Retirer le colis {n}", { n: i + 1 })} className="grid h-9 w-9 place-items-center rounded-full text-stone-400 active:bg-stone-100">
+                        <Icon name="trash" className="h-5 w-5" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[13px] font-semibold text-stone-700">{t("Le client")}</p>
+                  {clientBlock(r)}
+                  <p className="pt-1 text-[13px] font-semibold text-stone-700">{t("Le paiement")}</p>
+                  {payBlock(r)}
+                  <p className="pt-1 text-[13px] font-semibold text-stone-700">{t("Le colis")}</p>
+                  {parcelBlock(r)}
+                  {lineFooter(r, i, issue)}
+                </section>
+              );
+            })}
+
+        {(!wizard || step === 2) && (
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={add} disabled={rows.length >= 50} className={secondary}>
+              <Icon name="plus" className="h-5 w-5" /> {wizard ? t("Un autre colis") : t("Un colis")}
+            </button>
+            <button type="button" onClick={() => setPaste("")} className={secondary}>
+              <Icon name="doc" className="h-5 w-5" /> {t("Coller une liste")}
+            </button>
+          </div>
+        )}
+        {wizard && step === 0 && (
+          <button type="button" onClick={() => setPaste("")} className="mx-auto flex items-center gap-1.5 text-[14px] font-semibold text-emerald-700">
+            <Icon name="doc" className="h-4 w-4" /> {t("Plusieurs colis ? Coller une liste")}
           </button>
+        )}
+      </div>
+
+      {/* Bouton fixe au-dessus des onglets : « Suivant » aux étapes 1 et 2, récapitulatif et envoi ensuite. */}
+      <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md px-3">
+        <div className="glass space-y-2 rounded-[22px] p-3 shadow-[0_8px_30px_rgb(0_0_0/0.14)] ring-1 ring-black/5">
+          {wizard && step < 2 ? (
+            <button type="button" onClick={next} className={primary}>
+              {step === 0 ? t("Suivant : le colis") : t("Suivant : le paiement")}
+            </button>
+          ) : (
+            sendBar
+          )}
         </div>
       </div>
 

@@ -38,7 +38,7 @@ export function deviceId(): string {
   try {
     let id = window.localStorage.getItem(DEVICE_KEY);
     if (!id || !/^[\w-]{8,64}$/.test(id)) {
-      id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
       window.localStorage.setItem(DEVICE_KEY, id);
     }
     return id;

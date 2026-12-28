@@ -143,6 +143,11 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { title: "Zedeka", body: event.data ? event.data.text() : "" };
   }
+  // Appel entrant : il sonne même site fermé, jusqu'à ce qu'on réponde ou que l'appel cesse.
+  if (data.call === "ring" || data.call === "end") {
+    event.waitUntil(notifyPages(data).then(() => (data.call === "ring" ? ringCall(data) : endCall(data))));
+    return;
+  }
   event.waitUntil(
     // Les pages ouvertes (suivi d'une commande…) se mettent à jour tout de suite, sans attendre leur prochain tour.
     notifyPages(data).then(() =>
@@ -155,6 +160,76 @@ self.addEventListener("push", (event) => {
     ),
   );
 });
+
+// Appel entrant. Le navigateur ne laisse pas un site jouer sa propre sonnerie site fermé : on montre la notification
+// d'appel (elle reste jusqu'à ce qu'on la touche) et on la refait sonner et vibrer toutes les RING_EVERY ms, comme un
+// téléphone qui sonne, jusqu'à la fin de la sonnerie (until), la réponse (notification touchée) ou la fin de l'appel
+// (notification « end » sous le même tag). Une page de Zedeka ouverte sous les yeux sonne elle-même (bandeau d'appel).
+const RING_EVERY = 4000;
+const RING_MAX = 60000;
+
+function ringCall(data) {
+  const until = Math.min(Number(data.until) || Date.now() + 45000, Date.now() + RING_MAX);
+  if (until <= Date.now()) return Promise.resolve();
+  const options = (first) => ({
+    body: data.body || "",
+    tag: data.tag,
+    renotify: true,
+    requireInteraction: true,
+    silent: false,
+    vibrate: [1000, 500, 1000, 500, 1000],
+    icon: "/pwa-icon/192",
+    badge: "/pwa-icon/192",
+    actions: [{ action: "answer", title: "Répondre" }],
+    timestamp: first ? Date.now() : undefined,
+    data: { url: data.url || "/", ringing: true, until },
+  });
+  const ringing = () =>
+    self.registration.getNotifications({ tag: data.tag }).then((list) => list.some((n) => n.data && n.data.ringing && n.data.until === until));
+  const again = () =>
+    new Promise((r) => setTimeout(r, RING_EVERY)).then(() =>
+      ringing().then((still) => {
+        if (!still) return null;
+        // Sonnerie finie sans réponse : la notification devient « Appel manqué », muette.
+        if (Date.now() + RING_EVERY / 2 >= until) return missed(data);
+        return self.registration.showNotification(data.title || "Appel Zedeka", options(false)).then(again);
+      }),
+    );
+  return visiblePage().then((page) => (page ? null : self.registration.showNotification(data.title || "Appel Zedeka", options(true)).then(again)));
+}
+
+function missed(data) {
+  return self.registration.showNotification("Appel manqué", {
+    body: (data.title || "").replace(/ vous appelle/, "") || "Touchez pour rappeler dans l'appli.",
+    tag: data.tag,
+    silent: true,
+    icon: "/pwa-icon/192",
+    badge: "/pwa-icon/192",
+    data: { url: data.url || "/" },
+  });
+}
+
+// L'appel ne sonne plus (l'appelant a raccroché, un collègue a décroché) : la notification qui sonne est remplacée par
+// une notification muette, ou seulement fermée quand une page de Zedeka est sous les yeux.
+function endCall(data) {
+  return Promise.all([self.registration.getNotifications({ tag: data.tag }), visiblePage()]).then(([list, page]) => {
+    if (page) return list.forEach((n) => n.close());
+    return self.registration.showNotification(data.title || "Appel terminé", {
+      body: data.body || "",
+      tag: data.tag,
+      silent: true,
+      icon: "/pwa-icon/192",
+      badge: "/pwa-icon/192",
+      data: { url: data.url || "/" },
+    });
+  });
+}
+
+function visiblePage() {
+  return self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((list) => list.find((c) => c.visibilityState === "visible" && c.focused) || null);
+}
 
 function notifyPages(data) {
   return self.clients

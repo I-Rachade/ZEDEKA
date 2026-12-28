@@ -7,7 +7,11 @@ import { MASTER, notificationCategoriesFor, type NotificationCategory } from "./
 // applications Android et iOS, SMS si un fournisseur est branché (sinon le message est seulement journalisé).
 
 // expiresIn (secondes) : notification inutile après ce délai (offre de course), gardée moins longtemps par Firebase.
-export type PushPayload = { title: string; body: string; url: string; tag?: string; alarm?: boolean; id?: string; expiresIn?: number };
+// call : appel entrant qui sonne (« ring », jusqu'à until, en ms) ou qui s'arrête (« end » : manqué, annulé, pris par un
+// collègue). La nouvelle application Android (ringer) fait sonner l'appel comme un vrai appel, le navigateur répète
+// l'alerte jusqu'à until ; « end » remplace la notification qui sonne par une notification muette.
+export type CallPush = { call?: "ring" | "end"; until?: number };
+export type PushPayload = { title: string; body: string; url: string; tag?: string; alarm?: boolean; id?: string; expiresIn?: number } & CallPush;
 export type SmsSender = (phone: string, text: string) => Promise<void>;
 
 export type Notifier = {
@@ -35,19 +39,22 @@ export function isPushService(endpoint: string): boolean {
 // Les applications Android et iOS s'abonnent avec leur jeton Firebase, enregistré avec ce préfixe à la place de l'adresse.
 export const NATIVE_PREFIX = "fcm:";
 
+type Sub = { id: string; endpoint: string; p256dh: string; auth: string; ringer?: boolean };
+
 // Clés VAPID dans les secrets du Worker (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY), compte de service Firebase dans FCM_SERVICE_ACCOUNT.
 export function createNotifier(prisma: PrismaClient, opts: { vapid: VapidKeys | null; fcm?: FcmSender | null; sendSms?: SmsSender; silent?: boolean }): Notifier {
   const keys = opts.vapid;
   const fcm = opts.fcm ?? null;
 
-  function send(s: { endpoint: string; p256dh: string; auth: string }) {
-    if (s.endpoint.startsWith(NATIVE_PREFIX)) return (payload: PushPayload) => fcm!(s.endpoint.slice(NATIVE_PREFIX.length), payload);
+  function send(s: Sub) {
+    if (s.endpoint.startsWith(NATIVE_PREFIX)) return (payload: PushPayload) => fcm!(s.endpoint.slice(NATIVE_PREFIX.length), payload, { ringer: Boolean(s.ringer) });
     return (payload: PushPayload) => sendWebPush(keys!, { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload));
   }
 
   // Les anciens abonnements vers une autre adresse sont ignorés, comme ceux dont le service n'est pas configuré.
-  async function deliver(all: { id: string; endpoint: string; p256dh: string; auth: string }[], payload: PushPayload) {
-    const subs = all.filter((s) => (s.endpoint.startsWith(NATIVE_PREFIX) ? Boolean(fcm) : Boolean(keys) && isPushService(s.endpoint)));
+  // Fin d'un appel : pas pour les anciennes applications (sans sonnerie d'appel), où elle ferait sonner une alerte de plus.
+  async function deliver(all: Sub[], payload: PushPayload) {
+    const subs = all.filter((s) => (s.endpoint.startsWith(NATIVE_PREFIX) ? Boolean(fcm) && (payload.call !== "end" || Boolean(s.ringer)) : Boolean(keys) && isPushService(s.endpoint)));
     let sent = 0;
     await Promise.all(
       subs.map(async (s) => {

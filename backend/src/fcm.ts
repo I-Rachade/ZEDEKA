@@ -6,7 +6,8 @@ import { b64url } from "./webPush.js";
 
 export type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 // expiresIn : durée de validité en secondes, pour ce qui ne sert plus passé un délai (offre de course à accepter en 60 s).
-export type FcmMessage = { title: string; body: string; url: string; tag?: string; alarm?: boolean; expiresIn?: number };
+// call, until : appel entrant (voir CallPush dans notify.ts).
+export type FcmMessage = { title: string; body: string; url: string; tag?: string; alarm?: boolean; expiresIn?: number; call?: "ring" | "end"; until?: number };
 
 // Durée pendant laquelle Firebase garde une notification pour un téléphone hors réseau. Une alarme (nouvelle commande,
 // commande prête) doit arriver même après une coupure de quelques minutes : 15 min (avant : 60 s, alarme perdue).
@@ -14,10 +15,38 @@ export function fcmTtl(m: Pick<FcmMessage, "alarm" | "expiresIn">): string {
   if (m.expiresIn) return `${Math.max(1, Math.round(m.expiresIn))}s`;
   return m.alarm ? "900s" : "3600s";
 }
-export type FcmSender = (token: string, message: FcmMessage) => Promise<"sent" | "gone">;
+// ringer : application Android qui sait faire sonner un appel (version 2.1 et plus, voir mobile/README.md).
+export type FcmSender = (token: string, message: FcmMessage, device?: { ringer?: boolean }) => Promise<"sent" | "gone">;
 
 // Canal Android des alertes (créé par l'application) : importance maximale, son et vibration.
 export const ALARM_CHANNEL = "alertes";
+
+// Message Firebase pour un appareil. Appel vers l'application Android qui sait sonner : message de données seulement,
+// pour que l'application (ZedekaMessagingService) montre elle-même l'appel, avec la sonnerie du téléphone répétée
+// jusqu'à ce qu'on réponde, l'écran d'appel par-dessus l'écran verrouillé, et l'arrête quand l'appel finit ailleurs.
+export function fcmMessage(token: string, m: FcmMessage, device: { ringer?: boolean } = {}) {
+  if (m.call && device.ringer) {
+    return {
+      token,
+      data: { type: m.call === "ring" ? "call" : "call-end", title: m.title, body: m.body, url: m.url, tag: m.tag ?? "call", until: String(m.until ?? 0) },
+      android: { priority: "HIGH", ttl: fcmTtl(m) },
+    };
+  }
+  return {
+    token,
+    notification: { title: m.title, body: m.body },
+    data: { url: m.url, ...(m.tag ? { tag: m.tag } : {}) },
+    android: {
+      priority: "HIGH",
+      ttl: fcmTtl(m),
+      notification: { channel_id: ALARM_CHANNEL, sound: "default", ...(m.tag ? { tag: m.tag } : {}) },
+    },
+    apns: {
+      headers: { "apns-priority": "10", ...(m.tag ? { "apns-collapse-id": m.tag.slice(0, 64) } : {}) },
+      payload: { aps: { sound: "default", "interruption-level": m.alarm ? "time-sensitive" : "active" } },
+    },
+  };
+}
 
 export function parseServiceAccount(json: string | undefined): ServiceAccount | null {
   if (!json) return null;
@@ -69,21 +98,8 @@ export function createFcmSender(account: ServiceAccount, fetchFn: typeof fetch =
     return data.access_token;
   }
 
-  return async (token, m) => {
-    const message = {
-      token,
-      notification: { title: m.title, body: m.body },
-      data: { url: m.url, ...(m.tag ? { tag: m.tag } : {}) },
-      android: {
-        priority: "HIGH",
-        ttl: fcmTtl(m),
-        notification: { channel_id: ALARM_CHANNEL, sound: "default", ...(m.tag ? { tag: m.tag } : {}) },
-      },
-      apns: {
-        headers: { "apns-priority": "10", ...(m.tag ? { "apns-collapse-id": m.tag.slice(0, 64) } : {}) },
-        payload: { aps: { sound: "default", "interruption-level": m.alarm ? "time-sensitive" : "active" } },
-      },
-    };
+  return async (token, m, device) => {
+    const message = fcmMessage(token, m, device);
     const res = await fetchFn(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
       method: "POST",
       headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },

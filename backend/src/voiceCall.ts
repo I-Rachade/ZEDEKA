@@ -127,10 +127,18 @@ export function callUrl(t: Pick<CallTarget, "kind" | "id" | "code">, callee: Sen
 }
 
 // Notification de l'appel entrant : sonne fort (alarm), ouvre l'écran de la course ou du suivi, périmée avec la sonnerie.
-export function callNotice(t: Pick<CallTarget, "kind" | "id" | "code">, from: Sender, driverFirstName: string | null): PushPayload {
-  const base = { body: "Touchez pour répondre dans l'appli.", tag: `call-${t.id}`, alarm: true, expiresIn: RING_MS / 1000 };
+// call « ring » : sonne comme un appel jusqu'à until (fin de la sonnerie), même appli ou site fermés.
+export function callNotice(t: Pick<CallTarget, "kind" | "id" | "code">, from: Sender, driverFirstName: string | null, until?: number): PushPayload {
+  const base = { body: "Touchez pour répondre dans l'appli.", tag: `call-${t.id}`, alarm: true, expiresIn: RING_MS / 1000, call: "ring" as const, until };
   if (from === "CUSTOMER") return { ...base, title: `Appel du client · ${t.code}`, url: callUrl(t, "DRIVER") };
   return { ...base, title: `${driverFirstName ?? (t.kind === "ride" ? "Votre conducteur" : "Votre livreur")} vous appelle · ${t.code}`, url: callUrl(t, "CUSTOMER") };
+}
+
+// L'appel a cessé de sonner avant qu'on décroche (l'appelant a raccroché) : la notification qui sonne est remplacée,
+// sous le même tag, par une notification muette « Appel manqué ».
+export function callEndNotice(t: Pick<CallTarget, "kind" | "id" | "code">, from: Sender, driverFirstName: string | null): PushPayload {
+  const who = from === "CUSTOMER" ? "du client" : `de ${driverFirstName ?? (t.kind === "ride" ? "votre conducteur" : "votre livreur")}`;
+  return { title: `Appel manqué ${who} · ${t.code}`, body: "Touchez pour rappeler dans l'appli.", tag: `call-${t.id}`, url: callUrl(t, from === "CUSTOMER" ? "DRIVER" : "CUSTOMER"), expiresIn: 120, call: "end" };
 }
 
 // Écrans à réveiller : page de suivi (commande), appli du client, appli du livreur.
@@ -182,14 +190,19 @@ export function callService(prisma: PrismaClient, notifier: Notifier, config: Ca
       await prisma.voiceCall.updateMany({ where: { id: current.id, status: "RINGING" }, data: { ...PURGE, status: "ENDED", endReason: "CANCELLED", endedAt: new Date(now) } });
     }
     const row = (await prisma.voiceCall.create({ data: { ...key(t), driverId: t.driverId, caller: from, offer, createdAt: new Date(now) } })) as CallRow;
-    if (from === "CUSTOMER") {
-      void notifier.push("driver", t.driverId!, callNotice(t, from, null)).catch(() => {});
-    } else if (t.customerId) {
-      const driver = await prisma.driver.findUnique({ where: { id: t.driverId! }, select: { name: true } }).catch(() => null);
-      void notifier.push("customer", t.customerId, callNotice(t, from, driver?.name.split(" ")[0] ?? null)).catch(() => {});
-    }
+    void notifyCallee(t, from, t.driverId, (first) => callNotice(t, from, first, now + RING_MS));
     wake(t, t.driverId);
     return callView(row, from, now);
+  }
+
+  // Notification à la personne appelée : le livreur quand le client appelle, sinon le client (compte connecté).
+  async function notifyCallee(t: CallTarget, from: Sender, driverId: string | null, payload: (driverFirstName: string | null) => PushPayload) {
+    if (from === "CUSTOMER") {
+      if (driverId) await notifier.push("driver", driverId, payload(null)).catch(() => 0);
+    } else if (t.customerId && driverId) {
+      const driver = await prisma.driver.findUnique({ where: { id: driverId }, select: { name: true } }).catch(() => null);
+      await notifier.push("customer", t.customerId, payload(driver?.name.split(" ")[0] ?? null)).catch(() => 0);
+    }
   }
 
   async function find(t: CallTarget, id: string, viewer: Sender, driverId: string | null): Promise<CallRow> {
@@ -217,6 +230,8 @@ export function callService(prisma: PrismaClient, notifier: Notifier, config: Ca
     if (row.status === "ENDED") return callView(row, viewer, now);
     const endReason: EndReason = row.status === "RINGING" ? (row.caller === viewer ? "CANCELLED" : reason === "FAILED" ? "FAILED" : "DECLINED") : reason === "FAILED" ? "FAILED" : "HANGUP";
     await prisma.voiceCall.updateMany({ where: { id: row.id, status: row.status }, data: { ...PURGE, status: "ENDED", endReason, endedAt: new Date(now) } });
+    // L'appelant raccroche avant la réponse : le téléphone de l'appelé arrête de sonner.
+    if (endReason === "CANCELLED") void notifyCallee(t, row.caller as Sender, row.driverId, (first) => callEndNotice(t, row.caller as Sender, first));
     wake(t, row.driverId);
     return callView({ ...row, status: "ENDED", endReason, endedAt: new Date(now) }, viewer, now);
   }

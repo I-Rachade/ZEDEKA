@@ -152,16 +152,36 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
       parties.map((p) => (p.kind === "TEAM" ? "admin" : `${p.kind.toLowerCase()}:${p.id}`)),
     );
 
-  // Notification qui sonne fort chez la personne appelée (toute la ligne pour l'équipe et un restaurant).
-  async function ring(callee: Party, caller: Party, callerName: string) {
-    const payload: PushPayload = {
+  // Notification qui sonne comme un appel chez la personne appelée (toute la ligne pour l'équipe et un restaurant),
+  // jusqu'à until, même appli ou site fermés.
+  function ring(callee: Party, caller: Party, callerName: string, until: number) {
+    return notify(callee, {
       title: `${callerName} vous appelle`,
       body: "Touchez pour répondre dans l'appli.",
       tag: `direct-${partyKey(caller)}`,
       alarm: true,
       expiresIn: RING_MS / 1000,
       url: directUrl(callee, caller),
-    };
+      call: "ring",
+      until,
+    });
+  }
+
+  // L'appel ne sonne plus : manqué (l'appelant a raccroché) ou pris par un collègue de la même ligne. La notification
+  // qui sonne est remplacée, sous le même tag, par une notification muette.
+  async function stopRinging(callee: Party, caller: Party, taken: boolean) {
+    const who = await describe(caller);
+    return notify(callee, {
+      title: taken ? `Appel de ${who.name} pris par un collègue` : `Appel manqué de ${who.name}`,
+      body: taken ? "L'appel a été décroché sur un autre appareil." : "Touchez pour rappeler dans l'appli.",
+      tag: `direct-${partyKey(caller)}`,
+      expiresIn: 120,
+      url: directUrl(callee, caller),
+      call: "end",
+    });
+  }
+
+  async function notify(callee: Party, payload: PushPayload) {
     if (callee.kind === "DRIVER") return notifier.push("driver", callee.id, payload);
     if (callee.kind === "RESTAURANT") return notifier.push("restaurant", callee.id, payload);
     if (callee.kind === "MERCHANT") {
@@ -194,7 +214,7 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
       data: { line, callerParty: partyKey(v.party), callerUser: v.user, calleeParty: partyKey(peer), offer, createdAt: new Date(now) },
     })) as Row;
     const me = await describe(v.party);
-    void ring(peer, v.party, me.name).catch(() => 0);
+    void ring(peer, v.party, me.name, now + RING_MS).catch(() => 0);
     wake(v.party, peer);
     return directView(row, v, now);
   }
@@ -213,6 +233,8 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
     const now = clock();
     const done = await prisma.directCall.updateMany({ where: { id: row.id, status: "RINGING" }, data: { status: "ACTIVE", answer: sdp, answeredBy: v.user, answeredAt: new Date(now) } });
     if (!done.count) throw new ChatError(409, "Appel déjà décroché");
+    // Ligne partagée : les autres appareils de la ligne arrêtent de sonner.
+    if (shared(v.party)) void stopRinging(v.party, peer, true).catch(() => 0);
     wake(v.party, peer);
     return directView({ ...row, status: "ACTIVE", answer: sdp, answeredBy: v.user, answeredAt: new Date(now) }, v, now);
   }
@@ -227,6 +249,8 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
     if (row.status === "RINGING" && callee && shared(v.party)) return { ...directView(row, v, now), status: "ENDED" as const, endReason: "DECLINED" as EndReason };
     const endReason: EndReason = row.status === "RINGING" ? (!callee ? "CANCELLED" : reason === "FAILED" ? "FAILED" : "DECLINED") : reason === "FAILED" ? "FAILED" : "HANGUP";
     await prisma.directCall.updateMany({ where: { id: row.id, status: row.status }, data: { ...PURGE, status: "ENDED", endReason, endedAt: new Date(now) } });
+    // L'appelant raccroche avant la réponse : le téléphone de l'appelé arrête de sonner.
+    if (endReason === "CANCELLED") void stopRinging(peer, v.party, false).catch(() => 0);
     wake(v.party, peer);
     return directView({ ...row, status: "ENDED", endReason, endedAt: new Date(now) }, v, now);
   }

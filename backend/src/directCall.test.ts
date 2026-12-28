@@ -200,8 +200,13 @@ describe("appel direct dans l'appli", () => {
     expect(declined.body).toMatchObject({ status: "ENDED", endReason: "DECLINED" });
     expect(t.calls[0].status).toBe("RINGING");
 
+    expect(t.pushes[0].payload).toMatchObject({ call: "ring", tag: "direct-restaurant:r1" });
     const answered = await t.as("team", "m1").post(`/with/${enc("restaurant:r1")}/${started.body.id}/answer`, { answer: ANSWER });
     expect(answered.status).toBe(200);
+    // Les autres téléphones de l'équipe arrêtent de sonner.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.pushes.filter((p) => p.payload.call === "end").map((p) => p.subject).sort()).toEqual(["admin", "m1"]);
+    expect(t.pushes.at(-1)!.payload).toMatchObject({ title: "Appel de Akif Fast Food pris par un collègue", tag: "direct-restaurant:r1" });
     // Un autre membre ne le voit plus, et ne peut pas le reprendre.
     expect((await t.as("team", "admin").get(`/with/${enc("restaurant:r1")}`)).body.call).toBeNull();
     expect((await t.as("team", "admin").post(`/with/${enc("restaurant:r1")}/${started.body.id}/answer`, { answer: ANSWER })).status).toBe(404);

@@ -141,7 +141,7 @@ export function TableBellProvider({ children, ...props }: TableBellProps & { chi
                     <strong>{call.ackBy ? t("{name} a vu votre appel et arrive.", { name: call.ackBy }) : t("Le serveur a vu votre appel et arrive.")}</strong>
                   ) : (
                     <>
-                      <strong>{waiter ? t("{name} est prévenu.", { name: waiter }) : t("Le restaurant est prévenu.")}</strong> {t("Un serveur va répondre dans un instant.")}
+                      <RelayNote call={call} waiter={waiter} />
                     </>
                   )}
                 </p>
@@ -215,6 +215,30 @@ export function TableBellProvider({ children, ...props }: TableBellProps & { chi
 }
 
 const useBell = () => useContext(BellContext);
+
+// Où en est l'appel sans réponse : le serveur est prévenu ; au bout de 2 min (relance), un collègue ; puis le
+// responsable. Le client n'attend jamais sans nouvelles.
+function RelayNote({ call, waiter }: { call: TableCall; waiter?: string | null }) {
+  const t = useT();
+  if (call.escalated)
+    return (
+      <>
+        <strong>{t("Le responsable est prévenu.")}</strong> {t("Quelqu'un arrive dans un instant.")}
+      </>
+    );
+  if (call.reminded)
+    return (
+      <>
+        <strong>{waiter ? t("{name} est occupé.", { name: waiter }) : t("Toute l'équipe est prévenue.")}</strong> {waiter ? t("Nous prévenons un autre serveur.") : null}{" "}
+        {t("Quelqu'un arrive dans un instant.")}
+      </>
+    );
+  return (
+    <>
+      <strong>{waiter ? t("{name} est prévenu.", { name: waiter }) : t("Le restaurant est prévenu.")}</strong> {t("Un serveur va répondre dans un instant.")}
+    </>
+  );
+}
 
 // Bouton flottant : petit (pastille), moyen (barre en bas, toute la largeur) ou grand (très visible), réglé par zone.
 export default function TableBellButton({ lifted }: { lifted: boolean }) {
@@ -306,6 +330,11 @@ export function TableServiceHero({ onMenu }: { onMenu: () => void }) {
           </button>
         )}
         {closed && state?.reason && <p className="mt-2 text-sm opacity-80">{state.reason}</p>}
+        {call && !coming && call.reminded && (
+          <p role="status" className="mt-3 rounded-xl bg-white/10 p-3 text-[15px]">
+            <RelayNote call={call} waiter={waiter} />
+          </p>
+        )}
       </div>
       {enabled && !closed && (
         <>

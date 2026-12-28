@@ -40,6 +40,7 @@ export default function RestaurantTablesPage() {
       </div>
       <KioskSetting />
       <TableCallsSetting />
+      <RelaySetting />
       <TablesEditor tables={data} fetcher={restaurantFetch} run={action.run} reload={reload} restaurant={name} />
     </div>
   );
@@ -153,6 +154,77 @@ function TableCallsSetting() {
       >
         <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-7" : "left-1"}`} />
       </button>
+    </section>
+  );
+}
+
+// Demande sans réponse (28 décembre 2026) : qui est prévenu, et quand. Par défaut, les collègues de la même zone au
+// bout de 2 min, puis le gérant et la manageuse au bout de 4 min.
+function RelaySetting() {
+  const me = useRestaurant<Me>("/me");
+  const action = useRestaurantAction();
+  const t = useT();
+  if (!me.data || me.data.tableCallsEnabled === false) return null;
+  const help = me.data.callHelpMin === undefined ? 2 : me.data.callHelpMin;
+  const manager = me.data.callManagerMin === undefined ? 4 : me.data.callManagerMin;
+  const scope = me.data.callHelpScope ?? "ZONE";
+  const on = help !== null;
+  const save = (body: Record<string, unknown>) =>
+    action.run(async () => {
+      await restaurantFetch("/settings", { method: "PATCH", body });
+      await me.reload();
+    });
+  const seg = <V,>(options: [V, string][], value: V, pickValue: (v: V) => void, disabled?: (v: V) => boolean) => (
+    <div className="mt-2 flex overflow-hidden rounded-xl border border-stone-300">
+      {options.map(([v, label]) => (
+        <button
+          key={String(v)}
+          disabled={disabled?.(v)}
+          aria-pressed={v === value}
+          onClick={() => v !== value && pickValue(v)}
+          className={`flex-1 border-r border-stone-300 px-2 py-2 text-sm font-semibold last:border-r-0 disabled:opacity-40 ${v === value ? "bg-emerald-600 text-white" : "bg-surface text-stone-700"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <section className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4 print:hidden">
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-ink">{t("Si personne ne répond")}</p>
+          <p className="text-sm text-stone-600">
+            {on ? t("Le serveur de la table sonne d'abord. Sans « J'arrive », ses collègues puis le gérant sont prévenus.") : t("Coupé : seul le serveur de la table sonne.")}
+          </p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={on}
+          aria-label={t("Relancer les demandes")}
+          onClick={() => save(on ? { callHelpMin: null } : { callHelpMin: 2, callManagerMin: manager === null || manager > 2 ? manager : 4 })}
+          className={`relative h-8 w-14 shrink-0 rounded-full transition ${on ? "bg-emerald-600" : "bg-stone-300"}`}
+        >
+          <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-7" : "left-1"}`} />
+        </button>
+      </div>
+      {on && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <p className="text-sm font-semibold text-ink">{t("Prévenir les autres serveurs après")}</p>
+            {seg<number>([[1, "1 min"], [2, "2 min"], [3, "3 min"], [5, "5 min"]], help, (v) => save({ callHelpMin: v }), (v) => manager !== null && v >= manager)}
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-ink">{t("Prévenir le gérant après")}</p>
+            {seg<number | null>([[3, "3 min"], [4, "4 min"], [6, "6 min"], [null, t("Jamais")]], manager, (v) => save({ callManagerMin: v }), (v) => v !== null && v <= help)}
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-ink">{t("Collègues prévenus d'abord")}</p>
+            {seg<"ZONE" | "ALL">([["ZONE", t("Même zone")], ["ALL", t("Tous")]], scope, (v) => save({ callHelpScope: v }))}
+          </div>
+        </div>
+      )}
+      <ErrorNote message={action.error} />
     </section>
   );
 }

@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { mountDirectCallRoutes } from "../directCall.js";
+import type { CallConfig } from "../voiceCall.js";
 import { Router, type Response } from "express";
 import type { OrderStatus, Prisma, PrismaClient } from "@prisma/client";
 import { distanceKm, foodDeliveryFee, zoneForPoint } from "../delivery.js";
@@ -115,7 +117,7 @@ const editInput = z.object({
     .max(30),
 });
 
-type Config = { secret: string; notifier: Notifier; payments?: PaymentProvider | null; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender; zedekaWhatsapp?: string; liveInvite?: LiveInvite | null; liveReader?: LiveReaderFactory | null; liveAnalyzer?: LiveAnalyzer | null };
+type Config = { calls?: CallConfig; secret: string; notifier: Notifier; payments?: PaymentProvider | null; devCodes: boolean; files?: FileStore; frontendOrigin?: string; email?: EmailSender; zedekaWhatsapp?: string; liveInvite?: LiveInvite | null; liveReader?: LiveReaderFactory | null; liveAnalyzer?: LiveAnalyzer | null };
 
 // Étapes du restaurant annoncées à l'équipe (refus et commande prête : alarme pour la répartition).
 const RESTAURANT_STEP: Partial<Record<string, { title: string; alarm: boolean }>> = {
@@ -298,6 +300,9 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     res.json({ tools: await noteInterest(prisma, { type: "RESTAURANT", id: r.id, name: r.name, phone: r.phone }, parsed.data.tool) });
   });
 
+  // Appels directs (src/directCall.ts) : l'équipe Zedeka appelle le commerce (tous ses comptes sonnent) et le commerce
+  // appelle l'équipe. Le gérant répond sous « owner », un membre sous son id.
+  mountDirectCallRoutes(router, prisma, config.notifier, config.calls ?? {}, (res) => ({ party: { kind: "RESTAURANT", id: res.locals.restaurantId as string }, user: actorOf(res).memberId ?? "owner" }));
   router.get("/me", async (_req, res) => {
     const row = await prisma.restaurant.findUnique({
       where: { id: me(res) },

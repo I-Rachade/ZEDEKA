@@ -38,6 +38,7 @@ import { leaseBlockError, leaseSummary } from "../lease.js";
 import { answerFavorite, driverFavorites, FAVORITE_NAME, FavoriteError, favoriteDispatch } from "../favorites.js";
 import { driverChatRoutes } from "../chat.js";
 import { type CallConfig, driverCallRoutes } from "../voiceCall.js";
+import { mountDirectCallRoutes } from "../directCall.js";
 import { radiusInput } from "../deliveryRadius.js";
 import { breakStreak, deliveredCounts } from "../driverBonus.js";
 import { foodDeliveryFee, parcelDeliveryFee } from "../delivery.js";
@@ -532,6 +533,9 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   driverChatRoutes(router, prisma, notifier);
   // Appel dans l'appli avec le client, par Internet (src/voiceCall.ts).
   driverCallRoutes(router, prisma, notifier, config.calls ?? {});
+  // Appels directs (src/directCall.ts) : « Appeler Zedeka », collègues salariés, appels de l'équipe.
+  // Bandeau d'appel entrant séparé de celui des courses : /calls/direct-incoming.
+  mountDirectCallRoutes(router, prisma, notifier, config.calls ?? {}, (res) => ({ party: { kind: "DRIVER", id: res.locals.driverId as string }, user: res.locals.driverId as string }), { incomingPath: "/calls/direct-incoming" });
 
   // Itinéraire de l'écran « Naviguer » (course, course Zed, mission) : de la position du livreur au point d'arrivée.
   router.get("/route", async (req, res) => {

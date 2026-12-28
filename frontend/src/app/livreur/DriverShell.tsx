@@ -17,6 +17,8 @@ import ZedOfferAlarm from "./zed/ZedOfferAlarm";
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/livreur", label: "Courses", icon: "rider" },
   { href: "/livreur/especes", label: "Espèces", icon: "wallet" },
+  // Appels dans l'appli : « Appeler Zedeka » et collègues salariés (écran validé le 28/12).
+  { href: "/livreur/appels", label: "Appels", icon: "phone" },
   { href: "/livreur/gains", label: "Gains", icon: "chart" },
   { href: "/livreur/profil", label: "Profil", icon: "user" },
 ];
@@ -198,12 +200,12 @@ export default function DriverShell({ children }: { children: React.ReactNode })
           </div>
         )}
         <main id="contenu">{children}</main>
-        {/* Appel du client dans l'appli, où que soit le livreur dans l'appli. */}
+        {/* Appel du client, de l'équipe ou d'un collègue dans l'appli, où que soit le livreur dans l'appli. */}
         <IncomingCallBanner read={readDriverIncoming} />
         {current?.zed?.offer && !current.offers[0] && <ZedOfferAlarm key={current.zed.offer.id} offer={current.zed.offer} serverTime={current.serverTime} onDone={reload} />}
         {current?.offers[0] && <OfferAlarm key={current.offers[0].id} offer={current.offers[0]} serverTime={current.serverTime} onDone={reload} />}
         <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-surface pb-[env(safe-area-inset-bottom)]">
-          <ul className={`mx-auto grid max-w-md ${current?.deliveries === false ? "grid-cols-3" : "grid-cols-4"}`}>
+          <ul className={`mx-auto grid max-w-md ${current?.deliveries === false ? "grid-cols-4" : "grid-cols-5"}`}>
             {TABS.filter((tab) => current?.deliveries !== false || tab.href !== "/livreur/especes").map((tab) => (
               <li key={tab.href}>
                 <Link

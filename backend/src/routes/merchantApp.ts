@@ -1,4 +1,7 @@
 import { type Response, Router } from "express";
+import { mountDirectCallRoutes } from "../directCall.js";
+import { ChatError } from "../chat.js";
+import type { CallConfig } from "../voiceCall.js";
 import { afterCancelled } from "../orderFlow.js";
 import { issueLiveTicket } from "../live.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -54,6 +57,7 @@ import { merchantWalletAccess, proWalletRouter } from "./walletPro.js";
 // articles chez le destinataire, et Zedeka le reverse au marchand, moins la livraison s'il la paie.
 
 type Config = {
+  calls?: CallConfig;
   payments?: PaymentProvider | null;
   secret: string;
   notifier: Notifier;
@@ -298,6 +302,12 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
     res.locals.customer = customer;
     res.locals.merchant = customer.merchant;
     next();
+  });
+  // Appels directs (src/directCall.ts) : « Appeler Zedeka » et appels de l'équipe.
+  mountDirectCallRoutes(router, prisma, config.notifier, config.calls ?? {}, (res) => {
+    const m = res.locals.merchant as { id: string } | null;
+    if (!m) throw new ChatError(403, "Compte marchand introuvable");
+    return { party: { kind: "MERCHANT", id: m.id }, user: m.id };
   });
   // Solde de la boutique et bouton « Retirer » (PORTEFEUILLE.md §8, §10), avec le PIN du compte.
   router.use(proWalletRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }, merchantWalletAccess(prisma)));

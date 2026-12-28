@@ -28,6 +28,8 @@ const CASHIER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["GET", /^\/favorites$/],
   ["POST", /^\/(password|sessions\/logout-all)$/], // les siens, pas ceux du gérant (voir restaurantPanel)
   ["ANY", /^\/push(\/|$)/],
+  // Appels dans l'appli avec l'équipe Zedeka (src/directCall.ts) : la caissière décroche aussi.
+  ["ANY", /^\/calls(\/|$)/],
   // Sonnerie de table : la caissière voit les appels et répond « J'arrive ».
   ["GET", /^\/table-calls$/],
   ["POST", /^\/table-calls\/[^/]+\/(ack|done)$/],

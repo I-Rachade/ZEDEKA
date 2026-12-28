@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminCallLink } from "@/components/DirectCalls";
 import FavoriteLinks from "../FavoriteLinks";
 import { askConfirm } from "@/components/AlertDialog";
 import Link from "next/link";
@@ -260,6 +261,7 @@ export default function MerchantsAdminPage() {
                   header: "",
                   cell: (m) => (
                     <span className="flex flex-wrap justify-end gap-2">
+                      <AdminCallLink peer={`merchant:${m.id}`} label="Dans l'appli" className={buttonGhost} />
                       <a className={buttonGhost} href={telLink(m.phone)}>
                         {t("Appeler")}
                       </a>

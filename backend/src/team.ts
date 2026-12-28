@@ -23,6 +23,8 @@ const DISPATCHER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["POST", /^\/fleet\/[^/]+\/(assign|release)$/],
   ["ANY", /^\/push(\/|$)/],
   ["ANY", /^\/notifications(\/|$)/],
+  // Appels dans l'appli (src/directCall.ts) : livreurs, restaurants, boutiques, marchands, et journal des appels.
+  ["ANY", /^\/calls(\/|$)/],
 ];
 
 export function dispatcherMay(method: string, path: string): boolean {

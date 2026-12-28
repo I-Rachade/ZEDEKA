@@ -23,14 +23,15 @@ function readLock(): Lock | null {
 }
 
 // Pages qu'un client à table peut ouvrir : sa table (carte et caisse), le suivi de sa commande, les pages légales.
-const FREE = /^\/(commande|suivi|conditions|confidentialite|cookies|mentions-legales|remboursement|suppression-donnees)(\/|$)/;
-const STAFF = /^\/(restaurant|admin|livreur|marchand|ecran|ecran-technique|terrain|borne|avis)(\/|$)/;
+// Comparaison par premier segment du chemin (pas d'expression régulière).
+const FREE = new Set(["commande", "suivi", "conditions", "confidentialite", "cookies", "mentions-legales", "remboursement", "suppression-donnees"]);
+const STAFF = new Set(["restaurant", "admin", "livreur", "marchand", "ecran", "ecran-technique", "terrain", "borne", "avis"]);
 
 export function tableLockTarget(pathname: string, lock: Lock | null): string | null {
-  if (!lock || STAFF.test(pathname) || FREE.test(pathname)) return null;
-  if (pathname === `/t/${lock.token}` || pathname.startsWith(`/t/${lock.token}/`)) return null;
-  // Autre table scannée : c'est elle qui compte (TableLockStart la retient).
-  if (/^\/t\/[^/]+/.test(pathname)) return null;
+  const [, first = "", second = ""] = pathname.split("/");
+  if (!lock || STAFF.has(first) || FREE.has(first)) return null;
+  // Sa table, ou une autre table scannée : c'est elle qui compte (TableLockStart la retient).
+  if (first === "t" && second) return null;
   return `/t/${lock.token}`;
 }
 

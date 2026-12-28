@@ -236,6 +236,9 @@ const en: Record<string, string> = {
   "jamais vu": "never seen",
   "restaurants joignables": "restaurants reachable",
   "Équipe et flotte": "Team and fleet",
+  "{n} commerce(s)": "{n} business(es)",
+  "C'est noté": "Noted",
+  "Outils attendus par les commerces": "Tools businesses are waiting for",
 };
 
 export default en;

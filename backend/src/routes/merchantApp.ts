@@ -3,6 +3,7 @@ import { afterCancelled } from "../orderFlow.js";
 import { issueLiveTicket } from "../live.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 import { requireCustomer, revokedLongToken } from "../auth.js";
 import { normalizePhone } from "../customer.js";
 import {
@@ -342,6 +343,19 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
       account: { name: c.name, phone: c.phone, email: c.email },
       merchant: m && merchantView(m),
     });
+  });
+
+  // « Me prévenir » : outils pas encore ouverts que la boutique attend (page Plus, vente en live).
+  router.get("/interests", async (_req, res) => {
+    const m = merchantOf(res);
+    res.json({ tools: m ? await interestsOf(prisma, "MERCHANT", m.id) : [] });
+  });
+  router.post("/interests", async (req, res) => {
+    const m = merchantOf(res);
+    const parsed = toolInput.safeParse(req.body);
+    if (!m) return void res.status(404).json({ error: "Créez d'abord votre boutique" });
+    if (!parsed.success) return void res.status(400).json({ error: "Outil inconnu" });
+    res.json({ tools: await noteInterest(prisma, { type: "MERCHANT", id: m.id, name: m.shopName, phone: m.phone }, parsed.data.tool) });
   });
 
   router.post("/me", async (req, res) => {

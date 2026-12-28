@@ -118,5 +118,16 @@ test("marchand : boutique, envoi groupé avec contre-remboursement, livraison et
     await expect(page.getByRole("list").getByText(fcfa(net))).toBeVisible();
   });
 
+  await test.step("« Me prévenir » sur un outil pas encore ouvert : noté, et visible dans l'admin", async () => {
+    await page.goto("/marchand/plus");
+    const row = page.getByRole("listitem").filter({ hasText: "Entrepôt Zedeka" });
+    await row.getByRole("button", { name: "Me prévenir" }).click();
+    await expect(row.getByRole("status")).toHaveText("C'est noté");
+    await page.reload();
+    await expect(row.getByRole("status")).toHaveText("C'est noté");
+    const waiting = await admin.get<{ code: string; partners: { name: string }[] }[]>("/admin/services/interests");
+    expect(waiting.find((x) => x.code === "WAREHOUSE")?.partners.map((p) => p.name)).toContain("Ama Fashion");
+  });
+
   await ctx.dispose();
 });

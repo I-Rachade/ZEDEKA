@@ -9,6 +9,7 @@ import { normalizePhone, payoutPhoneInput, phoneTail } from "../customer.js";
 import { formatFcfa } from "../pricing.js";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { bearer, issueToken, renewToken, requireRestaurant, sessionEndsAt, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
@@ -284,6 +285,18 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
           : await prisma.order.findUnique({ where: { id }, select: { restaurantId: true } });
     if (!row || row.restaurantId !== me(res)) throw new HttpError(404, "Introuvable");
   };
+
+  // « Ça m'intéresse » : outils pas encore ouverts que le restaurant attend (page Bientôt).
+  router.get("/interests", async (_req, res) => {
+    res.json({ tools: await interestsOf(prisma, "RESTAURANT", me(res)) });
+  });
+  router.post("/interests", async (req, res) => {
+    const parsed = toolInput.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Outil inconnu" });
+    const r = await prisma.restaurant.findUnique({ where: { id: me(res) }, select: { id: true, name: true, phone: true } });
+    if (!r) return void res.status(404).json({ error: "Introuvable" });
+    res.json({ tools: await noteInterest(prisma, { type: "RESTAURANT", id: r.id, name: r.name, phone: r.phone }, parsed.data.tool) });
+  });
 
   router.get("/me", async (_req, res) => {
     const row = await prisma.restaurant.findUnique({

@@ -4,20 +4,20 @@ import Link from "next/link";
 import { card, TopBar } from "@/app/app/ui";
 import { Icon, type IconName } from "@/components/panel/icons";
 import { useT } from "@/lib/i18n/client";
+import { merchantFetch } from "@/lib/merchant";
+import { InterestButton, useToolInterests, type ToolCode } from "@/components/panel/ToolInterest";
 import { useMerchant } from "../MerchantShell";
 
-type Row = { label: string; hint: string; icon: IconName; href?: string };
-
-// « Me prévenir » : un message WhatsApp prêt à partir vers Zedeka, sans compte ni table en plus.
-// L'équipe voit ainsi quels marchands attendent quel outil (écran validé le 25/12).
-const notifyHref = (label: string, shop: string) =>
-  `https://wa.me/22878278744?text=${encodeURIComponent(`Bonjour Zedeka, prévenez-moi quand « ${label} » sera ouvert. Boutique : ${shop}`)}`;
+type Row = { label: string; hint: string; icon: IconName; href?: string; tool?: ToolCode };
 
 // Page « Plus » de l'appli marchand : ce qui marche déjà, puis ce qui arrive bientôt.
 export default function MerchantMorePage() {
   const t = useT();
   const { me } = useMerchant();
   const m = me?.merchant;
+  // « Me prévenir » : la demande est notée chez Zedeka, l'équipe voit quels marchands attendent quel outil
+  // (page Services de l'admin ; écran validé le 25/12).
+  const interests = useToolInterests(merchantFetch);
   const live = !!m?.liveEnabled && !!m?.active;
   const ready: Row[] = [
     { label: "Caisse", hint: "Vendre en boutique", icon: "bag", href: "/marchand/caisse" },
@@ -26,9 +26,9 @@ export default function MerchantMorePage() {
     ...(live ? [{ label: "Vente en live", hint: "Vendre en vidéo", icon: "reel" as IconName, href: "/marchand/live" }] : []),
   ];
   const soon: Row[] = [
-    ...(live ? [] : [{ label: "Vente en live", hint: "Vendre en vidéo", icon: "reel" as IconName }]),
-    { label: "Entrepôt Zedeka", hint: "Stocker chez nous", icon: "box" },
-    { label: "Solde Zedeka", hint: "Payer et recevoir", icon: "wallet" },
+    ...(live ? [] : [{ label: "Vente en live", hint: "Vendre en vidéo", icon: "reel" as IconName, tool: "LIVE" as ToolCode }]),
+    { label: "Entrepôt Zedeka", hint: "Stocker chez nous", icon: "box", tool: "WAREHOUSE" },
+    { label: "Solde Zedeka", hint: "Payer et recevoir", icon: "wallet", tool: "WALLET" },
   ];
   return (
     <div>
@@ -55,12 +55,15 @@ export default function MerchantMorePage() {
               <li key={r.label} className="flex items-center gap-3 p-3">
                 <RowIcon icon={r.icon} muted />
                 <RowText label={r.label} hint={r.hint} muted />
-                <a href={notifyHref(r.label, m?.shopName ?? "")} target="_blank" rel="noopener noreferrer" className="text-[14px] font-semibold text-emerald-700">
-                  {t("Me prévenir")}
-                </a>
+                <InterestButton tool={r.tool!} asked={interests.tools.includes(r.tool!)} onAsk={interests.ask} />
               </li>
             ))}
           </ul>
+          {interests.error && (
+            <p role="alert" className="mt-2 px-1 text-sm text-red-700">
+              {interests.error}
+            </p>
+          )}
         </section>
       </div>
     </div>

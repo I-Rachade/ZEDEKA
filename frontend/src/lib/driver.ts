@@ -1,7 +1,7 @@
 "use client";
 
 import { currentLang, dateLocale, tr } from "@/lib/i18n";
-import type { CallApi, CallInfo, CallState } from "./voiceCall";
+import { callApiOn, type CallApi, type IncomingCall } from "./voiceCall";
 import { API_URL } from "./api";
 import { readStored, useStored, writeStored } from "./device";
 
@@ -314,17 +314,11 @@ export function driverFetch<T>(path: string, init: { method?: string; body?: unk
   return request<T>(path, { ...init, token: getDriverSession()?.token });
 }
 
-// Appel dans l'appli avec le client de la course (par Internet, sans numéro).
-export function driverCallApi(orderId: string): CallApi {
-  const base = `/orders/${encodeURIComponent(orderId)}/call`;
-  return {
-    read: () => driverFetch<CallState>(base).catch(() => null),
-    ice: () => driverFetch<{ iceServers: RTCIceServer[] }>(`${base}/ice`),
-    start: (offer) => driverFetch<CallInfo>(base, { method: "POST", body: { offer } }),
-    answer: (id, answer) => driverFetch<CallInfo>(`${base}/${encodeURIComponent(id)}/answer`, { method: "POST", body: { answer } }),
-    end: (id, reason = "HANGUP") => driverFetch<CallInfo>(`${base}/${encodeURIComponent(id)}/end`, { method: "POST", body: { reason } }),
-  };
-}
+// Appel dans l'appli avec le client de la course, ou d'une course Zed (par Internet, sans numéro).
+export const driverCallApi = (orderId: string): CallApi => callApiOn(driverFetch, `/orders/${encodeURIComponent(orderId)}/call`);
+// Appel du client qui sonne en ce moment (bandeau dans toute l'appli livreur).
+export const readDriverIncoming = () => driverFetch<IncomingCall | null>("/calls/incoming");
+export const driverZedCallApi = (rideId: string): CallApi => callApiOn(driverFetch, `/zed/rides/${encodeURIComponent(rideId)}/call`);
 
 // Choisir ou changer le PIN : le serveur coupe les autres sessions et renvoie un nouveau jeton pour cet appareil.
 export async function setDriverPin(pin: FormDataEntryValue | null, currentPin?: FormDataEntryValue) {

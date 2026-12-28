@@ -17,6 +17,7 @@ import { withoutPin } from "../pin.js";
 import { notifyCustomer } from "../customerNotify.js";
 import { alertLowDeposit } from "../deposit.js";
 import { adminThread } from "../chat.js";
+import { adminCalls } from "../voiceCall.js";
 
 const orderPatch = z.object({
   status: z.enum(STATUSES),
@@ -160,7 +161,9 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
     }
     // Conversation archivée entre le client et le livreur (lecture seule pour l'équipe).
     const messages = prisma.chatMessage ? await adminThread(prisma, order.id) : [];
-    res.json({ ...order, messages });
+    // Appels dans l'appli entre le client et le livreur (qui, quand, durée).
+    const calls = prisma.voiceCall ? await adminCalls(prisma, order.id) : [];
+    res.json({ ...order, messages, calls });
   });
 
   router.patch(

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { useT } from "@/lib/i18n/client";
-import type { useVoiceCall } from "@/lib/voiceCall";
+import { useLiveRefresh } from "@/lib/live";
+import { ANSWER_KEY, type IncomingCall, type useVoiceCall } from "@/lib/voiceCall";
 
 type Call = ReturnType<typeof useVoiceCall>;
 
@@ -120,6 +122,63 @@ export function CallOverlay({ call, peer, fallback }: { call: Call; peer: string
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+// Bandeau « … vous appelle » partout dans l'appli (livreur, client connecté) quand l'appel sonne pour une course
+// dont l'écran n'est pas ouvert. « Répondre » ouvre cet écran et décroche aussitôt (lib/voiceCall.ts, ANSWER_KEY).
+export function IncomingCallBanner({ read }: { read: (() => Promise<IncomingCall | null>) | null }) {
+  const t = useT();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [call, setCall] = useState<IncomingCall | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const check = useCallback(() => {
+    if (!read) return;
+    read().then(setCall, () => {});
+  }, [read]);
+  useLiveRefresh(check, { enabled: !!read, every: 5000 });
+  useEffect(() => {
+    if (!call) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [call]);
+  const ringing = !!call && new Date(call.ringsUntil).getTime() > now;
+  // L'écran de la course est déjà ouvert : c'est lui qui sonne.
+  const here = !!call && pathname === call.url.split("?")[0];
+  const visible = ringing && !here;
+  useEffect(() => {
+    if (!visible) return;
+    navigator.vibrate?.([400, 200, 400]);
+    const timer = window.setInterval(() => navigator.vibrate?.([400, 200, 400]), 2000);
+    return () => {
+      window.clearInterval(timer);
+      navigator.vibrate?.(0);
+    };
+  }, [visible]);
+  if (!visible || !call) return null;
+  const answer = () => {
+    try {
+      window.sessionStorage.setItem(ANSWER_KEY, call.callId);
+    } catch {
+      // stockage indisponible : l'écran montrera « Répondre »
+    }
+    setCall(null);
+    router.push(call.url);
+  };
+  return (
+    <div role="alert" className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-[2500] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink-deep px-4 py-3 text-white shadow-2xl">
+      <span className="grid h-10 w-10 shrink-0 animate-pulse place-items-center rounded-full bg-emerald-500">
+        <Icon name="phone" className="h-5 w-5" />
+      </span>
+      <p className="min-w-0 flex-1 text-sm">
+        <strong className="block truncate">{call.name ? t("{name} vous appelle", { name: call.name }) : t("Appel entrant")}</strong>
+        <span className="text-white/70">{t("Appel dans l'appli · {code}", { code: call.code })}</span>
+      </p>
+      <button type="button" onClick={answer} className="rounded-full bg-emerald-500 px-4 py-2 text-sm font-bold">
+        {t("Répondre")}
+      </button>
     </div>
   );
 }

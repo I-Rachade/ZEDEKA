@@ -32,6 +32,24 @@ export type CallApi = {
   end: (id: string, reason?: "HANGUP" | "DECLINED" | "FAILED") => Promise<CallInfo>;
 };
 
+// Routes d'appel construites sur un client de l'API (livreur ou client connecté) : base, ex. « /zed/rides/abc/call ».
+type Fetcher = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
+export function callApiOn(fetcher: Fetcher, base: string): CallApi {
+  return {
+    read: () => fetcher<CallState>(base).catch(() => null),
+    ice: () => fetcher<{ iceServers: RTCIceServer[] }>(`${base}/ice`),
+    start: (offer) => fetcher<CallInfo>(base, { method: "POST", body: { offer } }),
+    answer: (id, answer) => fetcher<CallInfo>(`${base}/${encodeURIComponent(id)}/answer`, { method: "POST", body: { answer } }),
+    end: (id, reason = "HANGUP") => fetcher<CallInfo>(`${base}/${encodeURIComponent(id)}/end`, { method: "POST", body: { reason } }),
+  };
+}
+
+// Appel qui sonne ailleurs dans l'appli (bandeau « … vous appelle ») : url de l'écran qui y répond.
+export type IncomingCall = { callId: string; kind: "order" | "ride"; code: string; name: string | null; url: string; ringsUntil: string };
+
+// Appel accepté depuis le bandeau : l'écran de la course décroche dès qu'il voit cet appel sonner.
+export const ANSWER_KEY = "zedeka.answerCall";
+
 // Phase vue à l'écran.
 export type Phase = "idle" | "starting" | "calling" | "incoming" | "connecting" | "active" | "ended";
 
@@ -91,13 +109,15 @@ function ringer() {
   };
 }
 
-export function useVoiceCall(api: CallApi | null, { autoAnswerHint = false }: { autoAnswerHint?: boolean } = {}) {
+export function useVoiceCall(api: CallApi | null) {
   const [state, setState] = useState<CallState | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [lastEnd, setLastEnd] = useState<CallEndReason | null>(null);
+  // « Répondre » déjà touché dans le bandeau d'appel : on décroche dès que l'appel est lu.
+  const [autoAnswer, setAutoAnswer] = useState(false);
   const pc = useRef<RTCPeerConnection | null>(null);
   const stream = useRef<MemoryStream>({ local: null });
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -169,6 +189,14 @@ export function useVoiceCall(api: CallApi | null, { autoAnswerHint = false }: { 
       callId.current = c.id;
       setLastEnd(null);
       setPhase("incoming");
+      let chosen = false;
+      try {
+        chosen = window.sessionStorage.getItem(ANSWER_KEY) === c.id;
+        if (chosen) window.sessionStorage.removeItem(ANSWER_KEY);
+      } catch {
+        chosen = false;
+      }
+      if (chosen) setAutoAnswer(true);
       return;
     }
     if (!c || c.id !== callId.current) {
@@ -280,10 +308,11 @@ export function useVoiceCall(api: CallApi | null, { autoAnswerHint = false }: { 
     if (!callId.current) setPhase("idle");
   }, []);
 
-  // Ouverte depuis la notification d'appel (?appel=1) : relecture immédiate pour montrer l'appel qui sonne.
   useEffect(() => {
-    if (autoAnswerHint) void refresh();
-  }, [autoAnswerHint, refresh]);
+    if (!autoAnswer || phase !== "incoming" || !state?.call?.offer) return;
+    setAutoAnswer(false);
+    void accept();
+  }, [autoAnswer, phase, state, accept]);
 
   return { open: !!state?.open, phase, error, muted, startedAt, lastEnd, call, accept, hangUp, toggleMute, dismiss, supported: webrtcSupported() };
 }

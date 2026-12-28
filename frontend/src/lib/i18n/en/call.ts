@@ -29,6 +29,19 @@ const en: Record<string, string> = {
   "L'appel n'a pas abouti.": "The call didn't go through.",
   "Autorisez le micro pour appeler dans l'appli.": "Allow the microphone to call in the app.",
   "Aucun micro trouvé sur ce téléphone.": "No microphone found on this phone.",
+  "Appeler le client dans l'appli": "Call the customer in the app",
+  "{name} vous appelle": "{name} is calling you",
+  "Appel entrant": "Incoming call",
+  "Appel dans l'appli · {code}": "In-app call · {code}",
+  "Appels client ↔ livreur": "Customer ↔ rider calls",
+  "{name} appelle le client": "{name} calls the customer",
+  "Le client appelle le livreur": "The customer calls the rider",
+  "Terminé": "Ended",
+  "Refusé": "Declined",
+  "Manqué": "Missed",
+  "Annulé": "Cancelled",
+  "Interrompu": "Dropped",
+  "En cours": "In progress",
 };
 
 export default en;

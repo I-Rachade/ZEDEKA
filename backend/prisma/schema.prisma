@@ -1308,6 +1308,7 @@ model ZedRide {
   ratingComment        String?
   createdAt            DateTime   @default(now())
   offers               ZedOffer[]
+  voiceCalls           VoiceCall[]
 
   @@index([status, createdAt])
   @@index([customerId, createdAt])
@@ -1603,8 +1604,11 @@ model ChatMessage {
 // Le numéro de l'autre n'est jamais montré. offer et answer : descriptions de session (SDP) avec leurs candidats.
 model VoiceCall {
   id         String    @id @default(cuid())
-  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderId    String
+  // Une commande (repas, colis, vente d'une boutique) ou une course Zed.
+  order      Order?    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId    String?
+  ride       ZedRide?  @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  rideId     String?
   driver     Driver?   @relation(fields: [driverId], references: [id], onDelete: SetNull)
   driverId   String?
   caller     String // CUSTOMER ou DRIVER
@@ -1617,6 +1621,8 @@ model VoiceCall {
   endedAt    DateTime?
 
   @@index([orderId, createdAt])
+  @@index([rideId, createdAt])
+  @@index([driverId, status])
 }
 
 // --- Suivi CRM (admin) ---

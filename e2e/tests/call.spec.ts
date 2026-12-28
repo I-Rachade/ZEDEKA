@@ -98,6 +98,21 @@ test("appel dans l'appli : le client appelle, le livreur décroche, puis le clie
     await expect(rider.getByRole("dialog", { name: "Appel avec Afi" }).getByText("Appel refusé")).toBeVisible();
   });
 
+  await test.step("livreur ailleurs dans l'appli : bandeau « Afi vous appelle », Répondre ouvre la course et décroche", async () => {
+    await rider.goto("/livreur");
+    await page.getByRole("button", { name: `Appeler ${driverFirst} dans l'appli` }).click();
+    const banner = rider.getByRole("alert").filter({ hasText: "Afi vous appelle" });
+    await expect(banner).toBeVisible({ timeout: 20_000 });
+    if (SHOTS) await rider.screenshot({ path: `${SHOTS}/bandeau-appel-livreur.png` });
+    await banner.getByRole("button", { name: "Répondre" }).click();
+    await expect(rider).toHaveURL(new RegExp(`/livreur/course/${orderId}`));
+    const screen = rider.getByRole("dialog", { name: "Appel avec Afi" });
+    await expect(screen.getByText(/^\d+:\d\d$/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("dialog", { name: `Appel avec ${driverFirst}` }).getByText(/^\d+:\d\d$/)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("dialog", { name: `Appel avec ${driverFirst}` }).getByRole("button", { name: "Raccrocher" }).click();
+    await expect(screen.getByText("Appel terminé")).toBeVisible();
+  });
+
   await ctx.dispose();
   await dctx.dispose();
 });

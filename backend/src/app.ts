@@ -260,6 +260,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", positionRouter(prisma, { secret, notifier, frontendOrigin: config.frontendOrigin }));
   app.use("/api/customer", customerRouter(prisma, {
       secret,
+      calls: config.calls,
       verifier: config.phoneVerifier,
       devCodes,
       email: config.emailSender,

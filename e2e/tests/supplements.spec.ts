@@ -74,6 +74,7 @@ test("le gérant range ses suppléments et rend l'accompagnement obligatoire", a
   const restaurant = await newRestaurant();
   const owner = await actor();
   await owner.goto("/restaurant/connexion");
+  await owner.getByRole("button", { name: "E-mail", exact: true }).click();
   await owner.getByPlaceholder("E-mail").fill(restaurant.email);
   await owner.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await owner.getByRole("button", { name: "Se connecter" }).click();

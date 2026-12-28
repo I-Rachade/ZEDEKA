@@ -4,7 +4,7 @@ import { askConfirm } from "@/components/AlertDialog";
 import { Icon } from "@/components/panel/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiGet, fcfa, type Restaurant } from "@/lib/api";
 import { getCart, reorderLines, saveCart } from "@/lib/cart";
 import { customerFetch, km, useSession, type HistoryEntry } from "@/lib/customer";
@@ -317,38 +317,18 @@ function ServiceEntry({ r }: { r: ServiceRequest }) {
 }
 
 const ALL_PANES = [
-  { key: "FOOD", label: "Repas", icon: "menu", emoji: "🍗" },
-  { key: "PARCEL", label: "Colis", icon: "box", emoji: "📦" },
-  { key: "RIDE", label: "Zed", icon: "rider", emoji: "🛵" },
-  { key: "SERVICE", label: "Services", icon: "grid", emoji: "🧰" },
+  { key: "ALL", label: "Tout" },
+  { key: "FOOD", label: "Repas" },
+  { key: "PARCEL", label: "Colis" },
+  { key: "RIDE", label: "Zed" },
+  { key: "SERVICE", label: "Services" },
 ] as const;
 type Pane = (typeof ALL_PANES)[number]["key"];
+type When = "now" | "past";
 
-// Une liste : d'abord ce qui est en cours, puis l'historique.
-function Split<T>({ items, ongoing, render, divided = false }: { items: T[]; ongoing: (x: T) => boolean; render: (x: T) => React.ReactNode; divided?: boolean }) {
-  const tr = useT();
-  const now = items.filter(ongoing);
-  const past = items.filter((x) => !ongoing(x));
-  return (
-    <div className="space-y-3">
-      {now.length > 0 && (
-        <>
-          <h2 className="px-1 text-[13px] font-semibold uppercase tracking-wide text-emerald-700">{tr("En cours")}</h2>
-          <ul className="space-y-3">{now.map(render)}</ul>
-        </>
-      )}
-      {past.length > 0 && (
-        <>
-          <h2 className="px-1 pt-2 text-[13px] font-semibold uppercase tracking-wide text-stone-500">{tr("Passées")}</h2>
-          <ul className={divided ? "divide-y divide-stone-200/70" : "space-y-3"}>{past.map(render)}</ul>
-        </>
-      )}
-    </div>
-  );
-}
+// Une ligne de la liste, quel que soit le métier : on trie tout par date.
+type Row = { key: string; kind: Exclude<Pane, "ALL">; at: string; ongoing: boolean; node: React.ReactNode };
 
-// Mes commandes en trois volets côte à côte : Repas, Colis et Courses Zed. On glisse d'un volet à l'autre
-// (défilement horizontal aimanté) ou on touche son nom en haut.
 // Accès à « Messages » (conversations avec les livreurs) avec le nombre de messages non lus.
 function MessagesButton({ enabled }: { enabled: boolean }) {
   const tr = useT();
@@ -366,79 +346,68 @@ function MessagesButton({ enabled }: { enabled: boolean }) {
   );
 }
 
+// Mes commandes (écran validé le 25/12) : deux onglets « En cours » et « Passées », puis des puces Tout, Repas, Colis,
+// Zed (et Services s'il y a des demandes). Suivre avec un code devient un petit lien en bas.
 export default function Orders() {
   const history = useHistory();
   const session = useSession();
   const tr = useT();
   const rides = useRides(Boolean(session));
   const requests = useServiceRequests(Boolean(session));
-  // Le volet Services n'apparaît qu'avec au moins une demande.
   const PANES = ALL_PANES.filter((p) => p.key !== "SERVICE" || (requests?.length ?? 0) > 0);
-  const [pane, setPane] = useState<Pane>("FOOD");
-  const track = useRef<HTMLDivElement>(null);
+  const [pane, setPane] = useState<Pane>("ALL");
+  const [when, setWhen] = useState<When | null>(null);
+
   const all = history.data ?? [];
-  const count = (k: Pane) =>
-    k === "RIDE"
-      ? (rides.rides ?? []).filter((r) => r.ongoing).length
-      : k === "SERVICE"
-        ? (requests ?? []).filter((r) => OPEN_STATUSES.includes(r.status)).length
-        : all.filter((h) => h.kind === k && h.ongoing).length;
+  const rows: Row[] = [
+    ...all.filter((h) => h.kind === "FOOD" || h.kind === "PARCEL").map((h) => ({ key: h.code, kind: h.kind as "FOOD" | "PARCEL", at: h.createdAt, ongoing: h.ongoing, node: <Entry key={h.code} h={h} /> })),
+    ...(rides.rides ?? []).map((r) => ({ key: r.id, kind: "RIDE" as const, at: r.createdAt, ongoing: r.ongoing, node: <RideEntry key={r.id} r={r} featured={r.status === "COMPLETED" && r.rating === null} /> })),
+    ...(requests ?? []).map((r) => ({ key: r.id, kind: "SERVICE" as const, at: r.createdAt, ongoing: OPEN_STATUSES.includes(r.status), node: <ServiceEntry key={r.id} r={r} /> })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const ongoingCount = rows.filter((r) => r.ongoing).length;
+  // Onglet d'ouverture : « En cours » s'il y a quelque chose en cours, sinon « Passées ».
+  const tab: When = when ?? (ongoingCount > 0 ? "now" : "past");
+  const shown = rows.filter((r) => (tab === "now") === r.ongoing && (pane === "ALL" || r.kind === pane));
+  const loading = history.loading || !history.data || (session && (rides.rides === null || requests === null) && !rides.error);
 
-  // Ouverture sur le premier volet qui a quelque chose en cours.
-  const opened = useRef(false);
-  useEffect(() => {
-    if (opened.current || !history.data || (session && requests === null)) return;
-    opened.current = true;
-    const first = PANES.find((p) => count(p.key) > 0);
-    if (first && first.key !== "FOOD") show(first.key, "instant");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history.data, requests]);
-
-  function show(k: Pane, behavior: ScrollBehavior = "smooth") {
-    const el = track.current;
-    if (!el) return;
-    el.scrollTo({ left: PANES.findIndex((p) => p.key === k) * el.clientWidth, behavior });
-    setPane(k);
-  }
-  function onScroll() {
-    const el = track.current;
-    if (!el) return;
-    const k = PANES[Math.round(el.scrollLeft / el.clientWidth)]?.key;
-    if (k && k !== pane) setPane(k);
-  }
-
-  // Écran vide avec un vrai bouton (écran validé le 25/12).
-  const empty = (k: Pane) => (
-    <Empty icon={k === "RIDE" ? "rider" : "orders"} title={k === "FOOD" ? "Aucun repas commandé" : k === "PARCEL" ? "Aucun colis envoyé" : "Aucune course libre"}>
-      <Link href={k === "FOOD" ? "/app" : k === "PARCEL" ? "/colis" : "/app/zed"} className="mt-2 inline-flex h-11 items-center rounded-full bg-emerald-700 px-5 text-[15px] font-semibold text-white active:scale-[0.97]">
-        {tr(k === "FOOD" ? "Commander un repas" : k === "PARCEL" ? "Envoyer un colis" : "Appeler un Zed")}
-      </Link>
-    </Empty>
-  );
+  const cta = pane === "PARCEL" ? { href: "/colis", label: "Envoyer un colis" } : pane === "RIDE" ? { href: "/app/zed", label: "Appeler un Zed" } : { href: "/app", label: "Commander un repas" };
 
   return (
-    <div>
+    <div className="pb-6">
       <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-[calc(1rem+env(safe-area-inset-top))]">
         <h1 className="text-[28px] font-bold">{tr("Mes commandes")}</h1>
         <MessagesButton enabled={Boolean(session)} />
       </div>
-      <CodeTrack />
-      <div className="sticky top-0 z-20 bg-stone-50 px-4 pt-2">
-        {/* Filtres en puces (écran validé le 25/12), plus de « glissez pour changer » ; le glissement marche toujours. */}
-        <div role="tablist" className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-noswipe>
-          {PANES.map((p) => (
+      <div className="sticky top-0 z-20 space-y-3 bg-stone-50 px-4 pb-2 pt-2">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-200/70 p-1">
+          {(["now", "past"] as const).map((w) => (
             <button
-              key={p.key}
-              role="tab"
-              aria-selected={pane === p.key}
-              onClick={() => show(p.key)}
-              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[14px] font-semibold transition active:scale-[0.97] ${pane === p.key ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-200 bg-surface text-ink"}`}
+              key={w}
+              type="button"
+              aria-pressed={tab === w}
+              onClick={() => setWhen(w)}
+              className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-[15px] font-semibold transition ${tab === w ? "bg-surface text-ink shadow-sm" : "text-stone-500"}`}
             >
-              <Icon name={p.icon} className="h-4 w-4" />
-              {tr(p.label)}
-              {count(p.key) > 0 && <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold ${pane === p.key ? "bg-white text-emerald-800" : "bg-emerald-600 text-white"}`}>{count(p.key)}</span>}
+              {tr(w === "now" ? "En cours" : "Passées")}
+              {w === "now" && ongoingCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">{ongoingCount}</span>}
             </button>
           ))}
+        </div>
+        <div>
+          <p className="px-1 pb-2 text-[12px] font-semibold uppercase tracking-wide text-stone-500">{tr("Toutes mes commandes")}</p>
+          <div role="tablist" className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-noswipe>
+            {PANES.map((p) => (
+              <button
+                key={p.key}
+                role="tab"
+                aria-selected={pane === p.key}
+                onClick={() => setPane(p.key)}
+                className={`flex h-9 shrink-0 items-center rounded-full border px-4 text-[14px] font-semibold transition active:scale-[0.97] ${pane === p.key ? "border-ink-deep bg-ink-deep text-white" : "border-stone-200 bg-surface text-ink"}`}
+              >
+                {tr(p.label)}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {!history.account && (
@@ -450,48 +419,37 @@ export default function Orders() {
           {tr("pour les retrouver partout et commander à nouveau en un geste.")}
         </p>
       )}
-      <div ref={track} onScroll={onScroll} data-noswipe className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {PANES.map((p) => (
-          <section key={p.key} role="tabpanel" aria-label={tr(p.label)} className="w-full shrink-0 snap-start px-4 py-3">
-            {p.key === "SERVICE" ? (
-              <Split items={requests ?? []} ongoing={(r) => OPEN_STATUSES.includes(r.status)} render={(r) => <ServiceEntry key={r.id} r={r} />} />
-            ) : p.key === "RIDE" ? (
-              !session ? (
-                <Empty icon="rider" title="Connectez-vous pour voir vos courses libres">
-                  <Link href="/app/connexion?suite=/app/commandes" className="text-emerald-700 underline">
-                    {tr("Se connecter")}
-                  </Link>
-                </Empty>
-              ) : rides.error ? (
-                <Empty icon="rider" title="Chargement impossible">
-                  {rides.error}{" "}
-                  <button onClick={rides.reload} className="text-emerald-700 underline">
-                    {tr("Réessayer")}
-                  </button>
-                </Empty>
-              ) : !rides.rides ? (
-                <Skeleton />
-              ) : rides.rides.length === 0 ? (
-                empty("RIDE")
-              ) : (
-                <Split items={rides.rides} ongoing={(r) => r.ongoing} render={(r) => <RideEntry key={r.id} r={r} featured={r.id === rides.rides?.find((x) => !x.ongoing)?.id} />} divided />
-              )
-            ) : history.error ? (
-              <Empty icon="orders" title="Chargement impossible">
-                {history.error}{" "}
-                <button onClick={history.reload} className="text-emerald-700 underline">
-                  {tr("Réessayer")}
-                </button>
-              </Empty>
-            ) : history.loading || !history.data ? (
-              <Skeleton />
-            ) : all.some((h) => h.kind === p.key) ? (
-              <Split items={all.filter((h) => h.kind === p.key)} ongoing={(h) => h.ongoing} render={(h) => <Entry key={h.code} h={h} />} divided />
-            ) : (
-              empty(p.key)
-            )}
-          </section>
-        ))}
+      <section role="tabpanel" aria-label={tr(PANES.find((p) => p.key === pane)?.label ?? "Tout")} className="px-4 py-3">
+        {history.error ? (
+          <Empty icon="orders" title="Chargement impossible">
+            {history.error}{" "}
+            <button onClick={history.reload} className="text-emerald-700 underline">
+              {tr("Réessayer")}
+            </button>
+          </Empty>
+        ) : loading ? (
+          <Skeleton />
+        ) : pane === "RIDE" && !session ? (
+          <Empty icon="rider" title="Connectez-vous pour voir vos courses libres">
+            <Link href="/app/connexion?suite=/app/commandes" className="text-emerald-700 underline">
+              {tr("Se connecter")}
+            </Link>
+          </Empty>
+        ) : shown.length === 0 ? (
+          <Empty icon={pane === "RIDE" ? "rider" : "orders"} title={tab === "now" ? "Aucune commande en cours" : "Pas encore de commande passée"}>
+            <span className="block">{tr("Vos repas, colis et courses Zed apparaîtront ici.")}</span>
+            <Link href={cta.href} className="mt-3 inline-flex h-11 items-center rounded-full bg-emerald-700 px-5 text-[15px] font-semibold text-white active:scale-[0.97]">
+              {tr(cta.label)}
+            </Link>
+          </Empty>
+        ) : tab === "now" ? (
+          <ul className="space-y-3">{shown.map((r) => r.node)}</ul>
+        ) : (
+          <ul className="divide-y divide-stone-200/70">{shown.map((r) => r.node)}</ul>
+        )}
+      </section>
+      <div className="text-center">
+        <CodeTrack />
       </div>
     </div>
   );

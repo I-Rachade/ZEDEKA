@@ -45,6 +45,7 @@ import { positionProblem, wrongPointPrice, type WrongPointResult } from "../wron
 import { feeSummary } from "../driverFee.js";
 import type { PaymentProvider } from "../payments/provider.js";
 import { driverWalletAccess, proWalletRouter } from "./walletPro.js";
+import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -603,6 +604,17 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     res.status(204).end();
+  });
+
+  // « Me prévenir » des outils pas encore ouverts (page Plus du livreur, écran validé le 25/12).
+  router.get("/interests", async (_req, res) => {
+    res.json({ tools: await interestsOf(prisma, "DRIVER", res.locals.driverId as string) });
+  });
+  router.post("/interests", async (req, res) => {
+    const parsed = toolInput.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Outil inconnu" });
+    const d = await prisma.driver.findUniqueOrThrow({ where: { id: res.locals.driverId as string }, select: { name: true, phone: true } });
+    res.json({ tools: await noteInterest(prisma, { type: "DRIVER", id: res.locals.driverId as string, name: d.name, phone: d.phone }, parsed.data.tool) });
   });
 
   router.get("/me", async (_req, res) => {

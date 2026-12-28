@@ -218,7 +218,8 @@ test("les cinq services : demande du client, mission du livreur, suivi et admin"
     await expect(page.getByLabel("5 sur 5").last()).toBeVisible();
     await page.goto("/app/commandes");
     await settle(page);
-    await page.getByRole("tab", { name: /Services/ }).click();
+    await page.getByRole("button", { name: "Passées" }).click();
+    await page.getByRole("tab", { name: "Services" }).click();
     await expect(page.getByRole("tabpanel", { name: "Services" }).getByText("2 bouteilles de gaz 12 kg")).toBeVisible();
     await page.screenshot({ path: shots("16-client-commandes-services") });
   });

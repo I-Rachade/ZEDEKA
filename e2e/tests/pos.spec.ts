@@ -65,6 +65,7 @@ test("mode caisse : nouvelle commande en grand, trois affichages, étapes en un 
   const panel = await actor({ desktop: true });
   await panel.setViewportSize(TABLET);
   await panel.goto("/restaurant/connexion");
+  await panel.getByRole("button", { name: "E-mail", exact: true }).click();
   await panel.getByPlaceholder("E-mail").fill(restaurant.email);
   await panel.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await panel.getByRole("button", { name: "Se connecter" }).click();
@@ -135,6 +136,7 @@ test("mode caisse : nouvelle commande en grand, trois affichages, étapes en un 
   await test.step("sur téléphone, les colonnes deviennent des onglets", async () => {
     const phone = await actor();
     await phone.goto("/restaurant/connexion");
+    await phone.getByRole("button", { name: "E-mail", exact: true }).click();
     await phone.getByPlaceholder("E-mail").fill(restaurant.email);
     await phone.getByPlaceholder("Mot de passe").fill(restaurant.password);
     await phone.getByRole("button", { name: "Se connecter" }).click();

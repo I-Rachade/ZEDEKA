@@ -8,6 +8,7 @@ import { useHydrated } from "@/lib/device";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { ENTRY_LABEL, readTopup, readWallet, startTopup, type CustomerWallet } from "@/lib/wallet";
 import { card, input, primary, TopBar } from "../ui";
+import ComingSoon from "../ComingSoon";
 
 // « Mon solde Zedeka » : recharger par mobile money, voir les mouvements. Le solde sert uniquement à payer sur
 // Zedeka : pas de retrait, pas d'envoi à quelqu'un (backend/PORTEFEUILLE.md).
@@ -75,6 +76,9 @@ export default function WalletPage() {
   }
 
   const day = (iso: string) => new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+  // Solde pas encore ouvert : la page Services avec « Me prévenir » (écran validé le 25/12).
+  if (w && !w.enabled) return <ComingSoon items={[{ tool: "WALLET", title: "Solde Zedeka", icon: "wallet" }]} back="/app/profil" />;
 
   return (
     <div>

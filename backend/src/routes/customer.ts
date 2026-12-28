@@ -21,6 +21,7 @@ import { customerConversations } from "../chat.js";
 import { acceptReferral, referralCodeOf, referralSummary } from "../offers.js";
 import { customerLoyaltyRoutes } from "./customerLoyalty.js";
 import { freeDeliveryCredits, plusState } from "../loyalty.js";
+import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 
 type Config = OtpConfig & { email?: EmailSender; notifier?: Notifier; routing?: RoutingConfig };
 
@@ -286,6 +287,17 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
     const settings = await getSettings(prisma);
     const credits = await freeDeliveryCredits(prisma, res.locals.customerId, settings);
     res.json({ ...rest, hasPin: !!pinHash, freeDeliveries: credits.total, plus: plusState({ plusUntil, plusRequestedAt }, settings) });
+  });
+
+  // « Me prévenir » des services pas encore ouverts (Boutiques, Solde Zedeka) : l'équipe voit la liste dans l'admin.
+  router.get("/interests", async (_req, res) => {
+    res.json({ tools: await interestsOf(prisma, "CUSTOMER", res.locals.customerId) });
+  });
+  router.post("/interests", async (req, res) => {
+    const parsed = toolInput.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Service inconnu" });
+    const c = await prisma.customer.findUniqueOrThrow({ where: { id: res.locals.customerId }, select: { name: true, phone: true } });
+    res.json({ tools: await noteInterest(prisma, { type: "CUSTOMER", id: res.locals.customerId, name: c.name ?? "Client", phone: c.phone }, parsed.data.tool) });
   });
 
   router.patch("/me", async (req, res) => {

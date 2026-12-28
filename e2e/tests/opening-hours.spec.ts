@@ -61,6 +61,7 @@ test("l'admin fixe les horaires, le client les voit et ne commande pas hors hora
   // Le gérant retrouve les horaires dans son espace.
   const panel = await actor({ desktop: true });
   await panel.goto("/restaurant/connexion");
+  await panel.getByRole("button", { name: "E-mail", exact: true }).click();
   await panel.getByPlaceholder("E-mail").fill(restaurant.email);
   await panel.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await panel.getByRole("button", { name: "Se connecter" }).click();

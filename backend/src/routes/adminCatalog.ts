@@ -46,6 +46,8 @@ const restaurantInput = z.object({
   // Palier d'abonnement : en changer applique son prix des réglages (sauf prix saisi à la main).
   plan: z.enum(PLANS).default("ESSENTIEL"),
   active: z.boolean().default(true),
+  // Partenaire « sur place seulement » (false) : pas de commande en ligne ni de livraison, tout le reste marche.
+  onlineOrders: z.boolean().default(true),
   zoneId: optionalId.default(null),
   deliveryTimeMin: z.number().int().min(5).max(180).default(20),
   deliveryTimeMax: z.number().int().min(5).max(240).default(40),

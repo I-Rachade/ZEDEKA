@@ -82,6 +82,7 @@ describe("commande à table", () => {
       waiter: null,
       services: [],
       availability: { open: true, reason: null },
+      billPaidAt: null, // addition pas encore réglée (src/tableSession.ts)
     });
     await request(app).get("/api/tables/inconnu").expect(404);
   });

@@ -70,14 +70,40 @@ export function CommerceKindFields({
     | "liveFeeMode"
     | "liveCommissionRate"
     | "liveMonthlyFee"
+    | "onlineOrders"
     | ModuleKey
   >;
 }) {
   const [kind, setKind] = useState<CommerceKind>(fixedKind ?? initial?.kind ?? "RESTAURANT");
+  // Partenaire « sur place seulement » : pas proposé aux clients en ligne, mais QR de table, borne, caisse et espace
+  // commerce marchent. Livraison et commande en ligne par défaut.
+  const [online, setOnline] = useState(initial?.onlineOrders ?? true);
   const t = useT();
   return (
     <fieldset className="grid gap-2 rounded-lg border border-stone-200 p-3 text-sm sm:col-span-2 sm:grid-cols-2">
       <legend className="px-1 font-medium">{fixedKind ? t("Réglages du commerce") : t("Type de commerce")}</legend>
+      <div className="sm:col-span-2">
+        <p className="mb-1 font-medium">{t("Mode du partenaire")}</p>
+        <input type="hidden" name="onlineOrders" value={online ? "on" : "off"} />
+        <div role="radiogroup" aria-label={t("Mode du partenaire")} className="grid gap-2 sm:grid-cols-2">
+          {[
+            { value: true, label: t("Livraison et commande en ligne"), hint: t("Visible dans l'appli client : livraison, à emporter, WhatsApp, plus le sur place.") },
+            { value: false, label: t("Partenaire sur place seulement"), hint: t("Pas dans l'appli client ni de livraison. QR de table, borne, caisse et espace commerce marchent.") },
+          ].map((o) => (
+            <button
+              key={String(o.value)}
+              type="button"
+              role="radio"
+              aria-checked={online === o.value}
+              onClick={() => setOnline(o.value)}
+              className={`min-h-11 rounded-lg border p-3 text-left ${online === o.value ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-stone-200"}`}
+            >
+              <span className="block font-semibold">{o.label}</span>
+              <span className="block text-xs text-stone-500">{o.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       {fixedKind ? (
         <input type="hidden" name="kind" value={fixedKind} />
       ) : (
@@ -203,6 +229,7 @@ export function commerceBody(f: FormData) {
       kind === "SHOP" ? String(f.get("shopCategory") || "") || null : null,
     reviewNewItems: f.get("reviewNewItems") === "on",
     reelsEnabled: f.get("reelsEnabled") === "on",
+    onlineOrders: f.get("onlineOrders") !== "off",
     ...Object.fromEntries(MODULES.map((m) => [m.key, f.get(m.key) === "on"])),
     liveFeeMode: f.get("liveFeeMode") === "FIXED" ? "FIXED" : "COMMISSION",
     liveCommissionRate: Number(f.get("liveCommissionRate") ?? 10) || 0,

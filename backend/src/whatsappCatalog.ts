@@ -27,7 +27,7 @@ export function whatsappCatalog(prisma: PrismaClient, opts: { postOrder: OrderPo
   return {
     async restaurants(now) {
       const rows = await prisma.restaurant.findMany({
-        where: { active: true, deletedAt: null, whatsappEnabled: true },
+        where: { active: true, deletedAt: null, whatsappEnabled: true, onlineOrders: true },
         orderBy: { name: "asc" },
         select: { id: true, slug: true, name: true, active: true, temporarilyClosed: true, closedUntil: true, openingHours: true, minOrderAmount: true, deliveryTimeMin: true, deliveryTimeMax: true },
       });

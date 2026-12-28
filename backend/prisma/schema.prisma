@@ -48,6 +48,9 @@ model Restaurant {
   sponsoredUntil      DateTime? // mise en avant payée : en tête des listes, badge « Sponsorisé » (src/loyalty.ts)
   sponsorPayments     SponsorPayment[]
   active              Boolean                @default(true)
+  // Commande en ligne (livraison, à emporter, WhatsApp, repas planifiés). false : partenaire « sur place seulement » :
+  // absent des listes des clients, mais QR de table, borne, caisse et espace commerce marchent (src/onSiteOnly.ts).
+  onlineOrders        Boolean                @default(true)
   zone                Zone?                  @relation(fields: [zoneId], references: [id])
   zoneId              String?
   deliveryTimeMin     Int                    @default(20) // minutes

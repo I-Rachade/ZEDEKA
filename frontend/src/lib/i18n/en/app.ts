@@ -677,6 +677,9 @@ const en: Record<string, string> = {
   "Un plat n'est plus à la carte": "A dish is no longer on the menu",
   "« {name} » : ce choix n'est plus proposé": "“{name}”: this option is no longer offered",
   "« {name} » : un supplément n'est plus proposé": "“{name}”: an add-on is no longer offered",
+  "Sur place seulement": "On-site only",
+  "Sur place seulement.": "On-site only.",
+  "Ce restaurant ne livre pas. Pour commander, scannez le QR code de votre table.": "This restaurant does not deliver. To order, scan the QR code on your table.",
 };
 
 export default en;

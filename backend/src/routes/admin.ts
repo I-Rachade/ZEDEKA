@@ -444,6 +444,18 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
       }),
       pushByRestaurant(prisma),
     ]);
+    // Liste des commerces avec l'âge de leur dernier signal (écran validé le 25/12) : ouverts d'abord, les injoignables en tête.
+    const restaurants = shops
+      .map((r) => {
+        const open = availability(r, at).open;
+        const reach = reachOf(r, pushes.get(r.id) ?? null, at);
+        return { id: r.id, name: r.name, open, reachable: reach.reachable, lastSeenAt: reach.lastSeenAt?.toISOString() ?? null };
+      })
+      .sort((x, y) => Number(y.open) - Number(x.open) || Number(x.reachable) - Number(y.reachable) || x.name.localeCompare(y.name));
+    const [onlineDrivers, dutyDrivers] = await Promise.all([
+      prisma.driver.count({ where: { ...onDuty, online: true } }),
+      prisma.driver.count({ where: onDuty }),
+    ]);
     const unreachable = shops
       .filter((r) => availability(r, at).open)
       .map((r) => ({ r, reach: reachOf(r, pushes.get(r.id) ?? null, at) }))
@@ -477,7 +489,8 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
         : []),
     ];
     return {
-      live: { enRoute, kitchen: kitchen.length, toAssign, late: lateKitchen + ready, freeDrivers, zedAvailable },
+      live: { enRoute, kitchen: kitchen.length, toAssign, late: lateKitchen + ready, freeDrivers, zedAvailable, onlineDrivers, dutyDrivers },
+      restaurants,
       zedToday: zedRides.filter((r) => r.status !== "CANCELLED" && r.status !== "NO_DRIVER").length,
       delays: { pickupMinutes: pickup == null ? null : Math.round(pickup), zedAnswerSeconds: answer == null ? null : Math.round(answer) },
       todo,

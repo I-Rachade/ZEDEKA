@@ -231,6 +231,11 @@ const en: Record<string, string> = {
   "Qui reçoit le colis ?": "Who receives the parcel?",
   "Quel colis ?": "Which parcel?",
   "Qui paie quoi ?": "Who pays what?",
+  "{n} h": "{n} h",
+  "Dernier signal des restaurants": "Restaurants' last signal",
+  "jamais vu": "never seen",
+  "restaurants joignables": "restaurants reachable",
+  "Équipe et flotte": "Team and fleet",
 };
 
 export default en;

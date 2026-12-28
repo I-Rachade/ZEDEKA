@@ -248,7 +248,7 @@ export function OrderCard({ o, now, move }: { o: RestaurantOrder; now: number; m
   const left = minutesLeft(o, now);
   const ring = o.status === "PENDING" ? "ring-2 ring-sun shadow-lg" : left !== null && left < 0 ? "ring-2 ring-red-400" : "border border-stone-200";
   return (
-    <article className={`rounded-2xl bg-surface p-4 ${ring}`} data-testid="pos-card">
+    <article className={`rounded-2xl bg-surface p-4 text-ink ${ring}`} data-testid="pos-card">
       <div className="mb-2 flex items-center justify-between gap-2">
         <Link href={`/restaurant/commandes/${o.id}`} className="flex min-w-0 items-center gap-2">
           <span className="text-lg font-extrabold tracking-tight">{o.code}</span>
@@ -304,6 +304,12 @@ const TONES = {
   cook: { bg: "bg-stone-200/60", pill: "bg-surface text-ink" },
   ready: { bg: "bg-emerald-50", pill: "bg-emerald-600 text-white" },
 };
+// Fond sombre du tableau cuisine : colonnes à peine marquées, compteurs bien visibles.
+const DARK_TONES = {
+  new: { bg: "bg-white/[0.04]", pill: "bg-sun text-ink-deep" },
+  cook: { bg: "bg-white/[0.04]", pill: "bg-white/15 text-white" },
+  ready: { bg: "bg-white/[0.04]", pill: "bg-emerald-500 text-white" },
+};
 
 function Segments<V extends string>({ tabs, value, onChange }: { tabs: { value: V; label: string; count: number; warn?: boolean }[]; value: V; onChange: (v: V) => void }) {
   const t = useT();
@@ -325,13 +331,14 @@ function Segments<V extends string>({ tabs, value, onChange }: { tabs: { value: 
   );
 }
 
-function Empty({ text }: { text: string }) {
+function Empty({ text, dark }: { text: string; dark?: boolean }) {
   const t = useT();
-  return <p className="rounded-2xl border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500">{t(text)}</p>;
+  return <p className={`rounded-2xl border border-dashed p-6 text-center text-sm ${dark ? "border-white/20 text-white/60" : "border-stone-300 text-stone-500"}`}>{t(text)}</p>;
 }
 
 // A — Tableau cuisine : trois colonnes sur grand écran, trois onglets sur téléphone.
-export function BoardView({ lists, now, move }: { lists: Lists; now: number; move: Move }) {
+export function BoardView({ lists, now, move, dark }: { lists: Lists; now: number; move: Move; dark?: boolean }) {
+  const tones = dark ? DARK_TONES : TONES;
   const [tab, setTab] = useState<"new" | "cook" | "ready">("new");
   const columns = [
     { key: "new" as const, title: "Nouvelles", icon: "bell" as const, list: lists.pending, empty: "Aucune nouvelle commande." },
@@ -350,16 +357,16 @@ export function BoardView({ lists, now, move }: { lists: Lists; now: number; mov
       </div>
       <div className="grid min-h-0 flex-1 gap-3 p-3 md:grid-cols-3">
         {columns.map((c) => (
-          <section key={c.key} className={`${tab === c.key ? "flex" : "hidden"} min-h-0 flex-col rounded-2xl p-3 md:flex ${TONES[c.key].bg}`} aria-label={t(c.title)}>
+          <section key={c.key} className={`${tab === c.key ? "flex" : "hidden"} min-h-0 flex-col rounded-2xl p-3 md:flex ${tones[c.key].bg}`} aria-label={t(c.title)}>
             <h2 className="mb-3 hidden items-center justify-between px-1 md:flex">
               <span className="flex items-center gap-2 text-base font-bold">
                 <Icon name={c.icon} />
                 {t(c.title)}
               </span>
-              <span className={`rounded-full px-3 py-1 text-sm font-bold ${TONES[c.key].pill}`}>{c.list.length}</span>
+              <span className={`rounded-full px-3 py-1 text-sm font-bold ${tones[c.key].pill}`}>{c.list.length}</span>
             </h2>
             <div className="-m-1 min-h-0 flex-1 space-y-3 overflow-y-auto p-1">
-              {c.list.length ? c.list.map((o) => <OrderCard key={o.id} o={o} now={now} move={move} />) : <Empty text={c.empty} />}
+              {c.list.length ? c.list.map((o) => <OrderCard key={o.id} o={o} now={now} move={move} />) : <Empty text={c.empty} dark={dark} />}
             </div>
           </section>
         ))}
@@ -369,7 +376,7 @@ export function BoardView({ lists, now, move }: { lists: Lists; now: number; mov
 }
 
 // B — File unique : « À accepter » et « À traiter », la plus urgente en haut.
-export function QueueView({ lists, now, move }: { lists: Lists; now: number; move: Move }) {
+export function QueueView({ lists, now, move }: { lists: Lists; now: number; move: Move; dark?: boolean }) {
   const [tab, setTab] = useState<"accept" | "process">(lists.pending.length ? "accept" : "process");
   const todo = byUrgency([...lists.cooking, ...lists.ready], now);
   const t = useT();
@@ -400,7 +407,7 @@ export function QueueView({ lists, now, move }: { lists: Lists; now: number; mov
 }
 
 // C — Caisse : la liste à gauche, le ticket en grand à droite (sur téléphone, l'un après l'autre).
-export function SplitView({ lists, now, move }: { lists: Lists; now: number; move: Move }) {
+export function SplitView({ lists, now, move }: { lists: Lists; now: number; move: Move; dark?: boolean }) {
   const t = useT();
   const all = [...lists.pending, ...byUrgency(lists.cooking, now), ...lists.ready];
   const [selectedId, setSelectedId] = useState<string | null>(null);

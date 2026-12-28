@@ -63,6 +63,9 @@ test("le restaurant charge la photo d'un plat depuis l'appareil", async ({ actor
   });
 
   await test.step("nouveau plat avec sa photo", async () => {
+    // « Ajouter un plat » ouvre une fenêtre (écran validé le 25/12).
+    await owner.getByRole("button", { name: "+ Ajouter un plat" }).click();
+    await expect(owner.getByRole("dialog", { name: "Ajouter un plat" })).toBeVisible();
     const addForm = owner.locator("form").filter({ has: owner.getByRole("button", { name: "Ajouter le plat" }) });
     await addForm.getByPlaceholder("Catégorie (ex. Plats)").fill("Plats");
     await addForm.getByPlaceholder("Nom du plat").fill("Riz gras");

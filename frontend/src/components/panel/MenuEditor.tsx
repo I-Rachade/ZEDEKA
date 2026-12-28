@@ -690,6 +690,10 @@ export default function MenuEditor({
   const [uploading, setUploading] = useState(false);
   const [newForm, setNewForm] = useState(0); // remet à zéro la photo après l'ajout d'un plat
   const [pending, setPending] = useState<string | null>(null); // article ajouté, en attente de vérification
+  // « Ajouter un plat » ouvre une fenêtre au lieu du long formulaire en bas de page (écran validé le 25/12) ; elle
+  // reste ouverte après l'ajout pour enchaîner plusieurs plats.
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
   // Filtres en haut : tout, une rubrique, ou les plats sans photo (écran validé le 25/12).
   const [filter, setFilter] = useState<string>("");
   const categories = [...new Set(items.map((i) => i.category))];
@@ -713,9 +717,9 @@ export default function MenuEditor({
               ))}
             </>
           )}
-          <a href="#nouveau-plat" className={`${button} ml-auto`}>
+          <button type="button" onClick={() => setAdding(true)} className={`${button} ml-auto`}>
             + {t("Ajouter un plat")}
-          </a>
+          </button>
         </div>
         {withoutPhoto > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -731,47 +735,66 @@ export default function MenuEditor({
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((item) => <ItemRow key={item.id} item={item} addons={addons} run={run} reload={reload} fetcher={fetcher} upload={uploadImage} />)}
         </ul>
-        <form
-          id="nouveau-plat"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            const f = new FormData(form);
-            setPending(null);
-            const ok = await run(async () => {
-              const made = (await fetcher(`${base}/items`, {
-                method: "POST",
-                body: {
-                  category: text(f.get("category")),
-                  name: text(f.get("name")),
-                  description: text(f.get("description")) || null,
-                  price: Number(f.get("price")),
-                  imageUrl: text(f.get("imageUrl")) || null,
-                  onSiteOnly: f.get("onSiteOnly") === "on",
-                  sortOrder: items.length,
-                },
-              })) as { name?: string; pendingReview?: boolean } | null;
-              if (made?.pendingReview) setPending(made.name ?? "");
-              await reload();
-            });
-            if (ok) {
-              form.reset();
-              setNewForm((n) => n + 1);
-            }
-          }}
-          className="mt-3 grid scroll-mt-20 gap-2 border-t border-stone-100 pt-3 sm:grid-cols-4"
-        >
-          <p className="font-semibold sm:col-span-4">{t("Ajouter un plat")}</p>
-          <input name="category" required placeholder={t("Catégorie (ex. Plats)")} className={input} />
-          <input name="name" required placeholder={t("Nom du plat")} className={input} />
-          <input name="description" placeholder={t("Description (facultatif)")} className={input} />
-          <input name="price" type="number" min={0} step={50} required placeholder={t("Prix FCFA")} className={input} />
-          <PhotoField key={newForm} initial={null} upload={uploadImage} onBusy={setUploading} />
-          <OnSiteField />
-          <button className={`${button} sm:col-span-4`} disabled={uploading}>
-            {t("Ajouter le plat")}
-          </button>
-        </form>
+        {adding && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={(e) => e.target === e.currentTarget && setAdding(false)}>
+            <div role="dialog" aria-modal="true" aria-label={t("Ajouter un plat")} className="max-h-[90vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-t-2xl bg-surface p-4 shadow-xl sm:rounded-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-lg font-semibold">{t("Ajouter un plat")}</p>
+                <button type="button" onClick={() => setAdding(false)} aria-label={t("Fermer")} className="grid h-10 w-10 place-items-center rounded-full hover:bg-stone-100">
+                  ×
+                </button>
+              </div>
+              <ErrorNote message={error} />
+            <form
+              id="nouveau-plat"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const f = new FormData(form);
+                setPending(null);
+                setAdded(null);
+                const ok = await run(async () => {
+                  const made = (await fetcher(`${base}/items`, {
+                    method: "POST",
+                    body: {
+                      category: text(f.get("category")),
+                      name: text(f.get("name")),
+                      description: text(f.get("description")) || null,
+                      price: Number(f.get("price")),
+                      imageUrl: text(f.get("imageUrl")) || null,
+                      onSiteOnly: f.get("onSiteOnly") === "on",
+                      sortOrder: items.length,
+                    },
+                  })) as { name?: string; pendingReview?: boolean } | null;
+                  if (made?.pendingReview) setPending(made.name ?? "");
+                  await reload();
+                });
+                if (ok) {
+                  setAdded(text(f.get("name")));
+                  form.reset();
+                  setNewForm((n) => n + 1);
+                }
+              }}
+              className="grid gap-2 sm:grid-cols-4"
+            >
+              <input name="category" required placeholder={t("Catégorie (ex. Plats)")} className={input} />
+              <input name="name" required placeholder={t("Nom du plat")} className={input} />
+              <input name="description" placeholder={t("Description (facultatif)")} className={input} />
+              <input name="price" type="number" min={0} step={50} required placeholder={t("Prix FCFA")} className={input} />
+              <PhotoField key={newForm} initial={null} upload={uploadImage} onBusy={setUploading} />
+              <OnSiteField />
+              {added && (
+                <p role="status" className="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-800 sm:col-span-4">
+                  {t("« {name} » est sur la carte.", { name: added })}
+                </p>
+              )}
+              <button className={`${button} sm:col-span-4`} disabled={uploading}>
+                {t("Ajouter le plat")}
+              </button>
+            </form>
+            </div>
+          </div>
+        )}
         {pending !== null && (
           <p role="status" className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             {t("« {name} » est ajouté. Zedeka le vérifie avant de le montrer aux clients.", { name: pending })}

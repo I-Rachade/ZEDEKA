@@ -285,177 +285,173 @@ export default function NewOrderPage() {
       >
         {unavailable && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{unavailable}</p>}
 
-        <Card title="Demande reçue par" icon="phone">
-          <div className="flex flex-wrap gap-2">
-            {o.channels.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, channel: c }))}
-                aria-pressed={form.channel === c}
-                className={`rounded-full border px-4 py-2 text-sm ${form.channel === c ? "border-emerald-600 bg-emerald-600 font-semibold text-white" : "border-stone-300 bg-surface"}`}
-              >
-                {t(CHANNEL_LABEL[c])}
-              </button>
-            ))}
-          </div>
-        </Card>
-
-        <Card title={kind === "PARCEL" ? "Expéditeur" : "Client"} icon="user">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label>
-              <span className={label}>{t("Nom")}</span>
-              <input value={form.customerName} onChange={set("customerName")} required minLength={2} className={input} autoComplete="off" />
-            </label>
-            <label>
-              <span className={label}>{t("Téléphone")}</span>
-              <input value={form.customerPhone} onChange={set("customerPhone")} required inputMode="tel" placeholder="90 00 00 00" className={input} autoComplete="off" />
-            </label>
-          </div>
-        </Card>
-
-        {kind === "RIDE" && (
-          <Card title="Course" icon="rider">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <span className={label}>{t("Départ (obligatoire sur la carte)")}</span>
-                <PointButton point={points.pickup} onOpen={() => setPicking("pickup")} onClear={() => setPoints((p) => ({ ...p, pickup: null }))} />
-                <input value={form.landmark} onChange={set("landmark")} maxLength={80} placeholder={t("Repère : devant la pharmacie, portail bleu…")} className={`${input} mt-2`} />
-              </div>
-              <div>
-                <span className={label}>{t("Destination")}</span>
-                <input value={form.destination} onChange={set("destination")} maxLength={120} placeholder={t("Où va le client ?")} className={input} />
-                <div className="mt-2">
-                  <PointButton point={points.drop} onOpen={() => setPicking("drop")} onClear={() => setPoints((p) => ({ ...p, drop: null }))} optional />
-                </div>
-                <p className="mt-1 text-xs text-stone-500">{t("Avec la destination sur la carte, le prix est fixé d'avance ; sinon il se fait avec le conducteur.")}</p>
-              </div>
+        {/* Formulaire en colonnes : client, puis le détail, puis la livraison (écran validé le 25/12). */}
+        <div className="grid items-start gap-4 lg:grid-cols-3">
+          <Card title={kind === "PARCEL" ? "Expéditeur" : "Client"} icon="user">
+            {/* Le téléphone d'abord : c'est par lui qu'on retrouve un client connu. */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <label>
-                <span className={label}>{t("Réserver pour plus tard (facultatif)")}</span>
-                <input type="datetime-local" value={form.scheduledFor} onChange={set("scheduledFor")} className={input} />
+                <span className={label}>{t("Téléphone")}</span>
+                <input value={form.customerPhone} onChange={set("customerPhone")} required inputMode="tel" placeholder="90 00 00 00" className={input} autoComplete="off" />
+              </label>
+              <label>
+                <span className={label}>{t("Nom")}</span>
+                <input value={form.customerName} onChange={set("customerName")} required minLength={2} className={input} autoComplete="off" />
               </label>
             </div>
+            <p className={`${label} mt-3`}>{t("Demande reçue par")}</p>
+            <div className="flex flex-wrap gap-2">
+              {o.channels.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, channel: c }))}
+                  aria-pressed={form.channel === c}
+                  className={`rounded-full border px-3 py-1.5 text-sm ${form.channel === c ? "border-ink bg-ink font-semibold text-white" : "border-stone-300 bg-surface"}`}
+                >
+                  {t(CHANNEL_LABEL[c])}
+                </button>
+              ))}
+            </div>
           </Card>
-        )}
 
-        {kind === "PARCEL" && (
-          <>
-            <Card title="Retrait" icon="pin">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label>
-                  <span className={label}>{t("Adresse du retrait")}</span>
-                  <input value={form.pickupAddress} onChange={set("pickupAddress")} maxLength={300} className={input} />
-                </label>
+          {kind === "RIDE" && (
+            <Card title="Course" icon="rider">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
                 <div>
-                  <span className={label}>{t("Position du retrait")}</span>
-                  <PointButton point={points.pickup} onOpen={() => setPicking("pickup")} onClear={() => setPoints((p) => ({ ...p, pickup: null }))} optional />
+                  <span className={label}>{t("Départ (obligatoire sur la carte)")}</span>
+                  <PointButton point={points.pickup} onOpen={() => setPicking("pickup")} onClear={() => setPoints((p) => ({ ...p, pickup: null }))} />
+                  <input value={form.landmark} onChange={set("landmark")} maxLength={80} placeholder={t("Repère : devant la pharmacie, portail bleu…")} className={`${input} mt-2`} />
                 </div>
-                <label>
-                  <span className={label}>{t("Retrait programmé (facultatif)")}</span>
-                  <input type="datetime-local" value={form.pickupAt} onChange={set("pickupAt")} className={input} />
-                </label>
+                <div>
+                  <span className={label}>{t("Destination")}</span>
+                  <input value={form.destination} onChange={set("destination")} maxLength={120} placeholder={t("Où va le client ?")} className={input} />
+                  <div className="mt-2">
+                    <PointButton point={points.drop} onOpen={() => setPicking("drop")} onClear={() => setPoints((p) => ({ ...p, drop: null }))} optional />
+                  </div>
+                  <p className="mt-1 text-xs text-stone-500">{t("Avec la destination sur la carte, le prix est fixé d'avance ; sinon il se fait avec le conducteur.")}</p>
+                </div>
+                <When label={t("Quand")} value={form.scheduledFor} onChange={(v) => setForm((f) => ({ ...f, scheduledFor: v }))} />
               </div>
             </Card>
-            <Card title="Destinataire" icon="user">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label>
-                  <span className={label}>{t("Nom du destinataire")}</span>
-                  <input value={form.recipientName} onChange={set("recipientName")} required minLength={2} className={input} autoComplete="off" />
-                </label>
-                <label>
-                  <span className={label}>{t("Téléphone du destinataire")}</span>
-                  <input value={form.recipientPhone} onChange={set("recipientPhone")} required inputMode="tel" placeholder="90 00 00 00" className={input} autoComplete="off" />
-                </label>
-                <label>
-                  <span className={label}>{t("Adresse de livraison")}</span>
-                  <input value={form.address} onChange={set("address")} maxLength={300} className={input} />
-                </label>
-                <div>
-                  <span className={label}>{t("Position de livraison")}</span>
-                  <PointButton point={points.drop} onOpen={() => setPicking("drop")} onClear={() => setPoints((p) => ({ ...p, drop: null }))} optional />
+          )}
+
+          {kind === "PARCEL" && (
+            <>
+              <Card title="Retrait" icon="pin">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                  <label>
+                    <span className={label}>{t("Adresse du retrait")}</span>
+                    <input value={form.pickupAddress} onChange={set("pickupAddress")} maxLength={300} className={input} />
+                  </label>
+                  <div>
+                    <span className={label}>{t("Position du retrait")}</span>
+                    <PointButton point={points.pickup} onOpen={() => setPicking("pickup")} onClear={() => setPoints((p) => ({ ...p, pickup: null }))} optional />
+                  </div>
+                  <When label={t("Retrait")} value={form.pickupAt} onChange={(v) => setForm((f) => ({ ...f, pickupAt: v }))} />
                 </div>
-              </div>
-              <p className="mt-2 text-xs text-stone-500">{t("Avec les deux positions sur la carte, le prix se calcule à la distance ; avec l'adresse seule, il reste à confirmer.")}</p>
-            </Card>
-            <Card title="Colis et paiement" icon="box">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label>
-                  <span className={label}>{t("Type de colis")}</span>
-                  <select value={form.parcelCategoryId} onChange={set("parcelCategoryId")} required className={input}>
+              </Card>
+              <Card title="Destinataire" icon="user">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                  <label>
+                    <span className={label}>{t("Nom du destinataire")}</span>
+                    <input value={form.recipientName} onChange={set("recipientName")} required minLength={2} className={input} autoComplete="off" />
+                  </label>
+                  <label>
+                    <span className={label}>{t("Téléphone du destinataire")}</span>
+                    <input value={form.recipientPhone} onChange={set("recipientPhone")} required inputMode="tel" placeholder="90 00 00 00" className={input} autoComplete="off" />
+                  </label>
+                  <label>
+                    <span className={label}>{t("Adresse de livraison")}</span>
+                    <input value={form.address} onChange={set("address")} maxLength={300} className={input} />
+                  </label>
+                  <div>
+                    <span className={label}>{t("Position de livraison")}</span>
+                    <PointButton point={points.drop} onOpen={() => setPicking("drop")} onClear={() => setPoints((p) => ({ ...p, drop: null }))} optional />
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-stone-500">{t("Avec les deux positions sur la carte, le prix se calcule à la distance ; avec l'adresse seule, il reste à confirmer.")}</p>
+              </Card>
+              <Card title="Colis et paiement" icon="box">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                  <label>
+                    <span className={label}>{t("Type de colis")}</span>
+                    <select value={form.parcelCategoryId} onChange={set("parcelCategoryId")} required className={input}>
+                      <option value="">{t("Choisir…")}</option>
+                      {o.categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label>
+                      <span className={label}>{t("Poids (kg)")}</span>
+                      <input value={form.weightKg} onChange={set("weightKg")} inputMode="decimal" className={input} />
+                    </label>
+                    <label>
+                      <span className={label}>{t("Taille")}</span>
+                      <select value={form.parcelSize} onChange={set("parcelSize")} className={input}>
+                        <option value="">–</option>
+                        <option value="SMALL">{t("Petit")}</option>
+                        <option value="LARGE">{t("Grand")}</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label>
+                    <span className={label}>{t("Qui paie la livraison ?")}</span>
+                    <select value={form.payer} onChange={set("payer")} className={input}>
+                      <option value="SENDER">{t("L'expéditeur")}</option>
+                      <option value="RECIPIENT">{t("Le destinataire, à la livraison")}</option>
+                    </select>
+                  </label>
+                  {form.payer === "SENDER" && <PaymentSelect value={form.paymentMethod} onChange={set("paymentMethod")} mobileMoney={o.mobileMoneyEnabled} />}
+                </div>
+              </Card>
+            </>
+          )}
+
+          {kind === "FOOD" && (
+            <>
+              <Card title="Restaurant et plats" icon="orders">
+                <label className="block">
+                  <span className={label}>{t("Restaurant ou boutique")}</span>
+                  <select
+                    value={form.restaurantId}
+                    onChange={(e) => {
+                      set("restaurantId")(e);
+                      setLines([]);
+                    }}
+                    required
+                    className={input}
+                  >
                     <option value="">{t("Choisir…")}</option>
-                    {o.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
+                    {o.restaurants.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
                       </option>
                     ))}
                   </select>
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                {form.restaurantId && <MenuLines key={form.restaurantId} restaurantId={form.restaurantId} lines={lines} setLines={(l) => (setLines(l), setPrice(null))} />}
+              </Card>
+              <Card title="Livraison" icon="pin">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                  <div>
+                    <span className={label}>{t("Point de livraison (obligatoire sur la carte)")}</span>
+                    <PointButton point={points.drop} onOpen={() => setPicking("drop")} onClear={() => setPoints((p) => ({ ...p, drop: null }))} />
+                  </div>
                   <label>
-                    <span className={label}>{t("Poids (kg)")}</span>
-                    <input value={form.weightKg} onChange={set("weightKg")} inputMode="decimal" className={input} />
+                    <span className={label}>{t("Adresse ou repère")}</span>
+                    <input value={form.address} onChange={set("address")} maxLength={300} className={input} />
                   </label>
-                  <label>
-                    <span className={label}>{t("Taille")}</span>
-                    <select value={form.parcelSize} onChange={set("parcelSize")} className={input}>
-                      <option value="">–</option>
-                      <option value="SMALL">{t("Petit")}</option>
-                      <option value="LARGE">{t("Grand")}</option>
-                    </select>
-                  </label>
+                  <PaymentSelect value={form.paymentMethod} onChange={set("paymentMethod")} mobileMoney={o.mobileMoneyEnabled} />
                 </div>
-                <label>
-                  <span className={label}>{t("Qui paie la livraison ?")}</span>
-                  <select value={form.payer} onChange={set("payer")} className={input}>
-                    <option value="SENDER">{t("L'expéditeur")}</option>
-                    <option value="RECIPIENT">{t("Le destinataire, à la livraison")}</option>
-                  </select>
-                </label>
-                {form.payer === "SENDER" && <PaymentSelect value={form.paymentMethod} onChange={set("paymentMethod")} mobileMoney={o.mobileMoneyEnabled} />}
-              </div>
-            </Card>
-          </>
-        )}
-
-        {kind === "FOOD" && (
-          <>
-            <Card title="Restaurant et plats" icon="orders">
-              <label className="block">
-                <span className={label}>{t("Restaurant ou boutique")}</span>
-                <select
-                  value={form.restaurantId}
-                  onChange={(e) => {
-                    set("restaurantId")(e);
-                    setLines([]);
-                  }}
-                  required
-                  className={input}
-                >
-                  <option value="">{t("Choisir…")}</option>
-                  {o.restaurants.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {form.restaurantId && <MenuLines key={form.restaurantId} restaurantId={form.restaurantId} lines={lines} setLines={(l) => (setLines(l), setPrice(null))} />}
-            </Card>
-            <Card title="Livraison" icon="pin">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <span className={label}>{t("Point de livraison (obligatoire sur la carte)")}</span>
-                  <PointButton point={points.drop} onOpen={() => setPicking("drop")} onClear={() => setPoints((p) => ({ ...p, drop: null }))} />
-                </div>
-                <label>
-                  <span className={label}>{t("Adresse ou repère")}</span>
-                  <input value={form.address} onChange={set("address")} maxLength={300} className={input} />
-                </label>
-                <PaymentSelect value={form.paymentMethod} onChange={set("paymentMethod")} mobileMoney={o.mobileMoneyEnabled} />
-              </div>
-            </Card>
-          </>
-        )}
+              </Card>
+            </>
+          )}
+        </div>
 
         <Card title="Remarque pour l'équipe et le livreur" icon="doc">
           <textarea value={form.note} onChange={set("note")} maxLength={300} rows={2} className={input} placeholder={t("Facultatif")} />
@@ -487,6 +483,27 @@ export default function NewOrderPage() {
           onClose={() => setPicking(null)}
         />
       )}
+    </div>
+  );
+}
+
+// « Maintenant » ou « Plus tard » au lieu d'un champ date seul (écran validé le 25/12) ; l'heure ne se choisit que pour « Plus tard ».
+function When({ label: text, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const t = useT();
+  const [later, setLater] = useState(!!value);
+  const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm ${on ? "bg-ink font-semibold text-white" : "border border-stone-300 bg-surface"}`;
+  return (
+    <div>
+      <span className={label}>{text}</span>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" aria-pressed={!later} onClick={() => (setLater(false), onChange(""))} className={pill(!later)}>
+          {t("Maintenant")}
+        </button>
+        <button type="button" aria-pressed={later} onClick={() => setLater(true)} className={pill(later)}>
+          {t("Plus tard")}
+        </button>
+      </div>
+      {later && <input type="datetime-local" aria-label={t("Date et heure")} value={value} onChange={(e) => onChange(e.target.value)} required className={`${input} mt-2`} />}
     </div>
   );
 }

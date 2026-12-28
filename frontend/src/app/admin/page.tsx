@@ -7,6 +7,7 @@ import { STATUS_LABEL, type AdminOrderStatus } from "@/lib/admin";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { Card, ErrorNote, Loading, PageHeader, StatusBadge } from "./ui";
 import { useAdmin } from "./useAdmin";
+import HomeLiveMap from "./HomeLiveMap";
 
 type Dashboard = {
   money?: boolean; // false pour un dispatcheur : pas de montants
@@ -344,6 +345,8 @@ export default function DashboardPage() {
           <Tile value={data.zedToday ?? 0} label="courses libres" />
         )}
       </div>
+
+      {data.live && <HomeLiveMap />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">

@@ -117,7 +117,7 @@ test("pièces des livreurs, plaque et parc de motos", async ({ actor, admin, api
       await expect(row.getByText(staff.name, { exact: true })).toBeVisible();
       await page.screenshot({ path: shots("5-admin-parc-motos"), fullPage: true });
       await page.goto("/admin/livreurs");
-      const fl = page.locator("li", { hasText: freelance.name });
+      const fl = page.getByRole("region", { name: `Fiche de ${freelance.name}` });
       // Une ligne par livreur : le détail s'ouvre au clic (écran validé le 25/12).
       await page.getByRole("button", { name: `Détails de ${freelance.name}` }).click();
       await expect(fl.getByText("TG-4821-AB")).toBeVisible();

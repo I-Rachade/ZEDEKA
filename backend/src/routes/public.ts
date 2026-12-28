@@ -28,7 +28,7 @@ import { moduleOn, PARCEL_CLOSED } from "../services.js";
 import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
-import { applyZone, isTableToken, tableAddress, zoneRules, type ZoneRule } from "../tables.js";
+import { applyZone, isTableToken, tableAddress, zoneAvailability, zoneRules, type ZoneRule } from "../tables.js";
 import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, nextKioskNumber } from "../kiosk.js";
 import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
@@ -318,7 +318,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const onSite = req.query.surPlace === "1";
     // Carte ouverte depuis une table rangée dans une zone (ex. Rooftop) : plats et prix de la zone, lus à chaque visite.
     const tableToken = onSite && isTableToken(req.query.table) ? req.query.table : null;
-    const seat = tableToken ? await prisma.restaurantTable.findUnique({ where: { token: tableToken }, select: { restaurantId: true, zoneId: true } }).catch(() => null) : null;
+    const seat = tableToken
+      ? await prisma.restaurantTable.findUnique({ where: { token: tableToken }, select: { restaurantId: true, zoneId: true, zone: { select: { name: true, openMode: true, openUntil: true, openingHours: true } } } }).catch(() => null)
+      : null;
     const rules = await zoneRules(prisma, seat?.restaurantId === _id ? seat.zoneId : null).catch(() => new Map<string, ZoneRule>());
     // Choix du client : réponses disponibles dans values, épuisées dans off (grisées dans la fiche du plat).
     const menuItems = applyZone(onSite ? allItems : allItems.filter((m) => !m.onSiteOnly), rules).map((m) => ({ ...m, options: optionGroups(m.options) }));
@@ -336,8 +338,9 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       coverUrl: restaurant.banners.find((b) => b.kind === "IMAGE")?.url ?? menuItems.find((m) => m.imageUrl)?.imageUrl ?? null,
       rating,
       openingHours: parseHours(restaurant.openingHours),
-      // Ouvert ou fermé : recalculé à chaque visite (l'heure change, pas la carte).
-      availability: availability(restaurant),
+      // Ouvert ou fermé : recalculé à chaque visite (l'heure change, pas la carte). Depuis une table : l'ouverture de
+      // sa zone (hors service, ou ouverte restaurant fermé).
+      availability: seat?.restaurantId === _id ? zoneAvailability(restaurant, seat.zone) : availability(restaurant),
     });
   });
 
@@ -484,7 +487,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       input.tableToken === undefined
         ? null
         : isTableToken(input.tableToken)
-          ? await prisma.restaurantTable.findUnique({ where: { token: input.tableToken }, include: { restaurant: { select: { slug: true } }, zone: { select: { name: true } } } })
+          ? await prisma.restaurantTable.findUnique({ where: { token: input.tableToken }, include: { restaurant: { select: { slug: true } }, zone: { select: { name: true, openMode: true, openUntil: true, openingHours: true } } } })
           : null;
     if (input.tableToken !== undefined && (!table || table.restaurant.slug !== input.restaurantSlug)) {
       res.status(400).json({ error: "Ce QR code de table n'est plus valable : demandez-en un nouveau au restaurant." });
@@ -559,7 +562,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(400).json({ error: "Zone de livraison inconnue" });
       return;
     }
-    const open = availability(restaurant);
+    // Commande depuis une table : ouverture de sa zone (une zone peut être hors service, ou ouverte restaurant fermé).
+    const open = table ? zoneAvailability(restaurant, table.zone) : availability(restaurant);
     if (!open.open) {
       res.status(409).json({ error: open.reason });
       return;
@@ -866,19 +870,44 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const table = isTableToken(req.params.token)
       ? await prisma.restaurantTable.findUnique({
           where: { token: req.params.token },
-          select: { number: true, zone: { select: { name: true } }, restaurant: { select: { slug: true, name: true, active: true, tableCallsEnabled: true } } },
+          select: {
+            number: true,
+            waiter: { select: { name: true, active: true } },
+            zone: {
+              select: {
+                name: true,
+                focus: true,
+                bellSize: true,
+                openMode: true,
+                openUntil: true,
+                openingHours: true,
+                waiter: { select: { name: true, active: true } },
+                services: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, hint: true, icon: true } },
+              },
+            },
+            restaurant: { select: { slug: true, name: true, active: true, tableCallsEnabled: true, temporarilyClosed: true, closedUntil: true, openingHours: true } },
+          },
         })
       : null;
     if (!table || !table.restaurant.active) {
       res.status(404).json({ error: "Table introuvable" });
       return;
     }
+    // Serveur de la table, sinon de sa zone : le client ne voit que son prénom.
+    const waiter = [table.waiter, table.zone?.waiter].find((w) => w?.active);
     res.json({
       number: table.number,
       // Zone de la table (ex. « Rooftop »), affichée sur la carte ; absente sans zone.
       ...(table.zone?.name ? { zone: table.zone.name } : {}),
       restaurant: { slug: table.restaurant.slug, name: table.restaurant.name },
       calls: table.restaurant.tableCallsEnabled !== false,
+      // Mise en avant de la zone (la carte ou le service), taille du bouton « Appeler », services de la zone.
+      focus: table.zone?.focus === "SERVICE" ? "SERVICE" : "MENU",
+      bellSize: table.zone?.bellSize ?? "SMALL",
+      waiter: waiter ? waiter.name.split(" ")[0] : null,
+      services: table.zone?.services ?? [],
+      // Ouverture de la table (zone, sinon restaurant) : fermée, ni commande ni appel.
+      availability: zoneAvailability(table.restaurant, table.zone),
     });
   });
 

@@ -32,8 +32,9 @@ function setup(opts: { enabled?: boolean } = {}) {
   const restaurant = { active: true, deletedAt: null, tableCallsEnabled: opts.enabled ?? true };
   const prisma = {
     restaurantTable: {
-      findUnique: async ({ where }: { where: { token: string } }) => (where.token === TOKEN ? { id: "t7", number: 7, restaurantId: "r1", restaurant } : null),
+      findUnique: async ({ where }: { where: { token: string } }) => (where.token === TOKEN ? { id: "t7", number: 7, restaurantId: "r1", waiterId: null, zone: null, restaurant } : null),
     },
+    restaurantStaff: { findMany: async () => [] },
     tableCall: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) => [...calls].reverse().find((c) => matches(c, where)) ?? null,
       findMany: async ({ where }: { where: Record<string, unknown> }) => calls.filter((c) => matches(c, where)),
@@ -142,7 +143,7 @@ describe("sonnerie de table", () => {
 
   it("sonnerie coupée par le restaurant, lien inconnu", async () => {
     const { app, pushes } = setup({ enabled: false });
-    expect((await request(app).get(`/api/tables/${TOKEN}/call`)).body).toEqual({ enabled: false, call: null });
+    expect((await request(app).get(`/api/tables/${TOKEN}/call`)).body).toEqual({ enabled: false, open: true, reason: null, call: null });
     await request(app).post(`/api/tables/${TOKEN}/call`).send({ kind: "WAITER" }).expect(409);
     await request(app).post("/api/tables/inconnu/call").send({ kind: "WAITER" }).expect(404);
     expect(pushes).toEqual([]);

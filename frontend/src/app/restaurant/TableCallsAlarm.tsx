@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Icon } from "@/components/panel/icons";
 import { useRinging } from "@/components/panel/partner";
 import { restaurantFetch, type PanelTableCall } from "@/lib/restaurant";
@@ -22,10 +23,19 @@ export default function TableCallsAlarm() {
   }, []);
 
   const waiting = calls.filter((c) => c.status === "OPEN");
-  const late = waiting.some((c) => c.reminded);
-  const soundBlocked = useRinging(waiting.length > 0, late ? 1200 : 2500);
+  // Appel d'une table qui a son serveur : seul ce serveur sonne ; les autres écrans le voient, et sonnent aussi après
+  // la relance de 2 min sans réponse. Sans serveur attribué, tout le monde sonne (comme avant).
+  const ringing = waiting.filter((c) => c.mine !== false || c.reminded);
+  const late = ringing.some((c) => c.reminded);
+  const soundBlocked = useRinging(ringing.length > 0, late ? 1200 : 2500);
 
+  // « Mes tables » du serveur montre déjà ces appels en grand : la sonnerie suffit, sans les bandeaux par-dessus.
+  const onMyTables = usePathname() === "/restaurant/mes-tables";
   if (!calls.length) return null;
+  if (onMyTables)
+    return soundBlocked && ringing.length > 0 ? (
+      <p className="fixed inset-x-3 top-3 z-50 mx-auto max-w-xl rounded-lg bg-night/90 px-3 py-2 text-center text-sm text-white">{t("Touchez l'écran une fois pour activer la sonnerie.")}</p>
+    ) : null;
 
   const act = async (c: PanelTableCall, to: "ack" | "done") => {
     setBusy(c.id);
@@ -36,6 +46,7 @@ export default function TableCallsAlarm() {
   const what = (c: PanelTableCall) => {
     if (c.kind === "BILL") return c.payment === "MOBILE_MONEY" ? t("Addition · mobile money") : c.payment === "CASH" ? t("Addition · espèces") : t("Addition");
     if (c.kind === "OTHER") return c.note ?? t("Demande");
+    if (c.kind === "SERVICE") return c.label;
     return t("Appel serveur");
   };
   const ago = (iso: string) => {
@@ -64,7 +75,10 @@ export default function TableCallsAlarm() {
                 {open && c.reminded && <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{t("Toujours en attente")}</span>}
               </p>
               <p className="truncate text-[15px]">{what(c)}</p>
-              <p className="text-xs opacity-80">{open ? ago(c.rungAt) : c.ackBy ? t("{name} y va", { name: c.ackBy }) : t("Pris en charge")}</p>
+              <p className="text-xs opacity-80">
+                {open ? ago(c.rungAt) : c.ackBy ? t("{name} y va", { name: c.ackBy }) : t("Pris en charge")}
+                {open && c.waiterName && c.mine === false ? ` · ${t("pour {name}", { name: c.waiterName })}` : ""}
+              </p>
             </div>
             {open ? (
               <button disabled={busy === c.id} onClick={() => act(c, "ack")} className="shrink-0 rounded-xl bg-ink-deep px-4 py-3 font-bold text-white disabled:opacity-60">
@@ -78,7 +92,7 @@ export default function TableCallsAlarm() {
           </div>
         );
       })}
-      {soundBlocked && waiting.length > 0 && <p className="rounded-lg bg-night/90 px-3 py-2 text-center text-sm text-white">{t("Touchez l'écran une fois pour activer la sonnerie.")}</p>}
+      {soundBlocked && ringing.length > 0 && <p className="rounded-lg bg-night/90 px-3 py-2 text-center text-sm text-white">{t("Touchez l'écran une fois pour activer la sonnerie.")}</p>}
     </div>
   );
 }

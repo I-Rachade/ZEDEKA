@@ -41,7 +41,7 @@ import { markRefundDue } from "../payments/service.js";
 import { notifyCustomer } from "../customerNotify.js";
 import type { EmailSender } from "../email.js";
 import { newPassword, partnerPrivateRoutes, partnerPublicRouter, sessionGuard, type PartnerStore } from "./partnerAccount.js";
-import { actorOf, mayManageMember, OWNER_SETTINGS_FIELDS, restaurantActorGuard } from "../restaurantTeam.js";
+import { actorOf, mayManageMember, OWNER_SETTINGS_FIELDS, restaurantActorGuard, waiterIdOf } from "../restaurantTeam.js";
 import { firstError } from "../util.js";
 import { checkPin, checkPinAttempt, hashPin, newPinInput, PIN_CLEAR, pinAlertSms, type PinTable, RESTAURANT_SECRETS, waitText } from "../pin.js";
 import { menuRelations } from "../menuRelations.js";
@@ -158,7 +158,13 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     byEmail: (email) => prisma.restaurant.findUnique({ where: { ownerEmail: email } }),
     update: (id, data) => prisma.restaurant.update({ where: { id }, data }),
   };
-  const deps = { prisma, role: "restaurant" as const, secret: config.secret, notifier: config.notifier, devCodes: config.devCodes, email: config.email, store, subject: me };
+  // Serveur connecté : ses appareils sont abonnés à part (« restaurant-waiter », son identifiant) et ne sonnent que pour
+  // les appels de ses tables, pas pour les nouvelles commandes.
+  const push = {
+    role: (res: Response) => (waiterIdOf(res) ? "restaurant-waiter" : "restaurant"),
+    subject: (res: Response) => waiterIdOf(res) ?? me(res),
+  };
+  const deps = { prisma, role: "restaurant" as const, secret: config.secret, notifier: config.notifier, devCodes: config.devCodes, email: config.email, store, subject: me, push };
 
   router.post("/login", async (req, res) => {
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
@@ -463,23 +469,52 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   // Pouls de l'espace restaurant : un seul appel léger, toutes les quelques secondes, au lieu de plusieurs minuteries
   // (compteurs du menu, alarme des tables, listes de la caisse et du tableau). Les écrans ne relisent leurs listes
   // complètes que quand « version » change. Une lecture de la base pour les commandes en cours, une pour les appels.
+  // Tables d'un serveur : celles qui lui sont attribuées, et celles de ses zones sans serveur à elles.
+  const waiterTables = (waiterId: string, restaurantId: string) =>
+    prisma.restaurantTable.findMany({
+      where: { restaurantId, OR: [{ waiterId }, { waiterId: null, zone: { waiterId } }] },
+      orderBy: { number: "asc" },
+      select: { id: true, number: true, zone: { select: { name: true } } },
+    });
+  const waiterTableNumbers = async (waiterId: string, restaurantId: string) => (await waiterTables(waiterId, restaurantId)).map((t) => t.number);
+
+  // « Mes tables » du serveur : ses tables, les appels en cours et les commandes de ses tables pas encore servies.
+  router.get("/my-tables", async (_req, res) => {
+    const waiter = waiterIdOf(res) ?? actorOf(res).memberId;
+    const tables = waiter ? await waiterTables(waiter, me(res)) : [];
+    const [calls, orders] = await Promise.all([
+      activeTableCalls(prisma, me(res), Date.now(), waiterIdOf(res)),
+      tables.length
+        ? prisma.order.findMany({
+            where: { restaurantId: me(res), status: { in: ["CONFIRMED", "PREPARING", "READY"] }, tableNumber: { in: tables.map((t) => t.number) } },
+            orderBy: { createdAt: "asc" },
+            select: { id: true, code: true, status: true, tableNumber: true, createdAt: true, items: { select: { name: true, variantName: true, quantity: true } } },
+          })
+        : [],
+    ]);
+    res.json({ tables: tables.map((t) => ({ id: t.id, number: t.number, zone: t.zone?.name ?? null })), calls, orders });
+  });
+
   router.get("/pulse", async (_req, res) => {
     const now = Date.now();
     // Écran ouvert : le commerce est joignable (heure notée au plus une fois par minute ; une erreur n'empêche pas le pouls).
     const seen = markSeen(prisma, me(res), new Date(now)).catch(() => {});
+    const waiter = waiterIdOf(res);
+    // Serveur : seulement les commandes de ses tables, et jamais la sonnerie des nouvelles commandes (pending vide).
+    const mine = waiter ? { tableNumber: { in: await waiterTableNumbers(waiter, me(res)) } } : {};
     const [active, calls] = await Promise.all([
       prisma.order.findMany({
-        where: { restaurantId: me(res), status: { in: [...ACTIVE_STATUSES] } },
+        where: { restaurantId: me(res), status: { in: [...ACTIVE_STATUSES] }, ...mine },
         orderBy: { id: "asc" },
         select: { id: true, status: true, paymentStatus: true, driverId: true, total: true, restaurantMessageAt: true },
       }),
-      activeTableCalls(prisma, me(res), now),
+      activeTableCalls(prisma, me(res), now, waiter),
       seen,
     ]);
     const counts = Object.fromEntries(ACTIVE_STATUSES.map((s) => [s, active.filter((o) => o.status === s).length]));
     // Identifiants des commandes en attente : l'écran sonne tant qu'une d'elles n'a pas été ouverte (compter ne suffit
     // pas : une commande acceptée et une nouvelle dans les mêmes 5 s laissaient le compte inchangé, sans sonnerie).
-    const pending = active.filter((o) => o.status === "PENDING").map((o) => o.id);
+    const pending = waiter ? [] : active.filter((o) => o.status === "PENDING").map((o) => o.id);
     res.json({ counts, pending, version: pulseVersion(active), calls });
   });
 
@@ -525,6 +560,11 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       async (data, id, res) => {
         await own("order", id, res);
         const current = await prisma.order.findUniqueOrThrow({ where: { id } });
+        // Serveur : seulement « Servie » (prête → remise) sur une commande de ses tables.
+        const waiter = waiterIdOf(res);
+        if (waiter && (data.status !== "DELIVERED" || current.tableNumber == null || !(await waiterTableNumbers(waiter, me(res))).includes(current.tableNumber))) {
+          throw new HttpError(403, "Vous ne pouvez marquer « Servie » que les commandes de vos tables");
+        }
         if (!data.status || !canRestaurantMove(current.status, data.status as OrderStatus, current.fulfillment)) {
           throw new HttpError(409, "Action impossible à ce stade de la commande");
         }
@@ -813,16 +853,27 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   // --- Équipe du restaurant (gérant et manageuse) ---
 
-  const memberSelect = { id: true, name: true, email: true, role: true, active: true, lastLoginAt: true, createdAt: true } as const;
+  // Serveur : ses zones et ses tables, affichées dans la liste de l'équipe.
+  const memberSelect = {
+    id: true,
+    name: true,
+    email: true,
+    role: true,
+    active: true,
+    lastLoginAt: true,
+    createdAt: true,
+    zones: { select: { name: true }, orderBy: { sortOrder: "asc" } },
+    tables: { select: { number: true }, orderBy: { number: "asc" } },
+  } as const;
   const memberInput = z.object({
     name: z.string().trim().min(2, "Nom : 2 caractères minimum").max(80),
     email: z.string().trim().toLowerCase().email("Adresse e-mail invalide").max(120),
     password: newPassword,
-    role: z.enum(["MANAGER", "CASHIER"]).default("CASHIER"),
+    role: z.enum(["MANAGER", "CASHIER", "WAITER"]).default("CASHIER"),
     active: z.boolean().default(true),
   });
   const teamOnly = (res: Response) => {
-    if (actorOf(res).role === "CASHIER") throw new HttpError(403, "Accès réservé au gérant ou à la manageuse");
+    if (actorOf(res).role === "CASHIER" || actorOf(res).role === "WAITER") throw new HttpError(403, "Accès réservé au gérant ou à la manageuse");
   };
   // Une adresse sert à une seule connexion : ni celle d'un gérant, ni celle d'un autre membre.
   const emailFree = async (email: string) => {
@@ -832,7 +883,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   };
 
   router.get("/team", async (_req, res) => {
-    if (actorOf(res).role === "CASHIER") {
+    if (actorOf(res).role === "CASHIER" || actorOf(res).role === "WAITER") {
       res.status(403).json({ error: "Accès réservé au gérant ou à la manageuse" });
       return;
     }
@@ -887,6 +938,10 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       res.status(403).json({ error: "Seul le gérant gère les manageuses" });
       return;
     }
+    // Ses tables et zones n'ont plus de serveur (toute l'équipe est prévenue), ses appareils ne sonnent plus.
+    await prisma.restaurantTable.updateMany({ where: { waiterId: target.id }, data: { waiterId: null } });
+    await prisma.tableZone.updateMany({ where: { waiterId: target.id }, data: { waiterId: null } });
+    await prisma.pushSubscription.deleteMany({ where: { role: "restaurant-waiter", subject: target.id } });
     await prisma.restaurantStaff.delete({ where: { id: target.id } });
     res.status(204).end();
   });
@@ -1030,7 +1085,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   // --- Sonnerie de table : appels des clients assis (toute l'équipe, caissière comprise) ---
 
-  router.use("/table-calls", tableCallPanelRouter(prisma, me, (res) => (actorOf(res).memberId ? actorOf(res).name : "")));
+  router.use("/table-calls", tableCallPanelRouter(prisma, me, (res) => (actorOf(res).memberId ? actorOf(res).name : ""), Date.now, waiterIdOf));
 
   // --- Réglages et relevés ---
 

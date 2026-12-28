@@ -114,13 +114,17 @@ model RestaurantStaff {
   lastLoginAt       DateTime?
   sessionsValidFrom DateTime? // jetons émis avant refusés (mot de passe changé, compte désactivé)
   createdAt         DateTime            @default(now())
+  zones             TableZone[]
+  tables            RestaurantTable[]
 
   @@index([restaurantId])
 }
 
+// WAITER (serveur, serveuse) : les appels et les commandes de ses tables seulement (28 décembre 2026).
 enum RestaurantStaffRole {
   MANAGER
   CASHIER
+  WAITER
 }
 
 // Table numérotée d'un restaurant : son QR code ouvre la carte, la commande arrive avec le numéro de la table.
@@ -136,6 +140,9 @@ model RestaurantTable {
   // onUpdate: NoAction comme la colonne ajoutée en 0128 (ALTER TABLE ADD COLUMN ... ON DELETE SET NULL)
   zone         TableZone?  @relation(fields: [zoneId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   zoneId       String? // zone de la table (ex. « Rooftop ») ; vide : sans zone, carte et prix normaux
+  // Serveur de la table ; vide : celui de la zone (ajouté en 0137, ON DELETE SET NULL).
+  waiter       RestaurantStaff? @relation(fields: [waiterId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  waiterId     String?
 
   @@unique([restaurantId, number])
 }
@@ -151,8 +158,34 @@ model TableZone {
   createdAt    DateTime          @default(now())
   tables       RestaurantTable[]
   items        TableZoneItem[]
+  // Serveur de la zone (vide : toute l'équipe est prévenue), ce qui est mis en avant (MENU | SERVICE) et taille du
+  // bouton « Appeler » (SMALL | MEDIUM | LARGE). Ajoutés en 0137.
+  waiter       RestaurantStaff?  @relation(fields: [waiterId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  waiterId     String?
+  focus        String            @default("MENU")
+  bellSize     String            @default("SMALL")
+  // Ouverture : FOLLOW (suit le restaurant), CLOSED (hors service), OPEN (ouverte même restaurant fermé), jusqu'à
+  // openUntil s'il est donné ; openingHours : horaires propres (vide : ceux du restaurant). Voir zoneAvailability.
+  openMode     String            @default("FOLLOW")
+  openUntil    DateTime?
+  openingHours Json              @default("[]")
+  services     ZoneService[]
 
   @@index([restaurantId])
+}
+
+// Service proposé aux tables d'une zone (ex. Glaçons, Transat) : le client le demande, le serveur est prévenu.
+model ZoneService {
+  id        String    @id @default(cuid())
+  zone      TableZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  zoneId    String
+  name      String
+  hint      String?
+  icon      String? // un emoji
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  @@index([zoneId])
 }
 
 // Règle d'un plat dans une zone : retiré (hidden) ou écart de prix en FCFA (extra, sur le plat et ses variantes).
@@ -213,7 +246,9 @@ model TableCall {
   table        RestaurantTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
   tableId      String
   tableNumber  Int
-  kind         String          @default("WAITER") // WAITER | BILL | OTHER
+  kind         String          @default("WAITER") // WAITER | BILL | OTHER | SERVICE
+  serviceName  String? // service de la zone demandé (kind SERVICE), copié : il peut être renommé ou supprimé
+  waiterId     String? // serveur prévenu (celui de la table ou de la zone) ; vide : toute l'équipe
   payment      String? // addition : CASH | MOBILE_MONEY
   note         String?
   status       String          @default("OPEN") // OPEN | ACK (« J'arrive ») | DONE | EXPIRED

@@ -144,10 +144,15 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   }, [login, router]);
 
   // La caissière n'ouvre que les commandes, le mode caisse et son compte : les autres pages la renvoient aux commandes.
-  const cashierBlocked = role === "CASHIER" && !login && !/^\/restaurant\/(commandes|caisse|compte|livraison|reservations|appels)(\/|$)/.test(pathname);
+  // Le serveur n'ouvre que « Mes tables », son compte et « Appeler Zedeka ».
+  const waiter = role === "WAITER";
+  const cashierBlocked =
+    !login &&
+    ((role === "CASHIER" && !/^\/restaurant\/(commandes|caisse|compte|livraison|reservations|appels)(\/|$)/.test(pathname)) ||
+      (waiter && !/^\/restaurant\/(mes-tables|compte|appels)(\/|$)/.test(pathname)));
   useEffect(() => {
-    if (cashierBlocked) router.replace("/restaurant/commandes");
-  }, [cashierBlocked, router]);
+    if (cashierBlocked) router.replace(waiter ? "/restaurant/mes-tables" : "/restaurant/commandes");
+  }, [cashierBlocked, waiter, router]);
   // Page d'un outil pas encore ouvert : direction « Bientôt » au lieu d'un bandeau rouge (écran validé le 25/12).
   const soonBlocked =
     !!status &&
@@ -210,8 +215,11 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       { href: "/restaurant/compte", label: "Mon compte", icon: "user" },
     ],
   };
-  // Caissière : commandes seulement. Gérant et manageuse : tout l'espace, avec l'équipe.
-  const nav: NavGroup[] = cashier
+  // Caissière : commandes seulement. Serveur : ses tables. Gérant et manageuse : tout l'espace, avec l'équipe.
+  const myTables: NavGroup = { title: "Service", items: [{ href: "/restaurant/mes-tables", label: "Mes tables", icon: "bell", count: counts?.READY || undefined }] };
+  const nav: NavGroup[] = waiter
+    ? [myTables, account]
+    : cashier
     ? [orders, account]
     : [
         { items: [{ href: "/restaurant", label: "Tableau de bord", icon: "home", exact: true }] },
@@ -241,16 +249,16 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     <Shell
       area={shop ? "Boutique" : "Restaurant"}
       nav={nav}
-      mobileNav={cashier ? ["/restaurant/commandes", "/restaurant/commandes?statut=PREPARING", "/restaurant/commandes?statut=READY", "/restaurant/compte"] : ["/restaurant", "/restaurant/commandes", "/restaurant/carte", "/restaurant/reglages"]}
+      mobileNav={waiter ? ["/restaurant/mes-tables", "/restaurant/appels", "/restaurant/compte"] : cashier ? ["/restaurant/commandes", "/restaurant/commandes?statut=PREPARING", "/restaurant/commandes?statut=READY", "/restaurant/compte"] : ["/restaurant", "/restaurant/commandes", "/restaurant/carte", "/restaurant/reglages"]}
       userName={memberName ? `${memberName} · ${name}` : name}
       userRole={ROLE_LABEL[role]}
       onLogout={logout}
       searchPlaceholder="Rechercher une commande (code, nom, téléphone)"
       onSearch={(q) => router.push(`/restaurant/commandes?q=${encodeURIComponent(q)}`)}
       accountHref="/restaurant/compte"
-      headerActions={cashier ? undefined : <OpenSwitch api={restaurantClient} state={status} onChange={loadStatus} />}
+      headerActions={cashier || waiter ? undefined : <OpenSwitch api={restaurantClient} state={status} onChange={loadStatus} />}
       overlay={
-        ready && counts ? (
+        ready && counts && !waiter ? (
           <OrderAlarm area="restaurant" pending={pending} label={(n) => (n > 1 ? t("{n} nouvelles commandes", { n }) : t("Nouvelle commande"))} onView={() => router.push("/restaurant/commandes")} quick={quickAccept} />
         ) : null
       }

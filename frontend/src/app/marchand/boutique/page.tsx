@@ -19,6 +19,9 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 // Ma boutique : création (première visite) ou modification. Le point de ramassage placé sur la carte donne le
 // prix de chaque colis selon la distance ; sans lui, le prix minimum s'applique et Zedeka le confirme.
+// Heures de ramassage proposées : de 7 h à 20 h, toutes les demi-heures.
+const PICKUP_TIMES = Array.from({ length: 27 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+
 export default function ShopPage() {
   const t = useT();
   const router = useRouter();
@@ -131,7 +134,16 @@ export default function ShopPage() {
           </div>
           <label className="flex items-center justify-between gap-2 text-[15px]">
             <span className="text-stone-600">{t("Vers")}</span>
-            <input type="time" className={`${input} !w-36 text-right font-semibold`} value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Heure du ramassage")} />
+            {/* Une heure lisible (« 10 h 00 ») au lieu du champ « --:-- » (écran validé le 25/12). */}
+            <select className={`${input} !w-36 text-right font-semibold`} value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Heure du ramassage")}>
+              <option value="">{t("Choisir")}</option>
+              {time && !PICKUP_TIMES.includes(time) && <option value={time}>{time.replace(":", " h ")}</option>}
+              {PICKUP_TIMES.map((h) => (
+                <option key={h} value={h}>
+                  {h.replace(":", " h ")}
+                </option>
+              ))}
+            </select>
           </label>
           <p className="text-[13px] text-stone-500">{t("L'équipe passe ces jours-là. Les autres jours, appuyez sur « Venez ramasser ».")}</p>
         </section>

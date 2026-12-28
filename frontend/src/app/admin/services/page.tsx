@@ -188,6 +188,43 @@ export default function ServicesPage() {
           })}
         </DirectorEdits>
       )}
+      <PartnerInterests />
     </div>
+  );
+}
+
+type Interest = { code: string; label: string; partners: { type: "MERCHANT" | "RESTAURANT" | "CUSTOMER" | "DRIVER"; id: string; name: string; phone: string | null; at: string }[] };
+
+// Clients et commerces qui ont touché « Me prévenir » ou « Ça m'intéresse » sur un outil pas encore ouvert (écrans du 25/12).
+function PartnerInterests() {
+  const t = useT();
+  const { data } = useAdmin<Interest[]>("/services/interests");
+  if (!data?.length) return null;
+  return (
+    <Card title="Services et outils attendus" icon="bell">
+      <ul className="space-y-4">
+        {data.map((tool) => (
+          <li key={tool.code}>
+            <p className="font-semibold">
+              {t(tool.label)} <span className="text-sm font-normal text-stone-500">· {t("{n} intéressé(s)", { n: tool.partners.length })}</span>
+            </p>
+            <ul className="mt-1 divide-y divide-stone-100 text-sm">
+              {tool.partners.map((p) => (
+                <li key={`${p.type}-${p.id}`} className="flex items-center justify-between gap-2 py-1.5">
+                  <Link href={p.type === "RESTAURANT" ? `/admin/restaurants/${p.id}` : p.type === "CUSTOMER" ? "/admin/crm" : p.type === "DRIVER" ? "/admin/livreurs" : "/admin/marchands"} className="min-w-0 truncate">
+                    {p.name} <span className="text-stone-500">· {p.type === "RESTAURANT" ? t("restaurant") : p.type === "CUSTOMER" ? t("client") : p.type === "DRIVER" ? t("livreur") : t("boutique")}</span>
+                  </Link>
+                  {p.phone && (
+                    <a href={`tel:${p.phone.replace(/ /g, "")}`} className="shrink-0 font-semibold text-emerald-700">
+                      {t("Appeler")}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

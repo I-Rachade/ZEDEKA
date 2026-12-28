@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n/client";
 import { useShops } from "@/lib/shop";
 import { Empty, Skeleton, TopBar } from "../ui";
 import ShopRow from "./ShopRow";
+import ComingSoon from "../ComingSoon";
 
 // Rubrique « Boutiques » : les boutiques vérifiées par Zedeka, par catégorie (Mode, Beauté, Téléphones…).
 export default function ShopsPage() {
@@ -12,6 +13,9 @@ export default function ShopsPage() {
   const [category, setCategory] = useState<string | null>(null);
   const shops = useShops(category);
   const categories = shops.data?.categories ?? [];
+
+  // Boutiques pas encore ouvertes : la page Services avec « Me prévenir » (écran validé le 25/12).
+  if (!shops.loading && !shops.data) return <ComingSoon items={[{ tool: "SHOPS", title: "Boutiques", icon: "store" }]} />;
 
   return (
     <div className="pb-28">
@@ -35,9 +39,7 @@ export default function ShopsPage() {
         <div className="space-y-3 px-4">
           {shops.loading ? (
             <Skeleton />
-          ) : !shops.data ? (
-            <Empty icon="store" title="Les boutiques arrivent bientôt sur Zedeka" />
-          ) : shops.data.shops.length === 0 ? (
+          ) : !shops.data ? null : shops.data.shops.length === 0 ? (
             <Empty icon="store" title="Aucune boutique dans cette catégorie pour l'instant" />
           ) : (
             shops.data.shops.map((s) => <ShopRow key={s.slug} s={s} />)

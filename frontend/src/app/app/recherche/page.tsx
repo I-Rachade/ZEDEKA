@@ -37,6 +37,8 @@ export default function FoodHome() {
   const [freeOnly, setFreeOnly] = useState(false);
   const [sort, setSort] = useState<Sort>("default");
   const [locating, setLocating] = useState(false);
+  // « Filtres » ouvre les tris (notés, proches, rapides) ; les deux filtres les plus utiles restent visibles.
+  const [more, setMore] = useState(false);
   const t = useT();
   useEffect(() => {
     const timer = setTimeout(() => setQ(text.trim()), 250);
@@ -87,7 +89,7 @@ export default function FoodHome() {
     setSort("near");
   }
 
-  const chip = (on: boolean) => `hit shrink-0 rounded-full px-4 py-2 text-[14px] font-medium ${on ? "bg-emerald-600 text-white" : "bg-stone-200/70 text-stone-700"}`;
+  const chip = (on: boolean) => `hit shrink-0 rounded-full px-4 py-2 text-[14px] font-medium ${on ? "bg-ink-deep text-white" : "bg-surface text-stone-700 ring-1 ring-stone-200"}`;
 
   return (
     <div className="page-enter">
@@ -160,6 +162,12 @@ export default function FoodHome() {
           <button onClick={() => setFreeOnly((v) => !v)} aria-pressed={freeOnly} className={chip(freeOnly)}>
             {t("Livraison offerte")}
           </button>
+          <button onClick={() => setMore((v) => !v)} aria-expanded={more} className={`${chip(more || sort !== "default")} inline-flex items-center gap-1.5`}>
+            <Icon name="sliders" className="h-4 w-4" />
+            {t("Filtres")}
+          </button>
+          {(more || sort !== "default") && (
+          <>
           <button onClick={() => setSort(sort === "top" ? "default" : "top")} aria-pressed={sort === "top"} className={chip(sort === "top")}>
             {t("Les plus notés")}
           </button>
@@ -169,6 +177,8 @@ export default function FoodHome() {
           <button onClick={() => setSort(sort === "fast" ? "default" : "fast")} aria-pressed={sort === "fast"} className={chip(sort === "fast")}>
             {t("Les plus rapides")}
           </button>
+          </>
+          )}
         </div>
 
         {matchedServices.length > 0 && (

@@ -35,8 +35,8 @@ const hasOffer = (r: AppRestaurant) => Boolean(r.promoBadge) || r.deliveryFee ==
 
 // Accueil : en-tête vert (« Livrer à », barre de recherche, notifications, messages), puis une feuille blanche arrondie. En tête, la bannière
 // (publicités de l'admin et publicités pour marchands, restaurants et livreurs), puis les trois services à égalité
-// (repas, colis, course Zed) et des raccourcis, et enfin « Commander un repas » : catégories en ronds, filtres
-// en pastilles, « À la une sur Zedeka », offres, rangées thématiques et la liste complète.
+// (repas, colis, course Zed) et des raccourcis, et enfin « Envie de… » : catégories en ronds, filtres
+// en pastilles, « Ouverts près de vous », offres, rangées thématiques et la liste complète.
 // La commande en cours flotte au-dessus des onglets.
 export default function AppHome() {
   const hydrated = useHydrated();
@@ -158,7 +158,7 @@ export default function AppHome() {
           <ShopsNearby />
 
           <div id="repas" className="flex scroll-mt-4 items-end justify-between gap-3 px-4 pt-2">
-            <h2 className="text-[22px] font-bold leading-tight">{t("Commander un repas")}</h2>
+            <h2 className="text-[22px] font-bold leading-tight">{t("Envie de…")}</h2>
             <a href="#tous" className="hit text-[14px] font-semibold text-emerald-700">
               {t("Tout voir")}
             </a>
@@ -222,7 +222,7 @@ export default function AppHome() {
               {featured.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-3 px-4">
-                    <h2 className="text-[20px] font-bold leading-tight">{t("À la une sur Zedeka")}</h2>
+                    <h2 className="text-[20px] font-bold leading-tight">{t("Ouverts près de vous")}</h2>
                     <a href="#tous" aria-label={t("Tous les restaurants")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-stone-100 text-ink">
                       <Icon name="arrow" className="h-4.5 w-4.5" />
                     </a>

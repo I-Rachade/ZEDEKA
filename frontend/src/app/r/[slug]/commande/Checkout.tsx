@@ -420,7 +420,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
     ) : null;
 
   return (
-    <form id="checkout" onSubmit={submit} noValidate className="space-y-5 pb-40 lg:pb-0">
+    <form id="checkout" onSubmit={submit} noValidate className="space-y-5 pb-40 max-sm:pt-[calc(1rem+env(safe-area-inset-top))] lg:pb-0">
       {back}
       <h1 className="text-[30px] font-bold leading-tight">{t("Votre commande")}</h1>
       {removedNote}
@@ -730,8 +730,8 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
             <p className="flex items-start gap-2 font-semibold">
               <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Vous ne payez rien maintenant : vous réglez à la livraison.") : t("Paiement mobile money juste après la commande. Sans paiement en 15 min : espèces à la livraison.")}
-                {cancellation && <> {t("Annulation gratuite {minutes} min.", { minutes: cancellation.freeCancellationMinutes })}</>}
+                {companyId && delivery ? t("Rien à payer à la livraison : la commande va sur la facture mensuelle de l'entreprise.") : paymentMethod === "CASH" ? t("Rien à payer maintenant") : t("Paiement mobile money juste après la commande. Sans paiement en 15 min : espèces à la livraison.")}
+                {cancellation && <> · {t("annulation gratuite {minutes} min", { minutes: cancellation.freeCancellationMinutes })}</>}
               </span>
             </p>
             {cancellation && (

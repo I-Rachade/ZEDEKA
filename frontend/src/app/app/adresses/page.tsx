@@ -8,7 +8,7 @@ import { chooseAddress, customerFetch, guessZone, savePlace, usePlace, useSessio
 import { useHydrated } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import { useZones } from "../data";
-import { card, Empty, input, primary, Skeleton, TopBar } from "../ui";
+import { card, input, primary, Skeleton, TopBar } from "../ui";
 
 const LABELS = ["Maison", "Bureau", "Autre"];
 
@@ -122,6 +122,12 @@ function AddressForm({ initial, onDone, onCancel }: { initial: Draft; onDone: (a
   );
 }
 
+const SHORTCUTS = [
+  { label: "Maison", title: "Maison", icon: "home" },
+  { label: "Bureau", title: "Bureau", icon: "store" },
+  { label: "Autre", title: "Autre adresse", icon: "pin" },
+] as const;
+
 const EMPTY: Draft = { label: "Maison", quarter: "", landmark: "", zoneId: "", latitude: null, longitude: null };
 
 function Addresses() {
@@ -169,9 +175,13 @@ function Addresses() {
         {!list ? (
           <Skeleton rows={2} />
         ) : list.length === 0 && !editing ? (
-          <Empty icon="pin" title="Aucune adresse enregistrée">
-            {t("Enregistrez votre maison ou votre bureau : vous commandez plus vite et le livreur vous trouve mieux.")}
-          </Empty>
+          <div className="py-6 text-center">
+            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-700">
+              <Icon name="pin" className="h-7 w-7" />
+            </span>
+            <h2 className="mt-3 text-[18px] font-bold">{t("Ajoutez votre maison ou votre bureau")}</h2>
+            <p className="mx-auto mt-1 max-w-xs text-[14px] text-stone-500">{t("Vous commanderez en 2 touchers, et le livreur trouvera plus vite.")}</p>
+          </div>
         ) : (
           <ul className="space-y-2">
             {list.map((a) => (
@@ -203,10 +213,34 @@ function Addresses() {
             ))}
           </ul>
         )}
-        {!editing && (
-          <button onClick={() => setEditing(EMPTY)} className={primary}>
-            <Icon name="plus" className="h-5 w-5" /> {t("Ajouter une adresse")}
-          </button>
+        {/* Raccourcis prêts Maison, Bureau, Autre (écran validé le 25/12) : seulement ceux qui manquent. */}
+        {!editing && list && (
+          <ul className="space-y-2">
+            {SHORTCUTS.filter((sc) => sc.label === "Autre" || !list.some((a) => a.label === sc.label)).map((sc) => (
+              <li key={sc.label}>
+                <button
+                  type="button"
+                  onClick={() => setEditing({ ...EMPTY, label: sc.label })}
+                  className={`${card} flex w-full items-center gap-3 p-3 text-left transition active:scale-[0.99]`}
+                >
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <Icon name={sc.icon} className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{t(sc.title)}</span>
+                    <span className="block text-[13px] text-stone-500">{t("Ajouter")}</span>
+                  </span>
+                  <Icon name="plus" className="h-5 w-5 text-emerald-700" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!editing && list?.length === 0 && (
+          <p className="rounded-2xl bg-sun-soft p-4 text-[13px] text-amber-900">
+            <b className="block">{t("Le repère est important")}</b>
+            {t("Exemple : « portail bleu après la pharmacie ». C'est lui qui guide le livreur.")}
+          </p>
         )}
       </div>
     </div>

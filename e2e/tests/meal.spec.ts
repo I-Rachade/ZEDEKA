@@ -66,6 +66,7 @@ test("commande repas avec prix à la distance, du panier à la livraison", async
   await test.step("le restaurant accepte, prépare et signale « prête »", async () => {
     const panel = await actor({ desktop: true });
     await panel.goto("/restaurant/connexion");
+    await panel.getByRole("button", { name: "E-mail", exact: true }).click();
     await panel.getByPlaceholder("E-mail").fill(restaurant.email);
     await panel.getByPlaceholder("Mot de passe").fill(restaurant.password);
     await panel.getByRole("button", { name: "Se connecter" }).click();

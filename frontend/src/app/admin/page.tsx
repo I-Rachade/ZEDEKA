@@ -38,7 +38,10 @@ type Dashboard = {
     late: number;
     freeDrivers: number;
     zedAvailable: number;
+    onlineDrivers?: number;
+    dutyDrivers?: number;
   };
+  restaurants?: { id: string; name: string; open: boolean; reachable: boolean; lastSeenAt: string | null }[];
   zedToday?: number;
   delays?: { pickupMinutes: number | null; zedAnswerSeconds: number | null };
   todo?: {
@@ -74,6 +77,15 @@ const PIPELINE: { status: AdminOrderStatus; color: string }[] = [
 ];
 const OPEN: AdminOrderStatus[] = ["PENDING", "CONFIRMED", "PREPARING", "READY"];
 const URGENT_MIN = 10;
+
+// Âge du dernier signal d'un écran : secondes, minutes, heures ou jours.
+function signalAge(iso: string, t: ReturnType<typeof useT>) {
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return t("{n} s", { n: s });
+  if (s < 3600) return t("{n} min", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("{n} h", { n: Math.floor(s / 3600) });
+  return t("{n} j", { n: Math.floor(s / 86400) });
+}
 
 const minutesSince = (iso: string) =>
   Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -259,6 +271,8 @@ export default function DashboardPage() {
         red: false,
       })),
   ].slice(0, 3);
+  const openShops = (data.restaurants ?? []).filter((r) => r.open);
+  const reachableShops = openShops.filter((r) => r.reachable).length;
 
   return (
     <div className="space-y-4">
@@ -311,38 +325,23 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Planche 9 : compteurs du jour côte à côte, revenu face au seuil. */}
-      <div
-        className={`grid grid-cols-2 gap-3 ${money ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
-      >
+      {/* Chiffres clés du jour, dont les livreurs en ligne et les restaurants joignables (écran validé le 25/12). */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Tile value={today.orders - today.parcels} label="commandes" />
         <Tile value={today.parcels} label="colis" />
-        <Tile value={data.zedToday ?? 0} label="courses libres" />
-        {money && (
-          <Tile
-            value={fcfa(today.revenue).replace("FCFA", "F")}
-            label="revenu Zedeka"
-          />
+        {data.live?.dutyDrivers != null && <Tile value={`${data.live.onlineDrivers ?? 0}/${data.live.dutyDrivers}`} label="livreurs en ligne" />}
+        {openShops.length > 0 && (
+          <Tile value={`${reachableShops}/${openShops.length}`} label="restaurants joignables" tone={reachableShops < openShops.length ? "sun" : "green"} />
         )}
+        <Tile value={today.avgDeliveryMinutes != null ? `${today.avgDeliveryMinutes} min` : "–"} label="délai moyen" />
         {money ? (
           <Tile
             value={`${today.revenue >= today.breakEven ? "✓ " : ""}${fcfa(Math.abs(today.revenue - today.breakEven)).replace("FCFA", "F")}`}
-            label={
-              today.revenue >= today.breakEven
-                ? "seuil dépassé"
-                : "avant le seuil"
-            }
+            label={today.revenue >= today.breakEven ? "seuil dépassé" : "avant le seuil"}
             tone={today.revenue >= today.breakEven ? "green" : "sun"}
           />
         ) : (
-          <Tile
-            value={
-              today.avgDeliveryMinutes != null
-                ? `${today.avgDeliveryMinutes} min`
-                : "–"
-            }
-            label="délai moyen"
-          />
+          <Tile value={data.zedToday ?? 0} label="courses libres" />
         )}
       </div>
 
@@ -453,6 +452,27 @@ export default function DashboardPage() {
           )}
         </div>
         <div className="space-y-4">
+          {(data.restaurants?.length ?? 0) > 0 && (
+            <Card title="Restaurants" action={<Link href="/admin/restaurants" className="hit text-sm text-emerald-700">{t("Tous")}</Link>}>
+              <ul className="divide-y divide-stone-100 text-sm" aria-label={t("Dernier signal des restaurants")}>
+                {data.restaurants!.slice(0, 8).map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2 py-1.5">
+                    <Link href={`/admin/restaurants/${r.id}`} className="min-w-0 truncate">
+                      {r.name}
+                    </Link>
+                    {r.open ? (
+                      <span className={`flex shrink-0 items-center gap-1.5 text-xs font-semibold tabular-nums ${r.reachable ? "text-emerald-700" : "text-red-700"}`}>
+                        <span className={`h-2 w-2 rounded-full ${r.reachable ? "bg-emerald-500" : "bg-red-500"}`} aria-hidden />
+                        {r.lastSeenAt ? signalAge(r.lastSeenAt, t) : t("jamais vu")}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs text-stone-500">{t("fermé")}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           {data.byHour && (
             <Card title="Commandes par heure">
               <HourChart byHour={data.byHour} />

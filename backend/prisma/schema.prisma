@@ -3211,3 +3211,18 @@ model WalletConfig {
   walletAdjustMax        Int       @default(50000)
   updatedAt              DateTime  @default(now()) @updatedAt
 }
+
+// « Me prévenir » / « Ça m'intéresse » : un commerce attend un outil pas encore ouvert (migrations/0133_interet_outils.sql,
+// src/toolInterest.ts). partnerType : MERCHANT (boutique) ou RESTAURANT.
+model ToolInterest {
+  id          String   @id @default(cuid())
+  partnerType String
+  partnerId   String
+  partnerName String
+  phone       String?
+  tool        String
+  createdAt   DateTime @default(now())
+
+  @@unique([partnerType, partnerId, tool])
+  @@index([tool])
+}

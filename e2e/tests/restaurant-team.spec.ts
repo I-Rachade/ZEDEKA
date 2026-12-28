@@ -13,6 +13,7 @@ test("le gérant ajoute une caissière qui gère les commandes et encaisse", asy
 
   const owner = await actor({ desktop: true });
   await owner.goto("/restaurant/connexion");
+  await owner.getByRole("button", { name: "E-mail", exact: true }).click();
   await owner.getByPlaceholder("E-mail").fill(restaurant.email);
   await owner.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await owner.getByRole("button", { name: "Se connecter" }).click();
@@ -54,6 +55,7 @@ test("le gérant ajoute une caissière qui gère les commandes et encaisse", asy
   await test.step("la caissière se connecte et ne voit que les commandes", async () => {
     const cashier = await actor({ desktop: true });
     await cashier.goto("/restaurant/connexion");
+    await cashier.getByRole("button", { name: "E-mail", exact: true }).click();
     await cashier.getByPlaceholder("E-mail").fill(cashierEmail);
     await cashier.getByPlaceholder("Mot de passe").fill("caisse-2026");
     await cashier.getByRole("button", { name: "Se connecter" }).click();

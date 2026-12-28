@@ -3,13 +3,13 @@
 import { askConfirm } from "@/components/AlertDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/panel/icons";
-import { customerFetch, getSession, logout, saveSession, useSession } from "@/lib/customer";
+import { customerFetch, getSession, logout, saveSession, useSession, type PlusState } from "@/lib/customer";
 import { useHydrated } from "@/lib/device";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { card, input, primary, TopBar } from "../ui";
-import { CustomerPushSetting } from "@/components/CustomerPush";
+import { CustomerPushRow } from "@/components/CustomerPush";
 import Security from "./Security";
 import { useCustomerWallet } from "@/lib/wallet";
 
@@ -48,6 +48,31 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
       <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-stone-500">{t(title)}</h2>
       <ul className={`${card} divide-y divide-stone-100`}>{children}</ul>
     </section>
+  );
+}
+
+// Points, amis invités et Zedeka+ d'un coup d'œil (écran validé le 25/12) ; un toucher ouvre la page Fidélité.
+function Stats() {
+  const t = useT();
+  const [s, setS] = useState<{ points: number | null; invited: number | null; plus: PlusState | null }>({ points: null, invited: null, plus: null });
+  useEffect(() => {
+    customerFetch<{ points: { points: number }; plus: PlusState }>("/loyalty").then((l) => setS((x) => ({ ...x, points: l.points.points, plus: l.plus })), () => {});
+    customerFetch<{ invited: number }>("/referral").then((r) => setS((x) => ({ ...x, invited: r.invited })), () => {});
+  }, []);
+  const tiles = [
+    { value: s.points === null ? "–" : String(s.points), label: "points" },
+    { value: s.invited === null ? "–" : String(s.invited), label: "amis invités" },
+    { value: s.plus?.active ? t("Actif") : "—", label: "Zedeka+" },
+  ];
+  return (
+    <Link href="/app/fidelite" className="grid grid-cols-3 gap-2" aria-label={t("Fidélité, parrainage et Zedeka+")}>
+      {tiles.map((x) => (
+        <span key={x.label} className={`${card} px-2 py-3 text-center`}>
+          <span className="block text-[20px] font-bold tabular-nums">{x.value}</span>
+          <span className="block text-[12px] text-stone-500">{t(x.label)}</span>
+        </span>
+      ))}
+    </Link>
   );
 }
 
@@ -140,6 +165,8 @@ export default function ProfilePage() {
           </section>
         )}
 
+        {session && <Stats />}
+
         {/* Rangé en 3 groupes (écran validé le 25/12) : Mon compte, Réglages, Aide. « Mes commandes » et « Messages »
             sont déjà dans l'onglet Commandes du menu du bas ; fidélité et parrainage tiennent sur une ligne. */}
         {session && (
@@ -158,9 +185,9 @@ export default function ProfilePage() {
             <span className="flex-1">{t("Langue")}</span>
             <LanguageSwitch />
           </li>
+          {session && <CustomerPushRow />}
           <Row href="/app/profil/economie" label="Économie de données" icon="settings" />
         </Group>
-        {session && <CustomerPushSetting className={card} />}
         {session && <Security />}
 
         <Group title="Aide">

@@ -14,6 +14,7 @@ import {
 import { useT } from "@/lib/i18n/client";
 import { dishArt } from "@/lib/pattern";
 import { useKeptMenus } from "@/lib/offline";
+import { CUISINES } from "./cuisines";
 
 // Briques communes de l'application client. Titres passés en français, traduits ici.
 
@@ -209,6 +210,22 @@ export function Facts({
   );
 }
 
+function OpenBadge({ open }: { open: boolean }) {
+  const t = useT();
+  return (
+    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${open ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-500"}`}>
+      {open ? t("Ouvert") : t("Fermé")}
+    </span>
+  );
+}
+
+function Specialty({ r }: { r: AppRestaurant }) {
+  const t = useT();
+  const label = CUISINES.find((c) => c.key === r.cuisines?.[0])?.label;
+  if (!label) return null;
+  return <span className="block truncate text-[13px] font-medium text-emerald-700">{t("Spécialité : {name}", { name: t(label).toLowerCase() })}</span>;
+}
+
 function Fee({ r }: { r: AppRestaurant }) {
   const t = useT();
   if (!r.availability.open)
@@ -274,10 +291,13 @@ export function RestaurantCard({ r }: { r: AppRestaurant }) {
         <span
           className={`min-w-0 flex-1 self-center ${closed ? "text-stone-400" : ""}`}
         >
-          <span className="block truncate text-[17px] font-semibold">
-            {r.name}
+          {/* « Ouvert » sur chaque restaurant et sa spécialité (écran Recherche validé le 25/12). */}
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{r.name}</span>
+            <OpenBadge open={!closed} />
           </span>
           <Facts r={r} />
+          <Specialty r={r} />
           <Fee r={r} />
           <KeptNote slug={r.slug} kept={kept} />
         </span>

@@ -49,12 +49,12 @@ export default function CodeTrack() {
     return (
       <button type="button" onClick={() => setOpen(true)} className="hit mx-4 mt-1 inline-flex items-center gap-1.5 text-[14px] font-medium text-emerald-700">
         <Icon name="search" className="h-4 w-4" />
-        {t("Suivre avec un code")}
+        {t("Suivre une livraison avec un code")}
       </button>
     );
 
   return (
-    <form onSubmit={submit} className="mx-4 mt-2 rounded-[12px] bg-surface p-3 shadow-sm">
+    <form onSubmit={submit} className="mx-4 mt-2 rounded-[12px] bg-surface p-3 text-left shadow-sm">
       <label htmlFor="track-code" className="block px-1 pb-2 text-[13px] font-semibold text-stone-600">
         {t("Suivre une livraison avec son code")}
       </label>

@@ -100,3 +100,24 @@ export function CustomerPushSetting({ className = "" }: { className?: string }) 
     </section>
   );
 }
+
+// Ligne courte du Profil (écran validé le 25/12) : « Notifications » et son état en un mot ; l'explication
+// (bloquées, essai) s'ouvre au toucher.
+export function CustomerPushRow() {
+  const t = useT();
+  const push = usePush(api);
+  const [open, setOpen] = useState(false);
+  if (push.state === "loading") return null;
+  const word = push.state === "on" ? t("Activées") : push.state === "denied" ? t("Bloquées") : push.state === "unsupported" ? t("Indisponibles") : t("Coupées");
+  return (
+    <li>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-4 text-left">
+        <Icon name="bell" className="h-5 w-5 text-stone-600" />
+        <span className="flex-1">{t("Notifications")}</span>
+        <span className={`text-[14px] ${push.state === "denied" ? "text-red-700" : "text-stone-500"}`}>{word}</span>
+        <Icon name="chevron" className={`h-4 w-4 text-stone-500 transition ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && <CustomerPushSetting className="border-t border-stone-100" />}
+    </li>
+  );
+}

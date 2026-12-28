@@ -24,7 +24,6 @@ export default function DriverProfilePage() {
   const push = usePush(driverClient);
   const [me, setMe] = useState<DriverProfile | null>(null);
   const driver = useDriver().current;
-  const zedActive = driver?.zed?.status === "ACTIVE";
   const noPhoto = !!driver?.missingDocuments?.includes("SELFIE");
   const [test, setTest] = useState<string | null>(null);
   const { t, locale } = useI18n();
@@ -93,19 +92,15 @@ export default function DriverProfilePage() {
 
         <ChangePin hasPin={me?.hasPin ?? true} />
 
-        {/* Pages secondaires regroupées dans « Plus » (écran validé le 25/12). */}
+        {/* Pages secondaires regroupées dans la page « Plus » (écran validé le 25/12). */}
         <section>
           <h2 className="px-1 pb-2 text-[12px] font-semibold uppercase tracking-wide text-stone-500">{t("Plus")}</h2>
           <ul className={`${card} divide-y divide-stone-100`}>
             {(
               [
-                zedActive ? ["/livreur/ecole", "user", t("Transport scolaire")] : null,
-                ["/livreur/moto", "rider", me?.employment === "STAFF" ? t("Ma moto du jour") : t("Ma moto (leasing)")],
-                ["/livreur/defis", "chart", t("Mes défis")],
-                ["/livreur/assurance", "shield", t("Assurance et crédit")],
-                ["/recharge", "fire", t("Recharge et échange de batterie")],
-                ["/livreur/favoris", "heart", t("Livreur favori")],
-              ].filter(Boolean) as [string, IconName, string][]
+                ["/livreur/zed", "rider", t("Mode Zed (moto-taxi)")],
+                ["/livreur/plus", "shield", t("Assurance, moto, défis…")],
+              ] as [string, IconName, string][]
             ).map(([href, icon, label]) => (
               <li key={href}>
                 <Link href={href} className="flex min-h-14 items-center gap-3 px-4 py-3">

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { button, ErrorNote, input, Tabs } from "@/components/panel/ui";
 import { AuthCard, AuthHero } from "@/components/AuthHero";
 import { getRestaurantRole, restaurantLogin, restaurantPinLogin } from "@/lib/restaurant";
@@ -10,9 +10,16 @@ import { useT } from "@/lib/i18n/client";
 
 // Espace commerce (restaurant ou boutique) : e-mail et mot de passe pour tous ; le gérant peut aussi entrer
 // avec le numéro du commerce et son code PIN.
+const MODE_KEY = "zedeka-restaurant-login-mode";
+
 export default function RestaurantLoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"email" | "pin">("email");
+  // Téléphone et PIN par défaut (écran validé le 25/12) ; le dernier choix est gardé sur cet appareil (un caissier
+  // qui entre par e-mail le retrouve).
+  const [mode, setMode] = useState<"email" | "pin">("pin");
+  useEffect(() => {
+    if (localStorage.getItem(MODE_KEY) === "email") setMode("email");
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const t = useT();
@@ -23,6 +30,7 @@ export default function RestaurantLoginPage() {
     const field = (name: string) => String(f.get(name) ?? "");
     setBusy(true);
     try {
+      localStorage.setItem(MODE_KEY, mode);
       if (mode === "pin") await restaurantPinLogin(field("phone"), field("pin"));
       else await restaurantLogin(field("email"), field("password"));
       router.replace(getRestaurantRole() === "CASHIER" ? "/restaurant/commandes" : "/restaurant");
@@ -45,8 +53,8 @@ export default function RestaurantLoginPage() {
             setError(null);
           }}
           tabs={[
+            { value: "pin", label: "Téléphone et PIN" },
             { value: "email", label: "E-mail" },
-            { value: "pin", label: "Numéro et PIN" },
           ]}
         />
         <form key={mode} onSubmit={submit} className="space-y-3">

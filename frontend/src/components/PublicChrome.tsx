@@ -42,8 +42,9 @@ export default function PublicChrome({ children }: { children: React.ReactNode }
     );
   // Carte d'un restaurant (aussi depuis le QR code d'une table) et caisse prennent toute la largeur sur ordinateur.
   const width = /^\/(r|t)(\/|$)/.test(pathname) ? "max-w-6xl" : "max-w-2xl";
-  // Sur téléphone, la carte d'un restaurant s'ouvre comme dans l'application : photo en haut, sans l'en-tête du site.
-  const app = /^\/r\/[^/]+$/.test(pathname);
+  // Sur téléphone, la carte d'un restaurant et sa caisse s'ouvrent comme dans l'application, sans l'en-tête ni le
+  // pied du site (caisse validée le 25/12 : le texte légal une seule fois, sous le bouton).
+  const app = /^\/r\/[^/]+(\/commande)?$/.test(pathname);
 
   return (
     <>

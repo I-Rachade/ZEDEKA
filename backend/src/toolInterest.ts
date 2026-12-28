@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 
-// Outils annoncés « Bientôt » dans les espaces boutique et restaurant (écrans validés le 25 décembre 2026).
+// Outils annoncés « Bientôt » dans les espaces boutique et restaurant, et dans l'appli client (Boutiques, Solde) (écrans validés le 25 décembre 2026).
 export const TOOLS = {
   LIVE: "Vente en live",
   WAREHOUSE: "Entrepôt Zedeka",
@@ -9,11 +9,14 @@ export const TOOLS = {
   FEEDBACK: "Avis des clients",
   RESERVATIONS: "Réservations",
   REELS: "Vidéos Nouveautés",
+  SHOPS: "Boutiques",
+  CHALLENGES: "Défis et bonus",
+  MISSIONS: "Missions (gaz, lessive…)",
 } as const;
 export type ToolCode = keyof typeof TOOLS;
 export const toolInput = z.object({ tool: z.enum(Object.keys(TOOLS) as [ToolCode, ...ToolCode[]]) });
 
-type Partner = { type: "MERCHANT" | "RESTAURANT"; id: string; name: string; phone: string | null };
+type Partner = { type: "MERCHANT" | "RESTAURANT" | "CUSTOMER" | "DRIVER"; id: string; name: string; phone: string | null };
 
 // Outils déjà demandés par ce commerce.
 export async function interestsOf(prisma: PrismaClient, type: Partner["type"], id: string) {

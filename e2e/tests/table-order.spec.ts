@@ -12,6 +12,7 @@ test("tables numérotées avec QR code, commande sur place servie à table", asy
 
   const panel = await actor({ desktop: true });
   await panel.goto("/restaurant/connexion");
+  await panel.getByRole("button", { name: "E-mail", exact: true }).click();
   await panel.getByPlaceholder("E-mail").fill(restaurant.email);
   await panel.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await panel.getByRole("button", { name: "Se connecter" }).click();

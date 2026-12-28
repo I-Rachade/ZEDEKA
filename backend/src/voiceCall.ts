@@ -32,6 +32,10 @@ export type EndReason = "HANGUP" | "DECLINED" | "MISSED" | "CANCELLED" | "FAILED
 export type IceServer = { urls: string | string[]; username?: string; credential?: string };
 export type IceProvider = () => Promise<IceServer[]>;
 export const STUN_ONLY: IceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
+// Appel terminé : les descriptions de session (qui contiennent les adresses IP des téléphones) sont effacées.
+const PURGE = { offer: "", answer: null };
+// Avec le relais TURN, la voix passe toujours par Cloudflare : aucun téléphone ne voit l'adresse IP de l'autre.
+export const relayOnly = (servers: IceServer[]) => servers.some((s) => [s.urls].flat().some((u) => u.startsWith("turn:") || u.startsWith("turns:")));
 
 export type CallConfig = { publish?: LivePublisher; ice?: IceProvider };
 
@@ -141,7 +145,7 @@ export function callService(prisma: PrismaClient, notifier: Notifier, config: Ca
   async function settle(row: CallRow, now: number): Promise<CallRow> {
     const e = effective(row, now);
     if (e.expired) {
-      await prisma.voiceCall.updateMany({ where: { id: row.id, status: row.status }, data: { status: "ENDED", endReason: e.endReason, endedAt: new Date(now) } });
+      await prisma.voiceCall.updateMany({ where: { id: row.id, status: row.status }, data: { ...PURGE, status: "ENDED", endReason: e.endReason, endedAt: new Date(now) } });
       Object.assign(row, { status: "ENDED", endReason: e.endReason, endedAt: new Date(now) });
     }
     return row;
@@ -175,7 +179,7 @@ export function callService(prisma: PrismaClient, notifier: Notifier, config: Ca
       // Les deux appellent en même temps : on répond à l'appel déjà en cours plutôt que d'en lancer un second.
       if (current.caller !== from && current.status === "RINGING") throw new ChatError(409, "L'autre personne vous appelle déjà : répondez à son appel");
       if (current.status === "ACTIVE") throw new ChatError(409, "Un appel est déjà en cours");
-      await prisma.voiceCall.updateMany({ where: { id: current.id, status: "RINGING" }, data: { status: "ENDED", endReason: "CANCELLED", endedAt: new Date(now) } });
+      await prisma.voiceCall.updateMany({ where: { id: current.id, status: "RINGING" }, data: { ...PURGE, status: "ENDED", endReason: "CANCELLED", endedAt: new Date(now) } });
     }
     const row = (await prisma.voiceCall.create({ data: { ...key(t), driverId: t.driverId, caller: from, offer, createdAt: new Date(now) } })) as CallRow;
     if (from === "CUSTOMER") {
@@ -212,7 +216,7 @@ export function callService(prisma: PrismaClient, notifier: Notifier, config: Ca
     const now = clock();
     if (row.status === "ENDED") return callView(row, viewer, now);
     const endReason: EndReason = row.status === "RINGING" ? (row.caller === viewer ? "CANCELLED" : reason === "FAILED" ? "FAILED" : "DECLINED") : reason === "FAILED" ? "FAILED" : "HANGUP";
-    await prisma.voiceCall.updateMany({ where: { id: row.id, status: row.status }, data: { status: "ENDED", endReason, endedAt: new Date(now) } });
+    await prisma.voiceCall.updateMany({ where: { id: row.id, status: row.status }, data: { ...PURGE, status: "ENDED", endReason, endedAt: new Date(now) } });
     wake(t, row.driverId);
     return callView({ ...row, status: "ENDED", endReason, endedAt: new Date(now) }, viewer, now);
   }
@@ -270,7 +274,8 @@ function mountCallRoutes(router: Router, base: string, calls: Calls, resolve: Re
   }));
   router.get(`${base}/ice`, run(async (req, res) => {
     await resolve(req, res);
-    return { iceServers: await calls.ice() };
+    const iceServers = await calls.ice();
+    return { iceServers, relayOnly: relayOnly(iceServers) };
   }));
   router.post(base, run(async (req, res) => {
     const body = parse(offerInput, req, res);

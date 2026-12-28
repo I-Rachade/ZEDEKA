@@ -446,7 +446,7 @@ export function customerCallApi(code: string): CallApi {
     ice: async () => {
       const res = await fetch(`${API_URL}${base}/ice`, { cache: "no-store", headers: { ...customerAuth(), ...receiptKeyHeader(code) } });
       if (!res.ok) throw new Error(tr("L'appel n'a pas abouti."));
-      return res.json() as Promise<{ iceServers: RTCIceServer[] }>;
+      return res.json() as Promise<{ iceServers: RTCIceServer[]; relayOnly?: boolean }>;
     },
     start: (offer) => apiPost<CallInfo>(base, { offer }, receiptKeyHeader(code)),
     answer: (id, answer) => apiPost<CallInfo>(`${base}/${encodeURIComponent(id)}/answer`, { answer }, receiptKeyHeader(code)),

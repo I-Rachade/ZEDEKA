@@ -4,7 +4,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import type { Notifier, PushPayload } from "./notify.js";
 import { newReceiptKey } from "./receipt.js";
-import { CALL_BURST, MAX_CALL_MS, RING_MS, adminCalls, callNotice, cloudflareIce, customerAccountCallRoutes, customerCallRouter, driverCallRoutes, STUN_ONLY } from "./voiceCall.js";
+import { CALL_BURST, MAX_CALL_MS, RING_MS, adminCalls, callNotice, cloudflareIce, customerAccountCallRoutes, customerCallRouter, driverCallRoutes, relayOnly, STUN_ONLY } from "./voiceCall.js";
 
 type Row = Record<string, unknown> & { id: string };
 const SECRET = "secret-de-test";
@@ -201,6 +201,8 @@ describe("appel dans l'appli client ↔ livreur", () => {
       return new Response(JSON.stringify({ iceServers: servers }));
     }) as unknown as typeof fetch);
     expect(await ok()).toEqual(servers);
+    expect(relayOnly(servers)).toBe(true);
+    expect(relayOnly(STUN_ONLY)).toBe(false);
     expect(asked).toBe("https://rtc.live.cloudflare.com/v1/turn/keys/key1/credentials/generate-ice-servers Bearer tok");
     const ko = cloudflareIce("key1", "tok", (async () => new Response("non", { status: 401 })) as unknown as typeof fetch);
     expect(await ko()).toEqual(STUN_ONLY);
@@ -250,5 +252,7 @@ describe("appel dans l'appli client ↔ livreur", () => {
       { from: "DRIVER", seconds: null, endReason: "DECLINED" },
     ]);
     expect(JSON.stringify(log)).not.toContain("v=0");
+    // Appels terminés : descriptions de session (adresses IP) effacées en base.
+    expect(t.calls.every((c) => c.offer === "" && c.answer === null)).toBe(true);
   });
 });

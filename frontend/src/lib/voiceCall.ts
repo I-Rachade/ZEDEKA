@@ -26,7 +26,7 @@ export type CallState = { open: boolean; call: CallInfo | null };
 // Routes du client (/api/chat/:code/call) ou du livreur (/api/livreur/orders/:id/call).
 export type CallApi = {
   read: () => Promise<CallState | null>;
-  ice: () => Promise<{ iceServers: RTCIceServer[] }>;
+  ice: () => Promise<{ iceServers: RTCIceServer[]; relayOnly?: boolean }>;
   start: (offer: string) => Promise<CallInfo>;
   answer: (id: string, answer: string) => Promise<CallInfo>;
   end: (id: string, reason?: "HANGUP" | "DECLINED" | "FAILED") => Promise<CallInfo>;
@@ -37,7 +37,7 @@ type Fetcher = <T>(path: string, init?: { method?: string; body?: unknown }) => 
 export function callApiOn(fetcher: Fetcher, base: string): CallApi {
   return {
     read: () => fetcher<CallState>(base).catch(() => null),
-    ice: () => fetcher<{ iceServers: RTCIceServer[] }>(`${base}/ice`),
+    ice: () => fetcher<{ iceServers: RTCIceServer[]; relayOnly?: boolean }>(`${base}/ice`),
     start: (offer) => fetcher<CallInfo>(base, { method: "POST", body: { offer } }),
     answer: (id, answer) => fetcher<CallInfo>(`${base}/${encodeURIComponent(id)}/answer`, { method: "POST", body: { answer } }),
     end: (id, reason = "HANGUP") => fetcher<CallInfo>(`${base}/${encodeURIComponent(id)}/end`, { method: "POST", body: { reason } }),
@@ -153,8 +153,9 @@ export function useVoiceCall(api: CallApi | null) {
     const a = apiRef.current!;
     const local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
     stream.current.local = local;
-    const { iceServers } = await a.ice().catch(() => ({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] as RTCIceServer[] }));
-    const peer = new RTCPeerConnection({ iceServers });
+    const { iceServers, relayOnly } = await a.ice().catch(() => ({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] as RTCIceServer[], relayOnly: false }));
+    // Relais TURN configuré : la voix passe par lui seul, les adresses IP des téléphones restent cachées.
+    const peer = new RTCPeerConnection({ iceServers, iceTransportPolicy: relayOnly ? "relay" : "all" });
     local.getTracks().forEach((track) => peer.addTrack(track, local));
     peer.ontrack = (e) => {
       if (!audio.current) audio.current = new Audio();

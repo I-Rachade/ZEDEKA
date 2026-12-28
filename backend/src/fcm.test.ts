@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
-import { createFcmSender, fcmTtl, parseServiceAccount, type ServiceAccount } from "./fcm.js";
+import { createFcmSender, fcmMessage, fcmTtl, parseServiceAccount, type ServiceAccount } from "./fcm.js";
 import { fromB64url } from "./webPush.js";
 import { createNotifier, NATIVE_PREFIX } from "./notify.js";
 
@@ -102,5 +102,28 @@ describe("FCM", () => {
     expect(fcmTtl({})).toBe("3600s");
     expect(fcmTtl({ alarm: true, expiresIn: 60 })).toBe("60s");
     expect(fcmTtl({ alarm: true, expiresIn: 0 })).toBe("900s");
+  });
+
+  it("appel : données seules vers l'application qui sait sonner, notification habituelle vers les anciennes", () => {
+    const ring = { title: "Koffi vous appelle", body: "Touchez", url: "/commande/ZD-1?appel=1", tag: "call-o1", alarm: true, expiresIn: 45, call: "ring" as const, until: 1_000 };
+    const fresh = fcmMessage("jeton", ring, { ringer: true });
+    expect(fresh).not.toHaveProperty("notification");
+    expect(fresh).toMatchObject({ data: { type: "call", tag: "call-o1", until: "1000", url: "/commande/ZD-1?appel=1" }, android: { priority: "HIGH", ttl: "45s" } });
+    expect(fcmMessage("jeton", { ...ring, call: "end" }, { ringer: true }).data).toMatchObject({ type: "call-end" });
+    const old = fcmMessage("jeton", ring);
+    expect(old).toMatchObject({ notification: { title: "Koffi vous appelle" }, android: { notification: { channel_id: "alertes" } } });
+  });
+
+  it("fin d'appel : pas envoyée aux anciennes applications, où elle sonnerait encore", async () => {
+    const subs = [
+      { id: "a", endpoint: `${NATIVE_PREFIX}nouvelle`, p256dh: "", auth: "android", ringer: true },
+      { id: "b", endpoint: `${NATIVE_PREFIX}ancienne`, p256dh: "", auth: "android", ringer: false },
+    ];
+    const prisma = { pushSubscription: { findMany: async () => subs, delete: async () => {} } } as unknown as PrismaClient;
+    const fcm = vi.fn(async () => "sent" as const);
+    const notifier = createNotifier(prisma, { vapid: null, fcm, silent: true });
+    expect(await notifier.push("driver", "d1", { title: "Appel manqué", body: "", url: "/", call: "end" })).toBe(1);
+    expect(fcm.mock.calls).toEqual([["nouvelle", expect.objectContaining({ call: "end" }), { ringer: true }]]);
+    expect(await notifier.push("driver", "d1", { title: "Appel", body: "", url: "/", call: "ring" })).toBe(2);
   });
 });

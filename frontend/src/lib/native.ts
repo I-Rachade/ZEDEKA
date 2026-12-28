@@ -23,6 +23,10 @@ interface FirebaseMessagingPlugin {
 
 export const FirebaseMessaging = registerPlugin<FirebaseMessagingPlugin>("FirebaseMessaging");
 
+// Application Android 2.1 et plus : elle fait sonner les appels entrants elle-même (sonnerie du téléphone répétée,
+// écran d'appel par-dessus l'écran verrouillé), même fermée. Le dire au serveur avec le jeton Firebase (ringer).
+export const hasCallRinger = () => isNativeApp() && nativePlatform() === "android" && Capacitor.isPluginAvailable("ZedekaRinger");
+
 // Le canal des alertes, au même nom que dans l'API (backend/src/fcm.ts) : son, vibration, visible écran verrouillé.
 export async function createAlertChannel() {
   if (nativePlatform() !== "android") return;

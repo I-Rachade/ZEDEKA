@@ -191,13 +191,15 @@ export function pushRoutes(router: Router, prisma: PrismaClient, notifier: Notif
 
   // Application Android ou iOS : jeton Firebase (FCM) à la place d'un abonnement de navigateur.
   router.post("/push/native", async (req, res) => {
-    const parsed = z.object({ token: z.string().min(20).max(4096).regex(/^[\w:.-]+$/, "Jeton invalide"), platform: z.enum(["android", "ios"]) }).safeParse(req.body);
+    const parsed = z.object({ token: z.string().min(20).max(4096).regex(/^[\w:.-]+$/, "Jeton invalide"), platform: z.enum(["android", "ios"]), ringer: z.boolean().optional() }).safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: firstError(parsed.error) });
       return;
     }
     const endpoint = NATIVE_PREFIX + parsed.data.token;
-    const data = { role, subject: subject(res), p256dh: "", auth: parsed.data.platform, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
+    // ringer : l'application Android sait faire sonner un appel entrant (version 2.1 et plus).
+    const ringer = parsed.data.platform === "android" && Boolean(parsed.data.ringer);
+    const data = { role, subject: subject(res), p256dh: "", auth: parsed.data.platform, ringer, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
     await prisma.pushSubscription.upsert({ where: { endpoint }, update: data, create: { endpoint, ...data } });
     res.status(201).json({ ok: true, devices: await prisma.pushSubscription.count({ where: { role, subject: subject(res) } }) });
   });

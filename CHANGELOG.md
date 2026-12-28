@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Appel entrant qui sonne, appli ou site fermés (demande de Rachade du 28 décembre 2026)
+
+- Client, livreur, restaurant, admin et marchand : un appel dans l'appli sonne même quand l'appli ou le site est fermé.
+- Applis Android 2.1.0 : la notification d'appel fait sonner la sonnerie du téléphone en boucle (volume de la sonnerie, vibration, visible écran verrouillé) jusqu'à ce qu'on réponde, pendant 45 s au plus. « Répondre » ou toucher la notification ouvre l'écran de l'appel. Si l'appelant raccroche, ou si un collègue décroche (équipe, restaurant), le téléphone arrête de sonner et garde une notification muette « Appel manqué ». Nouveau canal Android « Appels Zedeka ».
+- Navigateur (site ou appli web ajoutée à l'écran d'accueil) : la notification d'appel reste affichée et ressonne et revibre toutes les 4 s jusqu'à la réponse ou la fin de la sonnerie, puis devient « Appel manqué ». Le navigateur ne laisse pas un site jouer une vraie sonnerie : c'est le son de notification du téléphone.
+- Les anciennes applis (2.0.x) gardent la notification d'appel actuelle (un seul son) : installer la 2.1.0.
+- Base de données : colonne `ringer` des abonnements aux notifications (migration 0136, ajout seul).
+
 ### Appels dans l'appli pour toute l'équipe (plan validé par Rachade le 28 décembre 2026)
 
 - L'équipe Zedeka appelle n'importe quel livreur, restaurant ou marchand dans l'appli : bouton « Dans l'appli » sur les fiches (partenaires, restaurant, marchands, livreurs, détail d'une commande) et nouvelle page Admin « Appels » (menu Livraisons) avec le journal de tous les appels directs (qui, quel membre de l'équipe a décroché, durée, fin).

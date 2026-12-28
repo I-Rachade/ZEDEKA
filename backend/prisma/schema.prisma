@@ -1116,6 +1116,8 @@ model PushSubscription {
   // Appareil de l'équipe réglé sur « alertes critiques seulement » (téléphone du directeur en déplacement) :
   // il ne reçoit que les alertes urgentes et techniques.
   alarmOnly Boolean  @default(false)
+  // Application Android qui fait sonner les appels entrants comme un vrai appel (version 2.1 et plus).
+  ringer    Boolean  @default(false)
   createdAt DateTime @default(now())
 
   @@index([role, subject])

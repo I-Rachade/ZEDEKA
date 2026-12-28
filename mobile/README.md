@@ -63,6 +63,12 @@ téléphone verrouillé, ce que les notifications du navigateur font mal, surtou
 - Sur Android, les alertes passent par le canal « Alertes Zedeka » (importance maximale, son, vibration,
   visible écran verrouillé) ; sur iPhone, elles sont « urgentes » (time-sensitive).
 - Toucher la notification ouvre la page concernée.
+- Appels entrants dans l'appli (version 2.1.0 et plus : client, livreur, restaurant, admin, marchand) : le serveur
+  envoie un message de données Firebase, et l'application (`ZedekaMessagingService`, `CallRinger`, à l'identique dans
+  chaque application) montre l'appel sur le canal « Appels Zedeka » avec la sonnerie du téléphone répétée jusqu'à la
+  réponse, 45 s au plus. Fin de l'appel ailleurs : la sonnerie s'arrête, « Appel manqué » reste, muet (canal « Appels
+  manqués »). Le site reconnaît ces applications (plugin `ZedekaRinger`) et le dit au serveur avec le jeton
+  (`ringer: true`) ; les anciennes reçoivent la notification habituelle.
 - Le restaurant peut tourner l'écran (tablette) ; le livreur reste en portrait.
 
 ### Brancher Firebase (une fois, gratuit)

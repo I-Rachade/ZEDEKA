@@ -104,7 +104,8 @@ describe("appel dans l'appli client ↔ livreur", () => {
     expect(started.status).toBe(200);
     expect(started.body).toMatchObject({ mine: true, status: "RINGING", offer: null });
     // Notification qui sonne au livreur et réveil des écrans.
-    expect(t.pushes[0]).toMatchObject({ role: "driver", subject: "d1", payload: { alarm: true, url: "/livreur/course/o1?appel=1" } });
+    expect(t.pushes[0]).toMatchObject({ role: "driver", subject: "d1", payload: { alarm: true, url: "/livreur/course/o1?appel=1", call: "ring", tag: "call-o1" } });
+    expect(t.pushes[0].payload.until).toBe(new Date(started.body.ringsUntil).getTime());
     expect(t.published.at(-1)).toEqual(["order:ZD-AB12", "driver:d1"]);
 
     const ringing = await t.driver("get", "/call");
@@ -144,6 +145,9 @@ describe("appel dans l'appli client ↔ livreur", () => {
     expect((await t.driver("post", `/call/${a.body.id}/end`).send({ reason: "DECLINED" })).body.endReason).toBe("DECLINED");
     const b = await t.customer("post", "/call").send({ offer: OFFER });
     expect((await t.customer("post", `/call/${b.body.id}/end`).send({})).body.endReason).toBe("CANCELLED");
+    // Le client a raccroché avant la réponse : le téléphone du livreur arrête de sonner.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.pushes.at(-1)).toMatchObject({ role: "driver", subject: "d1", payload: { call: "end", tag: `call-o1`, title: "Appel manqué du client · ZD-AB12" } });
     const c = await t.customer("post", "/call").send({ offer: OFFER });
     await t.driver("post", `/call/${c.body.id}/answer`).send({ answer: ANSWER });
     t.tick(MAX_CALL_MS);

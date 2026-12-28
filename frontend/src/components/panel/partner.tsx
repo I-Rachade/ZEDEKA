@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { createAlertChannel, FirebaseMessaging, isNativeApp, nativePlatform } from "@/lib/native";
+import { createAlertChannel, FirebaseMessaging, hasCallRinger, isNativeApp, nativePlatform } from "@/lib/native";
 import { Icon } from "./icons";
 import { serviceWorkers } from "@/lib/sw";
 
@@ -251,7 +251,7 @@ export function usePush(api: Pick<PartnerClient, "apiFetch">) {
   const registerNative = useCallback(async () => {
     await createAlertChannel();
     const { token } = await FirebaseMessaging.getToken();
-    const r = await api.apiFetch<{ devices: number }>("/push/native", { method: "POST", body: { token, platform: nativePlatform() } });
+    const r = await api.apiFetch<{ devices: number }>("/push/native", { method: "POST", body: { token, platform: nativePlatform(), ringer: hasCallRinger() } });
     setDevices(r.devices);
   }, [api]);
 

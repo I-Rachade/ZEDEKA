@@ -6,3 +6,5 @@ worker-configuration.d.ts
 backend/local.db*
 frontend/.open-next
 e2e/audit-apple
+serveur-local/dist
+box-data

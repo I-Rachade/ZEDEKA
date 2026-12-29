@@ -2,6 +2,16 @@
 
 ## 2.0.0 (en cours)
 
+### Restaurant hors ligne, phase 1 : serveur local utilisable en salle (rien ne change en production)
+
+- Le serveur local sert tout le site Zedeka (espace restaurant, caisse, cuisine, borne, QR codes de table) sur un seul port, 8080, sans Internet.
+- Temps réel des écrans en local : une nouvelle commande apparaît tout de suite sur les écrans ouverts, comme dans le cloud.
+- Ticket cuisine automatique sur les imprimantes réseau du restaurant (réglées dans `box.json`) ; imprimante éteinte : le ticket repart dès qu'elle revient.
+- Sauvegarde de la base chaque nuit à 3 h, sur l'ordinateur et sur une clé USB, 14 dernières copies gardées.
+- Paquet pour le restaurant (`serveur-local/construire.mjs`) et installateur Windows : lancement au démarrage du PC, relance en cas d'arrêt, port ouvert sur le réseau privé. Construit et essayé sur Windows par un nouveau workflow.
+- Appli Zedeka Restaurant : page de démarrage qui passe par le serveur local s'il répond, sinon par Internet ; réglage dans **Mon compte > Serveur local** (nouvel APK requis).
+- Données de démonstration chargeables dans la base d'un serveur local (`SEED_SQLITE`).
+
 ### Restaurant hors ligne : architecture du serveur local (étape 0, rien ne change en production)
 
 - Dossier `serveur-local/` : architecture du serveur local du restaurant (PC ou caisse), qui garde toutes ses données et marche sans Internet, puis se synchronise avec le cloud.

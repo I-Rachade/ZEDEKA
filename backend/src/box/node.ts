@@ -1,43 +1,177 @@
 // Serveur local Zedeka (« Zedeka Box ») : la même API que le cloud (src/app.ts), lancée avec Node.js sur l'ordinateur
 // ou la caisse du restaurant, avec une base SQLite sur le disque à la place de D1. Voir serveur-local/README.md.
 //
-//   ZEDEKA_BOX_DATA=./box-data PORT=8787 npx tsx src/box/node.ts
+//   ZEDEKA_BOX_DATA=./box-data PORT=8080 npx tsx src/box/node.ts
 //
-// Étape 0 du plan (preuve de faisabilité) : l'API démarre et répond hors ligne. Viendront ensuite la synchronisation
-// avec le cloud (src/sync), le temps réel des écrans en local et l'impression des tickets.
-import { mkdirSync } from "node:fs";
+// Un seul port pour tout le restaurant :
+//   /api/live  → temps réel des écrans (WebSocket local, src/box/localHub.ts)
+//   /api/*     → API Zedeka
+//   le reste   → site Zedeka (Next.js « standalone » lancé à côté, NEXT_ORIGIN, par défaut http://127.0.0.1:3000)
+// En tâche de fond : tickets cuisine sur les imprimantes réseau (box.json) et sauvegarde de nuit.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
+import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { PrismaBetterSQLite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "@prisma/client";
 import Database from "better-sqlite3";
 import { createApp } from "../app.js";
 import { withoutCrossRequestBatching } from "../db.js";
+import { channelOf, withLive } from "../live.js";
+import { createNotifier } from "../notify.js";
+import { backupDue, backupNow } from "./backup.js";
+import { loadConfig, loadSecret } from "./config.js";
 import { diskStore } from "./diskStore.js";
+import { prepareKitchenTable, printPendingTickets } from "./kitchenPrint.js";
+import { createLocalHub } from "./localHub.js";
 import { applyMigrations } from "./migrate.js";
+
+export const BOX_VERSION = "1.0.0";
 
 const dataDir = resolve(process.env.ZEDEKA_BOX_DATA ?? "./box-data");
 mkdirSync(dataDir, { recursive: true });
 const dbPath = join(dataDir, "zedeka.db");
+const config = loadConfig(dataDir);
+const secret = process.env.ADMIN_SECRET || loadSecret(dataDir);
+const port = Number(process.env.PORT ?? 8080);
+const nextOrigin = new URL(process.env.NEXT_ORIGIN ?? "http://127.0.0.1:3000");
 
 // WAL : les lectures des écrans (cuisine, salle) ne bloquent pas les écritures de la caisse.
-const raw = new Database(dbPath);
-raw.pragma("journal_mode = WAL");
-raw.pragma("foreign_keys = ON");
-const schemaVersion = applyMigrations(raw, new URL("../../migrations/", import.meta.url));
-raw.close();
+const db = new Database(dbPath);
+db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
+// Paquet du serveur local : ZEDEKA_MIGRATIONS désigne le dossier des migrations livré à côté du programme.
+const migrationsDir = process.env.ZEDEKA_MIGRATIONS ? pathToFileURL(resolve(process.env.ZEDEKA_MIGRATIONS) + "/") : new URL("../../migrations/", import.meta.url);
+const schemaVersion = applyMigrations(db, migrationsDir);
+prepareKitchenTable(db);
 
-const prisma = withoutCrossRequestBatching(new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: `file:${dbPath}` }) }));
-const port = Number(process.env.PORT ?? 8787);
+const hub = createLocalHub(() => secret);
+const base = withoutCrossRequestBatching(new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: `file:${dbPath}` }) }));
+const prisma = withLive(base, hub.publish, (p) => void p.catch((e) => console.error("temps réel", e)));
 
-createApp(prisma, {
+// Pas d'Internet garanti : ni Web Push ni Firebase ni SMS. Une notification réveille seulement les écrans ouverts.
+const baseNotifier = createNotifier(prisma, { vapid: null, fcm: null, silent: true });
+const notifier: typeof baseNotifier = {
+  ...baseNotifier,
+  push: (role, subject, payload) => {
+    const channel = channelOf(role, subject);
+    if (channel) hub.publish([channel]);
+    return baseNotifier.push(role, subject, payload);
+  },
+  staff: (category, payload) => {
+    hub.publish(["admin"]);
+    return baseNotifier.staff(category, payload);
+  },
+};
+
+const api = createApp(prisma, {
   frontendOrigin: process.env.FRONTEND_ORIGIN ?? `http://localhost:${port}`,
   zedekaWhatsapp: process.env.ZEDEKA_WHATSAPP ?? "",
   adminPassword: process.env.ADMIN_PASSWORD ?? "",
-  adminSecret: process.env.ADMIN_SECRET ?? "",
+  adminSecret: secret,
   files: diskStore(join(dataDir, "fichiers")),
+  notifier,
+  online: async () => hub.counts(),
   // Hors ligne : pas d'itinéraires ni de prix à la distance par la route.
   roadPricing: false,
   catalogCacheMs: 0,
-}).listen(port, () => {
-  console.log(`Serveur local Zedeka : http://localhost:${port} (base ${dbPath}, schéma ${schemaVersion})`);
 });
+
+// Adresses du serveur sur le réseau du restaurant (à saisir ou scanner sur les tablettes et les POS).
+export function lanAddresses(): string[] {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((a): a is NonNullable<typeof a> => !!a && a.family === "IPv4" && !a.internal)
+    .map((a) => a.address);
+}
+
+// Fiche du serveur : l'appli restaurant l'interroge au démarrage pour savoir si le serveur local répond.
+function boxInfo(res: ServerResponse) {
+  res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
+  res.end(JSON.stringify({ box: true, name: config.name, version: BOX_VERSION, schemaVersion, addresses: lanAddresses().map((a) => `${a}:${port}`) }));
+}
+
+// Site Zedeka : relayé tel quel vers le serveur Next.js local.
+function proxyToSite(req: IncomingMessage, res: ServerResponse) {
+  const upstream = httpRequest(
+    { protocol: nextOrigin.protocol, hostname: nextOrigin.hostname, port: nextOrigin.port, method: req.method, path: req.url, headers: { ...req.headers, "x-forwarded-host": req.headers.host ?? "" } },
+    (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    },
+  );
+  upstream.on("error", () => {
+    if (res.headersSent) return res.destroy();
+    res.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Retry-After": "5" });
+    res.end('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Zedeka</title><p style="font-family:sans-serif">Le serveur local démarre… La page se recharge toute seule.</p>');
+  });
+  req.pipe(upstream);
+}
+
+const server = createServer((req, res) => {
+  const path = (req.url ?? "/").split("?")[0];
+  if (path === "/api/box/info") return boxInfo(res);
+  if (path === "/api" || path.startsWith("/api/")) return api(req, res);
+  return proxyToSite(req, res);
+});
+server.on("upgrade", (req, socket, head) => {
+  if ((req.url ?? "").split("?")[0] === "/api/live") return hub.handleUpgrade(req, socket, head);
+  socket.destroy();
+});
+
+// Tâches de fond : tickets cuisine toutes les 3 s, sauvegarde vérifiée toutes les 10 min.
+let printing = false;
+setInterval(() => {
+  if (printing || !config.printers.length) return;
+  printing = true;
+  printPendingTickets(prisma, db, config.printers)
+    .catch((e) => console.error("tickets cuisine", e))
+    .finally(() => (printing = false));
+}, 3000).unref();
+const backupTick = () => {
+  if (!backupDue(dataDir, config.backupHour)) return;
+  backupNow(db, dataDir, { backupDir: config.backupDir, keep: config.keepBackups })
+    .then((r) => console.log("Sauvegarde : %s%s", r.file, r.external ? ` et ${r.external}` : ""))
+    .catch((e) => console.error("sauvegarde", e));
+};
+setInterval(backupTick, 10 * 60_000).unref();
+
+// Site Zedeka (Next.js autonome) lancé et surveillé par le serveur local quand ZEDEKA_SITE_DIR est donné (paquet
+// Windows ou Linux) : un seul programme à démarrer. Arrêt inattendu : relancé 2 s plus tard.
+function startSite(dir: string) {
+  const script = join(dir, "server.js");
+  if (!existsSync(script)) return console.error("Site introuvable : %s", script);
+  const child = spawn(process.execPath, [script], {
+    cwd: dir,
+    stdio: "inherit",
+    env: { ...process.env, NODE_ENV: "production", PORT: nextOrigin.port || "3000", HOSTNAME: nextOrigin.hostname, API_ORIGIN: `http://127.0.0.1:${port}` },
+  });
+  child.on("exit", (code) => {
+    if (stopping) return;
+    console.error("Site arrêté (code %s), relance dans 2 s", code);
+    setTimeout(() => startSite(dir), 2000);
+  });
+  site = child;
+}
+let site: ReturnType<typeof spawn> | null = null;
+let stopping = false;
+if (process.env.ZEDEKA_SITE_DIR) startSite(resolve(process.env.ZEDEKA_SITE_DIR));
+
+server.listen(port, () => {
+  console.log("Serveur local Zedeka « %s » (base %s, schéma %s)", config.name, dbPath, schemaVersion);
+  for (const a of lanAddresses()) console.log("  Sur le réseau du restaurant : http://%s:%d", a, port);
+  console.log("  Sur cet appareil : http://localhost:%d", port);
+});
+
+const stop = () => {
+  stopping = true;
+  site?.kill();
+  hub.close();
+  server.close();
+  db.close();
+  process.exit(0);
+};
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

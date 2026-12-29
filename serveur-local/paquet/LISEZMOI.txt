@@ -1,0 +1,29 @@
+SERVEUR LOCAL ZEDEKA
+====================
+
+Le restaurant continue de travailler sans Internet : commandes, comptoir, tables, borne,
+cuisine, encaissement. Toutes les données restent sur cet ordinateur.
+
+INSTALLER (PC Windows 10 ou 11)
+1. Copier ce dossier sur le PC (clé USB).
+2. Clic droit sur installer-windows.ps1 > Exécuter avec PowerShell (en administrateur).
+3. Noter l'adresse affichée à la fin (ex. 192.168.1.10:8080).
+4. Dans le routeur : réserver cette adresse pour ce PC (adresse fixe).
+
+BRANCHER LES APPAREILS
+- Appli Zedeka Restaurant : Mon compte > Serveur local > saisir l'adresse.
+- Navigateur d'un autre appareil : http://ADRESSE/restaurant
+- Android : régler le Wi-Fi sur « Rester connecté » même sans Internet.
+
+IMPRIMANTE DE CUISINE ET SAUVEGARDE
+Modifier C:\ZedekaServeur\donnees\box.json, par exemple :
+{
+  "name": "Chez Tante Ama",
+  "printers": [{ "name": "Cuisine", "host": "192.168.1.50", "width": 48 }],
+  "backupDir": "E:\\Sauvegardes-Zedeka"
+}
+puis redémarrer le PC. Une copie de la base est faite chaque nuit à 3 h
+(C:\ZedekaServeur\donnees\sauvegardes et la clé USB si elle est branchée).
+
+JOURNAL
+C:\ZedekaServeur\donnees\journal.txt

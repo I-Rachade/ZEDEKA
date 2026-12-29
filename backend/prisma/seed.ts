@@ -5,9 +5,13 @@ import { getPlatformProxy } from "wrangler";
 
 // Données de démonstration dans la base D1 locale de `wrangler dev` uniquement (la production part de zéro).
 // SEED_PERSIST_TO : même dossier que `wrangler dev --persist-to` (base séparée des tests de bout en bout, e2e/).
+// SEED_SQLITE : base SQLite d'un serveur local de restaurant (src/box/node.ts), pour une démonstration hors ligne.
 const persistTo = process.env.SEED_PERSIST_TO;
-const platform = await getPlatformProxy<{ DB: D1Database }>(persistTo ? { persist: { path: `${persistTo}/v3` } } : {});
-const prisma = new PrismaClient({ adapter: new PrismaD1(platform.env.DB) });
+const sqlite = process.env.SEED_SQLITE;
+const platform = sqlite ? null : await getPlatformProxy<{ DB: D1Database }>(persistTo ? { persist: { path: `${persistTo}/v3` } } : {});
+const prisma = sqlite
+  ? new PrismaClient({ adapter: new (await import("@prisma/adapter-better-sqlite3")).PrismaBetterSQLite3({ url: `file:${sqlite}` }) })
+  : new PrismaClient({ adapter: new PrismaD1(platform!.env.DB) });
 
 // Données de démonstration pour le pilote à Lomé. Tarifs de zone à confirmer.
 const zones = [
@@ -98,4 +102,4 @@ async function main() {
   console.log("Données de démonstration chargées.");
 }
 
-await main().finally(() => platform.dispose());
+await main().finally(() => (platform ? platform.dispose() : prisma.$disconnect()));

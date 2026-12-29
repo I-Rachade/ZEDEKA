@@ -2,6 +2,11 @@
 
 ## 2.0.0 (en cours)
 
+### APK 2.2.0 sur la page Découvrir (29 décembre 2026)
+
+- Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.2.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.2.0)). Ils s'installent par-dessus la 2.1.0.
+- Les applis 2.1.0 proposent la mise à jour.
+
 ### Applis et installation du serveur local (pilote)
 
 - **Appli Zedeka Marchand** : comme l'appli Restaurant, elle passe par le serveur local de la boutique s'il répond, sinon par Internet. Réglage dans **Plus > Serveur local**. Nouvel APK.

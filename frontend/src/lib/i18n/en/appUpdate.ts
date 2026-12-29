@@ -1,5 +1,7 @@
 // Message « nouvelle version de l'appli » (components/AppUpdate.tsx) et page Versions des applis de l'admin.
 const en: Record<string, string> = {
+  "Restaurants et boutiques : l'appli marche sans Internet avec le serveur local du commerce.": "Restaurants and shops: the app works without Internet through the shop's local server.",
+  "Rien ne change pour les clients et les livreurs.": "Nothing changes for customers and riders.",
   "Les appels sonnent même appli fermée.": "Calls ring even when the app is closed.",
   "« Appel manqué » s'affiche si vous ne répondez pas.": "“Missed call” shows if you don't answer.",
   "Vos commandes et votre solde ne bougent pas.": "Your orders and balance stay the same.",

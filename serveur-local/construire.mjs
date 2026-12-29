@@ -1,5 +1,5 @@
 // Construit le paquet du serveur local (dossier serveur-local/dist/zedeka-serveur), prêt à copier sur l'ordinateur
-// du restaurant. À lancer sur le même système que la cible (Windows pour un PC Windows) : better-sqlite3 et Prisma
+// du restaurant. À lancer sur le même système que la cible (Windows pour un PC Windows, Mac pour un Mac) : better-sqlite3 et Prisma
 // contiennent du code natif propre au système.
 //
 //   cd backend && npm ci && cd ../frontend && npm ci && cd ..
@@ -10,7 +10,8 @@
 //   app/migrations/    schéma de la base (les mêmes migrations que le cloud)
 //   app/node_modules/  Prisma et SQLite seulement
 //   site/              site Zedeka (Next.js autonome)
-//   demarrer.cmd / demarrer.sh, installer-windows.ps1, LISEZMOI.txt
+//   demarrer.cmd / demarrer.sh, INSTALLER.cmd + installer-windows.ps1 (Windows), INSTALLER.command + installer-mac.sh (Mac),
+//   LISEZMOI.txt
 import { execSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -70,5 +71,7 @@ cpSync(join(frontend, ".next", "static"), join(out, "site", ".next", "static"), 
 cpSync(join(frontend, "public"), join(out, "site", "public"), { recursive: true });
 
 // 4. Scripts de lancement et d'installation.
-for (const f of ["demarrer.cmd", "demarrer.sh", "INSTALLER.cmd", "installer-windows.ps1", "LISEZMOI.txt"]) cpSync(join(root, "serveur-local", "paquet", f), join(out, f));
+// Windows : INSTALLER.cmd. Mac : INSTALLER.command (cpSync garde le droit d'exécution des scripts .sh et .command).
+const files = ["demarrer.cmd", "demarrer.sh", "INSTALLER.cmd", "installer-windows.ps1", "INSTALLER.command", "installer-mac.sh", "LISEZMOI.txt"];
+for (const f of files) cpSync(join(root, "serveur-local", "paquet", f), join(out, f));
 console.log(`\nPaquet prêt : ${out}`);

@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Serveur local sur un Mac
+
+- Le serveur local s'installe aussi sur un **Mac à puce Apple** (M1 ou plus récent) : double-clic sur `INSTALLER.command`, puis le mot de passe du Mac. Il démarre avec le Mac, même sans session ouverte, et le Mac ne se met plus en veille sur secteur.
+- Paquet `zedeka-serveur-mac` (onglet Actions), construit et essayé sur un vrai Mac à chaque changement. `LISEZMOI.txt` explique l'installation Mac.
+- Pas de serveur local sur iPad (Apple ne laisse pas une appli tourner en continu comme serveur), mais l'iPad peut s'y connecter comme caisse ou écran.
+
 ### APK 2.2.0 sur la page Découvrir (29 décembre 2026)
 
 - Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.2.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.2.0)). Ils s'installent par-dessus la 2.1.0.

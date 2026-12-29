@@ -73,16 +73,19 @@ export default function ServicesPage() {
     action.run(() => adminFetch(`/services/${m.code}`, { method: "PATCH", body: { basePrice, unitPrice } })).then((ok) => {
       if (ok) reload();
     });
-  const move = (m: Module, delta: -1 | 1) => {
-    if (!data) return;
+  // Flèches bloquées jusqu'à la relecture de la liste : un second appui rapide partirait sinon de l'ancien ordre et
+  // le premier serait perdu.
+  const [moving, setMoving] = useState(false);
+  const move = async (m: Module, delta: -1 | 1) => {
+    if (!data || moving) return;
     const codes = data.map((x) => x.code);
     const i = codes.indexOf(m.code);
     const j = i + delta;
     if (j < 0 || j >= codes.length) return;
     [codes[i], codes[j]] = [codes[j], codes[i]];
-    action.run(() => adminFetch("/services/order", { method: "PUT", body: { codes } })).then((ok) => {
-      if (ok) reload();
-    });
+    setMoving(true);
+    if (await action.run(() => adminFetch("/services/order", { method: "PUT", body: { codes } }))) await reload();
+    setMoving(false);
   };
 
   const STATES: { value: State; label: string }[] = [
@@ -171,10 +174,10 @@ export default function ServicesPage() {
                           })}
                         </div>
                         <div className="flex gap-1">
-                          <button type="button" onClick={() => move(m, -1)} disabled={index === 0} aria-label={t("Monter")} className="grid h-9 w-9 place-items-center rounded-[8px] border border-stone-200 text-stone-600 disabled:opacity-30">
+                          <button type="button" onClick={() => move(m, -1)} disabled={moving || index === 0} aria-label={t("Monter")} className="grid h-9 w-9 place-items-center rounded-[8px] border border-stone-200 text-stone-600 disabled:opacity-30">
                             <Icon name="chevron" className="h-4 w-4 -rotate-90" />
                           </button>
-                          <button type="button" onClick={() => move(m, 1)} disabled={index === data.length - 1} aria-label={t("Descendre")} className="grid h-9 w-9 place-items-center rounded-[8px] border border-stone-200 text-stone-600 disabled:opacity-30">
+                          <button type="button" onClick={() => move(m, 1)} disabled={moving || index === data.length - 1} aria-label={t("Descendre")} className="grid h-9 w-9 place-items-center rounded-[8px] border border-stone-200 text-stone-600 disabled:opacity-30">
                             <Icon name="chevron" className="h-4 w-4 rotate-90" />
                           </button>
                         </div>

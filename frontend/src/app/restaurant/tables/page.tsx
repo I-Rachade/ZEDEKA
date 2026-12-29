@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { buttonGhost, ErrorNote, Loading, PageHeader } from "@/components/panel/ui";
 import { Icon } from "@/components/panel/icons";
 import TablesEditor, { type Table } from "@/components/panel/TablesEditor";
-import { getRestaurantName, restaurantFetch, type Me, type TableCalls } from "@/lib/restaurant";
+import { getRestaurantName, restaurantFetch, restaurantUploadImage, type Me, type TableCalls } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
 import { useRestaurant, useRestaurantAction } from "../useRestaurant";
 
@@ -41,7 +41,7 @@ export default function RestaurantTablesPage() {
       <KioskSetting />
       <TableCallsSetting />
       <RelaySetting />
-      <TablesEditor tables={data} fetcher={restaurantFetch} run={action.run} reload={reload} restaurant={name} />
+      <TablesEditor tables={data} fetcher={restaurantFetch} upload={restaurantUploadImage} run={action.run} reload={reload} restaurant={name} />
     </div>
   );
 }

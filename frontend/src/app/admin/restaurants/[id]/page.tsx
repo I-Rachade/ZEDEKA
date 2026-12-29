@@ -161,7 +161,7 @@ function TablesBlock({ id, name }: { id: string; name: string }) {
       </h2>
       <p className="text-sm text-stone-600">{t("Le client scanne le QR code de sa table et commande sur place, sans livreur. Le gérant peut aussi gérer ses tables sur /restaurant.")}</p>
       <ErrorNote message={error ?? action.error} />
-      {data ? <TablesEditor tables={data} fetcher={adminFetch} base={`/restaurants/${id}`} run={action.run} reload={reload} restaurant={name} /> : !error && <Loading />}
+      {data ? <TablesEditor tables={data} fetcher={adminFetch} upload={adminUploadImage} base={`/restaurants/${id}`} run={action.run} reload={reload} restaurant={name} /> : !error && <Loading />}
     </section>
   );
 }

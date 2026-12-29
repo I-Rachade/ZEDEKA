@@ -1,5 +1,6 @@
 "use client";
 
+import { isImageIcon, ServiceIcon } from "@/components/ServiceIcon";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { DialogBox } from "@/components/DialogBox";
 import { Icon } from "@/components/panel/icons";
@@ -342,7 +343,9 @@ export function TableServiceHero({ onMenu }: { onMenu: () => void }) {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {services.map((s) => (
               <button key={s.id} onClick={() => bell.openSheet({ kind: "service", service: s })} className="rounded-2xl border border-stone-200 bg-surface p-3 text-left active:scale-[0.98]">
-                <span className="mb-2 grid h-10 w-10 place-items-center rounded-xl bg-sun-soft text-xl">{s.icon || "🛎️"}</span>
+                <span className="mb-2 block">
+                  <ServiceIcon icon={s.icon} size="h-10 w-10 rounded-xl text-xl" />
+                </span>
                 <span className="block font-semibold text-ink">{s.name}</span>
                 <span className="block text-sm text-stone-500">{pending(s.id) ? (coming ? t("En route") : t("En cours…")) : s.hint}</span>
               </button>
@@ -374,7 +377,11 @@ export function TableServiceHero({ onMenu }: { onMenu: () => void }) {
 function Choice({ icon, emoji, title, hint, onClick, disabled }: { icon: "bell" | "receipt" | "edit" | "wallet" | "phone"; emoji?: string | null; title: string; hint?: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button onClick={onClick} disabled={disabled} className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-surface p-4 text-left active:scale-[0.98] disabled:opacity-50">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sun/30 text-xl text-ink-deep">{emoji ? emoji : <Icon name={icon} className="h-6 w-6" />}</span>
+      {isImageIcon(emoji) ? (
+        <ServiceIcon icon={emoji} size="h-11 w-11 rounded-xl" />
+      ) : (
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sun/30 text-xl text-ink-deep">{emoji ? emoji : <Icon name={icon} className="h-6 w-6" />}</span>
+      )}
       <span>
         <span className="block font-semibold text-ink">{title}</span>
         {hint && <span className="block text-sm text-stone-500">{hint}</span>}

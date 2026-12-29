@@ -102,10 +102,17 @@ export function zoneAvailability(restaurant: RestaurantOpening, zone: ZoneOpenin
 export const waiterOf = (table: { waiterId: string | null; zone?: { waiterId: string | null } | null }) => table.waiterId ?? table.zone?.waiterId ?? null;
 
 export const MAX_SERVICES = 24;
+// Icône d'un service : un emoji, ou une image envoyée par /images (photo rangée par Zedeka, jamais un site extérieur).
+const ICON_IMAGE = /^https?:\/\/[^/\s]{1,200}\/api\/media\/menu-images\/[A-Za-z0-9_-]{1,64}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+const serviceIcon = z
+  .string()
+  .trim()
+  .max(400)
+  .refine((v) => v.length <= 16 || ICON_IMAGE.test(v), "Icône non reconnue");
 const serviceInput = z.object({
   name: z.string().trim().min(1, "Donnez un nom au service").max(40, "Nom trop long (40 caractères au plus)"),
   hint: z.string().trim().max(60, "Phrase trop longue (60 caractères au plus)").nullish().transform((v) => v || null),
-  icon: z.string().trim().max(16).nullish().transform((v) => v || null),
+  icon: serviceIcon.nullish().transform((v) => v || null),
 });
 
 const zoneName = z.string().trim().min(1, "Donnez un nom à la zone").max(40, "Nom de zone trop long (40 caractères au plus)");

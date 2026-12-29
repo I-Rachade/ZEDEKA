@@ -121,6 +121,12 @@ describe("services de zone et serveur attribué", () => {
     await request(app).put("/api/restaurant/tables/zones/piscine/services/order").set(h).send({ ids: [transat.id, "glace"] }).expect(200);
     res = await request(app).patch(`/api/restaurant/tables/zones/piscine/services/${transat.id}`).set(h).send({ name: "Transat et parasol" }).expect(200);
     expect(res.body.zones.find((z: { id: string }) => z.id === "piscine").services.map((s: { name: string }) => s.name)).toEqual(["Transat et parasol", "Glaçons"]);
+    // Icône : un emoji ou une image envoyée au restaurant ; changer l'icône ne touche ni le nom ni la phrase.
+    const image = "https://zedeka.test/api/media/menu-images/r1/0f8fad5b-d9cb-469f-a165-70867728950e.webp";
+    const glace = "/api/restaurant/tables/zones/piscine/services/glace";
+    res = await request(app).patch(glace).set(h).send({ icon: image }).expect(200);
+    expect(res.body.zones.find((z: { id: string }) => z.id === "piscine").services[1]).toMatchObject({ name: "Glaçons", hint: "Un seau", icon: image });
+    for (const icon of ["https://ailleurs.test/image.png", "javascript:alert(document.cookie)"]) await request(app).patch(glace).set(h).send({ icon }).expect(400);
     await request(app).delete("/api/restaurant/tables/zones/piscine/services/glace").set(h).expect(200);
     await request(app).post("/api/restaurant/tables/zones/piscine/services").set(h).send({ name: "" }).expect(400);
 

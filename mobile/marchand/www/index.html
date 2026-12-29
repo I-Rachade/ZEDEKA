@@ -1,2 +1,104 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=https://zedeka.poinderecharge.com/marchand"><title>Zedeka</title></head><body></body></html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zedeka Marchand</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #F4F7F4; color: #1c1917;
+         font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; padding: 24px; box-sizing: border-box; }
+  main { width: 100%; max-width: 420px; text-align: center; }
+  .logo { width: 64px; height: 64px; border-radius: 18px; background: #0E7C4A; color: #fff; font: 700 32px/64px inherit; margin: 0 auto 20px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { color: #57534e; margin: 0 0 16px; line-height: 1.5; }
+  input { width: 100%; box-sizing: border-box; font-size: 18px; padding: 14px; border: 1px solid #d6d3d1; border-radius: 12px; margin-bottom: 12px; text-align: center; }
+  button { width: 100%; background: #0E7C4A; color: #fff; border: 0; border-radius: 14px; padding: 14px; font-size: 17px; font-weight: 600; margin-bottom: 10px; }
+  button.light { background: #fff; color: #0E7C4A; border: 1px solid #0E7C4A; }
+  #msg { min-height: 24px; font-size: 15px; }
+  .ok { color: #0E7C4A; } .ko { color: #b91c1c; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">Z</div>
+  <section id="start">
+    <h1>Zedeka Marchand</h1>
+    <p id="status">Connexion…</p>
+  </section>
+  <section id="settings" hidden>
+    <h1>Serveur local</h1>
+    <p>Adresse du serveur local de la boutique (ordinateur ou caisse), affichée sur son écran. Vous pouvez aussi scanner son QR code avec le lecteur de la caisse.</p>
+    <input id="addr" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ex. 192.168.1.10:8080">
+    <p id="msg"></p>
+    <button id="save">Tester et enregistrer</button>
+    <button id="cloud" class="light">Sans serveur local (Internet)</button>
+  </section>
+</main>
+<script>
+// Page de démarrage de l'appli (serveur-local/README.md) : passe par le serveur local de la boutique s'il est réglé et
+// répond, sinon par le site en ligne. Réglage : https://localhost/#reglage (lien « Serveur local » de Mon compte).
+var CLOUD = "https://zedeka.poinderecharge.com/marchand";
+var KEY = "zedeka-box";
+
+function clean(text) {
+  // Accepte « 192.168.1.10:8080 », « http://192.168.1.10:8080/marchand » ou le contenu du QR code du serveur.
+  var t = String(text || "").trim().replace(/^zedeka-box:\/\//i, "").replace(/^https?:\/\//i, "");
+  t = t.split("/")[0];
+  return /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(t) ? t : "";
+}
+
+function probe(addr, ms) {
+  return new Promise(function (resolve) {
+    var done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; resolve(null); } }, ms);
+    fetch("http://" + addr + "/api/box/info", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (info) { if (!done) { done = true; clearTimeout(timer); resolve(info && info.box ? info : null); } })
+      .catch(function () { if (!done) { done = true; clearTimeout(timer); resolve(null); } });
+  });
+}
+
+function go(url) { location.replace(url); }
+
+function showSettings() {
+  document.getElementById("start").hidden = true;
+  document.getElementById("settings").hidden = false;
+  var input = document.getElementById("addr");
+  input.value = localStorage.getItem(KEY) || "";
+  input.focus();
+}
+
+document.getElementById("save").addEventListener("click", function () {
+  var addr = clean(document.getElementById("addr").value);
+  var msg = document.getElementById("msg");
+  if (!addr) { msg.className = "ko"; msg.textContent = "Adresse invalide."; return; }
+  msg.className = ""; msg.textContent = "Test du serveur…";
+  probe(addr, 4000).then(function (info) {
+    if (!info) { msg.className = "ko"; msg.textContent = "Le serveur ne répond pas. Vérifiez le Wi-Fi et l'adresse."; return; }
+    localStorage.setItem(KEY, addr);
+    msg.className = "ok"; msg.textContent = "Connecté à « " + info.name + " ».";
+    setTimeout(function () { go("http://" + addr + "/marchand"); }, 600);
+  });
+});
+document.getElementById("addr").addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("save").click(); });
+document.getElementById("cloud").addEventListener("click", function () { localStorage.removeItem(KEY); go(CLOUD); });
+
+(function start() {
+  var params = new URLSearchParams(location.search);
+  var given = clean(params.get("box"));
+  if (given) localStorage.setItem(KEY, given);
+  if (location.hash === "#reglage") return showSettings();
+  var addr = localStorage.getItem(KEY);
+  if (!addr) return go(CLOUD);
+  document.getElementById("status").textContent = "Recherche du serveur local…";
+  probe(addr, 2500).then(function (info) {
+    if (info) return go("http://" + addr + "/marchand");
+    // Serveur local éteint ou hors de portée : le site en ligne prend le relais (mode secours).
+    document.getElementById("status").textContent = "Serveur local injoignable, passage par Internet…";
+    setTimeout(function () { go(CLOUD); }, 800);
+  });
+})();
+</script>
+</body>
+</html>

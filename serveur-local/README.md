@@ -76,12 +76,12 @@ PORT=3000 HOSTNAME=127.0.0.1 API_ORIGIN=http://127.0.0.1:8080 node server.js
 
 `node serveur-local/construire.mjs` (sur Windows pour un PC Windows) produit `serveur-local/dist/zedeka-serveur` :
 `app/box.mjs` (serveur en un fichier), `app/migrations`, `app/node_modules` (Prisma et SQLite), `site/` (site
-autonome), `demarrer.cmd` / `demarrer.sh`, `installer-windows.ps1`, `LISEZMOI.txt`. Le workflow « Serveur local
+autonome), `demarrer.cmd` / `demarrer.sh`, `INSTALLER.cmd`, `installer-windows.ps1`, `LISEZMOI.txt`. Le workflow « Serveur local
 (paquet Windows) » le construit, y ajoute Node.js portable, le démarre pour vérifier qu'il répond et le publie en zip
 (onglet Actions, artefact `zedeka-serveur-windows`).
 
-Installation sur le PC : copier le dossier, clic droit sur `installer-windows.ps1` > Exécuter avec PowerShell
-(administrateur). Le serveur démarre avec le PC (tâche planifiée « Zedeka Serveur », relancée en cas d'arrêt), le
+Installation sur le PC : copier le dossier, double-clic sur `INSTALLER.cmd` (il demande l'accès administrateur et
+lance `installer-windows.ps1`), puis relier le serveur au commerce sur la page qui s'ouvre (code de l'équipe). Le serveur démarre avec le PC (tâche planifiée « Zedeka Serveur », relancée en cas d'arrêt), le
 port 8080 est ouvert sur le réseau privé, les données vont dans `C:\ZedekaServeur\donnees`.
 
 ### Brancher les appareils
@@ -89,7 +89,9 @@ port 8080 est ouvert sur le réseau privé, les données vont dans `C:\ZedekaSer
 - Appli Zedeka Restaurant : **Mon compte > Serveur local**, saisir ou scanner l'adresse (ex. `192.168.1.10:8080`).
   Au démarrage, l'appli essaie le serveur local 2,5 s, sinon elle passe par Internet. Demande un nouvel APK
   (la page de démarrage est dans l'appli).
-- Navigateur d'un autre appareil (écran cuisine, PC de caisse) : `http://<adresse>/restaurant`.
+- Appli Zedeka Marchand : **Plus > Serveur local**, même page de démarrage (`mobile/marchand/www/index.html`).
+  Connexion avec le numéro et le code PIN, sans SMS.
+- Navigateur d'un autre appareil (écran cuisine, PC de caisse) : `http://<adresse>/restaurant` ou `/marchand`.
 - Android : Wi-Fi réglé sur « Rester connecté » même sans Internet (agent MDM).
 
 ## Synchronisation

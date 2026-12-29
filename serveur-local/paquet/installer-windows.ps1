@@ -1,4 +1,5 @@
-# Installe le serveur local Zedeka sur un PC Windows 10/11. Clic droit > « Exécuter avec PowerShell » (administrateur).
+﻿# Installe le serveur local Zedeka sur un PC Windows 10/11. Double-clic sur INSTALLER.cmd (qui lance ce script en
+# administrateur), ou clic droit > « Exécuter avec PowerShell » en administrateur.
 # - copie le programme dans C:\ZedekaServeur\programme (les données restent dans C:\ZedekaServeur\donnees)
 # - lance le serveur au démarrage du PC, même sans session ouverte, et le relance s'il s'arrête
 # - ouvre le port 8080 sur le réseau privé du restaurant seulement
@@ -38,6 +39,8 @@ Start-Sleep -Seconds 8
 $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } | Select-Object -First 1).IPAddress
 Write-Host ""
 Write-Host "Serveur local Zedeka installé." -ForegroundColor Green
-Write-Host "Sur les tablettes et les POS : adresse  $ip`:8080" -ForegroundColor Green
-Write-Host "Sur ce PC : http://localhost:8080/restaurant"
+Write-Host "Sur les tablettes, les téléphones et les POS : adresse  $ip`:8080" -ForegroundColor Green
+Write-Host "Étape suivante : relier ce serveur au commerce avec le code de l'équipe Zedeka (page qui s'ouvre)."
+Write-Host "Sur ce PC : http://localhost:8080/restaurant (restaurant, boutique) ou http://localhost:8080/marchand (marchand)"
 Write-Host "Réglages (imprimantes, clé USB de sauvegarde) : $data\box.json, puis redémarrer le PC."
+Start-Process "http://localhost:8080/serveur-local"

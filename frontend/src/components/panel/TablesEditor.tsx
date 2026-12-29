@@ -5,6 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { button, buttonGhost, Card, Empty, input } from "@/components/panel/ui";
 import { Icon } from "@/components/panel/icons";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import type { Upload } from "@/components/panel/MenuEditor";
+import { ServiceIconPicker } from "@/components/panel/ServiceIconPicker";
 import { useT } from "@/lib/i18n/client";
 import { fcfa } from "@/lib/api";
 import OpeningHoursEditor from "@/components/panel/OpeningHoursEditor";
@@ -44,6 +47,7 @@ type Fetcher = (path: string, init?: { method?: string; body?: unknown }) => Pro
 export default function TablesEditor({
   tables,
   fetcher,
+  upload,
   base = "",
   run,
   reload,
@@ -51,6 +55,7 @@ export default function TablesEditor({
 }: {
   tables: Table[];
   fetcher: Fetcher;
+  upload: (path: string, photo: Blob) => Promise<string>; // icône d'un service (adminUploadImage, restaurantUploadImage)
   base?: string;
   run: Run;
   reload: () => Promise<unknown> | void;
@@ -102,6 +107,7 @@ export default function TablesEditor({
           zones={zones}
           tables={tables}
           fetcher={fetcher}
+          upload={(photo) => upload(`${base}/images`, photo)}
           base={base}
           run={run}
           onChange={async (next) => {
@@ -255,6 +261,7 @@ function ZonesCard({
   zones,
   tables,
   fetcher,
+  upload,
   base,
   run,
   onChange,
@@ -262,6 +269,7 @@ function ZonesCard({
   zones: Zones;
   tables: Table[];
   fetcher: Fetcher;
+  upload: Upload;
   base: string;
   run: Run;
   onChange: (z: Zones) => Promise<void>;
@@ -364,7 +372,7 @@ function ZonesCard({
                   </button>
                 </div>
                 <AddRange onAdd={(f, x) => call(`/${zone.id}`, "PATCH", range(f, x))} />
-                {settings === zone.id && <ZoneSettings zone={zone} staff={zones.staff ?? []} call={(path, method, body) => call(`/${zone.id}${path}`, method, body)} />}
+                {settings === zone.id && <ZoneSettings zone={zone} staff={zones.staff ?? []} upload={upload} call={(path, method, body) => call(`/${zone.id}${path}`, method, body)} />}
                 {editing === zone.id && <ZoneMenu zone={zone} menu={zones.menu} onSave={(items) => call(`/${zone.id}/items`, "PUT", { items }).then((ok) => ok && setEditing(null))} />}
               </li>
             );
@@ -488,7 +496,7 @@ function ZoneStatus({ zone }: { zone: Zone }) {
 }
 
 // Réglages de service et d'ouverture d'une zone, et ses services (ajout, renommage, ordre, suppression).
-function ZoneSettings({ zone, staff, call }: { zone: Zone; staff: StaffMember[]; call: (path: string, method: string, body?: unknown) => Promise<boolean> }) {
+function ZoneSettings({ zone, staff, upload, call }: { zone: Zone; staff: StaffMember[]; upload: Upload; call: (path: string, method: string, body?: unknown) => Promise<boolean> }) {
   const t = useT();
   const [mode, setMode] = useState<OpenMode>(zone.openMode ?? "FOLLOW");
   const [openFor, setOpenFor] = useState<"30m" | "1h" | "tomorrow" | "indefinite">("indefinite");
@@ -496,6 +504,8 @@ function ZoneSettings({ zone, staff, call }: { zone: Zone; staff: StaffMember[];
   const [ownHours, setOwnHours] = useState((zone.openingHours ?? []).length > 0);
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("");
+  // Choix d'icône ouvert : « new » (service à ajouter) ou l'identifiant d'un service.
+  const [picking, setPicking] = useState<string | null>(null);
   const [hint, setHint] = useState("");
   const services = zone.services ?? [];
   const patch = (body: Record<string, unknown>) => call("", "PATCH", body);
@@ -607,8 +617,17 @@ function ZoneSettings({ zone, staff, call }: { zone: Zone; staff: StaffMember[];
         {services.length > 0 && (
           <ul className="mt-2 divide-y divide-stone-100">
             {services.map((sv, i) => (
-              <li key={sv.id} className="flex items-center gap-2 py-1.5 text-sm">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-sun-soft">{sv.icon || "🛎️"}</span>
+              <li key={sv.id} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
+                <button
+                  type="button"
+                  onClick={() => setPicking(picking === sv.id ? null : sv.id)}
+                  aria-expanded={picking === sv.id}
+                  aria-label={t("Changer l'icône de {name}", { name: sv.name })}
+                  title={t("Changer l'icône")}
+                  className="overflow-hidden rounded-lg border border-stone-300 hover:border-emerald-600"
+                >
+                  <ServiceIcon icon={sv.icon} size="h-9 w-9 text-lg" />
+                </button>
                 <span className="min-w-0 flex-1">
                   <span className="font-semibold">{sv.name}</span>
                   {sv.hint && <span className="text-stone-500"> · {sv.hint}</span>}
@@ -638,6 +657,13 @@ function ZoneSettings({ zone, staff, call }: { zone: Zone; staff: StaffMember[];
                 >
                   <Icon name="trash" className="h-4 w-4" />
                 </button>
+                {picking === sv.id && (
+                  <ServiceIconPicker
+                    value={sv.icon}
+                    upload={upload}
+                    onPick={(next) => void call(`/services/${sv.id}`, "PATCH", { icon: next }).then((ok) => ok && setPicking(null))}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -650,14 +676,23 @@ function ZoneSettings({ zone, staff, call }: { zone: Zone; staff: StaffMember[];
               setName("");
               setIcon("");
               setHint("");
+              setPicking(null);
             });
           }}
           className="mt-2 flex flex-wrap items-end gap-2"
         >
-          <label className="text-sm">
+          <div className="text-sm">
             {t("Icône")}
-            <input value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={4} placeholder="🧊" className={`${input} mt-1 w-16 text-center`} />
-          </label>
+            <button
+              type="button"
+              onClick={() => setPicking(picking === "new" ? null : "new")}
+              aria-expanded={picking === "new"}
+              aria-label={t("Choisir une icône")}
+              className="mt-1 flex items-center gap-2 rounded-lg border border-stone-300 bg-surface px-3 py-1.5 hover:border-emerald-600"
+            >
+              <ServiceIcon icon={icon} size="h-7 w-7 rounded-md text-lg" /> {t("Choisir")}
+            </button>
+          </div>
           <label className="text-sm">
             {t("Service")}
             <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Glaçons")} className={`${input} mt-1 w-40`} />
@@ -667,6 +702,16 @@ function ZoneSettings({ zone, staff, call }: { zone: Zone; staff: StaffMember[];
             <input maxLength={60} value={hint} onChange={(e) => setHint(e.target.value)} placeholder={t("Un seau de glaçons")} className={`${input} mt-1 w-56`} />
           </label>
           <button className={button}>{t("Ajouter un service")}</button>
+          {picking === "new" && (
+            <ServiceIconPicker
+              value={icon}
+              upload={upload}
+              onPick={(next) => {
+                setIcon(next);
+                setPicking(null);
+              }}
+            />
+          )}
         </form>
       </div>
     </div>

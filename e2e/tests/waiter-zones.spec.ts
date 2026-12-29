@@ -100,6 +100,31 @@ test("serveurs, services et ouverture par zone", async ({ actor, newRestaurant, 
     await expect(panel.getByRole("button", { name: "Ajouter un service" })).toBeVisible();
     await row.scrollIntoViewIfNeeded();
     await panel.screenshot({ path: `${dir}/6-gerant-reglages-zone.png`, fullPage: true });
+    // Icône d'un service : choisie dans la liste, à l'ajout puis changée après coup (29 décembre 2026).
+    await panel.getByRole("button", { name: "Choisir une icône" }).click();
+    await shot(panel, "9-gerant-choix-icone");
+    await panel.getByRole("group", { name: "Choisir une icône" }).getByRole("button", { name: "🍹" }).click();
+    await panel.getByLabel("Service", { exact: true }).fill("Cocktail");
+    await panel.getByRole("button", { name: "Ajouter un service" }).click();
+    const change = panel.getByRole("button", { name: "Changer l'icône de Cocktail" });
+    await expect(change).toHaveText("🍹");
+    await change.click();
+    await panel.getByRole("group", { name: "Choisir une icône" }).getByRole("button", { name: "🍾" }).click();
+    await expect(change).toHaveText("🍾");
+    await change.click();
+    await panel.getByLabel("Autre icône : collez un emoji").fill("👨‍🍳");
+    await expect(change).toHaveText("👨‍🍳");
+    // Le gérant charge sa propre image : elle remplace l'emoji, chez lui et chez le client.
+    await change.click();
+    await panel.getByLabel("Charger mon image").setInputFiles("../frontend/public/categories/boisson.webp");
+    await expect(change.locator("img")).toHaveAttribute("src", /\/api\/media\/menu-images\//);
+    await change.click();
+    await shot(panel, "10-gerant-mon-image");
+    await guest.reload();
+    const cocktail = guest.getByRole("button", { name: "Cocktail" });
+    await cocktail.scrollIntoViewIfNeeded();
+    await expect.poll(() => cocktail.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    await shot(guest, "11-client-mon-image");
     await panel.goto("/restaurant/equipe");
     await expect(panel.getByText("Zone Piscine")).toBeVisible();
     await shot(panel, "7-gerant-equipe");

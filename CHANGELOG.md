@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Restaurant hors ligne : architecture du serveur local (étape 0, rien ne change en production)
+
+- Dossier `serveur-local/` : architecture du serveur local du restaurant (PC ou caisse), qui garde toutes ses données et marche sans Internet, puis se synchronise avec le cloud.
+- `backend/src/box/` : l'API Zedeka démarre sur Node.js avec une base SQLite sur le disque (mêmes migrations que D1), photos sur le disque.
+- `backend/src/sync/` : périmètre des tables gardées en local, horloge HLC et règles de fusion après une coupure (une commande ne recule jamais ; une annulation tardive est signalée), avec tests.
+
 ### Prévenir des nouvelles versions des applis Android (écrans validés par Rachade le 28 décembre 2026)
 
 - Les applis ouvrent le site en ligne : le message marche tout de suite, aussi chez ceux qui ont une ancienne version (1.0.0 et plus), sans nouvel APK.

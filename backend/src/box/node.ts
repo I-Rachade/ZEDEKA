@@ -133,7 +133,7 @@ setInterval(() => {
 const backupTick = () => {
   if (!backupDue(dataDir, config.backupHour)) return;
   backupNow(db, dataDir, { backupDir: config.backupDir, keep: config.keepBackups })
-    .then((r) => console.log(`Sauvegarde : ${r.file}${r.external ? ` et ${r.external}` : ""}`))
+    .then((r) => console.log("Sauvegarde : %s%s", r.file, r.external ? ` et ${r.external}` : ""))
     .catch((e) => console.error("sauvegarde", e));
 };
 setInterval(backupTick, 10 * 60_000).unref();
@@ -142,7 +142,7 @@ setInterval(backupTick, 10 * 60_000).unref();
 // Windows ou Linux) : un seul programme à démarrer. Arrêt inattendu : relancé 2 s plus tard.
 function startSite(dir: string) {
   const script = join(dir, "server.js");
-  if (!existsSync(script)) return console.error(`Site introuvable : ${script}`);
+  if (!existsSync(script)) return console.error("Site introuvable : %s", script);
   const child = spawn(process.execPath, [script], {
     cwd: dir,
     stdio: "inherit",
@@ -150,7 +150,7 @@ function startSite(dir: string) {
   });
   child.on("exit", (code) => {
     if (stopping) return;
-    console.error(`Site arrêté (code ${code}), relance dans 2 s`);
+    console.error("Site arrêté (code %s), relance dans 2 s", code);
     setTimeout(() => startSite(dir), 2000);
   });
   site = child;
@@ -160,9 +160,9 @@ let stopping = false;
 if (process.env.ZEDEKA_SITE_DIR) startSite(resolve(process.env.ZEDEKA_SITE_DIR));
 
 server.listen(port, () => {
-  console.log(`Serveur local Zedeka « ${config.name} » (base ${dbPath}, schéma ${schemaVersion})`);
-  for (const a of lanAddresses()) console.log(`  Sur le réseau du restaurant : http://${a}:${port}`);
-  console.log(`  Sur cet appareil : http://localhost:${port}`);
+  console.log("Serveur local Zedeka « %s » (base %s, schéma %s)", config.name, dbPath, schemaVersion);
+  for (const a of lanAddresses()) console.log("  Sur le réseau du restaurant : http://%s:%d", a, port);
+  console.log("  Sur cet appareil : http://localhost:%d", port);
 });
 
 const stop = () => {

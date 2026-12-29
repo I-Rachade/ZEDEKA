@@ -22,7 +22,7 @@ export async function backupNow(db: Database, dataDir: string, opts: { backupDir
       copyFileSync(file, external);
       prune(opts.backupDir, opts.keep);
     } catch (e) {
-      console.error(`Sauvegarde externe impossible (${opts.backupDir}) :`, (e as Error).message);
+      console.error("Sauvegarde externe impossible (%s) : %s", opts.backupDir, (e as Error).message);
       external = null;
     }
   }

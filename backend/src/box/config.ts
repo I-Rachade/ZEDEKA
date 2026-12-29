@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -33,20 +33,30 @@ export type PrinterConfig = z.infer<typeof printerSchema>;
 
 export function loadConfig(dataDir: string): BoxConfig {
   const path = join(dataDir, "box.json");
-  if (!existsSync(path)) {
-    const initial = configSchema.parse({});
-    writeFileSync(path, `${JSON.stringify(initial, null, 2)}\n`);
-    return initial;
-  }
-  return configSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+  const text = readIfExists(path);
+  if (text != null) return configSchema.parse(JSON.parse(text));
+  const initial = configSchema.parse({});
+  // « wx » : jamais d'écrasement d'un box.json créé entre-temps.
+  writeFileSync(path, `${JSON.stringify(initial, null, 2)}\n`, { flag: "wx" });
+  return initial;
 }
 
 // Secret propre au serveur local (signature des sessions et des tickets temps réel), créé au premier démarrage.
 // Jamais le secret du cloud : un serveur volé ne permet pas de se connecter au cloud.
 export function loadSecret(dataDir: string): string {
   const path = join(dataDir, "secret");
-  if (existsSync(path)) return readFileSync(path, "utf8").trim();
+  const existing = readIfExists(path);
+  if (existing != null) return existing.trim();
   const secret = randomBytes(32).toString("base64url");
-  writeFileSync(path, secret, { mode: 0o600 });
+  writeFileSync(path, secret, { mode: 0o600, flag: "wx" });
   return secret;
+}
+
+function readIfExists(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
 }

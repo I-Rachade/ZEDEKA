@@ -50,7 +50,7 @@ export async function printPendingTickets(prisma: PrismaClient, db: Database, pr
       db.prepare("INSERT OR IGNORE INTO box_printed (order_id, printed_at) VALUES (?, ?)").run(order.id, new Date(now).toISOString());
       printed++;
     } catch (e) {
-      console.error(`Ticket cuisine ${order.code} non imprimé :`, (e as Error).message);
+      console.error("Ticket cuisine %s non imprimé : %s", order.code, (e as Error).message);
     }
   }
   return printed;

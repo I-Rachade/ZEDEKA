@@ -3,6 +3,9 @@
 -- synchronisé avec les serveurs locaux (src/menuStock.ts, src/sync/scope.ts). Marchands : prix d'achat des articles et
 -- des entrées de marchandise.
 -- Migration additive : colonnes et table nouvelles, aucune donnée touchée.
+-- Module « Stock des articles vendus », allumé par l'équipe dans le backoffice.
+ALTER TABLE "Restaurant" ADD COLUMN "stockEnabled" BOOLEAN NOT NULL DEFAULT false;
+
 ALTER TABLE "MenuItem" ADD COLUMN "costPrice" INTEGER;
 ALTER TABLE "MenuItem" ADD COLUMN "stockAlertAt" INTEGER;
 ALTER TABLE "StockItem" ADD COLUMN "costPrice" INTEGER;

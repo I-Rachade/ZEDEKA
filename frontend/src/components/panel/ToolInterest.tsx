@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import { useT } from "@/lib/i18n/client";
 
 // Outils annoncés « Bientôt » (mêmes codes que backend/src/toolInterest.ts).
-export type ToolCode = "LIVE" | "WAREHOUSE" | "WALLET" | "FEEDBACK" | "RESERVATIONS" | "REELS" | "SHOPS" | "CHALLENGES" | "MISSIONS";
+export type ToolCode = "LIVE" | "WAREHOUSE" | "WALLET" | "FEEDBACK" | "RESERVATIONS" | "REELS" | "SHOPS" | "CHALLENGES" | "MISSIONS" | "STOCK";
 type Fetcher = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
 
 // Outils déjà demandés par ce commerce, et la demande d'un nouvel outil. L'équipe Zedeka voit la liste dans l'admin.

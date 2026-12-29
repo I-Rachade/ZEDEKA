@@ -1066,6 +1066,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   // --- Stock complet des plats et articles (src/menuStock.ts) : entrées, pertes, inventaire, alertes, historique ---
 
+  // Module « Stock des articles vendus » : toutes les routes /stock, allumé par l'équipe (src/modules.ts).
+  router.use("/stock", requireModule(prisma, me, "stockEnabled"));
   const stockSelect = { id: true, name: true, category: true, price: true, stock: true, costPrice: true, stockAlertAt: true, available: true } as const;
   const notWaiter = (res: Response) => {
     if (actorOf(res).role === "WAITER") throw new HttpError(403, "Réservé au gérant, à la manageuse et à la caisse");

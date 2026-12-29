@@ -387,6 +387,7 @@ export type AdminRestaurant = {
   feedbackEnabled?: boolean;
   whatsappEnabled?: boolean;
   liveEnabled?: boolean;
+  stockEnabled?: boolean;
   liveFeeMode?: "COMMISSION" | "FIXED";
   liveCommissionRate?: number;
   liveMonthlyFee?: number | null;

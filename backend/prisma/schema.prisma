@@ -33,6 +33,7 @@ model Restaurant {
   // Vente en live (src/liveSale.ts) : paniers notés pendant un live TikTok, repris par le robot WhatsApp avec leur code.
   // Tarif : COMMISSION (pourcentage des ventes du live, 10 % par défaut) ou FIXED (forfait mensuel liveMonthlyFee).
   liveEnabled         Boolean                @default(false)
+  stockEnabled        Boolean                @default(false) // module « Stock des articles vendus » (page Stock)
   liveFeeMode         String                 @default("COMMISSION")
   liveCommissionRate  Int                    @default(10)
   liveMonthlyFee      Int?

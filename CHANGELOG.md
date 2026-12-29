@@ -7,7 +7,8 @@
 - Restaurants et boutiques, nouvelle page **Stock** : entrée de marchandise avec le prix d'achat, perte (casse, périmé), inventaire (quantité comptée, écart gardé), seuil d'alerte, historique de chaque article, valeur du stock au prix d'achat. Même page sur le téléphone, la tablette, la caisse et l'ordinateur.
 - Chaque variation du stock a son mouvement (ventes et annulations comprises) ; le serveur local et le cloud s'échangent ces mouvements, si bien qu'une vente faite sur place et une autre faite en ligne pendant une coupure comptent toutes les deux.
 - Marchands, page **Mon stock** : boutons **Entrée** (avec prix d'achat), **Perte** et **Inventaire** ; valeur du stock au prix d'achat quand il est connu.
-- Migration 0142 (additive) : prix d'achat et seuil d'alerte des articles, table des mouvements `MenuStockMove`, prix d'achat des entrées des marchands.
+- **Module à activer** : « Stock des articles vendus » est une case de la fiche du commerce dans le backoffice, éteinte par défaut. Éteinte, la page Stock n'apparaît pas et le commerce la voit dans « Bientôt ».
+- Migration 0142 (additive) : case du module `stockEnabled`, prix d'achat et seuil d'alerte des articles, table des mouvements `MenuStockMove`, prix d'achat des entrées des marchands.
 
 ### Restaurant hors ligne, phase 2 : synchronisation du serveur local avec le cloud
 

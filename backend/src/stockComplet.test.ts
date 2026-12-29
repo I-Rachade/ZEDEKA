@@ -17,6 +17,9 @@ describe("stock complet des restaurants et boutiques", () => {
     const app = createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminSecret: secret });
     const auth = { authorization: `Bearer ${issueToken(secret, Date.now(), "restaurant", "r1")}` };
 
+    // Module éteint par défaut : l'équipe l'allume dans le backoffice.
+    expect((await request(app).get("/api/restaurant/stock").set(auth)).status).toBe(403);
+    await prisma.restaurant.update({ where: { id: "r1" }, data: { stockEnabled: true } });
     // Stock pas suivi : on commence par le compter.
     expect((await request(app).post("/api/restaurant/stock/m1/moves").set(auth).send({ kind: "RECEIPT", quantity: 5 })).status).toBe(409);
     expect((await request(app).patch("/api/restaurant/stock/m1").set(auth).send({ stock: 10, stockAlertAt: 4 })).body).toMatchObject({ stock: 10, low: false });

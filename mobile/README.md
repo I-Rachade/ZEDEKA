@@ -8,7 +8,7 @@ sur les stores. Seul ce qui touche au téléphone (icône, permissions, plugins 
 | --- | --- | --- | --- |
 | Client | `client/` | `https://zedeka.poinderecharge.com/app` | `com.zedeka.client` |
 | Livreur | `livreur/` | `https://zedeka.poinderecharge.com/livreur` | `com.zedeka.livreur` |
-| Restaurant | `restaurant/` | `https://zedeka.poinderecharge.com/restaurant` | `com.zedeka.restaurant` |
+| Restaurant | `restaurant/` | serveur local du restaurant s'il est réglé et répond (`www/index.html`, voir `serveur-local/README.md`), sinon `https://zedeka.poinderecharge.com/restaurant` | `com.zedeka.restaurant` |
 | Admin | `admin/` | `https://zedeka.poinderecharge.com/admin` | `com.zedeka.admin` |
 | Marchand | `marchand/` | `https://zedeka.poinderecharge.com/marchand` | `com.zedeka.marchand` |
 | Borne | `borne/` | `https://zedeka.poinderecharge.com/borne` (lien de la borne gardé sur la tablette) | `com.zedeka.borne` |

@@ -47,24 +47,50 @@ maintenir : chaque correction profite aux deux.
 
 | Fichier | Rôle | État |
 | --- | --- | --- |
-| `backend/src/box/node.ts` | Démarre l'API sur Node.js avec SQLite sur le disque | Fait (étape 0) |
-| `backend/src/box/migrate.ts` | Applique au démarrage les migrations SQL manquantes (les mêmes que D1) | Fait |
-| `backend/src/box/diskStore.ts` | Photos et logos sur le disque à la place de R2 | Fait |
-| `backend/src/sync/scope.ts` | Tables gardées en local et qui a le dernier mot sur chacune | Fait |
-| `backend/src/sync/hlc.ts` | Horloge logique hybride (ordre fiable même si l'heure de la caisse est fausse) | Fait, testé |
-| `backend/src/sync/merge.ts` | Règles de fusion après une coupure | Fait, testé |
-| `backend/src/sync/protocol.ts` | Format des échanges serveur local ↔ cloud | Fait (types) |
-| Journal d'envoi local, journal du cloud, routes `/api/box/*` | Synchronisation réelle | Phase 2 |
-| Temps réel local, impression, site servi en local, installateur | Serveur local utilisable en salle | Phase 1 |
+| `backend/src/box/node.ts` | Serveur local : API, temps réel, site, impression, sauvegardes, sur un seul port (8080) | Fait (phase 1) |
+| `backend/src/box/localHub.ts` | Temps réel des écrans en local (WebSocket), à la place du Durable Object du cloud | Fait, testé |
+| `backend/src/box/escpos.ts`, `printer.ts`, `kitchenPrint.ts` | Ticket cuisine automatique sur les imprimantes réseau (ESC/POS, port 9100) | Fait, testé |
+| `backend/src/box/backup.ts` | Sauvegarde de nuit (disque + clé USB), 14 dernières copies | Fait, testé |
+| `backend/src/box/config.ts` | Réglages `box.json` (nom, imprimantes, sauvegarde) et secret propre au serveur | Fait, testé |
+| `backend/src/box/migrate.ts`, `diskStore.ts` | Migrations au démarrage, photos sur le disque | Fait |
+| `backend/src/sync/` | Périmètre, horloge HLC, règles de fusion, format des échanges | Fait (types et règles) |
+| `frontend/next.config.ts` (`ZEDEKA_BOX=1`) | Site Zedeka autonome (Next.js « standalone ») servi par le serveur local | Fait |
+| `mobile/restaurant/www/index.html` | Page de démarrage de l'appli : serveur local s'il répond, sinon Internet | Fait (nouvel APK requis) |
+| `serveur-local/construire.mjs`, `paquet/` | Paquet à copier sur le PC, installateur Windows, lancement au démarrage | Fait |
+| `.github/workflows/serveur-local.yml` | Construit et essaie le paquet Windows, zip téléchargeable | Fait |
+| Journal d'envoi, routes `/api/box/*`, appairage | Synchronisation réelle avec le cloud | Phase 2 |
 
-Essai en local :
+### Essai sur un ordinateur de développement
 
 ```bash
-cd backend
-npm install
-ZEDEKA_BOX_DATA=./box-data PORT=8787 npx tsx src/box/node.ts
-curl http://localhost:8787/api/health      # {"ok":true}
+cd backend && npm ci
+ZEDEKA_BOX_DATA=./box-data PORT=8080 npx tsx src/box/node.ts      # API + temps réel
+SEED_SQLITE=./box-data/zedeka.db npx tsx prisma/seed.ts           # restaurants de démonstration
+cd ../frontend && npm ci && ZEDEKA_BOX=1 npx next build
+cd .next/standalone && cp -r ../static .next/static && cp -r ../../public public
+PORT=3000 HOSTNAME=127.0.0.1 API_ORIGIN=http://127.0.0.1:8080 node server.js
+# http://localhost:8080/restaurant
 ```
+
+### Paquet pour le restaurant
+
+`node serveur-local/construire.mjs` (sur Windows pour un PC Windows) produit `serveur-local/dist/zedeka-serveur` :
+`app/box.mjs` (serveur en un fichier), `app/migrations`, `app/node_modules` (Prisma et SQLite), `site/` (site
+autonome), `demarrer.cmd` / `demarrer.sh`, `installer-windows.ps1`, `LISEZMOI.txt`. Le workflow « Serveur local
+(paquet Windows) » le construit, y ajoute Node.js portable, le démarre pour vérifier qu'il répond et le publie en zip
+(onglet Actions, artefact `zedeka-serveur-windows`).
+
+Installation sur le PC : copier le dossier, clic droit sur `installer-windows.ps1` > Exécuter avec PowerShell
+(administrateur). Le serveur démarre avec le PC (tâche planifiée « Zedeka Serveur », relancée en cas d'arrêt), le
+port 8080 est ouvert sur le réseau privé, les données vont dans `C:\ZedekaServeur\donnees`.
+
+### Brancher les appareils
+
+- Appli Zedeka Restaurant : **Mon compte > Serveur local**, saisir ou scanner l'adresse (ex. `192.168.1.10:8080`).
+  Au démarrage, l'appli essaie le serveur local 2,5 s, sinon elle passe par Internet. Demande un nouvel APK
+  (la page de démarrage est dans l'appli).
+- Navigateur d'un autre appareil (écran cuisine, PC de caisse) : `http://<adresse>/restaurant`.
+- Android : Wi-Fi réglé sur « Rester connecté » même sans Internet (agent MDM).
 
 ## Synchronisation
 

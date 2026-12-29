@@ -3,14 +3,20 @@
   "appName": "Zedeka Restaurant",
   "webDir": "www",
   "server": {
-    "url": "https://zedeka.poinderecharge.com/restaurant",
+    "androidScheme": "https",
+    "cleartext": true,
     "errorPath": "hors-ligne.html",
     "allowNavigation": [
-      "zedeka.poinderecharge.com"
+      "zedeka.poinderecharge.com",
+      "192.168.*.*",
+      "10.*.*.*",
+      "172.*.*.*",
+      "*.local"
     ]
   },
   "android": {
-    "backgroundColor": "#F4F7F4"
+    "backgroundColor": "#F4F7F4",
+    "allowMixedContent": true
   },
   "ios": {
     "backgroundColor": "#F4F7F4",

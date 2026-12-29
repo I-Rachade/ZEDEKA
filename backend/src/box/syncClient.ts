@@ -249,10 +249,12 @@ export function createSyncClient(opts: Opts) {
       }
       lastError = null;
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
       // Pas de réseau : normal pour un serveur local, on réessaie au prochain tour sans bruit.
-      if (e instanceof TypeError || (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))) online = false;
-      lastError = message;
+      const offline = e instanceof TypeError || (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"));
+      if (offline) online = false;
+      else if (!(e instanceof SyncError)) console.error("synchro", e);
+      // Message montré sur l'écran du serveur local : jamais le détail technique de l'erreur.
+      lastError = e instanceof SyncError ? e.userMessage : offline ? "Pas de connexion à Internet" : "Erreur de synchronisation, nouvel essai bientôt";
     }
   }
 

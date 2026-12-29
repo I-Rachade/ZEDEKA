@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { LivePublisher } from "../live.js";
+import { limitFor, type Limiter } from "../rateLimit.js";
 import { effectOf } from "../sync/effects.js";
 import { mergeOrderRow } from "../sync/merge.js";
 import { chunks, normalizeRow, selectByIds, upsertStatement, type Row } from "../sync/rows.js";
@@ -100,9 +101,14 @@ const pushBody = z.object({
 });
 type PushChange = z.infer<typeof changeSchema>;
 
-export function localServerRouter(prisma: PrismaClient, opts: { publish?: LivePublisher; now?: () => Date } = {}) {
+export function localServerRouter(prisma: PrismaClient, opts: { publish?: LivePublisher; now?: () => Date; limiter?: Limiter } = {}) {
   const router = Router();
   const now = opts.now ?? (() => new Date());
+  // Plafond par adresse : un serveur local fait environ 25 requêtes par minute, plus les pages d'un rechargement complet.
+  const syncLimit = limitFor(["GET", "POST"], opts.limiter);
+  router.use("/sync", function syncRateLimit(req, res, next) {
+    syncLimit(req, res, next);
+  });
 
   router.post("/sync/pair", async (req, res) => {
     const parsed = pairBody.safeParse(req.body);

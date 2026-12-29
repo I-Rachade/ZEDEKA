@@ -103,6 +103,7 @@ model Restaurant {
   stockMoves          MenuStockMove[]
   ingredients         Ingredient[]
   ingredientMoves     IngredientMove[]
+  recipeLines         RecipeLine[]
   staff               RestaurantStaff[]
   createdAt           DateTime               @default(now())
   vendorApplication   VendorApplication?
@@ -310,6 +311,7 @@ model MenuItem {
   editProposals  MenuEditProposal[]
   zoneRules      TableZoneItem[]
   stockMoves     MenuStockMove[]
+  recipeLines    RecipeLine[]
 
   @@index([restaurantId])
 }
@@ -357,8 +359,27 @@ model Ingredient {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   moves        IngredientMove[]
+  recipeLines  RecipeLine[]
 
   @@index([restaurantId, name])
+}
+
+// Recette d'un plat (étape 2 du stock de cuisine, facultative) : quantité de chaque ingrédient pour une portion, dans
+// l'unité de l'ingrédient (0,15 kg de spaghetti, 0,02 L d'huile, 1 œuf). Chaque plat vendu retire ces quantités.
+model RecipeLine {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  menuItem     MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItemId   String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  ingredientId String
+  quantity     Float
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([restaurantId])
+  @@index([menuItemId])
 }
 
 model IngredientMove {
@@ -367,7 +388,7 @@ model IngredientMove {
   restaurantId String
   ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
   ingredientId String
-  kind         String // PURCHASE, KITCHEN, LOSS, INVENTORY, ADJUST
+  kind         String // PURCHASE, KITCHEN, LOSS, INVENTORY, ADJUST, START ; SALE et SALE_CANCEL : plats vendus (recettes)
   quantity     Float // variation du stock (négative pour une sortie)
   stockAfter   Float?
   unitCost     Int? // achat : prix d'une unité

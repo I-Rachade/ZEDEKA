@@ -1,4 +1,4 @@
-import { createIngredient, recordIngredientMove } from "../kitchenStock.js";
+import { createIngredient, recordIngredientMove, setRecipe } from "../kitchenStock.js";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -24,7 +24,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("journal des changements", () => {
   it("les migrations 0141 et suivantes contiennent exactement les déclencheurs générés par src/sync/triggers.ts", () => {
-    const sql = ["0141_serveur_local_synchro.sql", "0142_stock_complet.sql", "0143_stock_cuisine.sql", "0144_serveur_local_marchands.sql"].map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8")).join("\n");
+    const sql = ["0141_serveur_local_synchro.sql", "0142_stock_complet.sql", "0143_stock_cuisine.sql", "0144_serveur_local_marchands.sql", "0145_recettes_cuisine.sql"].map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8")).join("\n");
     for (const t of journalTriggers("SyncLog")) expect(sql).toContain(t);
     expect(sql.match(/CREATE TRIGGER/g)?.length).toBe(journalTriggers("SyncLog").length);
   });
@@ -270,6 +270,16 @@ describe("serveur local ↔ cloud", () => {
     await client.syncOnce();
     for (const db of [cloud, box]) expect((await db.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).quantity).toBe(16.2);
     expect((await cloud.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).costPrice).toBe(1500);
+    expect(outbox()).toBe(0);
+    // Recette notée en ligne (2 cl d'huile par riz) : 5 riz vendus sur place, sans Internet, retirent 0,1 L des deux côtés.
+    await setRecipe(cloud, "r1", "m1", [{ ingredientId: oil.id, quantity: 0.02 }]);
+    await client.syncOnce();
+    expect(await box.recipeLine.count()).toBe(1);
+    down = true;
+    await takeStock(box, [{ menuItemId: "m1", quantity: 5 }], [{ id: "m1", name: "Riz", stock: null }]);
+    down = false;
+    await client.syncOnce();
+    for (const db of [cloud, box]) expect((await db.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).quantity).toBe(16.1);
     expect(outbox()).toBe(0);
   });
 

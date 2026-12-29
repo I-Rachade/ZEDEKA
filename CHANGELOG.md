@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Recettes du stock de cuisine (étape 2, facultative)
+
+- Nouvel onglet **Recettes** dans Stock cuisine (gérant et manageuse) : pour chaque plat, la quantité de chaque ingrédient pour une portion, saisie en grammes, centilitres ou pièces.
+- **Chaque plat vendu retire ses ingrédients tout seul** (en ligne, à la caisse, à la borne, et hors ligne sur le serveur local). Une commande annulée les rend. Une vente n'est jamais bloquée par le stock de cuisine.
+- **Coût de revient et marge** de chaque plat, au dernier prix d'achat des ingrédients.
+- **Bilan** : colonne « Vendu (recettes) » (consommation théorique). L'écart d'inventaire compare alors ce qui devrait rester avec ce qui reste vraiment.
+- Migration 0145 (additive : une table et ses déclencheurs).
+
 ### Marchands sur le serveur local
 
 - Un marchand peut avoir son serveur local (PC ou caisse Android), comme un restaurant : **caisse et stock de la boutique marchent sans Internet**, et tout part au cloud au retour du réseau.

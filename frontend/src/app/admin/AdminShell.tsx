@@ -1,5 +1,7 @@
 "use client";
 
+import AppUpdate from "@/components/AppUpdate";
+import type { UpdateLevel, VersionReport } from "@/lib/appVersion";
 import { IncomingCallBanner } from "@/components/VoiceCall";
 import type { IncomingCall } from "@/lib/voiceCall";
 import { usePathname, useRouter } from "next/navigation";
@@ -9,6 +11,8 @@ import { adminFetch, BACK_OFFICE_HOME, backOfficeMayOpen, getToken, onSessionExp
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 import NotificationCenter from "./NotificationCenter";
 import SessionExpired from "./SessionExpired";
+
+const reportVersion = (body: VersionReport) => adminFetch<{ level: UpdateLevel }>("/app-version", { method: "POST", body });
 
 const readAdminIncoming = () => adminFetch<IncomingCall | null>("/calls/incoming");
 
@@ -88,7 +92,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   // Le dispatcheur ou la managerin qui ouvre un écran du directeur revient au tableau de bord ;
   // le dispatcheur n'a pas non plus les demandes ni la liste des partenaires.
-  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|partenaires-api|zones|finances|portefeuilles|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile)(\/|$)/.test(pathname);
+  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|partenaires-api|zones|finances|portefeuilles|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile|versions)(\/|$)/.test(pathname);
   const managerOnly = /^\/admin\/(demandes|partenaires)(\/|$)/.test(pathname);
   useEffect(() => {
     if (login) return;
@@ -129,7 +133,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   if (expired) return <SessionExpired />;
   // Appli mobile (/admin/mobile) : plein écran, sans le menu ; le temps réel et les contrôles d'accès restent.
   // Appel d'un livreur, d'un commerce ou d'un marchand (« Appeler Zedeka ») : bandeau partout, rôles qui décrochent.
-  const callBanner = role !== "HR" && role !== "ACCOUNTANT" ? <IncomingCallBanner read={readAdminIncoming} /> : null;
+  const callBanner = (
+    <>
+      {role !== "HR" && role !== "ACCOUNTANT" && <IncomingCallBanner read={readAdminIncoming} />}
+      <AppUpdate report={reportVersion} />
+    </>
+  );
   if (pathname.startsWith("/admin/mobile"))
     return (
       <>
@@ -223,6 +232,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         { href: "/admin/zones", label: "Zones", icon: "map", show: director },
         { href: "/admin/sante", label: "Santé", icon: "shield", show: director },
         { href: "/admin/performance", label: "Performance de l'appli", icon: "clock", show: director },
+        { href: "/admin/versions", label: "Versions des applis", icon: "phone", show: director },
         { href: "/admin/ecrans", label: "Écran du bureau", icon: "chart", show: director },
         { href: "/admin/mobile", label: "Appli mobile", icon: "phone", show: director },
         { href: "/admin/mdm", label: "Parc mobile", icon: "phone", show: director },

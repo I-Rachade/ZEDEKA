@@ -91,6 +91,13 @@ téléphone verrouillé, ce que les notifications du navigateur font mal, surtou
 Sans ces fichiers, les applications s'installent et fonctionnent, mais les alertes natives restent coupées
 (les notifications du navigateur continuent de marcher sur le site).
 
+## Nouvelle version : prévenir les applis installées
+
+Après chaque release (étiquette `vX.Y.Z`, action « Release »), mettre la version, son numéro Android (1.2.3 donne 10203),
+la date et ce qui change dans `LATEST_APK` (`frontend/src/lib/appRelease.ts`). Les applis plus anciennes montrent alors
+le message de mise à jour (`frontend/src/components/AppUpdate.tsx`), qui télécharge l'APK de la release GitHub. Le
+réglage du message et la liste des personnes pas à jour sont dans l'admin, page « Versions des applis ».
+
 ## Construire
 
 APK Android de test : chaque changement de `mobile/` lance l'action GitHub « Apps Android » ;

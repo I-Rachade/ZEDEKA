@@ -7,6 +7,7 @@ import { issueLiveTicket } from "../live.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
+import { versionHandler } from "../appVersion.js";
 import { requireCustomer, revokedLongToken } from "../auth.js";
 import { normalizePhone } from "../customer.js";
 import {
@@ -354,6 +355,17 @@ export function merchantAppRouter(prisma: PrismaClient, config: Config) {
       merchant: m && merchantView(m),
     });
   });
+
+  // Version de l'appli Android à l'ouverture (écrans de mise à jour validés le 28/12) : la boutique, sinon le compte.
+  router.post(
+    "/app-version",
+    versionHandler(prisma, "MERCHANT", async (res) => {
+      const m = merchantOf(res);
+      if (m) return { id: m.id, name: m.shopName, phone: m.phone };
+      const c = await prisma.customer.findUnique({ where: { id: res.locals.customerId as string }, select: { id: true, name: true, phone: true } });
+      return c ? { id: c.id, name: c.name ?? "Marchand", phone: c.phone } : null;
+    }),
+  );
 
   // « Me prévenir » : outils pas encore ouverts que la boutique attend (page Plus, vente en live).
   router.get("/interests", async (_req, res) => {

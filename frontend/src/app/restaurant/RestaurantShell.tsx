@@ -1,5 +1,7 @@
 "use client";
 
+import AppUpdate from "@/components/AppUpdate";
+import type { UpdateLevel, VersionReport } from "@/lib/appVersion";
 import { IncomingCallBanner } from "@/components/VoiceCall";
 import type { IncomingCall } from "@/lib/voiceCall";
 import { usePathname, useRouter } from "next/navigation";
@@ -20,6 +22,8 @@ import { useT } from "@/lib/i18n/client";
 import { isPosMode } from "./caisse/mode";
 import { onPulseRefresh, pendingIds, publishPulse, type Pulse, type PulseCounts } from "./pulse";
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
+
+const reportVersion = (body: VersionReport) => restaurantFetch<{ level: UpdateLevel }>("/app-version", { method: "POST", body });
 
 // Appel de l'équipe Zedeka qui sonne (src/directCall.ts) : tous les comptes du commerce le voient.
 const readRestaurantIncoming = () => restaurantFetch<IncomingCall | null>("/calls/incoming");
@@ -184,6 +188,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
         )}
         {ready && <TableCallsAlarm />}
         {ready && <IncomingCallBanner read={readRestaurantIncoming} />}
+        {ready && <AppUpdate report={reportVersion} />}
         <RestaurantRoleContext.Provider value={role}>{ready && !cashierBlocked ? children : null}</RestaurantRoleContext.Provider>
       </>
     );
@@ -267,6 +272,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       {ready && <PushBanner api={restaurantClient} what="nouvelle commande" />}
       {ready && <TableCallsAlarm />}
       {ready && <IncomingCallBanner read={readRestaurantIncoming} />}
+        {ready && <AppUpdate report={reportVersion} />}
       {ready && !cashierBlocked ? children : null}
     </Shell>
     </RestaurantRoleContext.Provider>

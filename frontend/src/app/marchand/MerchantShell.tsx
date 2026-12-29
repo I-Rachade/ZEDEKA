@@ -1,5 +1,7 @@
 "use client";
 
+import AppUpdate from "@/components/AppUpdate";
+import type { UpdateLevel, VersionReport } from "@/lib/appVersion";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
@@ -11,6 +13,8 @@ import { useHydrated } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import { LOGIN_HREF, merchantFetch, NeedsLogin, type Me } from "@/lib/merchant";
 import { ticketFrom, useRealtime } from "@/lib/realtime";
+
+const reportVersion = (body: VersionReport) => merchantFetch<{ level: UpdateLevel }>("/app-version", { method: "POST", body });
 
 type Ctx = { me: Me | null; reload: () => Promise<void> };
 const MerchantContext = createContext<Ctx>({ me: null, reload: async () => {} });
@@ -77,6 +81,7 @@ export default function MerchantShell({ children }: { children: React.ReactNode 
     <MerchantContext.Provider value={{ me, reload }}>
       <div className="app-bg mx-auto min-h-screen max-w-md overflow-x-clip pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
         {ready && <IncomingCallBanner read={readMerchantIncoming} />}
+        {ready && <AppUpdate report={reportVersion} />}
         <main id="contenu">{children}</main>
         {ready && (
           <nav className="glass hairline-t fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)]">

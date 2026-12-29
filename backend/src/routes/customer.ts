@@ -23,6 +23,7 @@ import { acceptReferral, referralCodeOf, referralSummary } from "../offers.js";
 import { customerLoyaltyRoutes } from "./customerLoyalty.js";
 import { freeDeliveryCredits, plusState } from "../loyalty.js";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
+import { versionHandler } from "../appVersion.js";
 
 // calls : appel dans l'appli avec le conducteur Zed et bandeau d'appel entrant (src/voiceCall.ts).
 type Config = OtpConfig & { email?: EmailSender; notifier?: Notifier; routing?: RoutingConfig; calls?: CallConfig };
@@ -293,6 +294,15 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
   });
 
   // « Me prévenir » des services pas encore ouverts (Boutiques, Solde Zedeka) : l'équipe voit la liste dans l'admin.
+  // Version de l'appli Android à l'ouverture (écrans de mise à jour validés le 28/12).
+  router.post(
+    "/app-version",
+    versionHandler(prisma, "CLIENT", async (res) => {
+      const c = await prisma.customer.findUnique({ where: { id: res.locals.customerId as string }, select: { id: true, name: true, phone: true } });
+      return c ? { id: c.id, name: c.name ?? "Client", phone: c.phone } : null;
+    }),
+  );
+
   router.get("/interests", async (_req, res) => {
     res.json({ tools: await interestsOf(prisma, "CUSTOMER", res.locals.customerId) });
   });

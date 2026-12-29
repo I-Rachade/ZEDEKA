@@ -1,5 +1,7 @@
 "use client";
 
+import AppUpdate from "@/components/AppUpdate";
+import type { UpdateLevel, VersionReport } from "@/lib/appVersion";
 import Link from "next/link";
 import { IncomingCallBanner } from "@/components/VoiceCall";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,6 +15,8 @@ import { useT } from "@/lib/i18n/client";
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 import OfferAlarm from "./OfferAlarm";
 import ZedOfferAlarm from "./zed/ZedOfferAlarm";
+
+const reportVersion = (body: VersionReport) => driverFetch<{ level: UpdateLevel }>("/app-version", { method: "POST", body });
 
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/livreur", label: "Courses", icon: "rider" },
@@ -202,6 +206,7 @@ export default function DriverShell({ children }: { children: React.ReactNode })
         <main id="contenu">{children}</main>
         {/* Appel du client, de l'équipe ou d'un collègue dans l'appli, où que soit le livreur dans l'appli. */}
         <IncomingCallBanner read={readDriverIncoming} />
+        <AppUpdate report={reportVersion} />
         {current?.zed?.offer && !current.offers[0] && <ZedOfferAlarm key={current.zed.offer.id} offer={current.zed.offer} serverTime={current.serverTime} onDone={reload} />}
         {current?.offers[0] && <OfferAlarm key={current.offers[0].id} offer={current.offers[0]} serverTime={current.serverTime} onDone={reload} />}
         <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-surface pb-[env(safe-area-inset-bottom)]">

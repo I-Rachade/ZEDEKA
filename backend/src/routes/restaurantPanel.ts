@@ -12,6 +12,7 @@ import { formatFcfa } from "../pricing.js";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
+import { versionHandler } from "../appVersion.js";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { bearer, issueToken, renewToken, requireRestaurant, sessionEndsAt, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
@@ -298,6 +299,15 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
           : await prisma.order.findUnique({ where: { id }, select: { restaurantId: true } });
     if (!row || row.restaurantId !== me(res)) throw new HttpError(404, "Introuvable");
   };
+
+  // Version de l'appli Android à l'ouverture (écrans de mise à jour validés le 28/12) : au nom du restaurant.
+  router.post(
+    "/app-version",
+    versionHandler(prisma, "RESTAURANT", async (res) => {
+      const r = await prisma.restaurant.findUnique({ where: { id: me(res) }, select: { id: true, name: true, phone: true } });
+      return r ? { id: r.id, name: r.name, phone: r.phone } : null;
+    }),
+  );
 
   // « Ça m'intéresse » : outils pas encore ouverts que le restaurant attend (page Bientôt).
   router.get("/interests", async (_req, res) => {

@@ -13,13 +13,15 @@ import { adminLocalServersRouter, localServerRouter, pruneSyncLog } from "../rou
 import { realDb } from "../testing/realDb.js";
 import { mergeOrderRow } from "./merge.js";
 import { journalTriggers } from "./triggers.js";
+import { recordManualMove, updateMenuItem } from "../menuStock.js";
+import { takeStock } from "../stock.js";
 
 const MIGRATIONS = new URL("../../migrations/", import.meta.url);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("journal des changements", () => {
-  it("la migration 0141 contient exactement les déclencheurs générés par src/sync/triggers.ts", () => {
-    const sql = readFileSync(new URL("0141_serveur_local_synchro.sql", MIGRATIONS), "utf8");
+  it("les migrations 0141 et suivantes contiennent exactement les déclencheurs générés par src/sync/triggers.ts", () => {
+    const sql = ["0141_serveur_local_synchro.sql", "0142_stock_complet.sql"].map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8")).join("\n");
     for (const t of journalTriggers("SyncLog")) expect(sql).toContain(t);
     expect(sql.match(/CREATE TRIGGER/g)?.length).toBe(journalTriggers("SyncLog").length);
   });
@@ -218,6 +220,28 @@ describe("serveur local ↔ cloud", () => {
     await pairBox();
     expect(client.status()).toMatchObject({ paired: true, revoked: false, snapshotDone: true });
     expect((await box.menuItem.findUniqueOrThrow({ where: { id: "m1" } })).price).toBe(2000);
+  });
+
+  it("stock vendu des deux côtés pendant une coupure : les deux ventes comptent", async () => {
+    await updateMenuItem(cloud, "m1", { stock: 20 }, "Gérant");
+    await pairBox();
+    expect((await box.menuItem.findUniqueOrThrow({ where: { id: "m1" } })).stock).toBe(20);
+    down = true;
+    // Sur place : 3 vendus et une entrée de 10 ; en ligne : 2 vendus et 1 perte.
+    await takeStock(box, [{ menuItemId: "m1", quantity: 3 }], [{ id: "m1", name: "Riz", stock: 20 }]);
+    await recordManualMove(box, "r1", "m1", { kind: "RECEIPT", quantity: 10, unitCost: 900 }, "Gérant");
+    await takeStock(cloud, [{ menuItemId: "m1", quantity: 2 }], [{ id: "m1", name: "Riz", stock: 20 }]);
+    await recordManualMove(cloud, "r1", "m1", { kind: "LOSS", quantity: 1 }, "Équipe");
+    down = false;
+    await client.syncOnce();
+    await client.syncOnce();
+    for (const db of [cloud, box]) expect((await db.menuItem.findUniqueOrThrow({ where: { id: "m1" } })).stock).toBe(20 - 3 + 10 - 2 - 1);
+    expect(await cloud.menuStockMove.count()).toBe(await box.menuStockMove.count());
+    // Inventaire sur place : l'écart est envoyé, pas le chiffre.
+    await recordManualMove(box, "r1", "m1", { kind: "INVENTORY", counted: 22 }, "Gérant");
+    await client.syncOnce();
+    expect((await cloud.menuItem.findUniqueOrThrow({ where: { id: "m1" } })).stock).toBe(22);
+    expect(outbox()).toBe(0);
   });
 
   it("journal élagué pendant une longue coupure : le serveur local recharge tout", async () => {

@@ -197,6 +197,14 @@ const en: Record<string, string> = {
   "Par": "By",
   "Directeur": "Director",
   "Garder": "Keep",
+  // Stock complet des marchands (29 décembre 2026).
+  "Entrée : prix d'achat facultatif. Inventaire : tapez la quantité comptée en boutique, l'écart est gardé.": "Goods in: purchase price optional. Stocktake: type the quantity counted in the shop, the difference is kept.",
+  "Entrée de marchandise": "Goods received",
+  "Perte": "Loss",
+  "Inventaire": "Stocktake",
+  "achat {p}": "cost {p}",
+  "Prix d'achat": "Purchase price",
+  "Prix d'achat unitaire": "Unit purchase price",
 };
 
 export default en;

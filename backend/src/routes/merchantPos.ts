@@ -18,12 +18,20 @@ const itemInput = z.object({
   sku: z.string().trim().max(40).nullish(),
   price: z.number().int().min(0).max(10_000_000).nullish(),
   alertAt: z.number().int().min(0).max(100_000).nullish(),
+  costPrice: z.number().int().min(0).max(100_000_000).nullish(),
 });
 const createInput = itemInput.extend({ shopQuantity: z.number().int().min(0).max(100_000).default(0) });
-const adjustInput = z.object({
-  delta: z.number().int().min(-100_000).max(100_000).refine((n) => n !== 0, "Indiquez une quantité"),
-  note: z.string().trim().max(200).optional(),
-});
+// Mouvement du stock de la boutique : RECEIPT (entrée de marchandise, avec le prix d'achat), LOSS (perte, casse),
+// INVENTORY (quantité comptée : le stock la prend, l'écart est gardé) ou ADJUST (correction signée, ancien appel).
+const adjustInput = z
+  .object({
+    kind: z.enum(["ADJUST", "RECEIPT", "LOSS", "INVENTORY"]).default("ADJUST"),
+    delta: z.number().int().min(-100_000).max(100_000).optional(),
+    counted: z.number().int().min(0).max(100_000).optional(),
+    unitCost: z.number().int().min(0).max(100_000_000).nullish(),
+    note: z.string().trim().max(200).optional(),
+  })
+  .refine((d) => (d.kind === "INVENTORY" ? d.counted !== undefined : !!d.delta), "Indiquez une quantité");
 const saleInput = z.object({
   lines: z
     .array(z.object({ stockItemId: z.string().min(1), quantity: z.number().int().min(1).max(10_000) }))
@@ -102,15 +110,33 @@ export function mountPosRoutes(router: Router, prisma: PrismaClient, merchantOf:
     if (!m) return;
     const data = parse(adjustInput, req.body, res);
     if (!data) return;
-    const { count } = await prisma.stockItem.updateMany({
-      where: { id: req.params.id, merchantId: m.id, archivedAt: null, ...(data.delta < 0 ? { shopQuantity: { gte: -data.delta } } : {}) },
-      data: { shopQuantity: { increment: data.delta } },
-    });
-    if (!count) {
-      res.status(409).json({ error: data.delta < 0 ? "Stock en boutique insuffisant" : "Article introuvable" });
+    const current = await prisma.stockItem.findFirst({ where: { id: req.params.id, merchantId: m.id, archivedAt: null }, select: { shopQuantity: true } });
+    if (!current) {
+      res.status(404).json({ error: "Article introuvable" });
       return;
     }
-    await prisma.stockMovement.create({ data: { stockItemId: req.params.id, merchantId: m.id, kind: "ADJUST", place: "SHOP", quantity: data.delta, note: data.note || null, by: cashier(res) } });
+    const size = Math.abs(data.delta ?? 0);
+    const delta = data.kind === "RECEIPT" ? size : data.kind === "LOSS" ? -size : data.kind === "INVENTORY" ? (data.counted ?? 0) - current.shopQuantity : (data.delta ?? 0);
+    const { count } = await prisma.stockItem.updateMany({
+      where: { id: req.params.id, merchantId: m.id, archivedAt: null, ...(delta < 0 && data.kind !== "INVENTORY" ? { shopQuantity: { gte: -delta } } : {}) },
+      data: { shopQuantity: { increment: delta }, ...(data.kind === "RECEIPT" && data.unitCost != null ? { costPrice: data.unitCost } : {}) },
+    });
+    if (!count) {
+      res.status(409).json({ error: "Stock en boutique insuffisant" });
+      return;
+    }
+    await prisma.stockMovement.create({
+      data: {
+        stockItemId: req.params.id,
+        merchantId: m.id,
+        kind: data.kind,
+        place: "SHOP",
+        quantity: delta,
+        unitCost: data.kind === "RECEIPT" ? (data.unitCost ?? null) : null,
+        note: data.note || (data.kind === "INVENTORY" ? `Compté : ${data.counted}` : null),
+        by: cashier(res),
+      },
+    });
     const item = await prisma.stockItem.findUniqueOrThrow({ where: { id: req.params.id }, select: stockItemSelect });
     res.json({ ...item, low: isLowStock(item) });
   });
@@ -135,7 +161,7 @@ export function mountPosRoutes(router: Router, prisma: PrismaClient, merchantOf:
         where: { stockItemId: req.params.id, merchantId: m.id },
         orderBy: { createdAt: "desc" },
         take: 100,
-        select: { id: true, kind: true, place: true, quantity: true, note: true, by: true, orderId: true, saleId: true, createdAt: true },
+        select: { id: true, kind: true, place: true, quantity: true, unitCost: true, note: true, by: true, orderId: true, saleId: true, createdAt: true },
       }),
     );
   });

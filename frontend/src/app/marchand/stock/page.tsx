@@ -40,7 +40,8 @@ export default function StockPage() {
     return (items ?? []).filter((i) => !s || i.name.toLowerCase().includes(s) || (i.sku ?? "").toLowerCase().includes(s));
   }, [items, q]);
   const low = (items ?? []).filter((i) => i.low).length;
-  const value = (items ?? []).reduce((s, i) => s + (i.price ?? 0) * (i.shopQuantity + i.quantity), 0);
+  // Valeur au prix d'achat quand il est connu, sinon au prix de vente.
+  const value = (items ?? []).reduce((s, i) => s + (i.costPrice ?? i.price ?? 0) * (i.shopQuantity + i.quantity), 0);
 
   return (
     <div>
@@ -167,6 +168,7 @@ function ItemPanel({ item, onChange }: { item: StockItem; onChange: () => Promis
   const { locale } = useI18n();
   const [moves, setMoves] = useState<StockMovement[] | null>(null);
   const [qty, setQty] = useState(1);
+  const [cost, setCost] = useState(item.costPrice?.toString() ?? "");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,11 +179,16 @@ function ItemPanel({ item, onChange }: { item: StockItem; onChange: () => Promis
     loadMoves();
   }, [loadMoves]);
 
-  async function adjust(sign: 1 | -1) {
+  // Entrée de marchandise (avec le prix d'achat), perte ou inventaire (quantité comptée).
+  async function adjust(kind: "RECEIPT" | "LOSS" | "INVENTORY") {
     setBusy(true);
     setError(null);
     try {
-      await merchantFetch(`/stock/items/${item.id}/adjust`, { method: "POST", body: { delta: sign * qty, note: note || undefined } });
+      const body =
+        kind === "INVENTORY"
+          ? { kind, counted: qty, note: note || undefined }
+          : { kind, delta: qty, note: note || undefined, ...(kind === "RECEIPT" && cost.trim() !== "" ? { unitCost: Math.max(0, Math.round(Number(cost))) } : {}) };
+      await merchantFetch(`/stock/items/${item.id}/adjust`, { method: "POST", body });
       setNote("");
       await Promise.all([onChange(), loadMoves()]);
     } catch (e) {
@@ -205,17 +212,22 @@ function ItemPanel({ item, onChange }: { item: StockItem; onChange: () => Promis
   return (
     <div className="space-y-3 border-t border-stone-100 p-3">
       <div className="flex items-center gap-2">
-        <input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))} aria-label={t("Quantité")} className={`${input} w-24`} />
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={t("Motif (arrivage, casse…)")} aria-label={t("Motif")} className={input} />
+        <input type="number" min={0} value={qty} onChange={(e) => setQty(Math.max(0, Number(e.target.value) || 0))} aria-label={t("Quantité")} className={`${input} w-24`} />
+        <input type="number" min={0} value={cost} onChange={(e) => setCost(e.target.value)} placeholder={t("Prix d'achat")} aria-label={t("Prix d'achat unitaire")} className={`${input} w-32`} />
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" disabled={busy} onClick={() => adjust(1)} className={secondary}>
+      <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={t("Motif (arrivage, casse…)")} aria-label={t("Motif")} className={input} />
+      <div className="grid grid-cols-3 gap-2">
+        <button type="button" disabled={busy || qty < 1} onClick={() => adjust("RECEIPT")} className={secondary}>
           <Icon name="plus" className="h-5 w-5" /> {t("Entrée")}
         </button>
-        <button type="button" disabled={busy} onClick={() => adjust(-1)} className={secondary}>
-          {t("Sortie")}
+        <button type="button" disabled={busy || qty < 1} onClick={() => adjust("LOSS")} className={secondary}>
+          {t("Perte")}
+        </button>
+        <button type="button" disabled={busy} onClick={() => adjust("INVENTORY")} className={secondary}>
+          {t("Inventaire")}
         </button>
       </div>
+      <p className="text-xs text-stone-500">{t("Entrée : prix d'achat facultatif. Inventaire : tapez la quantité comptée en boutique, l'écart est gardé.")}</p>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex gap-4 text-sm font-semibold text-emerald-700">
         <button type="button" onClick={() => setEditing((v) => !v)}>
@@ -250,6 +262,7 @@ function ItemPanel({ item, onChange }: { item: StockItem; onChange: () => Promis
                   </span>
                   <span className="block truncate text-stone-500">
                     {shortDate(m.createdAt, locale)}
+                    {m.unitCost != null ? ` · ${t("achat {p}", { p: fcfa(m.unitCost) })}` : ""}
                     {m.note ? ` · ${m.note}` : ""}
                   </span>
                 </span>

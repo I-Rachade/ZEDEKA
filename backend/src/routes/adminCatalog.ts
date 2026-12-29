@@ -1,10 +1,11 @@
 import { releaseMotorbike } from "../fleet.js";
+import { noteStockEdit, updateMenuItem } from "../menuStock.js";
 import { Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { hashPin, newPinInput, PIN_CLEAR, RESTAURANT_SECRETS, withoutPin } from "../pin.js";
 import { pushByRestaurant, REACH_SELECT, reachOf } from "../restaurantReach.js";
-import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, isDeputy, isDirector, lockedFieldsChanged } from "../team.js";
+import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, isDeputy, isDirector, lockedFieldsChanged, staffName } from "../team.js";
 import { z } from "zod";
 import { parseSignupRules, signupRulesInput } from "../driverSignup.js";
 import type { FileStore } from "../storage.js";
@@ -575,11 +576,15 @@ export function adminCatalogRouter(prisma: PrismaClient, config: { frontendOrigi
 
   router.post(
     "/restaurants/:id/items",
-    write(menuItemInput, (data, id) => prisma.menuItem.create({ data: { ...data, restaurantId: id } })),
+    write(menuItemInput, async (data, id, res) => {
+      const item = await prisma.menuItem.create({ data: { ...data, restaurantId: id } });
+      await noteStockEdit(prisma, item, null, item.stock, staffName(res) ?? "Équipe Zedeka");
+      return item;
+    }),
   );
   router.patch(
     "/items/:id",
-    write(menuItemInput, (data, id) => prisma.menuItem.update({ where: { id }, data }), { partial: true }),
+    write(menuItemInput, (data, id, res) => updateMenuItem(prisma, id, data, staffName(res) ?? "Équipe Zedeka"), { partial: true }),
   );
   // Ordre de la carte : plats et rubriques remontés ou descendus (ce qui se commande le plus en haut).
   router.put("/restaurants/:id/menu-order", write(menuOrderInput, ({ ids }, id) => saveMenuOrder(prisma, id, ids)));

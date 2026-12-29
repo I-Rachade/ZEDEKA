@@ -3,9 +3,10 @@ import type { PrismaClient } from "@prisma/client";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { LivePublisher } from "../live.js";
+import { effectOf } from "../sync/effects.js";
 import { mergeOrderRow } from "../sync/merge.js";
 import { chunks, normalizeRow, selectByIds, upsertStatement, type Row } from "../sync/rows.js";
-import { applyRank, CLOUD_ONLY_RESTAURANT_FIELDS, modelOf, modelsFor, ownerWhere, type OwnerKind, type SyncedModel } from "../sync/scope.js";
+import { applyRank, CLOUD_ONLY_FIELDS, DELTA_FIELDS, modelOf, modelsFor, ownerWhere, type OwnerKind, type SyncedModel } from "../sync/scope.js";
 
 // Synchronisation des serveurs locaux (restaurant, boutique ou marchand) avec le cloud (serveur-local/README.md, « Synchronisation »).
 // Routes du cloud appelées par le serveur local (jeton du serveur dans Authorization) :
@@ -297,12 +298,9 @@ async function applyPushed(prisma: PrismaClient, box: Box, change: PushChange, s
   if (row.id !== change.rowId) return "Ligne incomplète";
   if ((await ownerOf(prisma, m, row)) !== box.ownerId) return "Ligne d'un autre commerce";
   const columns = await columnsOf(prisma, m.model);
-  let keep: readonly string[] = [];
+  const keep: readonly string[] = [...(CLOUD_ONLY_FIELDS[m.model] ?? []), ...(DELTA_FIELDS[m.model] ?? [])];
   let toWrite = row;
-  if (m.model === "Restaurant") {
-    if (!existing) return "Restaurant inconnu du cloud";
-    keep = CLOUD_ONLY_RESTAURANT_FIELDS;
-  }
+  if (m.model === "Restaurant" && !existing) return "Restaurant inconnu du cloud";
   if (existing && lww && (await cloudAt()) > at) return "Modifié plus récemment sur le cloud";
   if (existing && m.model === "Order") {
     const merged = mergeOrderRow(existing, row, at >= (await cloudAt()));
@@ -311,6 +309,8 @@ async function applyPushed(prisma: PrismaClient, box: Box, change: PushChange, s
   }
   const { sql, params } = upsertStatement(m.model, toWrite, columns, keep);
   await prisma.$executeRawUnsafe(sql, ...params);
+  const effect = existing ? null : effectOf(m.model, toWrite);
+  if (effect) await prisma.$executeRawUnsafe(effect.sql, ...effect.params);
   return null;
 }
 

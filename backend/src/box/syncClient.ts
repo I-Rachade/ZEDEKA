@@ -1,7 +1,8 @@
 import Database from "better-sqlite3";
 import { mergeOrderRow } from "../sync/merge.js";
 import { normalizeRow, upsertStatement, type Row } from "../sync/rows.js";
-import { applyRank, modelOf, modelsFor, type OwnerKind } from "../sync/scope.js";
+import { effectOf } from "../sync/effects.js";
+import { applyRank, DELTA_FIELDS, modelOf, modelsFor, type OwnerKind } from "../sync/scope.js";
 import { journalTriggers } from "../sync/triggers.js";
 
 // Synchronisation du serveur local avec le cloud (serveur-local/README.md, « Synchronisation »).
@@ -100,12 +101,16 @@ export function createSyncClient(opts: Opts) {
   }
 
   // Écrit une ligne reçue du cloud (ou une suppression), avec les colonnes que la table locale connaît.
-  function write(model: string, rowId: string, row: Row | null) {
+  // Premier téléchargement (snapshot) : la ligne du cloud telle quelle. Sinon, les quantités suivies par mouvements
+  // (DELTA_FIELDS) ne sont pas écrasées, et un mouvement nouveau joue son effet (effectOf).
+  function write(model: string, rowId: string, row: Row | null, snapshot = false) {
     if (!row) {
       db.prepare(`DELETE FROM "${model}" WHERE "id" = ?`).run(rowId);
       return;
     }
-    const { sql, params } = upsertStatement(model, row, columnsOf(model));
+    const effect = snapshot ? null : effectOf(model, row);
+    const isNew = effect ? !readRow(model, rowId) : false;
+    const { sql, params } = upsertStatement(model, row, columnsOf(model), snapshot ? [] : (DELTA_FIELDS[model] ?? []));
     try {
       db.prepare(sql).run(...params);
     } catch (e) {
@@ -117,6 +122,7 @@ export function createSyncClient(opts: Opts) {
       db.prepare(`DELETE FROM "${model}" WHERE ${cols.map((c) => `"${c}" = ?`).join(" AND ")} AND "id" <> ?`).run(...cols.map((c) => row[c] as never), rowId);
       db.prepare(sql).run(...params);
     }
+    if (effect && isNew) db.prepare(effect.sql).run(...(effect.params as never[]));
   }
 
   // Applique des lignes du cloud sans les renvoyer : les entrées que nos écritures ajoutent au journal sont retirées.
@@ -139,6 +145,8 @@ export function createSyncClient(opts: Opts) {
     set("revoked", null);
     set("snapshotDone", null);
     set("cursor", "0");
+    // Tout viendra du cloud : ce qui a été noté avant l'appairage n'est pas à envoyer.
+    db.exec(`DELETE FROM box_outbox`);
     lastError = null;
     void syncOnce();
     return status();
@@ -152,14 +160,12 @@ export function createSyncClient(opts: Opts) {
         const page = await call(`/api/sync/snapshot?model=${encodeURIComponent(model)}&after=${encodeURIComponent(after)}`);
         const rows = (page.rows as Row[]) ?? [];
         applyQuietly(() => {
-          for (const r of rows) write(model, String(r.id), r);
+          for (const r of rows) write(model, String(r.id), r, true);
         });
         if (!page.next) break;
         after = String(page.next);
       }
     }
-    // Tout vient du cloud : rien de ce qui précède n'est à renvoyer.
-    db.exec(`DELETE FROM box_outbox`);
     set("cursor", String(start.cursor ?? 0));
     set("snapshotDone", "1");
     const o = owner();
@@ -221,10 +227,14 @@ export function createSyncClient(opts: Opts) {
   async function run() {
     if (!get("token")) return;
     try {
+      // Envoi d'abord : au rechargement complet (après une longue coupure), le cloud a déjà les ventes faites ici.
+      if (get("snapshotDone")) for (let i = 0; i < 20 && (await push()); i++);
       if (!get("snapshotDone")) await snapshot();
-      for (let i = 0; i < 20 && (await push()); i++);
       for (let i = 0; i < 20 && (await pull()); i++);
-      if (!get("snapshotDone")) await snapshot();
+      if (!get("snapshotDone")) {
+        for (let i = 0; i < 20 && (await push()); i++);
+        await snapshot();
+      }
       lastError = null;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

@@ -41,6 +41,8 @@ export const SYNCED_MODELS: readonly SyncedModel[] = [
   { model: "TableCall", policy: "LOCAL", kind: "restaurant", owner: { column: "restaurantId" } },
   { model: "TableReservation", policy: "LOCAL", kind: "restaurant", owner: { column: "restaurantId" } },
   { model: "RestaurantFeedback", policy: "LOCAL", kind: "restaurant", owner: { column: "restaurantId" } },
+  // Mouvements de stock : jamais modifiés, seulement ajoutés ; chacun déplace le stock du plat des deux côtés.
+  { model: "MenuStockMove", policy: "LOCAL", kind: "restaurant", owner: { column: "restaurantId" } },
 ] as const;
 
 // Expression SQL du propriétaire d'une ligne, sur NEW ou OLD (déclencheurs) ; null pour une table commune.
@@ -76,6 +78,13 @@ export const CLOUD_ONLY_RESTAURANT_FIELDS = [
   "liveCommissionRate",
   "liveMonthlyFee",
 ] as const;
+
+// Quantités qui ne voyagent jamais avec la ligne : chaque côté les fait bouger par les mouvements reçus (effectOf),
+// pour qu'une vente faite ici et une autre faite en ligne pendant une coupure comptent toutes les deux.
+export const DELTA_FIELDS: Readonly<Record<string, readonly string[]>> = { MenuItem: ["stock"] };
+
+// Champs qu'un serveur local ne peut pas changer dans le cloud, même sur une ligne SHARED.
+export const CLOUD_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = { Restaurant: CLOUD_ONLY_RESTAURANT_FIELDS };
 
 export function modelOf(model: string): SyncedModel | null {
   return SYNCED_MODELS.find((m) => m.model === model) ?? null;

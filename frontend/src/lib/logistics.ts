@@ -9,6 +9,7 @@ export type StockItem = {
   quantity: number; // à l'entrepôt Zedeka
   shopQuantity: number; // en boutique
   price: number | null;
+  costPrice?: number | null; // prix d'achat, noté à une entrée de marchandise
   alertAt: number | null;
   location: string | null;
   updatedAt: string;
@@ -17,10 +18,11 @@ export type StockItem = {
 
 export type StockMovement = {
   id: string;
-  kind: "DEPOSIT" | "SHIPMENT" | "CANCEL" | "RETURN" | "ADJUST" | "SALE" | "SALE_CANCEL";
+  kind: "DEPOSIT" | "SHIPMENT" | "CANCEL" | "RETURN" | "ADJUST" | "SALE" | "SALE_CANCEL" | "RECEIPT" | "LOSS" | "INVENTORY";
   place: "WAREHOUSE" | "SHOP";
   quantity: number;
   note: string | null;
+  unitCost?: number | null; // entrée de marchandise : prix d'achat unitaire
   by: string | null;
   createdAt: string;
 };
@@ -33,6 +35,9 @@ export const MOVEMENT_LABEL: Record<StockMovement["kind"], string> = {
   ADJUST: "Correction",
   SALE: "Vente à la caisse",
   SALE_CANCEL: "Vente annulée",
+  RECEIPT: "Entrée de marchandise",
+  LOSS: "Perte",
+  INVENTORY: "Inventaire",
 };
 
 export type SaleLine = { stockItemId: string; name: string; quantity: number; price: number };

@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { OutOfStock, takeStock } from "./stock.js";
 
 function fakeDb(stock: Record<string, number>) {
-  return {
+  const db = {
     stock,
     menuItem: {
       updateMany: async ({ where, data }: { where: { id: string; stock: { gte: number } }; data: { stock: { decrement: number } } }) => {
@@ -14,8 +14,17 @@ function fakeDb(stock: Record<string, number>) {
       update: async ({ where, data }: { where: { id: string }; data: { stock: { increment: number } } }) => {
         stock[where.id] += data.stock.increment;
       },
+      findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id, restaurantId: "r1", stock: stock[id] })),
+    },
+    moves: [] as { kind: string; quantity: number }[],
+    menuStockMove: {
+      createMany: async ({ data }: { data: { kind: string; quantity: number }[] }) => {
+        db.moves.push(...data);
+        return { count: data.length };
+      },
     },
   };
+  return db;
 }
 
 describe("takeStock", () => {
@@ -37,6 +46,7 @@ describe("takeStock", () => {
       ]),
     ).rejects.toBeInstanceOf(OutOfStock);
     expect(db.stock).toEqual({ a: 5, b: 1 });
+    expect(db.moves).toEqual([]);
   });
 
   it("rend le stock si la commande n'est pas créée", async () => {
@@ -45,5 +55,10 @@ describe("takeStock", () => {
     expect(db.stock.a).toBe(0);
     await restore();
     expect(db.stock.a).toBe(3);
+    // Vente puis vente rendue : les deux mouvements partent vers le serveur local ou le cloud.
+    expect(db.moves.map((m) => [m.kind, m.quantity])).toEqual([
+      ["SALE", -3],
+      ["SALE_CANCEL", 3],
+    ]);
   });
 });

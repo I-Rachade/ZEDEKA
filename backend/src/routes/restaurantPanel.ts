@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isLowMenuStock, MANUAL_KINDS, noteStockEdit, recordManualMove, updateMenuItem } from "../menuStock.js";
 import { mountDirectCallRoutes } from "../directCall.js";
 import type { CallConfig } from "../voiceCall.js";
 import { Router, type Response } from "express";
@@ -994,6 +995,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       // l'équipe le regarde et le rende disponible.
       const review = !!restaurant?.reviewNewItems;
       const item = await prisma.menuItem.create({ data: { ...data, ...(review ? { available: false } : {}), sortOrder: data.sortOrder || count, restaurantId: me(res) } });
+      await noteStockEdit(prisma, item, null, item.stock, actorOf(res).name);
       if (review) {
         void config.notifier.staff("RESTAURANTS", {
           title: `Article à vérifier : ${item.name}`,
@@ -1013,7 +1015,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       menuItemInput,
       async (data, id, res) => {
         await own("menuItem", id, res);
-        return prisma.menuItem.update({ where: { id }, data });
+        return updateMenuItem(prisma, id, data, actorOf(res).name);
       },
       { partial: true },
     ),
@@ -1061,6 +1063,65 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   );
 
   // --- Tables (commande sur place par QR code) ---
+
+  // --- Stock complet des plats et articles (src/menuStock.ts) : entrées, pertes, inventaire, alertes, historique ---
+
+  const stockSelect = { id: true, name: true, category: true, price: true, stock: true, costPrice: true, stockAlertAt: true, available: true } as const;
+  const notWaiter = (res: Response) => {
+    if (actorOf(res).role === "WAITER") throw new HttpError(403, "Réservé au gérant, à la manageuse et à la caisse");
+  };
+  router.get("/stock", async (_req, res) => {
+    const items = await prisma.menuItem.findMany({ where: { restaurantId: me(res) }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }], select: stockSelect });
+    res.json(items.map((i) => ({ ...i, low: isLowMenuStock(i) })));
+  });
+  router.get("/stock/moves", async (req, res) => {
+    const itemId = typeof req.query.itemId === "string" ? req.query.itemId : undefined;
+    const moves = await prisma.menuStockMove.findMany({
+      where: { restaurantId: me(res), ...(itemId ? { menuItemId: itemId } : {}) },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: { id: true, kind: true, quantity: true, stockAfter: true, unitCost: true, note: true, by: true, orderId: true, createdAt: true, menuItem: { select: { id: true, name: true } } },
+    });
+    res.json(moves);
+  });
+  router.post(
+    "/stock/:id/moves",
+    write(
+      z.object({
+        kind: z.enum(MANUAL_KINDS),
+        quantity: z.number().int().min(-100_000).max(100_000).optional(),
+        counted: z.number().int().min(0).max(100_000).optional(),
+        unitCost: z.number().int().min(0).max(100_000_000).nullish(),
+        note: z.string().trim().max(200).nullish(),
+      }),
+      async (data, id, res) => {
+        notWaiter(res);
+        if (data.kind === "INVENTORY" && data.counted === undefined) throw new HttpError(400, "Indiquez la quantité comptée");
+        const move = await recordManualMove(prisma, me(res), id, data, actorOf(res).name);
+        const item = await prisma.menuItem.findUniqueOrThrow({ where: { id }, select: stockSelect });
+        return { move, item: { ...item, low: isLowMenuStock(item) } };
+      },
+    ),
+  );
+  // Réglages du stock d'un article : suivi ou non (quantité de départ), prix d'achat, seuil d'alerte.
+  router.patch(
+    "/stock/:id",
+    write(
+      z.object({
+        stock: z.number().int().min(0).max(100_000).nullable(),
+        costPrice: z.number().int().min(0).max(100_000_000).nullable(),
+        stockAlertAt: z.number().int().min(0).max(100_000).nullable(),
+      }),
+      async (data, id, res) => {
+        notWaiter(res);
+        if (actorOf(res).role === "CASHIER" && Object.keys(data).some((k) => k !== "stock")) throw new HttpError(403, "Réservé au gérant ou à la manageuse");
+        await own("menuItem", id, res);
+        const item = await updateMenuItem(prisma, id, data, actorOf(res).name);
+        return { ...item, low: isLowMenuStock(item) };
+      },
+      { partial: true },
+    ),
+  );
 
   router.use("/tables", tablesRouter(prisma, (_req, res) => me(res)));
 

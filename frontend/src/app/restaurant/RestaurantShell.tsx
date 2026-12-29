@@ -233,6 +233,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
           title: shop ? "Boutique" : "Restaurant",
           items: [
             { href: "/restaurant/carte", label: shop ? "Articles" : "Carte", icon: "menu" },
+            { href: "/restaurant/stock", label: "Stock", icon: "box" },
             ...(shop
               ? [{ href: "/restaurant/bannieres", label: "Bannières", icon: "grid" as const }]
               : [{ href: "/restaurant/tables", label: "Tables et QR codes", icon: "qr" as const }]),

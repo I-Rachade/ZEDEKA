@@ -5,7 +5,7 @@ encaissement, réservations, carte, équipe, rapports du jour) même quand Inter
 toujours chez lui, sur un serveur local. Dès qu'Internet revient, tout se synchronise avec le cloud, et les
 commandes en ligne (livraison, à emporter) arrivent comme aujourd'hui.
 
-Le serveur local est un ordinateur du restaurant (mini PC, PC de caisse) ou, plus tard, une caisse POS Android.
+Le serveur local est un ordinateur du restaurant (mini PC, PC de caisse) ou une caisse POS Android, selon ce que le restaurant a.
 
 ## Vue d'ensemble
 
@@ -117,14 +117,23 @@ curl http://localhost:8787/api/health      # {"ok":true}
 - Sauvegarde automatique chaque nuit (copie de la base SQLite) sur une clé USB et, quand Internet est là, dans R2.
 - Remplacement du serveur : appairer le nouveau, il télécharge tout depuis le cloud.
 
-## Matériel
+## Matériel : deux versions, selon ce que le restaurant a
 
-- **Recommandé pour le pilote** : mini PC (processeur basse consommation, 8 Go de mémoire, disque SSD) + onduleur +
-  routeur Wi-Fi (idéalement avec une clé 4G de secours). Node.js et SQLite y tournent sans adaptation.
-- **Possible** : Raspberry Pi 5 sous Linux (moins cher, Node.js natif).
-- **Plus tard** : caisse POS Android comme serveur. Node.js peut tourner dans une appli Android, mais SQLite et Prisma
-  doivent être compilés pour Android : à valider sur un appareil avant de le promettre (phase 4).
-- Les POS des serveuses (Sunmi V3 en tête du comparatif), l'écran cuisine et la borne ne sont que des clients du
-  serveur local.
+Le même serveur (même code, même base, même synchronisation) s'installe sur l'un ou l'autre. Les autres appareils
+ne voient pas la différence.
+
+| | Ordinateur (PC, mini PC) | Caisse POS Android |
+| --- | --- | --- |
+| Logiciel | Installateur « Zedeka Serveur » pour Windows 10/11 (Linux possible), service lancé au démarrage | Appli Android « Zedeka Serveur » (APK), Node.js embarqué ([nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile)), service au premier plan |
+| Base | SQLite (`better-sqlite3`) | SQLite compilé pour Android ([better-sqlite3-nodejs-mobile](https://github.com/digidem/better-sqlite3-nodejs-mobile)) |
+| Prisma | Comme le cloud | Mode [sans moteur Rust](https://www.prisma.io/docs/orm/v6/prisma-client/setup-and-configuration/no-rust-engine) (rien de natif à porter) |
+| Caisse | Appli restaurant sur un autre appareil ou dans le navigateur du PC | Le même appareil est serveur et caisse |
+| Courant | Onduleur | Batterie de la caisse |
+| Sauvegarde | Clé USB + R2 | Carte SD ou clé USB-C + R2 |
+| Mise à jour | Automatique | Nouvel APK (système « Nouvelle version » existant) |
+| État | Démarre déjà (`backend/src/box/node.ts`) | À valider sur le modèle réel (phase 4) |
+
+Dans les deux cas : un routeur Wi-Fi, idéalement avec une clé 4G de secours. Les POS des serveuses (Sunmi V3 en tête
+du comparatif), l'écran cuisine et la borne ne sont que des clients du serveur local.
 
 Le plan complet (phases, tests, risques, décisions) est dans le document du projet « Restaurant hors ligne ».

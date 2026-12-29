@@ -59,7 +59,8 @@ jobs:
             try {
               $info = Invoke-RestMethod http://localhost:8080/api/box/info
               $site = Invoke-WebRequest http://localhost:8080/restaurant/connexion -UseBasicParsing
-              if ($info.box -and $site.StatusCode -eq 200) { $ok = $true; break }
+              $shop = Invoke-WebRequest http://localhost:8080/marchand/connexion -UseBasicParsing
+              if ($info.box -and $site.StatusCode -eq 200 -and $shop.StatusCode -eq 200) { $ok = $true; break }
             } catch {}
           }
           Get-Content "$env:ZEDEKA_BOX_DATA\journal.txt" -ErrorAction SilentlyContinue

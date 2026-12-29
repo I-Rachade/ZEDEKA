@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Applis et installation du serveur local (pilote)
+
+- **Appli Zedeka Marchand** : comme l'appli Restaurant, elle passe par le serveur local de la boutique s'il répond, sinon par Internet. Réglage dans **Plus > Serveur local**. Nouvel APK.
+- Carte « Serveur local » commune au compte du restaurant et à la page Plus du marchand.
+- **Installation sur un PC Windows** : double-clic sur `INSTALLER.cmd`, qui demande lui-même l'accès administrateur. La page pour relier le serveur au commerce s'ouvre à la fin. Les accents s'affichent bien dans la fenêtre d'installation. `LISEZMOI.txt` couvre aussi les marchands.
+- Le paquet Windows est essayé aussi sur la page de connexion des marchands.
+
 ### Recettes du stock de cuisine (étape 2, facultative)
 
 - Nouvel onglet **Recettes** dans Stock cuisine (gérant et manageuse) : pour chaque plat, la quantité de chaque ingrédient pour une portion, saisie en grammes, centilitres ou pièces.

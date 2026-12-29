@@ -70,5 +70,5 @@ cpSync(join(frontend, ".next", "static"), join(out, "site", ".next", "static"), 
 cpSync(join(frontend, "public"), join(out, "site", "public"), { recursive: true });
 
 // 4. Scripts de lancement et d'installation.
-for (const f of ["demarrer.cmd", "demarrer.sh", "installer-windows.ps1", "LISEZMOI.txt"]) cpSync(join(root, "serveur-local", "paquet", f), join(out, f));
+for (const f of ["demarrer.cmd", "demarrer.sh", "INSTALLER.cmd", "installer-windows.ps1", "LISEZMOI.txt"]) cpSync(join(root, "serveur-local", "paquet", f), join(out, f));
 console.log(`\nPaquet prêt : ${out}`);

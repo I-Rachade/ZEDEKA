@@ -206,6 +206,7 @@ const en: Record<string, string> = {
   "achat {p}": "cost {p}",
   "Prix d'achat": "Purchase price",
   "Prix d'achat unitaire": "Unit purchase price",
+  "Si votre boutique a un serveur local, l'appli peut passer par lui : la caisse et le stock marchent alors sans Internet.": "If your shop has a local server, the app can go through it: the till and the stock then work without Internet.",
 };
 
 export default en;

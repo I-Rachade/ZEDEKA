@@ -5,6 +5,7 @@ import { card, TopBar } from "@/app/app/ui";
 import { Icon, type IconName } from "@/components/panel/icons";
 import { useT } from "@/lib/i18n/client";
 import { merchantFetch } from "@/lib/merchant";
+import { LocalServerCard } from "@/components/panel/LocalServerCard";
 import { InterestButton, useToolInterests, type ToolCode } from "@/components/panel/ToolInterest";
 import { useMerchant } from "../MerchantShell";
 
@@ -66,6 +67,7 @@ export default function MerchantMorePage() {
             </p>
           )}
         </section>
+        <LocalServerCard intro="Si votre boutique a un serveur local, l'appli peut passer par lui : la caisse et le stock marchent alors sans Internet." />
       </div>
     </div>
   );

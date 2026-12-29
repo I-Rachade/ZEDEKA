@@ -1,18 +1,24 @@
 SERVEUR LOCAL ZEDEKA
 ====================
 
-Le restaurant continue de travailler sans Internet : commandes, comptoir, tables, borne,
-cuisine, encaissement. Toutes les données restent sur cet ordinateur.
+Le commerce continue de travailler sans Internet : commandes, comptoir, tables, borne,
+cuisine, encaissement, caisse et stock du marchand. Toutes les données restent sur cet
+ordinateur, et partent sur Internet dès que le réseau revient.
 
 INSTALLER (PC Windows 10 ou 11)
 1. Copier ce dossier sur le PC (clé USB).
-2. Clic droit sur installer-windows.ps1 > Exécuter avec PowerShell (en administrateur).
+2. Double-clic sur INSTALLER.cmd, puis « Oui » quand Windows demande l'autorisation.
 3. Noter l'adresse affichée à la fin (ex. 192.168.1.10:8080).
-4. Dans le routeur : réserver cette adresse pour ce PC (adresse fixe).
+4. La page « Serveur local » s'ouvre : saisir le code à 8 caractères donné par l'équipe
+   Zedeka (valable 1 heure, Internet nécessaire pour cette étape seulement), puis Relier.
+   Attendre la fin du premier téléchargement.
+5. Dans le routeur : réserver cette adresse pour ce PC (adresse fixe).
 
 BRANCHER LES APPAREILS
 - Appli Zedeka Restaurant : Mon compte > Serveur local > saisir l'adresse.
-- Navigateur d'un autre appareil : http://ADRESSE/restaurant
+- Appli Zedeka Marchand : Plus > Serveur local > saisir l'adresse. Connexion avec le
+  numéro et le code PIN habituels.
+- Navigateur d'un autre appareil : http://ADRESSE/restaurant (ou /marchand)
 - Android : régler le Wi-Fi sur « Rester connecté » même sans Internet.
 
 IMPRIMANTE DE CUISINE ET SAUVEGARDE

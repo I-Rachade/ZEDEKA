@@ -38,6 +38,30 @@ jobs:
           name: zedeka-montre-wear-os-apk
           path: mobile/montre-android/app/build/outputs/apk/release/app-release.apk
 
+  # Copie de l'APK de test dans un brouillon de release (invisible au public) : un lien direct à envoyer sur la montre
+  # par WhatsApp, sans dézipper l'archive des « Artifacts ». Seulement après un envoi sur une branche du dépôt.
+  wear-os-draft:
+    name: Wear OS (brouillon de release)
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: wear-os
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: zedeka-montre-wear-os-apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          mv app-release.apk zedeka-service-montre.apk
+          gh release delete montre-test --repo "$REPO" --yes --cleanup-tag 2>/dev/null || true
+          gh release create montre-test zedeka-service-montre.apk --repo "$REPO" --draft --target "$SHA" \
+            --title "Zedeka Service montre (test)" --notes "APK de test signé avec la clé de test du dépôt."
+
   watch-os:
     name: Apple Watch (compilation)
     runs-on: macos-15

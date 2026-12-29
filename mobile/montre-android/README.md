@@ -18,7 +18,11 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
 ## Montres compatibles
 
 Montres **Wear OS** avec Wi-Fi (ou 4G) : Samsung Galaxy Watch 4 et plus récentes, Google Pixel Watch, montres Wear OS
-de Mobvoi (TicWatch), Fossil, etc. Les montres Android « basiques » sans Wear OS (Huawei, Xiaomi, Amazfit) ne peuvent
+de Mobvoi (TicWatch), Fossil, etc. Les montres 4G sous **Android classique** (Android 8 ou plus, Play Store et WhatsApp visibles, ex. « Ultra S9 ») marchent
+aussi : l'appli n'utilise aucune bibliothèque Wear OS et s'affiche sur un écran carré. Installation la plus simple :
+s'envoyer l'APK par WhatsApp sur la montre, l'ouvrir et accepter les « sources inconnues ».
+
+Les montres « basiques » sans Wear OS (Huawei, Xiaomi, Amazfit) ne peuvent
 pas installer d'appli : elles ne font que recopier les notifications du téléphone.
 
 ## Installer l'APK sur la montre (sans Play Store)

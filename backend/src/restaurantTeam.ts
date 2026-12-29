@@ -36,6 +36,9 @@ const CASHIER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   // Sonnerie de table : la caissière voit les appels et répond « J'arrive ».
   ["GET", /^\/table-calls$/],
   ["POST", /^\/table-calls\/[^/]+\/(ack|done)$/],
+  // Stock (modules) : la caissière voit le stock et note entrées, pertes, sorties vers la cuisine et inventaires.
+  ["GET", /^\/(stock|kitchen-stock)(\/moves)?$/],
+  ["POST", /^\/(stock|kitchen-stock)\/[^/]+\/moves$/],
 ];
 
 const WAITER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [

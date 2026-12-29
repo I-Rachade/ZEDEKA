@@ -13,6 +13,7 @@ export const TOOLS = {
   CHALLENGES: "Défis et bonus",
   MISSIONS: "Missions (gaz, lessive…)",
   STOCK: "Gestion du stock",
+  KITCHEN_STOCK: "Stock de cuisine",
 } as const;
 export type ToolCode = keyof typeof TOOLS;
 export const toolInput = z.object({ tool: z.enum(Object.keys(TOOLS) as [ToolCode, ...ToolCode[]]) });

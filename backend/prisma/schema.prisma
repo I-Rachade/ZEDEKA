@@ -34,6 +34,7 @@ model Restaurant {
   // Tarif : COMMISSION (pourcentage des ventes du live, 10 % par défaut) ou FIXED (forfait mensuel liveMonthlyFee).
   liveEnabled         Boolean                @default(false)
   stockEnabled        Boolean                @default(false) // module « Stock des articles vendus » (page Stock)
+  kitchenStockEnabled Boolean                @default(false) // module « Stock de cuisine » (huile, œufs, farine…)
   liveFeeMode         String                 @default("COMMISSION")
   liveCommissionRate  Int                    @default(10)
   liveMonthlyFee      Int?
@@ -100,6 +101,8 @@ model Restaurant {
   feedbacks           RestaurantFeedback[]
   boxDevices          BoxDevice[]
   stockMoves          MenuStockMove[]
+  ingredients         Ingredient[]
+  ingredientMoves     IngredientMove[]
   staff               RestaurantStaff[]
   createdAt           DateTime               @default(now())
   vendorApplication   VendorApplication?
@@ -334,6 +337,48 @@ model MenuStockMove {
 
   @@index([restaurantId, createdAt])
   @@index([menuItemId, createdAt])
+}
+
+// Stock de cuisine (module kitchenStockEnabled, src/kitchenStock.ts) : ingrédients comptés au poids, au volume ou à
+// la pièce (huile, œufs, farine, spaghetti…). Étape 1 du plan du 29 décembre 2026 : achats, sorties vers la cuisine,
+// pertes et inventaire, sans recettes. La quantité ne voyage jamais avec la ligne (DELTA_FIELDS) : seuls les mouvements.
+model Ingredient {
+  id           String           @id @default(cuid())
+  restaurant   Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  name         String
+  unit         String // kg, L ou piece
+  quantity     Float            @default(0)
+  alertAt      Float? // seuil « bientôt vide »
+  costPrice    Int? // prix d'achat d'une unité, en FCFA (dernier achat)
+  packLabel    String? // conditionnement d'achat : « sac », « plateau », « bidon »
+  packSize     Float? // nombre d'unités dans un conditionnement (sac de 25 kg : 25)
+  active       Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  moves        IngredientMove[]
+
+  @@index([restaurantId, name])
+}
+
+model IngredientMove {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  ingredientId String
+  kind         String // PURCHASE, KITCHEN, LOSS, INVENTORY, ADJUST
+  quantity     Float // variation du stock (négative pour une sortie)
+  stockAfter   Float?
+  unitCost     Int? // achat : prix d'une unité
+  totalCost    Int? // achat : montant payé
+  supplier     String?
+  note         String?
+  by           String?
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId, createdAt])
+  @@index([ingredientId, createdAt])
 }
 
 // Bannière en haut de la page d'un commerce : image ou vidéo publicitaire, qui peut mener à un plat ou article.

@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### Stock de cuisine (module à activer, étape 1)
+
+- Nouvelle page **Stock cuisine** pour les restaurants : ingrédients comptés en kg, en litres ou à la pièce (huile, œufs, farine, spaghetti…), avec leur conditionnement d'achat (sac de 25 kg, plateau de 30 œufs, bidon de 5 L).
+- On note les **achats** (montant payé, fournisseur), les **sorties vers la cuisine**, les **pertes** et l'**inventaire** (l'écart est gardé). Alertes « bientôt vide » et valeur du stock.
+- **Bilan** (gérant et manageuse) : par ingrédient, acheté, parti en cuisine, perdu et écart d'inventaire, en quantité et en FCFA ; par jour, coût de la cuisine à côté des ventes.
+- La caissière peut voir le stock et noter les mouvements (aussi pour le stock des articles vendus).
+- Hors ligne : mêmes échanges de mouvements avec le serveur local que pour le stock des articles.
+- Case **« Stock de cuisine »** dans la fiche du commerce (backoffice), éteinte par défaut. Migration 0143 (additive).
+
 ### Stock complet pour les restaurants, boutiques et marchands (en ligne et sur le serveur local)
 
 - Restaurants et boutiques, nouvelle page **Stock** : entrée de marchandise avec le prix d'achat, perte (casse, périmé), inventaire (quantité comptée, écart gardé), seuil d'alerte, historique de chaque article, valeur du stock au prix d'achat. Même page sur le téléphone, la tablette, la caisse et l'ordinateur.

@@ -1,0 +1,272 @@
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import type { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { bearer } from "./auth.js";
+import type { Notifier } from "./notify.js";
+import { tableCallPanelRouter } from "./tableCalls.js";
+import { firstError } from "./util.js";
+
+// Montres connectées des serveurs (module watchesEnabled, 29 décembre 2026, demande de Rachade).
+//
+// 1. Le gérant ou la manageuse ajoute une montre dans l'espace restaurant (page Montres) : un code à 6 chiffres
+//    s'affiche, valable 15 minutes.
+// 2. Sur la montre (appli Zedeka Service, Wear OS ou Apple Watch), on tape ce code : la montre reçoit son jeton à elle.
+//    Pas d'e-mail ni de mot de passe à taper sur un petit écran.
+// 3. Le gérant attribue la montre à un serveur, et peut la passer à un autre au changement de service.
+// 4. La montre lit les appels des tables du serveur (les mêmes que « Mes tables »), vibre, et répond « J'arrive » ou
+//    « Fait » à sa place. Montre sans serveur : elle attend, rien n'est montré.
+//
+// Le jeton de la montre ne donne accès qu'à ces appels (pas aux commandes, ni à la caisse, ni aux réglages). Seule
+// son empreinte SHA-256 est gardée. Nouveau code ou montre supprimée : l'ancien jeton ne marche plus.
+
+export const WATCH_PAIRING_TTL_MS = 15 * 60_000;
+export const WATCH_PLATFORMS = ["WEAR_OS", "WATCH_OS"] as const;
+// Heure de dernière lecture notée au plus une fois par minute (la montre lit toutes les quelques secondes).
+const SEEN_EVERY_MS = 60_000;
+
+export const newWatchCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
+export const isWatchCode = (code: string) => /^\d{6}$/.test(code);
+export const newWatchToken = () => randomBytes(32).toString("base64url");
+export const hashWatchToken = (token: string) => createHash("sha256").update(`zedeka-watch:${token}`).digest("hex");
+const isWatchToken = (token: string) => token.length === 43 && /^[A-Za-z0-9_-]+$/.test(token);
+
+const firstName = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] ?? null;
+
+// Code libre (aucune autre montre en attente avec le même) : quelques essais suffisent sur un million de codes.
+async function freeCode(prisma: PrismaClient): Promise<string> {
+  for (let i = 0; i < 8; i++) {
+    const code = newWatchCode();
+    const taken = await prisma.staffWatch.findUnique({ where: { pairingCode: code }, select: { pairingExpiresAt: true } });
+    if (!taken) return code;
+    // Code expiré encore en base : libéré pour la nouvelle montre.
+    if (!taken.pairingExpiresAt || taken.pairingExpiresAt.getTime() < Date.now()) {
+      await prisma.staffWatch.updateMany({ where: { pairingCode: code }, data: { pairingCode: null, pairingExpiresAt: null } });
+      return code;
+    }
+  }
+  throw new Error("Aucun code libre, réessayez");
+}
+
+type WatchRow = {
+  id: string;
+  name: string;
+  waiterId: string | null;
+  platform: string | null;
+  pairingCode: string | null;
+  pairingExpiresAt: Date | null;
+  tokenHash: string | null;
+  pairedAt: Date | null;
+  lastSeenAt: Date | null;
+  createdAt: Date;
+  waiter?: { name: string } | null;
+};
+
+// Ce que voit le gérant : jamais l'empreinte du jeton ; le code seulement tant qu'il est valable.
+export function watchView(w: WatchRow, now = Date.now()) {
+  const codeLive = !!w.pairingCode && !!w.pairingExpiresAt && w.pairingExpiresAt.getTime() > now;
+  return {
+    id: w.id,
+    name: w.name,
+    waiterId: w.waiterId,
+    waiterName: w.waiter?.name ?? null,
+    platform: w.platform,
+    paired: !!w.tokenHash,
+    pairedAt: w.pairedAt,
+    lastSeenAt: w.lastSeenAt,
+    pairingCode: codeLive ? w.pairingCode : null,
+    pairingExpiresAt: codeLive ? w.pairingExpiresAt : null,
+    createdAt: w.createdAt,
+  };
+}
+
+const nameInput = z.string().trim().min(1, "Donnez un nom à la montre").max(40, "40 caractères au maximum");
+const createInput = z.object({ name: nameInput, waiterId: z.string().min(1).max(40).nullish() });
+const updateInput = z.object({ name: nameInput.optional(), waiterId: z.string().min(1).max(40).nullable().optional() });
+
+// --- Espace restaurant : /api/restaurant/watches (gérant et manageuse, module allumé) ---
+
+export function watchPanelRouter(prisma: PrismaClient, restaurantOf: (res: Response) => string, clock: () => number = Date.now) {
+  const router = Router();
+  const include = { waiter: { select: { name: true } } } as const;
+
+  const waiterOk = async (restaurantId: string, waiterId: string | null | undefined) =>
+    !waiterId || !!(await prisma.restaurantStaff.findFirst({ where: { id: waiterId, restaurantId, role: "WAITER", active: true }, select: { id: true } }));
+
+  router.get("/", async (_req, res) => {
+    const restaurantId = restaurantOf(res);
+    const [watches, waiters] = await Promise.all([
+      prisma.staffWatch.findMany({ where: { restaurantId }, orderBy: { createdAt: "asc" }, include }),
+      prisma.restaurantStaff.findMany({ where: { restaurantId, role: "WAITER", active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    ]);
+    res.json({ watches: watches.map((w) => watchView(w, clock())), waiters });
+  });
+
+  router.post("/", async (req, res) => {
+    const parsed = createInput.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    const restaurantId = restaurantOf(res);
+    if (!(await waiterOk(restaurantId, parsed.data.waiterId))) {
+      res.status(404).json({ error: "Serveur introuvable" });
+      return;
+    }
+    const count = await prisma.staffWatch.count({ where: { restaurantId } });
+    if (count >= 50) {
+      res.status(400).json({ error: "50 montres au maximum par restaurant" });
+      return;
+    }
+    const w = await prisma.staffWatch.create({
+      data: { restaurantId, name: parsed.data.name, waiterId: parsed.data.waiterId ?? null, pairingCode: await freeCode(prisma), pairingExpiresAt: new Date(clock() + WATCH_PAIRING_TTL_MS) },
+      include,
+    });
+    res.status(201).json(watchView(w, clock()));
+  });
+
+  // Nom ou serveur attribué (null : la montre ne montre plus rien jusqu'à la prochaine attribution).
+  router.patch("/:id", async (req, res) => {
+    const parsed = updateInput.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    const restaurantId = restaurantOf(res);
+    if (!(await waiterOk(restaurantId, parsed.data.waiterId))) {
+      res.status(404).json({ error: "Serveur introuvable" });
+      return;
+    }
+    const { count } = await prisma.staffWatch.updateMany({ where: { id: String(req.params.id), restaurantId }, data: parsed.data });
+    if (!count) {
+      res.status(404).json({ error: "Montre introuvable" });
+      return;
+    }
+    const w = await prisma.staffWatch.findUniqueOrThrow({ where: { id: String(req.params.id) }, include });
+    res.json(watchView(w, clock()));
+  });
+
+  // Nouveau code (montre changée, réinitialisée ou perdue) : l'ancien jeton est refusé tout de suite.
+  router.post("/:id/code", async (req, res) => {
+    const restaurantId = restaurantOf(res);
+    const { count } = await prisma.staffWatch.updateMany({
+      where: { id: String(req.params.id), restaurantId },
+      data: { pairingCode: await freeCode(prisma), pairingExpiresAt: new Date(clock() + WATCH_PAIRING_TTL_MS), tokenHash: null, pairedAt: null },
+    });
+    if (!count) {
+      res.status(404).json({ error: "Montre introuvable" });
+      return;
+    }
+    const w = await prisma.staffWatch.findUniqueOrThrow({ where: { id: String(req.params.id) }, include });
+    res.json(watchView(w, clock()));
+  });
+
+  router.delete("/:id", async (req, res) => {
+    const { count } = await prisma.staffWatch.deleteMany({ where: { id: String(req.params.id), restaurantId: restaurantOf(res) } });
+    res.status(count ? 204 : 404).end();
+  });
+
+  return router;
+}
+
+// --- La montre elle-même : /api/montre ---
+
+const pairInput = z.object({
+  code: z.string().trim().refine(isWatchCode, "Le code a 6 chiffres"),
+  platform: z.enum(WATCH_PLATFORMS).nullish(),
+});
+
+type WatchLocals = { watchId: string; restaurantId: string; restaurantName: string; watchName: string; waiterId: string | null; waiterName: string | null };
+const watchOf = (res: Response) => res.locals.watch as WatchLocals;
+
+export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now) {
+  const router = Router();
+
+  router.post("/pair", async (req, res) => {
+    const parsed = pairInput.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    const wrong = "Code faux ou expiré. Demandez un nouveau code au gérant.";
+    const w = await prisma.staffWatch.findUnique({
+      where: { pairingCode: parsed.data.code },
+      include: { restaurant: { select: { name: true, watchesEnabled: true, active: true, deletedAt: true } }, waiter: { select: { name: true } } },
+    });
+    const now = clock();
+    if (!w || !w.pairingExpiresAt || w.pairingExpiresAt.getTime() < now || !w.restaurant.watchesEnabled || !w.restaurant.active || w.restaurant.deletedAt) {
+      res.status(401).json({ error: wrong });
+      return;
+    }
+    const token = newWatchToken();
+    // Code effacé dans le même geste : un code ne sert qu'une fois, même tapé sur deux montres en même temps.
+    const { count } = await prisma.staffWatch.updateMany({
+      where: { id: w.id, pairingCode: parsed.data.code },
+      data: { pairingCode: null, pairingExpiresAt: null, tokenHash: hashWatchToken(token), pairedAt: new Date(now), lastSeenAt: new Date(now), platform: parsed.data.platform ?? null },
+    });
+    if (!count) {
+      res.status(401).json({ error: wrong });
+      return;
+    }
+    res.json({ token, watchName: w.name, restaurantName: w.restaurant.name, waiterName: w.waiter?.name ?? null });
+  });
+
+  // Toutes les autres routes : le jeton de la montre. Restaurant arrêté ou module éteint : 403, la montre l'affiche.
+  router.use(async (req: Request, res: Response, next: NextFunction) => {
+    const token = bearer(req);
+    const w = isWatchToken(token)
+      ? await prisma.staffWatch.findUnique({
+          where: { tokenHash: hashWatchToken(token) },
+          include: { restaurant: { select: { name: true, watchesEnabled: true, active: true, deletedAt: true } }, waiter: { select: { name: true, active: true, role: true } } },
+        })
+      : null;
+    if (!w) {
+      res.status(401).json({ error: "Montre déconnectée. Demandez un nouveau code au gérant." });
+      return;
+    }
+    if (!w.restaurant.watchesEnabled || !w.restaurant.active || w.restaurant.deletedAt) {
+      res.status(403).json({ error: "Les montres ne sont pas activées pour ce restaurant." });
+      return;
+    }
+    const now = clock();
+    if (!w.lastSeenAt || now - w.lastSeenAt.getTime() > SEEN_EVERY_MS) {
+      await prisma.staffWatch.update({ where: { id: w.id }, data: { lastSeenAt: new Date(now) } }).catch(() => {});
+    }
+    // Serveur désactivé ou devenu caissière : la montre attend une nouvelle attribution.
+    const waiter = w.waiterId && w.waiter?.active && w.waiter.role === "WAITER" ? { id: w.waiterId, name: w.waiter.name } : null;
+    const locals: WatchLocals = { watchId: w.id, restaurantId: w.restaurantId, restaurantName: w.restaurant.name, watchName: w.name, waiterId: waiter?.id ?? null, waiterName: waiter?.name ?? null };
+    res.locals.watch = locals;
+    next();
+  });
+
+  // Qui porte la montre, pour l'écran d'accueil de la montre.
+  router.get("/me", (_req, res) => {
+    const w = watchOf(res);
+    res.json({ watchName: w.watchName, restaurantName: w.restaurantName, waiterName: w.waiterName, waiterFirstName: firstName(w.waiterName) });
+  });
+
+  // Appels : les mêmes routes que « Mes tables » (GET /calls, POST /calls/:id/ack, /done), vues par le serveur attribué.
+  // Montre sans serveur : liste vide (et assigned: false), aucune réponse possible.
+  router.use("/calls", (req, res, next) => {
+    const w = watchOf(res);
+    if (w.waiterId) return next();
+    if (req.method === "GET" && (req.path === "/" || req.path === "")) {
+      res.json({ calls: [], stats: { answered: 0, avgResponseSec: null }, assigned: false });
+      return;
+    }
+    res.status(403).json({ error: "Cette montre n'est attribuée à aucun serveur." });
+  });
+  router.use(
+    "/calls",
+    tableCallPanelRouter(
+      prisma,
+      (res) => watchOf(res).restaurantId,
+      (res) => watchOf(res).waiterName ?? "",
+      clock,
+      (res) => watchOf(res).waiterId,
+      notifier,
+    ),
+  );
+
+  return router;
+}

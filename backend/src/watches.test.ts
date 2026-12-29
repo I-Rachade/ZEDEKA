@@ -1,0 +1,132 @@
+import type { PrismaClient } from "@prisma/client";
+import request from "supertest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "./app.js";
+import { issueToken } from "./auth.js";
+import { silentNotifier } from "./notify.js";
+import { realDb } from "./testing/realDb.js";
+import { hashWatchToken } from "./watches.js";
+
+// Montres des serveurs (29 décembre 2026), sur une vraie base avec toutes les migrations.
+const SECRET = "a".repeat(64);
+const PISCINE = "PiscineTab07";
+const SALLE = "SalleTable08";
+
+let prisma: PrismaClient;
+let app: ReturnType<typeof createApp>;
+
+const auth = (member?: string) => ({ authorization: `Bearer ${issueToken(SECRET, Date.now(), "restaurant", "r1", undefined, member)}` });
+const watch = (token: string) => ({ authorization: `Bearer ${token}` });
+
+beforeEach(async () => {
+  prisma = await realDb();
+  await prisma.zone.create({ data: { id: "z1", name: "Bè", deliveryFee: 500 } });
+  await prisma.restaurant.create({ data: { id: "r1", slug: "chez-ama", name: "Chez Ama", phone: "+22890000000", address: "Bè", zoneId: "z1", openingHours: "[]", watchesEnabled: true } });
+  await prisma.restaurant.create({ data: { id: "r2", slug: "autre", name: "Autre", phone: "+22890000001", address: "Bè", zoneId: "z1", openingHours: "[]", watchesEnabled: true } });
+  for (const [id, name, role] of [["kossi", "Kossi Agbeko", "WAITER"], ["ama", "Ama Dzifa", "WAITER"], ["caisse", "Afi", "CASHIER"], ["chef", "Mawuli", "MANAGER"]] as const) {
+    await prisma.restaurantStaff.create({ data: { id, restaurantId: "r1", name, email: `${id}@chez-ama.tg`, passwordHash: "x", role } });
+  }
+  await prisma.restaurantStaff.create({ data: { id: "loin", restaurantId: "r2", name: "Loin", email: "loin@autre.tg", passwordHash: "x", role: "WAITER" } });
+  await prisma.tableZone.create({ data: { id: "piscine", restaurantId: "r1", name: "Piscine", waiterId: "kossi" } });
+  await prisma.tableZone.create({ data: { id: "salle", restaurantId: "r1", name: "Salle", waiterId: "ama" } });
+  await prisma.restaurantTable.create({ data: { id: "t7", restaurantId: "r1", number: 7, token: PISCINE, zoneId: "piscine" } });
+  await prisma.restaurantTable.create({ data: { id: "t8", restaurantId: "r1", number: 8, token: SALLE, zoneId: "salle" } });
+  app = createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminPassword: "un-mot-de-passe-solide", adminSecret: SECRET, secret: SECRET, notifier: silentNotifier } as never);
+});
+
+async function pairedWatch(waiterId: string | null = "kossi") {
+  const created = await request(app).post("/api/restaurant/watches").set(auth()).send({ name: "Montre 1", waiterId }).expect(201);
+  const paired = await request(app).post("/api/montre/pair").send({ code: created.body.pairingCode, platform: "WEAR_OS" }).expect(200);
+  return { id: created.body.id as string, token: paired.body.token as string };
+}
+
+describe("montres des serveurs", () => {
+  it("module éteint : la page Montres et la montre sont refusées", async () => {
+    const { token } = await pairedWatch();
+    await prisma.restaurant.update({ where: { id: "r1" }, data: { watchesEnabled: false } });
+    const page = await request(app).get("/api/restaurant/watches").set(auth()).expect(403);
+    expect(page.body.module).toBe("watchesEnabled");
+    await request(app).get("/api/montre/calls").set(watch(token)).expect(403);
+  });
+
+  it("gérant et manageuse gèrent les montres ; ni la caissière ni le serveur", async () => {
+    await request(app).get("/api/restaurant/watches").set(auth()).expect(200);
+    await request(app).get("/api/restaurant/watches").set(auth("chef")).expect(200);
+    await request(app).get("/api/restaurant/watches").set(auth("caisse")).expect(403);
+    await request(app).get("/api/restaurant/watches").set(auth("kossi")).expect(403);
+    await request(app).post("/api/restaurant/watches").set(auth("kossi")).send({ name: "x" }).expect(403);
+  });
+
+  it("ajout : code à 6 chiffres ; appairage une seule fois ; seule l'empreinte du jeton est gardée", async () => {
+    const created = await request(app).post("/api/restaurant/watches").set(auth()).send({ name: "Montre bar" }).expect(201);
+    expect(created.body.pairingCode).toMatch(/^\d{6}$/);
+    expect(created.body.paired).toBe(false);
+    const pair = await request(app).post("/api/montre/pair").send({ code: created.body.pairingCode, platform: "WATCH_OS" }).expect(200);
+    expect(pair.body).toMatchObject({ watchName: "Montre bar", restaurantName: "Chez Ama", waiterName: null });
+    await request(app).post("/api/montre/pair").send({ code: created.body.pairingCode }).expect(401);
+    const row = await prisma.staffWatch.findUniqueOrThrow({ where: { id: created.body.id } });
+    expect(row.tokenHash).toBe(hashWatchToken(pair.body.token));
+    expect(row.platform).toBe("WATCH_OS");
+    const list = await request(app).get("/api/restaurant/watches").set(auth()).expect(200);
+    expect(list.body.watches[0]).toMatchObject({ paired: true, pairingCode: null, platform: "WATCH_OS" });
+    expect(JSON.stringify(list.body)).not.toContain(row.tokenHash!);
+    expect(list.body.waiters.map((w: { id: string }) => w.id)).toEqual(["ama", "kossi"]);
+  });
+
+  it("code expiré ou faux : refusé", async () => {
+    const created = await request(app).post("/api/restaurant/watches").set(auth()).send({ name: "M" }).expect(201);
+    await request(app).post("/api/montre/pair").send({ code: "12a456" }).expect(400);
+    await prisma.staffWatch.update({ where: { id: created.body.id }, data: { pairingExpiresAt: new Date(Date.now() - 1000) } });
+    await request(app).post("/api/montre/pair").send({ code: created.body.pairingCode }).expect(401);
+  });
+
+  it("montre sans serveur : rien à montrer ; attribuée à Kossi : ses appels seulement, J'arrive à son nom", async () => {
+    const { id, token } = await pairedWatch(null);
+    await request(app).post(`/api/tables/${PISCINE}/call`).send({ kind: "WAITER" }).expect(201);
+    await request(app).post(`/api/tables/${SALLE}/call`).send({ kind: "BILL", payment: "CASH" }).expect(201);
+    const empty = await request(app).get("/api/montre/calls").set(watch(token)).expect(200);
+    expect(empty.body).toMatchObject({ calls: [], assigned: false });
+
+    await request(app).patch(`/api/restaurant/watches/${id}`).set(auth("chef")).send({ waiterId: "kossi" }).expect(200);
+    const me = await request(app).get("/api/montre/me").set(watch(token)).expect(200);
+    expect(me.body).toMatchObject({ waiterName: "Kossi Agbeko", waiterFirstName: "Kossi", restaurantName: "Chez Ama" });
+    const calls = await request(app).get("/api/montre/calls").set(watch(token)).expect(200);
+    expect(calls.body.calls.map((c: { tableNumber: number }) => c.tableNumber)).toEqual([7]);
+    const call = calls.body.calls[0];
+    expect(call).toMatchObject({ label: "Appel serveur", mine: true, ring: true });
+
+    await request(app).post(`/api/montre/calls/${call.id}/ack`).set(watch(token)).expect(204);
+    const client = await request(app).get(`/api/tables/${PISCINE}/call`).expect(200);
+    expect(client.body.call).toMatchObject({ status: "ACK", ackBy: "Kossi" });
+    await request(app).post(`/api/montre/calls/${call.id}/done`).set(watch(token)).expect(204);
+    // L'appel de la table d'Ama n'est pas à Kossi : la montre ne peut pas y répondre.
+    const amaCall = await prisma.tableCall.findFirstOrThrow({ where: { tableNumber: 8 } });
+    await request(app).post(`/api/montre/calls/${amaCall.id}/ack`).set(watch(token)).expect(404);
+    await request(app).post(`/api/montre/calls/${amaCall.id}/send`).set(watch(token)).send({ waiterId: "kossi" }).expect(403);
+  });
+
+  it("attribution : seulement un serveur actif du restaurant", async () => {
+    const { id } = await pairedWatch(null);
+    await request(app).patch(`/api/restaurant/watches/${id}`).set(auth()).send({ waiterId: "caisse" }).expect(404);
+    await request(app).patch(`/api/restaurant/watches/${id}`).set(auth()).send({ waiterId: "loin" }).expect(404);
+    await request(app).patch(`/api/restaurant/watches/${id}`).set(auth()).send({ waiterId: "ama", name: "Montre salle" }).expect(200);
+    await request(app).patch(`/api/restaurant/watches/${id}`).set(auth()).send({ waiterId: null }).expect(200);
+    // Une montre d'un autre restaurant n'existe pas pour celui-ci.
+    const other = await prisma.staffWatch.create({ data: { restaurantId: "r2", name: "x" } });
+    await request(app).patch(`/api/restaurant/watches/${other.id}`).set(auth()).send({ name: "y" }).expect(404);
+    await request(app).delete(`/api/restaurant/watches/${other.id}`).set(auth()).expect(404);
+  });
+
+  it("serveur désactivé : la montre attend ; nouveau code ou suppression : ancien jeton refusé", async () => {
+    const { id, token } = await pairedWatch("kossi");
+    await prisma.restaurantStaff.update({ where: { id: "kossi" }, data: { active: false } });
+    expect((await request(app).get("/api/montre/calls").set(watch(token)).expect(200)).body.assigned).toBe(false);
+    const fresh = await request(app).post(`/api/restaurant/watches/${id}/code`).set(auth()).expect(200);
+    expect(fresh.body).toMatchObject({ paired: false });
+    await request(app).get("/api/montre/calls").set(watch(token)).expect(401);
+    const again = await request(app).post("/api/montre/pair").send({ code: fresh.body.pairingCode }).expect(200);
+    await request(app).delete(`/api/restaurant/watches/${id}`).set(auth()).expect(204);
+    await request(app).get("/api/montre/me").set(watch(again.body.token)).expect(401);
+    await request(app).get("/api/montre/me").set(watch("pas-un-jeton")).expect(401);
+  });
+});

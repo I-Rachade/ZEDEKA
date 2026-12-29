@@ -88,6 +88,7 @@ export const CLOUD_ONLY_RESTAURANT_FIELDS = [
   "reelsEnabled",
   "stockEnabled",
   "kitchenStockEnabled",
+  "watchesEnabled",
   "liveFeeMode",
   "liveCommissionRate",
   "liveMonthlyFee",

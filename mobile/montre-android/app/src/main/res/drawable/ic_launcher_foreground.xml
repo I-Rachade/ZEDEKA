@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cloche de service avec un Z : icône de Zedeka Service (zone utile 66 dp au centre des 108 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,68 C30,52 40,40 54,40 C68,40 78,52 78,68 Z M26,70 L82,70 L82,76 L26,76 Z M50,32 L58,32 L58,38 L50,38 Z" />
+    <path
+        android:fillColor="#0E7C4A"
+        android:pathData="M45,50 L63,50 L63,54 L51,63 L63,63 L63,67 L45,67 L45,63 L57,54 L45,54 Z" />
+</vector>

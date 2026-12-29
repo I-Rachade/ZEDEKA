@@ -1,0 +1,36 @@
+# Zedeka Service pour Apple Watch : appli autonome watchOS (SwiftUI), générée par XcodeGen (`xcodegen generate`).
+# Construction de contrôle sans signature : action GitHub « Montres des serveurs » (Mac de GitHub).
+name: ZedekaService
+options:
+  bundleIdPrefix: com.zedeka
+  deploymentTarget:
+    watchOS: "9.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  ZedekaService:
+    type: application
+    platform: watchOS
+    sources: [ZedekaService]
+    info:
+      path: ZedekaService/Info.plist
+      properties:
+        CFBundleDisplayName: Zedeka Service
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Appli de montre seule (pas besoin d'appli iPhone compagnon).
+        WKApplication: true
+        WKWatchOnly: true
+        ITSAppUsesNonExemptEncryption: false
+        # Serveur local du restaurant en http (ex. http://192.168.1.10:8080) ; le cloud reste en https.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zedeka.montre
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: NO

@@ -56,6 +56,7 @@ const PATHS = {
   team: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 6",
   chat: "M4 5h16v11H9l-5 4zM8 9.5h.01M12 9.5h.01M16 9.5h.01",
   send: "M4 12 20 4l-4 16-4-7zM12 13l8-9",
+  watch: "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 6l1-3h4l1 3M9 18l1 3h4l1-3M12 9.5V12l1.5 1.5",
 } as const;
 
 export type IconName = keyof typeof PATHS;

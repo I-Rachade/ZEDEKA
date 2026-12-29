@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Montres des serveurs (29 décembre 2026)
+
+- **Nouveau module « Montres des serveurs »**, à activer par restaurant dans le backoffice (fiche du commerce, Modules en option).
+- Espace restaurant, page **Montres des serveurs** (gérant et manageuse) : ajouter une montre, code à 6 chiffres à taper sur la montre (valable 15 min), attribuer la montre à un serveur et la changer à chaque service, nouveau code ou suppression (l'ancienne montre est déconnectée tout de suite).
+- **Appli Zedeka Service pour montre Android (Wear OS)** : la montre vibre pour chaque appel ou demande des tables du serveur, même écran éteint, avec « J'arrive » puis « Fait » au poignet. Renforts pour un collègue qui ne répond pas. Marche avec le cloud ou le serveur local du restaurant.
+- **Appli Zedeka Service pour Apple Watch** : mêmes écrans ; elle lit les appels quand elle est ouverte. Installation sur une vraie montre après l'ouverture du compte Apple Developer.
+- API : `/api/montre` (jeton propre à chaque montre, appels du serveur attribué seulement), `/api/restaurant/watches`. Migration additive `0146_montres_serveurs.sql`.
+
 ### APK 2.2.0 sur la page Découvrir (29 décembre 2026)
 
 - Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.2.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.2.0)). Ils s'installent par-dessus la 2.1.0.

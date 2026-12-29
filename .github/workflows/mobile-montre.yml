@@ -1,0 +1,55 @@
+# Montres des serveurs (mobile/montre-android et mobile/montre-apple), à chaque changement de ces dossiers.
+#  - Wear OS : APK signé avec la clé de TEST du dépôt, à installer directement sur la montre (onglet Actions,
+#    rubrique « Artifacts »). Pour le Play Store, il faudra une clé de production (comme l'agent MDM).
+#  - Apple Watch : construction de contrôle pour le simulateur, sans signature (vérifie que le code compile). Installer
+#    sur une vraie montre demande un compte Apple Developer (voir mobile/montre-apple/README.md).
+name: Montres des serveurs
+
+on:
+  push:
+    paths: ["mobile/montre-android/**", "mobile/montre-apple/**", ".github/workflows/mobile-montre.yml"]
+  pull_request:
+    paths: ["mobile/montre-android/**", "mobile/montre-apple/**", ".github/workflows/mobile-montre.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wear-os:
+    name: Wear OS (APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile/montre-android
+    env:
+      ZEDEKA_VERSION_CODE: ${{ github.run_number }}
+      ZEDEKA_VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zedeka-montre-wear-os-apk
+          path: mobile/montre-android/app/build/outputs/apk/release/app-release.apk
+
+  watch-os:
+    name: Apple Watch (compilation)
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile/montre-apple
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: >
+          xcodebuild -project ZedekaService.xcodeproj -scheme ZedekaService
+          -sdk watchsimulator -destination 'generic/platform=watchOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build

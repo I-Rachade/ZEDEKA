@@ -1,0 +1,56 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "com.zedeka.montre"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId "com.zedeka.montre"
+        // Wear OS 2 et plus (Android 8). Les montres récentes (Galaxy Watch, Pixel Watch…) sont en Wear OS 4 ou 5.
+        minSdkVersion 26
+        targetSdkVersion 34
+        versionCode((System.getenv("ZEDEKA_VERSION_CODE") ?: "1") as Integer)
+        versionName(System.getenv("ZEDEKA_VERSION_NAME") ?: "1.0.0")
+    }
+
+    signingConfigs {
+        // Clé de TEST versionnée : chaque APK de test a la même signature, une nouvelle version s'installe par-dessus
+        // l'ancienne. Pour le Play Store, une clé de production lue dans les secrets GitHub (comme l'agent MDM).
+        test {
+            storeFile file("montre-test.keystore")
+            storePassword "montre-test"
+            keyAlias "montre-test"
+            keyPassword "montre-test"
+        }
+        release {
+            def keystore = System.getenv("ZEDEKA_KEYSTORE_FILE")
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv("ZEDEKA_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ZEDEKA_KEY_ALIAS")
+                keyPassword System.getenv("ZEDEKA_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.test
+        }
+        release {
+            // Sans clé de production : signée avec la clé de test (installation directe sur la montre seulement).
+            signingConfig System.getenv("ZEDEKA_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.test
+            debuggable false
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}

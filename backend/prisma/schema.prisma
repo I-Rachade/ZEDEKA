@@ -35,6 +35,7 @@ model Restaurant {
   liveEnabled         Boolean                @default(false)
   stockEnabled        Boolean                @default(false) // module « Stock des articles vendus » (page Stock)
   kitchenStockEnabled Boolean                @default(false) // module « Stock de cuisine » (huile, œufs, farine…)
+  watchesEnabled      Boolean                @default(false) // module « Montres des serveurs » (src/watches.ts)
   liveFeeMode         String                 @default("COMMISSION")
   liveCommissionRate  Int                    @default(10)
   liveMonthlyFee      Int?
@@ -105,6 +106,7 @@ model Restaurant {
   ingredientMoves     IngredientMove[]
   recipeLines         RecipeLine[]
   staff               RestaurantStaff[]
+  watches             StaffWatch[]
   createdAt           DateTime               @default(now())
   vendorApplication   VendorApplication?
   locationRequest     LocationRequest? // position demandée au gérant par un lien
@@ -131,6 +133,29 @@ model RestaurantStaff {
   createdAt         DateTime            @default(now())
   zones             TableZone[]
   tables            RestaurantTable[]
+  watches           StaffWatch[]
+
+  @@index([restaurantId])
+}
+
+// Montre connectée d'un serveur (module watchesEnabled, src/watches.ts) : ajoutée par le gérant ou la manageuse,
+// appairée avec un code à 6 chiffres (pairingCode, 15 min), puis attribuée à un serveur (waiterId), changeable à chaque
+// service. La montre s'authentifie par son propre jeton (seule son empreinte SHA-256 est gardée).
+model StaffWatch {
+  id               String           @id @default(cuid())
+  restaurant       Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId     String
+  name             String
+  waiter           RestaurantStaff? @relation(fields: [waiterId], references: [id], onDelete: SetNull)
+  waiterId         String?
+  platform         String? // WEAR_OS ou WATCH_OS, dit par la montre à l'appairage
+  pairingCode      String?          @unique
+  pairingExpiresAt DateTime?
+  tokenHash        String?          @unique
+  pairedAt         DateTime?
+  lastSeenAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   @@index([restaurantId])
 }

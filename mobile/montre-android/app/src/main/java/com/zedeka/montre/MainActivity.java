@@ -1,0 +1,371 @@
+package com.zedeka.montre;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+/**
+ * Écran de la montre, construit en code (pas de dépendance) :
+ * - pas encore appairée : saisie du code à 6 chiffres donné par le gérant (page Montres des serveurs) ;
+ * - appairée : les appels des tables du serveur, avec « J'arrive » puis « Fait ».
+ */
+public class MainActivity extends Activity {
+    static final int GREEN = Color.parseColor("#0E7C4A");
+    static final int RED = Color.parseColor("#C0362C");
+    static final int AMBER = Color.parseColor("#B76E00");
+    static final int CARD = Color.parseColor("#1F2A24");
+    static final int MUTED = Color.parseColor("#A7B3AC");
+
+    private Prefs prefs;
+    private LinearLayout root;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean settings = false;
+    private boolean busy = false;
+    private final Runnable clock = new Runnable() {
+        @Override
+        public void run() {
+            render();
+            ui.postDelayed(this, 30_000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = new Prefs(this);
+        WatchService.channels(this);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.BLACK);
+        scroll.setFillViewport(true);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        // Écran rond : marges larges en haut et sur les côtés.
+        root.setPadding(dp(18), dp(26), dp(18), dp(40));
+        scroll.addView(root);
+        setContentView(scroll);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        WatchService.onChange = this::render;
+        WatchService.start(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ui.post(clock);
+    }
+
+    @Override
+    protected void onPause() {
+        WatchService.onChange = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ui.removeCallbacks(clock);
+        super.onPause();
+    }
+
+    private void render() {
+        root.removeAllViews();
+        if (settings) renderSettings();
+        else if (!prefs.paired()) renderPairing();
+        else renderCalls();
+    }
+
+    // --- Appairage ---
+
+    private void renderPairing() {
+        root.addView(title("Zedeka Service"));
+        root.addView(muted("Tapez le code à 6 chiffres donné par le gérant (page Montres des serveurs)."));
+        EditText code = new EditText(this);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER);
+        code.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        code.setHint("000000");
+        code.setGravity(Gravity.CENTER);
+        code.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        code.setTextColor(Color.WHITE);
+        code.setHintTextColor(MUTED);
+        code.setLetterSpacing(0.15f);
+        root.addView(code, wide());
+        Button go = button("Connecter la montre", GREEN);
+        go.setOnClickListener(v -> pair(code.getText().toString().trim()));
+        code.setOnEditorActionListener((v, a, e) -> {
+            pair(code.getText().toString().trim());
+            return true;
+        });
+        root.addView(go);
+        Button srv = button("Adresse du serveur", CARD);
+        srv.setOnClickListener(v -> {
+            settings = true;
+            render();
+        });
+        root.addView(srv);
+    }
+
+    private void pair(String code) {
+        if (!code.matches("\\d{6}")) {
+            toast("Le code a 6 chiffres");
+            return;
+        }
+        if (busy) return;
+        busy = true;
+        new Thread(() -> {
+            String error = null;
+            try {
+                JSONObject body = new JSONObject().put("code", code).put("platform", "WEAR_OS");
+                JSONObject r = Api.post(this, "/pair", body);
+                prefs.paired(r.getString("token"), r.optString("watchName"), r.optString("restaurantName"));
+                prefs.waiter(r.isNull("waiterName") ? null : r.optString("waiterName"));
+                prefs.onDuty(true);
+            } catch (Api.Failure f) {
+                error = f.getMessage();
+            } catch (Exception e) {
+                error = "Pas de connexion. Vérifiez le Wi-Fi de la montre.";
+            }
+            final String err = error;
+            ui.post(() -> {
+                busy = false;
+                if (err != null) toast(err);
+                else {
+                    WatchService.start(this);
+                    askBackground();
+                }
+                render();
+            });
+        }).start();
+    }
+
+    // --- Réglage : adresse du serveur (cloud par défaut, ou serveur local du restaurant) ---
+
+    private void renderSettings() {
+        root.addView(title("Adresse du serveur"));
+        root.addView(muted("Laissez l'adresse Zedeka, sauf si le restaurant a un serveur local (ex. http://192.168.1.10:8080)."));
+        EditText url = new EditText(this);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        url.setText(prefs.server());
+        url.setTextColor(Color.WHITE);
+        url.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        root.addView(url, wide());
+        Button save = button("Enregistrer", GREEN);
+        save.setOnClickListener(v -> {
+            String s = url.getText().toString().trim();
+            if (!s.matches("https?://.+")) {
+                toast("L'adresse commence par http:// ou https://");
+                return;
+            }
+            prefs.server(s);
+            settings = false;
+            render();
+        });
+        root.addView(save);
+        Button reset = button("Adresse Zedeka", CARD);
+        reset.setOnClickListener(v -> {
+            prefs.server(Prefs.DEFAULT_SERVER);
+            settings = false;
+            render();
+        });
+        root.addView(reset);
+    }
+
+    // --- Appels des tables ---
+
+    private void renderCalls() {
+        String waiter = prefs.waiter();
+        root.addView(muted(prefs.restaurantName()));
+        root.addView(title(waiter != null ? waiter.split(" ")[0] : "Montre en attente"));
+        if (!prefs.onDuty()) {
+            root.addView(muted("Hors service : la montre ne vibre pas."));
+            Button on = button("Commencer le service", GREEN);
+            on.setOnClickListener(v -> {
+                prefs.onDuty(true);
+                WatchService.start(this);
+                render();
+            });
+            root.addView(on);
+            return;
+        }
+        Calls calls = WatchService.latest;
+        if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
+        if (waiter == null || !calls.assigned) {
+            root.addView(muted("Le gérant doit attribuer cette montre à un serveur (page Montres des serveurs)."));
+        } else if (calls.list.isEmpty()) {
+            root.addView(note("Aucun appel. Tout va bien ✓", GREEN));
+        } else {
+            long now = System.currentTimeMillis();
+            for (Calls.Call c : calls.list) root.addView(card(c, now));
+        }
+        if (!ignoresBattery()) {
+            Button bg = button("Autoriser en arrière-plan", CARD);
+            bg.setOnClickListener(v -> askBackground());
+            root.addView(bg);
+        }
+        Button off = button("Fin de service", CARD);
+        off.setOnClickListener(v -> {
+            prefs.onDuty(false);
+            WatchService.stop(this);
+            render();
+        });
+        root.addView(off);
+    }
+
+    private View card(Calls.Call c, long now) {
+        boolean open = "OPEN".equals(c.status);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setColor(open ? (c.help ? AMBER : RED) : CARD);
+        box.setBackground(bg);
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(8);
+        box.setLayoutParams(lp);
+
+        TextView table = text("Table " + c.table, 22, true);
+        box.addView(table);
+        box.addView(text(c.label, 15, false));
+        String meta = c.waited(now);
+        if (c.help && c.waiterName != null) meta += " · renfort pour " + c.waiterName.split(" ")[0];
+        if (!open && c.ackBy != null) meta = "En route · " + c.ackBy.split(" ")[0];
+        TextView m = text(meta, 12, false);
+        m.setTextColor(open ? Color.parseColor("#FBE3DF") : MUTED);
+        box.addView(m);
+
+        Button action = button(open ? "J'arrive" : "Fait", open ? Color.WHITE : GREEN);
+        if (open) action.setTextColor(RED);
+        action.setOnClickListener(v -> answer(c.id, open ? "ack" : "done"));
+        box.addView(action);
+        return box;
+    }
+
+    private void answer(String id, String what) {
+        if (busy) return;
+        busy = true;
+        new Thread(() -> {
+            String error = null;
+            try {
+                Api.post(this, "/calls/" + id + "/" + what, new JSONObject());
+            } catch (Api.Failure f) {
+                error = f.getMessage();
+            } catch (Exception e) {
+                error = "Pas de connexion : réessayez";
+            }
+            final String err = error;
+            ui.post(() -> {
+                busy = false;
+                toast(err != null ? err : "ack".equals(what) ? "Le client voit que vous arrivez" : "Appel terminé");
+                WatchService.start(this); // relecture immédiate
+            });
+        }).start();
+    }
+
+    // --- Arrière-plan : sans cette autorisation, la montre peut couper la connexion écran éteint ---
+
+    private boolean ignoresBattery() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void askBackground() {
+        if (ignoresBattery()) return;
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            toast("Réglages > Applis > Zedeka Service > Batterie : sans restriction");
+        }
+    }
+
+    // --- Petits composants ---
+
+    private int dp(int v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private LinearLayout.LayoutParams wide() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    private TextView text(String s, int sp, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(Color.WHITE);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private TextView title(String s) {
+        TextView t = text(s, 18, true);
+        t.setGravity(Gravity.CENTER);
+        t.setLayoutParams(wide());
+        return t;
+    }
+
+    private TextView muted(String s) {
+        TextView t = text(s, 13, false);
+        t.setTextColor(MUTED);
+        t.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(4);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private TextView note(String s, int color) {
+        TextView t = muted(s);
+        t.setTextColor(color == GREEN ? Color.parseColor("#7FD9A8") : Color.parseColor("#FFC66B"));
+        t.setPadding(0, dp(8), 0, dp(4));
+        return t;
+    }
+
+    private Button button(String label, int color) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTextColor(Color.WHITE);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(24));
+        bg.setColor(color);
+        b.setBackground(bg);
+        b.setMinHeight(dp(44));
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(8);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+}

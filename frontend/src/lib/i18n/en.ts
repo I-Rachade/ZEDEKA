@@ -31,6 +31,7 @@ import wallet from "./en/wallet";
 import call from "./en/call";
 import waiters from "./en/waiters";
 import appUpdate from "./en/appUpdate";
+import watches from "./en/watches";
 
 // Dictionnaire français → anglais, par espace (commun, site public, application client, admin, partenaires, livreurs).
-export const EN: Record<string, string> = { ...waiters, ...pilot, ...merchant, ...zed, ...common, ...site, ...app, ...admin, ...partner, ...driver, ...legal, ...services, ...favorites, ...store, ...chat, ...crm, ...lease, ...courses, ...school, ...hr, ...screen, ...logistics, ...charging, ...riderFinance, ...loyalty, ...simple, ...payments, ...kiosk, ...live, ...broadcasts, ...wallet, ...call, ...appUpdate };
+export const EN: Record<string, string> = { ...waiters, ...pilot, ...merchant, ...zed, ...common, ...site, ...app, ...admin, ...partner, ...driver, ...legal, ...services, ...favorites, ...store, ...chat, ...crm, ...lease, ...courses, ...school, ...hr, ...screen, ...logistics, ...charging, ...riderFinance, ...loyalty, ...simple, ...payments, ...kiosk, ...live, ...broadcasts, ...wallet, ...call, ...appUpdate, ...watches };

@@ -23,6 +23,7 @@ export default function RestaurantSoonPage() {
     { label: "Réservations", hint: "Les clients réservent une table.", icon: "clock", on: !!data.reservationsEnabled, tool: "RESERVATIONS" },
     { label: "Vente en live", hint: "Montrer vos plats en vidéo et prendre les commandes.", icon: "reel", on: !!data.liveEnabled, tool: "LIVE" },
     { label: "Gestion du stock", hint: "Entrées, pertes, inventaire et alertes, même sans Internet.", icon: "box", on: !!data.stockEnabled, tool: "STOCK" },
+    { label: "Stock de cuisine", hint: "Huile, œufs, farine : achats, sorties vers la cuisine, pertes et bilan.", icon: "box", on: !!data.kitchenStockEnabled || data.kind === "SHOP", tool: "KITCHEN_STOCK" },
     { label: "Vidéos Nouveautés", hint: "Vos vidéos sur la page Nouveautés de l'appli.", icon: "sound", on: !!data.reelsEnabled, tool: "REELS" },
     { label: "Solde Zedeka", hint: "Paiements des clients avec leur solde Zedeka.", icon: "wallet", on: false, tool: "WALLET" },
   ];

@@ -19,7 +19,8 @@ type ModuleKey =
   | "feedbackEnabled"
   | "whatsappEnabled"
   | "liveEnabled"
-  | "stockEnabled";
+  | "stockEnabled"
+  | "kitchenStockEnabled";
 const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
   {
     key: "counterEnabled",
@@ -55,6 +56,11 @@ const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
     key: "stockEnabled",
     label: "Stock des articles vendus",
     hint: "Page Stock : entrées avec prix d'achat, pertes, inventaire, alertes et historique ; aussi hors ligne.",
+  },
+  {
+    key: "kitchenStockEnabled",
+    label: "Stock de cuisine",
+    hint: "Ingrédients (huile, œufs, farine…) : achats, sorties vers la cuisine, pertes, inventaire et bilan ; aussi hors ligne.",
   },
 ];
 

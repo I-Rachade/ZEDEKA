@@ -40,6 +40,34 @@ describe("stock complet des restaurants et boutiques", () => {
   });
 });
 
+describe("stock de cuisine", () => {
+  it("ingrédients, achat en sacs, sortie, perte, inventaire et bilan", async () => {
+    const prisma = await realDb();
+    await prisma.zone.create({ data: { id: "z1", name: "Bè", deliveryFee: 500 } });
+    await prisma.restaurant.create({ data: { id: "r1", slug: "maquis", name: "Maquis Ama", phone: "+22890000001", address: "Bè", zoneId: "z1" } });
+    const app = createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminSecret: secret });
+    const auth = { authorization: `Bearer ${issueToken(secret, Date.now(), "restaurant", "r1")}` };
+    expect((await request(app).get("/api/restaurant/kitchen-stock").set(auth)).status).toBe(403);
+    await prisma.restaurant.update({ where: { id: "r1" }, data: { kitchenStockEnabled: true } });
+    const created = await request(app).post("/api/restaurant/kitchen-stock").set(auth).send({ name: "Spaghetti", unit: "kg", quantity: 5, alertAt: 10, packLabel: "carton", packSize: 10 });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    expect(created.body).toMatchObject({ quantity: 5, low: true });
+    const move = (body: object) => request(app).post(`/api/restaurant/kitchen-stock/${id}/moves`).set(auth).send(body);
+    expect((await move({ kind: "PURCHASE", packs: 2, totalCost: 12000, supplier: "Marché de Bè" })).body).toMatchObject({ move: { quantity: 20, unitCost: 600, totalCost: 12000 }, ingredient: { quantity: 25, costPrice: 600, low: false } });
+    expect((await move({ kind: "KITCHEN", quantity: 3.25 })).body.ingredient.quantity).toBe(21.75);
+    expect((await move({ kind: "LOSS", quantity: 30 })).status).toBe(409);
+    await move({ kind: "LOSS", quantity: 0.75, note: "Mouillé" });
+    expect((await move({ kind: "INVENTORY", counted: 20 })).body).toMatchObject({ move: { kind: "INVENTORY", quantity: -1 }, ingredient: { quantity: 20 } });
+    const report = await request(app).get("/api/restaurant/kitchen-stock/report?days=7").set(auth);
+    expect(report.body.lines[0]).toMatchObject({ name: "Spaghetti", purchased: 20, purchaseCost: 12000, kitchen: 3.25, kitchenCost: 1950, lost: 0.75, lossCost: 450, gap: -1, gapCost: -600 });
+    expect(report.body.daily).toHaveLength(7);
+    const moves = await request(app).get("/api/restaurant/kitchen-stock/moves").set(auth);
+    expect(moves.body.map((m: { kind: string }) => m.kind)).toEqual(["INVENTORY", "LOSS", "KITCHEN", "PURCHASE", "START"]);
+    await prisma.$disconnect();
+  });
+});
+
 describe("stock complet des marchands", () => {
   it("entrée avec prix d'achat, perte et inventaire en boutique", async () => {
     const prisma = await realDb();

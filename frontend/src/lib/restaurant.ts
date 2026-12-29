@@ -222,6 +222,7 @@ export type Me = {
   feedbackEnabled?: boolean;
   liveEnabled?: boolean; // vente en live (onglet Live)
   stockEnabled?: boolean; // module Stock des articles vendus
+  kitchenStockEnabled?: boolean; // module Stock de cuisine (ingrédients)
   deliveryTimeMin: number;
   deliveryTimeMax: number;
   zone: { name: string } | null;

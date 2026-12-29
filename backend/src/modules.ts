@@ -11,6 +11,7 @@ export const MODULES = {
   whatsappEnabled: "La commande WhatsApp n'est pas activée",
   liveEnabled: "La vente en live n'est pas activée",
   stockEnabled: "La gestion du stock n'est pas activée",
+  kitchenStockEnabled: "Le stock de cuisine n'est pas activé",
 } as const;
 export type ModuleKey = keyof typeof MODULES;
 

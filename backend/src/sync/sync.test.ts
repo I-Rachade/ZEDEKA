@@ -1,3 +1,4 @@
+import { createIngredient, recordIngredientMove } from "../kitchenStock.js";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -21,7 +22,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("journal des changements", () => {
   it("les migrations 0141 et suivantes contiennent exactement les déclencheurs générés par src/sync/triggers.ts", () => {
-    const sql = ["0141_serveur_local_synchro.sql", "0142_stock_complet.sql"].map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8")).join("\n");
+    const sql = ["0141_serveur_local_synchro.sql", "0142_stock_complet.sql", "0143_stock_cuisine.sql"].map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8")).join("\n");
     for (const t of journalTriggers("SyncLog")) expect(sql).toContain(t);
     expect(sql.match(/CREATE TRIGGER/g)?.length).toBe(journalTriggers("SyncLog").length);
   });
@@ -241,6 +242,29 @@ describe("serveur local ↔ cloud", () => {
     await recordManualMove(box, "r1", "m1", { kind: "INVENTORY", counted: 22 }, "Gérant");
     await client.syncOnce();
     expect((await cloud.menuItem.findUniqueOrThrow({ where: { id: "m1" } })).stock).toBe(22);
+    expect(outbox()).toBe(0);
+  });
+
+  it("stock de cuisine : ingrédient créé hors ligne, sorties des deux côtés", async () => {
+    await pairBox();
+    down = true;
+    // Sur place, sans Internet : l'huile est créée avec 10 L, achat de 2 bidons de 5 L, 1,5 L sorti en cuisine.
+    const oil = await createIngredient(box, "r1", { name: "Huile", unit: "L", quantity: 10, packLabel: "bidon", packSize: 5 }, "Gérant");
+    await recordIngredientMove(box, "r1", oil.id, { kind: "PURCHASE", packs: 2, totalCost: 15000 }, "Gérant");
+    await recordIngredientMove(box, "r1", oil.id, { kind: "KITCHEN", quantity: 1.5 }, "Caisse");
+    down = false;
+    await client.syncOnce();
+    await client.syncOnce();
+    expect((await cloud.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).quantity).toBe(18.5);
+    // Une perte notée en ligne et une sortie sur place pendant une nouvelle coupure : les deux comptent.
+    down = true;
+    await recordIngredientMove(cloud, "r1", oil.id, { kind: "LOSS", quantity: 0.3 }, "Équipe");
+    await recordIngredientMove(box, "r1", oil.id, { kind: "KITCHEN", quantity: 2 }, "Caisse");
+    down = false;
+    await client.syncOnce();
+    await client.syncOnce();
+    for (const db of [cloud, box]) expect((await db.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).quantity).toBe(16.2);
+    expect((await cloud.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).costPrice).toBe(1500);
     expect(outbox()).toBe(0);
   });
 

@@ -56,7 +56,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   // Vidéos Nouveautés : la page n'apparaît que si l'équipe l'a activée pour ce commerce.
   const [reels, setReels] = useState(false);
   // Modules en option : visibles seulement quand l'équipe les a allumés dans le backoffice.
-  const [mods, setMods] = useState({ kiosk: false, counter: false, reservations: false, feedback: false, live: false, stock: false });
+  const [mods, setMods] = useState({ kiosk: false, counter: false, reservations: false, feedback: false, live: false, stock: false, kitchen: false });
   const t = useT();
   const loadStatus = () =>
     restaurantFetch<Me>("/me").then((me) => {
@@ -65,7 +65,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       setMemberName(me.account.role === "OWNER" ? null : me.account.name);
       setKind(me.kind === "SHOP" ? "SHOP" : "RESTAURANT");
       setReels(!!me.reelsEnabled);
-      setMods({ kiosk: !!me.kioskEnabled, counter: !!me.counterEnabled, reservations: !!me.reservationsEnabled, feedback: !!me.feedbackEnabled, live: !!me.liveEnabled, stock: !!me.stockEnabled });
+      setMods({ kiosk: !!me.kioskEnabled, counter: !!me.counterEnabled, reservations: !!me.reservationsEnabled, feedback: !!me.feedbackEnabled, live: !!me.liveEnabled, stock: !!me.stockEnabled, kitchen: !!me.kitchenStockEnabled });
     }, () => {});
   useWakeLock(ready);
   // Temps réel : le pouls est relu dès qu'une commande du restaurant change (nouvelle, annulée, livreur…).
@@ -164,6 +164,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     ((/^\/restaurant\/avis(\/|$)/.test(pathname) && !mods.feedback) ||
       (/^\/restaurant\/live(\/|$)/.test(pathname) && !mods.live) ||
       (/^\/restaurant\/stock(\/|$)/.test(pathname) && !mods.stock) ||
+      (/^\/restaurant\/stock-cuisine(\/|$)/.test(pathname) && !mods.kitchen) ||
       (/^\/restaurant\/videos(\/|$)/.test(pathname) && !reels));
   useEffect(() => {
     if (soonBlocked) router.replace("/restaurant/bientot");
@@ -235,6 +236,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
           items: [
             { href: "/restaurant/carte", label: shop ? "Articles" : "Carte", icon: "menu" },
             ...(mods.stock ? [{ href: "/restaurant/stock", label: "Stock", icon: "box" as const }] : []),
+            ...(mods.kitchen && !shop ? [{ href: "/restaurant/stock-cuisine", label: "Stock cuisine", icon: "box" as const }] : []),
             ...(shop
               ? [{ href: "/restaurant/bannieres", label: "Bannières", icon: "grid" as const }]
               : [{ href: "/restaurant/tables", label: "Tables et QR codes", icon: "qr" as const }]),

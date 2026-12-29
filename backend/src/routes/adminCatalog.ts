@@ -79,6 +79,8 @@ const restaurantInput = z.object({
   liveMonthlyFee: z.number().int().min(0).max(1_000_000).nullable().default(null),
   // Stock des articles vendus (page Stock) : entrées, pertes, inventaire, alertes.
   stockEnabled: z.boolean().default(false),
+  // Stock de cuisine (ingrédients : huile, œufs, farine…), src/kitchenStock.ts.
+  kitchenStockEnabled: z.boolean().default(false),
 });
 
 // Bannière en haut de la page d'un commerce (image, ou vidéo avec son image d'attente).

@@ -24,6 +24,7 @@ import { startOfDayUtc } from "../stats.js";
 import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
 import { counterRouter } from "../counter.js";
+import { createIngredient, isLowIngredient, kitchenReport, MOVE_KINDS, recordIngredientMove, UNITS } from "../kitchenStock.js";
 import { requireModule } from "../modules.js";
 import { liveSaleRouter, type LiveInvite, type LiveReaderFactory } from "../liveSale.js";
 import type { LiveAnalyzer } from "../liveIntent.js";
@@ -1124,6 +1125,87 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       { partial: true },
     ),
   );
+
+  // --- Stock de cuisine (src/kitchenStock.ts) : ingrédients, achats, sorties vers la cuisine, pertes, inventaire ---
+
+  router.use("/kitchen-stock", requireModule(prisma, me, "kitchenStockEnabled"));
+  const managerOnly = (res: Response) => {
+    if (!["OWNER", "MANAGER"].includes(actorOf(res).role)) throw new HttpError(403, "Réservé au gérant ou à la manageuse");
+  };
+  const ingredientInput = z.object({
+    name: z.string().trim().min(1, "Nom de l'ingrédient").max(60),
+    unit: z.enum(UNITS),
+    quantity: z.number().min(0).max(1_000_000).optional(),
+    alertAt: z.number().min(0).max(1_000_000).nullish(),
+    costPrice: z.number().int().min(0).max(100_000_000).nullish(),
+    packLabel: z.string().trim().max(30).nullish(),
+    packSize: z.number().positive().max(100_000).nullish(),
+  });
+  const withLow = <T extends { quantity: number; alertAt: number | null }>(i: T) => ({ ...i, low: isLowIngredient(i) });
+  router.get("/kitchen-stock", async (_req, res) => {
+    notWaiter(res);
+    const items = await prisma.ingredient.findMany({ where: { restaurantId: me(res), active: true }, orderBy: { name: "asc" } });
+    res.json(items.map(withLow));
+  });
+  router.post(
+    "/kitchen-stock",
+    write(ingredientInput, async (data, _id, res) => {
+      managerOnly(res);
+      return withLow(await createIngredient(prisma, me(res), data, actorOf(res).name));
+    }),
+  );
+  router.patch(
+    "/kitchen-stock/:id",
+    write(
+      ingredientInput.omit({ quantity: true }).extend({ active: z.boolean() }),
+      async (data, id, res) => {
+        managerOnly(res);
+        if (!(await prisma.ingredient.findFirst({ where: { id, restaurantId: me(res) }, select: { id: true } }))) throw new HttpError(404, "Introuvable");
+        return withLow(await prisma.ingredient.update({ where: { id }, data: { ...data, packLabel: data.packLabel || null } }));
+      },
+      { partial: true },
+    ),
+  );
+  router.post(
+    "/kitchen-stock/:id/moves",
+    write(
+      z.object({
+        kind: z.enum(MOVE_KINDS),
+        quantity: z.number().min(-1_000_000).max(1_000_000).optional(),
+        packs: z.number().positive().max(10_000).optional(),
+        counted: z.number().min(0).max(1_000_000).optional(),
+        unitCost: z.number().int().min(0).max(100_000_000).nullish(),
+        totalCost: z.number().int().min(0).max(1_000_000_000).nullish(),
+        supplier: z.string().trim().max(60).nullish(),
+        note: z.string().trim().max(200).nullish(),
+      }),
+      async (data, id, res) => {
+        notWaiter(res);
+        if (data.kind === "INVENTORY" && data.counted === undefined) throw new HttpError(400, "Indiquez la quantité comptée");
+        if (data.kind === "ADJUST") managerOnly(res);
+        return recordIngredientMove(prisma, me(res), id, data, actorOf(res).name);
+      },
+    ),
+  );
+  router.get("/kitchen-stock/moves", async (req, res) => {
+    notWaiter(res);
+    const ingredientId = typeof req.query.ingredientId === "string" ? req.query.ingredientId : undefined;
+    const moves = await prisma.ingredientMove.findMany({
+      where: { restaurantId: me(res), ...(ingredientId ? { ingredientId } : {}) },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: { id: true, kind: true, quantity: true, stockAfter: true, unitCost: true, totalCost: true, supplier: true, note: true, by: true, createdAt: true, ingredient: { select: { id: true, name: true, unit: true } } },
+    });
+    res.json(moves);
+  });
+  // Bilan : 1 à 92 jours jusqu'à aujourd'hui (heure de Lomé = UTC).
+  router.get("/kitchen-stock/report", async (req, res) => {
+    managerOnly(res);
+    const days = Math.min(92, Math.max(1, Number(req.query.days) || 7));
+    const to = new Date();
+    to.setUTCHours(24, 0, 0, 0);
+    res.json(await kitchenReport(prisma, me(res), new Date(to.getTime() - days * 86_400_000), to));
+  });
 
   router.use("/tables", tablesRouter(prisma, (_req, res) => me(res)));
 

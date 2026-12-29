@@ -64,6 +64,11 @@ export default function CounterOrderPage() {
   const [paid, setPaid] = useState(true);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<RestaurantOrder | null>(null);
+  // Téléphone : le ticket s'ouvre par-dessus la carte (sur grand écran il reste à droite).
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  // Petit message « +1 … » après chaque ajout, pour voir que le toucher a marché.
+  const [flash, setFlash] = useState<{ text: string; at: number } | null>(null);
   // Anti-doublon : un second appui (ou un nouvel essai après une réponse perdue) renvoie la même vente.
   const submitKey = useSubmitKey();
 
@@ -89,6 +94,18 @@ export default function CounterOrderPage() {
     () => [...new Set(items.map((m) => m.category))],
     [items],
   );
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 1500);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  // Ticket vidé (dernier article retiré) : on referme la feuille du ticket.
+  useEffect(() => {
+    if (lines.length === 0) {
+      setTicketOpen(false);
+      setConfirmClear(false);
+    }
+  }, [lines.length]);
   const q = search.trim().toLowerCase();
   const shown = items.filter((m) =>
     q ? m.name.toLowerCase().includes(q) : !category || m.category === category,
@@ -127,6 +144,20 @@ export default function CounterOrderPage() {
             },
           ],
     );
+    setFlash({ text: `+${quantity} ${item.name}`, at: Date.now() });
+    try {
+      navigator.vibrate?.(15);
+    } catch {
+      // vibration non disponible : sans importance
+    }
+  };
+  // Quantité déjà au ticket pour chaque plat (toutes variantes confondues), affichée sur sa tuile.
+  const qtyOf = new Map<string, number>();
+  for (const l of lines) qtyOf.set(l.item.id, (qtyOf.get(l.item.id) ?? 0) + l.quantity);
+  // « − » sur la tuile : retire un exemplaire de la dernière ligne ajoutée pour ce plat.
+  const removeOne = (item: MenuItem) => {
+    const last = [...lines].reverse().find((l) => l.item.id === item.id);
+    if (last) change(last.key, -1);
   };
   const change = (key: string, delta: number) =>
     setLines((ls) =>
@@ -176,6 +207,7 @@ export default function CounterOrderPage() {
         );
         submitKey.reset();
         setDone(order);
+        setTicketOpen(false);
         setLines([]);
         setTable("");
         setName("");
@@ -263,16 +295,18 @@ export default function CounterOrderPage() {
               ))}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-            {shown.map((m) => (
+          <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 ${count ? "pb-20 lg:pb-0" : ""}`}>
+            {shown.map((m) => {
+              const n = qtyOf.get(m.id) ?? 0;
+              return (
+              <div key={m.id} data-testid="counter-tile" className="relative">
               <button
-                key={m.id}
                 onClick={() =>
                   needsChoice(m) || m.addons.length
                     ? setOpen(m)
                     : add(m, undefined, [])
                 }
-                className="flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface text-left active:scale-[0.98]"
+                className={`flex h-full w-full flex-col overflow-hidden rounded-xl bg-surface text-left active:scale-[0.98] ${n ? "border-[3px] border-emerald-600" : "border border-stone-200"}`}
               >
                 {/* Grande tuile avec la photo du plat, facile à toucher (écran validé le 25/12). */}
                 {m.imageUrl ? (
@@ -292,7 +326,24 @@ export default function CounterOrderPage() {
                   )}
                 </span>
               </button>
-            ))}
+              {/* Déjà au ticket : la quantité se voit sur le plat, et « − » corrige sans ouvrir le ticket. */}
+              {n > 0 && (
+                <>
+                  <span className="pointer-events-none absolute right-2 top-2 grid h-9 min-w-9 place-items-center rounded-full bg-emerald-600 px-2 text-lg font-bold text-white shadow-md">
+                    {n}
+                  </span>
+                  <button
+                    onClick={() => removeOne(m)}
+                    className="absolute left-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-surface text-xl font-bold shadow-md"
+                    aria-label={t("Retirer un")}
+                  >
+                    −
+                  </button>
+                </>
+              )}
+              </div>
+              );
+            })}
             {shown.length === 0 && (
               <p className="col-span-full p-4 text-center text-stone-500">
                 {shop ? t("Aucun article") : t("Aucun plat")}
@@ -301,10 +352,44 @@ export default function CounterOrderPage() {
           </div>
         </section>
 
-        <aside className="space-y-3 rounded-2xl border border-stone-200 bg-surface p-4 lg:sticky lg:top-4 lg:self-start">
-          <h2 className="font-semibold">
-            {t("Ticket · {n} article(s)", { n: count })}
-          </h2>
+        {/* Téléphone : fond sombre derrière le ticket ouvert ; un toucher le referme. */}
+        {ticketOpen && (
+          <button
+            aria-label={t("Fermer")}
+            onClick={() => setTicketOpen(false)}
+            className="fixed inset-0 z-40 bg-stone-900/45 lg:hidden"
+          />
+        )}
+        <aside
+          className={`space-y-3 border-stone-200 bg-surface p-4 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:pb-4 lg:shadow-none lg:block lg:max-h-none lg:self-start lg:overflow-visible lg:rounded-2xl lg:border ${
+            ticketOpen
+              ? "fixed inset-x-0 bottom-0 z-50 max-h-[88vh] overflow-y-auto rounded-t-2xl border-t pb-6 shadow-2xl"
+              : "hidden"
+          }`}
+        >
+          <span className="mx-auto block h-1.5 w-11 rounded-full bg-stone-300 lg:hidden" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">
+              {t("Ticket · {n} article(s)", { n: count })}
+            </h2>
+            <div className="flex items-center gap-2">
+              {lines.length > 0 && (
+                <button
+                  onClick={() => setConfirmClear(true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-red-200 px-3 py-1 text-sm font-semibold text-red-700"
+                >
+                  <Icon name="trash" className="h-4 w-4" /> {t("Vider")}
+                </button>
+              )}
+              <button
+                onClick={() => setTicketOpen(false)}
+                className="grid h-8 w-8 place-items-center rounded-full bg-stone-100 lg:hidden"
+                aria-label={t("Fermer")}
+              >
+                <Icon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
           {lines.length === 0 ? (
             <p className="text-sm text-stone-500">
               {shop
@@ -420,6 +505,66 @@ export default function CounterOrderPage() {
           </button>
         </aside>
       </div>
+      {flash && (
+        <div
+          key={flash.at}
+          role="status"
+          className={`pointer-events-none fixed left-1/2 z-40 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-stone-900 px-4 py-2 text-sm font-semibold text-white shadow-lg ${count ? "bottom-36 lg:bottom-6" : "bottom-20 lg:bottom-6"}`}
+        >
+          {flash.text}
+        </div>
+      )}
+      {/* Téléphone : barre fixe au-dessus du menu du bas, avec le nombre d'articles et le total. */}
+      {count > 0 && !ticketOpen && (
+        <button
+          onClick={() => setTicketOpen(true)}
+          className="fixed inset-x-3 bottom-[4.5rem] z-30 flex items-center justify-between gap-3 rounded-2xl bg-emerald-600 px-4 py-3 text-left text-white shadow-xl lg:hidden"
+        >
+          <span>
+            <span className="block font-bold">
+              {t("Ticket · {n} article(s)", { n: count })}
+            </span>
+            <span className="block text-sm opacity-90">{fcfa(total)}</span>
+          </span>
+          <span className="rounded-xl bg-surface px-3 py-2 text-sm font-bold text-emerald-700">
+            {t("Voir le ticket")}
+          </span>
+        </button>
+      )}
+      {confirmClear && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] grid place-items-center bg-stone-900/45 p-6"
+        >
+          <div className="w-full max-w-sm space-y-3 rounded-2xl bg-surface p-5 text-center">
+            <p className="text-lg font-semibold">{t("Vider le ticket ?")}</p>
+            <p className="text-sm text-stone-600">
+              {t("{n} article(s), {total}, seront retirés. Rien n'est envoyé.", {
+                n: count,
+                total: fcfa(total),
+              })}
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setConfirmClear(false)}
+                className={`${buttonGhost} flex-1 justify-center`}
+              >
+                {t("Annuler")}
+              </button>
+              <button
+                onClick={() => {
+                  setLines([]);
+                  setConfirmClear(false);
+                }}
+                className="flex-1 rounded-xl bg-red-700 px-4 py-2.5 font-semibold text-white"
+              >
+                {t("Vider")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {open && (
         <ItemDialog
           item={open}

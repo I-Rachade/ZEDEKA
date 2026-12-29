@@ -469,6 +469,11 @@ const en: Record<string, string> = {
   "Sans zone": "No area",
   "Regroupez vos tables (ex. tables 1 à 5 : Entrée, 6 à 10 : Rooftop). Dans chaque zone, vous pouvez retirer des plats ou changer leur prix. Une table sans zone garde la carte et les prix normaux.":
     "Group your tables (e.g. tables 1 to 5: Entrance, 6 to 10: Rooftop). In each area you can remove dishes or change their price. A table with no area keeps the normal menu and prices.",
+  "Une zone = un groupe de tables avec sa carte, ses prix et ses horaires. Une table sans zone garde la carte normale.":
+    "An area is a group of tables with its own menu, prices and hours. A table with no area keeps the normal menu.",
+  "Nouvelle zone": "New area",
+  "+ tables": "+ tables",
+  "{n} table(s)": "{n} table(s)",
   "Nom de la zone": "Area name",
   "Rooftop": "Rooftop",
   "Tables de": "Tables from",

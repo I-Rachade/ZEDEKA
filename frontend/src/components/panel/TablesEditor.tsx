@@ -257,6 +257,8 @@ const zoneWaiter = (zones: Zone[], staff: StaffMember[], zoneId?: string | null)
 
 // Zones de tables : regrouper les tables (ex. 1 à 5 « Entrée », 6 à 10 « Rooftop »), puis, par zone, retirer des plats
 // de la carte ou changer leur prix. Une table sans zone garde la carte et les prix normaux.
+// Mise en page (29 décembre 2026) : une carte par zone, en grille ; « Nouvelle zone » ouvre le formulaire de création ;
+// la pastille « + tables » ouvre l'ajout de tables ; les réglages et la carte d'une zone s'ouvrent sous la grille.
 function ZonesCard({
   zones,
   tables,
@@ -275,84 +277,92 @@ function ZonesCard({
   onChange: (z: Zones) => Promise<void>;
 }) {
   const t = useT();
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [settings, setSettings] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const call = (path: string, method: string, body?: unknown) =>
     run(async () => {
       await onChange((await fetcher(`${base}/tables/zones${path}`, { method, body })) as Zones);
     });
   const range = (f: string, x: string) => (f ? { from: Number(f), to: Number(x || f) } : {});
+  const noZones = zones.zones.length === 0;
+  const settingsZone = zones.zones.find((z) => z.id === settings);
+  const editingZone = zones.zones.find((z) => z.id === editing);
 
   return (
-    <Card title="Zones de tables" icon="grid" className="print:hidden">
+    <Card
+      title="Zones de tables"
+      icon="grid"
+      className="print:hidden"
+      action={
+        !creating && !noZones ? (
+          <button type="button" onClick={() => setCreating(true)} className={button}>
+            <Icon name="plus" className="h-4 w-4" /> {t("Nouvelle zone")}
+          </button>
+        ) : undefined
+      }
+    >
       <p className="text-sm text-stone-600">
-        {t("Regroupez vos tables (ex. tables 1 à 5 : Entrée, 6 à 10 : Rooftop). Dans chaque zone, vous pouvez retirer des plats ou changer leur prix. Une table sans zone garde la carte et les prix normaux.")}
+        {t("Une zone = un groupe de tables avec sa carte, ses prix et ses horaires. Une table sans zone garde la carte normale.")}
       </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          call("", "POST", { name, ...range(from, to) }).then((ok) => {
-            if (!ok) return;
-            setName("");
-            setFrom("");
-            setTo("");
-          });
-        }}
-        className="mt-3 flex flex-wrap items-end gap-2"
-      >
-        <label className="text-sm">
-          {t("Nom de la zone")}
-          <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Rooftop")} className={`${input} mt-1 w-44`} />
-        </label>
-        <label className="text-sm">
-          {t("Tables de")}
-          <input type="number" min={1} value={from} onChange={(e) => setFrom(e.target.value)} placeholder="6" className={`${input} mt-1 w-20`} />
-        </label>
-        <label className="text-sm">
-          {t("à")}
-          <input type="number" min={1} value={to} onChange={(e) => setTo(e.target.value)} placeholder="10" className={`${input} mt-1 w-20`} />
-        </label>
-        <button className={button}>{t("Créer la zone")}</button>
-      </form>
+      {(creating || noZones) && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            call("", "POST", { name, ...range(from, to) }).then((ok) => {
+              if (!ok) return;
+              setName("");
+              setFrom("");
+              setTo("");
+              setCreating(false);
+            });
+          }}
+          className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3"
+        >
+          <label className="text-sm">
+            {t("Nom de la zone")}
+            <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Rooftop")} className={`${input} mt-1 block !w-48`} />
+          </label>
+          <label className="text-sm">
+            {t("Tables de")}
+            <input type="number" min={1} value={from} onChange={(e) => setFrom(e.target.value)} placeholder="6" className={`${input} mt-1 block !w-20`} />
+          </label>
+          <label className="text-sm">
+            {t("à")}
+            <input type="number" min={1} value={to} onChange={(e) => setTo(e.target.value)} placeholder="10" className={`${input} mt-1 block !w-20`} />
+          </label>
+          <button className={button}>{t("Créer la zone")}</button>
+          {!noZones && (
+            <button type="button" onClick={() => setCreating(false)} className={buttonGhost}>
+              {t("Annuler")}
+            </button>
+          )}
+        </form>
+      )}
 
-      {zones.zones.length > 0 && (
-        <ul className="mt-4 divide-y divide-stone-200">
+      {!noZones && (
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {zones.zones.map((zone) => {
             const numbers = tables.filter((x) => x.zoneId === zone.id).map((x) => x.number);
             const hidden = zone.items.filter((r) => r.hidden).length;
             const priced = zone.items.filter((r) => !r.hidden && r.extra !== 0).length;
+            const open = settings === zone.id || editing === zone.id;
             return (
-              <li key={zone.id} className="py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 font-semibold">
-                      {zone.name}
-                      <ZoneStatus zone={zone} />
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      {numbers.length ? t("Tables {list}", { list: numbers.join(", ") }) : t("Aucune table dans cette zone")}
-                      {" · "}
-                      {hidden || priced ? t("{hidden} plat(s) retiré(s), {priced} prix changé(s)", { hidden, priced }) : t("Carte et prix normaux")}
-                      {zone.waiterId && ` · ${t("Serveur : {name}", { name: zones.staff?.find((m) => m.id === zone.waiterId)?.name ?? "—" })}`}
-                      {zone.services?.length ? ` · ${t("{n} service(s)", { n: zone.services.length })}` : ""}
-                    </p>
-                  </div>
-                  <button type="button" onClick={() => setSettings(settings === zone.id ? null : zone.id)} className={buttonGhost} aria-expanded={settings === zone.id}>
-                    <Icon name="sliders" className="h-4 w-4" /> {t("Service et ouverture")}
-                  </button>
-                  <button type="button" onClick={() => setEditing(editing === zone.id ? null : zone.id)} className={buttonGhost}>
-                    <Icon name="menu" className="h-4 w-4" /> {t("Plats et prix")}
-                  </button>
+              <li key={zone.id} className={`flex flex-col gap-2 rounded-xl border p-3 ${open ? "border-emerald-400 ring-1 ring-emerald-200" : "border-stone-200"}`}>
+                <div className="flex items-center gap-2">
+                  <p className="min-w-0 flex-1 truncate font-semibold">{zone.name}</p>
+                  <ZoneStatus zone={zone} />
                   <button
                     type="button"
                     onClick={async () => {
                       const next = window.prompt(t("Nouveau nom de la zone"), zone.name)?.trim();
                       if (next && next !== zone.name) await call(`/${zone.id}`, "PATCH", { name: next });
                     }}
-                    className={buttonGhost}
+                    className={`${buttonGhost} !px-2 !py-1`}
                     title={t("Renommer")}
                   >
                     <Icon name="edit" className="h-4 w-4" />
@@ -364,27 +374,102 @@ function ZonesCard({
                       (await askConfirm(t("Supprimer la zone {name} ? Ses tables restent, avec la carte et les prix normaux.", { name: zone.name }), t("Supprimer"), { destructive: true })) &&
                       call(`/${zone.id}`, "DELETE")
                     }
-                    className={`${buttonGhost} text-red-700`}
+                    className={`${buttonGhost} !px-2 !py-1 text-red-700`}
                     title={t("Supprimer la zone")}
                   >
                     <Icon name="trash" className="h-4 w-4" />
                     <span className="sr-only">{t("Supprimer la zone")}</span>
                   </button>
                 </div>
-                <AddRange onAdd={(f, x) => call(`/${zone.id}`, "PATCH", range(f, x))} />
-                {settings === zone.id && <ZoneSettings zone={zone} staff={zones.staff ?? []} upload={upload} call={(path, method, body) => call(`/${zone.id}${path}`, method, body)} />}
-                {editing === zone.id && <ZoneMenu zone={zone} menu={zones.menu} onSave={(items) => call(`/${zone.id}/items`, "PUT", { items }).then((ok) => ok && setEditing(null))} />}
+                <p className="text-xs text-stone-500">
+                  {numbers.length ? t("{n} table(s)", { n: numbers.length }) : t("Aucune table dans cette zone")}
+                  {" · "}
+                  {hidden || priced ? t("{hidden} plat(s) retiré(s), {priced} prix changé(s)", { hidden, priced }) : t("Carte et prix normaux")}
+                  {zone.waiterId && ` · ${t("Serveur : {name}", { name: zones.staff?.find((m) => m.id === zone.waiterId)?.name ?? "—" })}`}
+                  {zone.services?.length ? ` · ${t("{n} service(s)", { n: zone.services.length })}` : ""}
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {numbers.map((n) => (
+                    <span key={n} className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-emerald-800">
+                      {n}
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setAdding(adding === zone.id ? null : zone.id)}
+                    aria-expanded={adding === zone.id}
+                    className="rounded-md border border-dashed border-stone-300 px-1.5 py-0.5 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+                  >
+                    {t("+ tables")}
+                  </button>
+                </div>
+                {adding === zone.id && (
+                  <AddRange
+                    onAdd={(f, x) => call(`/${zone.id}`, "PATCH", range(f, x)).then((ok) => (ok && setAdding(null), ok))}
+                    onCancel={() => setAdding(null)}
+                  />
+                )}
+                <div className="mt-auto grid gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettings(settings === zone.id ? null : zone.id);
+                      setEditing(null);
+                    }}
+                    className={`${buttonGhost} ${settings === zone.id ? "border-emerald-500 bg-emerald-50" : ""}`}
+                    aria-expanded={settings === zone.id}
+                  >
+                    <Icon name="sliders" className="h-4 w-4" /> {t("Service et ouverture")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(editing === zone.id ? null : zone.id);
+                      setSettings(null);
+                    }}
+                    className={`${buttonGhost} ${editing === zone.id ? "border-emerald-500 bg-emerald-50" : ""}`}
+                    aria-expanded={editing === zone.id}
+                  >
+                    <Icon name="menu" className="h-4 w-4" /> {t("Plats et prix")}
+                  </button>
+                </div>
               </li>
             );
           })}
         </ul>
+      )}
+
+      {(settingsZone || editingZone) && (
+        <div className="mt-4 rounded-xl border border-emerald-200 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">
+              {settingsZone ? t("Service et ouverture") : t("Plats et prix")} · {(settingsZone ?? editingZone)!.name}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSettings(null);
+                setEditing(null);
+              }}
+              className={`${buttonGhost} !py-1`}
+            >
+              {t("Fermer")}
+            </button>
+          </div>
+          {settingsZone && (
+            <ZoneSettings key={settingsZone.id} zone={settingsZone} staff={zones.staff ?? []} upload={upload} call={(path, method, body) => call(`/${settingsZone.id}${path}`, method, body)} />
+          )}
+          {editingZone && (
+            <ZoneMenu key={editingZone.id} zone={editingZone} menu={zones.menu} onSave={(items) => call(`/${editingZone.id}/items`, "PUT", { items }).then((ok) => ok && setEditing(null))} />
+          )}
+        </div>
       )}
     </Card>
   );
 }
 
 // Ranger d'un coup des tables dans la zone, par numéros (ex. 6 à 10).
-function AddRange({ onAdd }: { onAdd: (from: string, to: string) => Promise<boolean> }) {
+function AddRange({ onAdd, onCancel }: { onAdd: (from: string, to: string) => Promise<boolean>; onCancel: () => void }) {
   const t = useT();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -398,13 +483,16 @@ function AddRange({ onAdd }: { onAdd: (from: string, to: string) => Promise<bool
           setTo("");
         });
       }}
-      className="mt-2 flex flex-wrap items-center gap-2 text-xs text-stone-600"
+      className="flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/60 p-2 text-xs text-stone-600"
     >
-      {t("Ajouter les tables de")}
-      <input type="number" min={1} required value={from} onChange={(e) => setFrom(e.target.value)} className={`${input} w-16 py-1`} aria-label={t("Première table")} />
+      {t("Tables de")}
+      <input type="number" min={1} required autoFocus value={from} onChange={(e) => setFrom(e.target.value)} className={`${input} !w-14 !px-2 py-1`} aria-label={t("Première table")} />
       {t("à")}
-      <input type="number" min={1} value={to} onChange={(e) => setTo(e.target.value)} className={`${input} w-16 py-1`} aria-label={t("Dernière table")} />
-      <button className={`${buttonGhost} py-1`}>{t("Ajouter")}</button>
+      <input type="number" min={1} value={to} onChange={(e) => setTo(e.target.value)} className={`${input} !w-14 !px-2 py-1`} aria-label={t("Dernière table")} />
+      <button className={`${button} !px-3 py-1`}>{t("Ajouter")}</button>
+      <button type="button" onClick={onCancel} className={`${buttonGhost} py-1`}>
+        {t("Annuler")}
+      </button>
     </form>
   );
 }
@@ -457,7 +545,7 @@ function ZoneMenu({ zone, menu, onSave }: { zone: Zone; menu: ZoneMenuItem[]; on
                     onChange={(e) => set(m.id, { extra: e.target.value })}
                     placeholder="+0"
                     aria-label={t("Écart de prix pour {name}", { name: m.name })}
-                    className={`${input} w-24 py-1`}
+                    className={`${input} !w-24 py-1`}
                   />
                   <span className="w-28 text-right text-xs tabular-nums text-stone-600">
                     {r.hidden ? "—" : m.variants.length ? t("dès {price}", { price: fcfa(Math.max(0, base + extra)) }) : fcfa(Math.max(0, base + extra))}

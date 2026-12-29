@@ -243,6 +243,8 @@ public class PrinterPlugin extends Plugin {
     }
 
     private static void sendNetwork(String host, int port, byte[] bytes) throws Exception {
+        // Les imprimantes de tickets (port 9100, « RAW ») ne parlent pas TLS ; adresse du réseau local seulement.
+        // nosemgrep: java.lang.security.audit.crypto.unencrypted-socket.unencrypted-socket
         try (Socket s = new Socket()) {
             s.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
             s.setSoTimeout(TIMEOUT_MS);

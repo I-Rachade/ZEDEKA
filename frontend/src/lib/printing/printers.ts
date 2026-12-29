@@ -94,4 +94,4 @@ export async function printOrBrowser(role: Role, make: (p: SavedPrinter) => Uint
   if (!(await printRole(role, make))) window.print();
 }
 
-export const newPrinterId = () => Math.random().toString(36).slice(2, 10);
+export const newPrinterId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, "0")).join("");

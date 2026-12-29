@@ -2,6 +2,15 @@
 
 ## 2.0.0 (en cours)
 
+### Imprimantes de tickets : Wi-Fi, Ethernet, Bluetooth et USB (Restaurant, Marchand, Borne)
+
+- Nouvelle page **Imprimantes** (Restaurant : menu Compte ; Marchand : Plus ; Borne : écran de réglage de la borne). On ajoute une imprimante par appareil : **Wi-Fi ou Ethernet** (adresse IP, port 9100), **Bluetooth** (imprimante appairée au téléphone) ou **USB** (câble OTG). Papier 58 ou 80 mm, nombre d'exemplaires, bouton **Page de test**.
+- **Restaurant** : « Bon de commande » et « Imprimer le bon » sortent sur l'imprimante de tickets, bouton **Ticket cuisine** pour réimprimer, et option **ticket cuisine automatique** à chaque commande acceptée (une tablette par restaurant, appli ouverte ; pas besoin si le serveur local imprime déjà).
+- **Marchand** : le reçu de la caisse sort tout seul après chaque vente ; option d'ouverture du **tiroir-caisse** branché sur l'imprimante pour les ventes en espèces.
+- **Borne** : chaque client repart avec un ticket (numéro d'appel, commande, montant à payer au comptoir).
+- Tickets sans accents (imprimantes ESC/POS bon marché). Sans imprimante réglée, ou dans le navigateur d'un ordinateur, le bouton Imprimer garde l'impression habituelle.
+- Demande une **nouvelle APK** Restaurant, Marchand et Borne (plugin natif `ZedekaPrinter`, permissions Bluetooth et USB). Pas de migration.
+
 ### APK 2.2.0 sur la page Découvrir (29 décembre 2026)
 
 - Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.2.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.2.0)). Ils s'installent par-dessus la 2.1.0.

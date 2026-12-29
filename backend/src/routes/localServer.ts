@@ -5,13 +5,13 @@ import { z } from "zod";
 import type { LivePublisher } from "../live.js";
 import { mergeOrderRow } from "../sync/merge.js";
 import { chunks, normalizeRow, selectByIds, upsertStatement, type Row } from "../sync/rows.js";
-import { applyRank, CLOUD_ONLY_RESTAURANT_FIELDS, modelOf, restaurantWhere, SYNCED_MODELS, type SyncedModel } from "../sync/scope.js";
+import { applyRank, CLOUD_ONLY_RESTAURANT_FIELDS, modelOf, modelsFor, ownerWhere, type OwnerKind, type SyncedModel } from "../sync/scope.js";
 
-// Synchronisation des serveurs locaux de restaurant avec le cloud (serveur-local/README.md, « Synchronisation »).
+// Synchronisation des serveurs locaux (restaurant, boutique ou marchand) avec le cloud (serveur-local/README.md, « Synchronisation »).
 // Routes du cloud appelées par le serveur local (jeton du serveur dans Authorization) :
 //   POST /api/sync/pair             code d'une heure donné par l'équipe → jeton du serveur local
 //   GET  /api/sync/snapshot/start   début du premier téléchargement : curseur du journal à reprendre ensuite
-//   GET  /api/sync/snapshot         lignes d'une table du restaurant, par pages
+//   GET  /api/sync/snapshot         lignes d'une table du propriétaire, par pages
 //   GET  /api/sync/pull?since=      changements du cloud depuis le curseur (journal SyncLog)
 //   POST /api/sync/push             changements du serveur local (son journal box_outbox)
 // Et pour l'équipe : liste des serveurs locaux, nouveau code d'appairage, retrait (adminLocalServersRouter).
@@ -29,7 +29,7 @@ export function pairingCode(): string {
   return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
 }
 
-type Box = { id: string; restaurantId: string };
+type Box = { id: string; ownerId: string; kind: OwnerKind };
 
 // Colonnes de chaque table (PRAGMA table_info), gardées pour la vie du processus.
 const columnCache = new WeakMap<PrismaClient, Map<string, Set<string>>>();
@@ -53,25 +53,26 @@ async function rowsByIds(prisma: PrismaClient, model: string, ids: string[]): Pr
   return out;
 }
 
-// Restaurant d'une ligne (déjà en base ou reçue) : colonne, ou ligne parente lue dans la base du cloud.
+// Propriétaire d'une ligne (déjà en base ou reçue) : colonne, ou ligne parente lue dans la base du cloud.
 async function ownerOf(prisma: PrismaClient, m: SyncedModel, row: Row): Promise<string | null> {
   if (!m.owner) return null;
   if ("column" in m.owner) return row[m.owner.column] == null ? null : String(row[m.owner.column]);
   const parentId = row[m.owner.fk];
   if (parentId == null) return null;
-  const found = await prisma.$queryRawUnsafe<{ restaurantId: string }[]>(`SELECT "restaurantId" FROM "${m.owner.parent}" WHERE "id" = ?`, parentId);
-  return found[0]?.restaurantId ?? null;
+  const found = await prisma.$queryRawUnsafe<{ owner: string | null }[]>(`SELECT "${m.owner.parentColumn}" AS "owner" FROM "${m.owner.parent}" WHERE "id" = ?`, parentId);
+  return found[0]?.owner ?? null;
 }
 
 async function authBox(prisma: PrismaClient, req: Request, res: Response): Promise<Box | null> {
   const header = req.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  const box = token && token.length <= 100 ? await prisma.boxDevice.findUnique({ where: { tokenHash: hashBoxToken(token) }, select: { id: true, restaurantId: true, revokedAt: true } }) : null;
-  if (!box || box.revokedAt) {
+  const box = token && token.length <= 100 ? await prisma.boxDevice.findUnique({ where: { tokenHash: hashBoxToken(token) }, select: { id: true, restaurantId: true, merchantId: true, revokedAt: true } }) : null;
+  const ownerId = box?.restaurantId ?? box?.merchantId;
+  if (!box || box.revokedAt || !ownerId) {
     res.status(401).json({ error: "Serveur local inconnu ou retiré", revoked: !!box?.revokedAt });
     return null;
   }
-  return { id: box.id, restaurantId: box.restaurantId };
+  return { id: box.id, ownerId, kind: box.restaurantId ? "restaurant" : "merchant" };
 }
 
 const pairBody = z.object({
@@ -108,7 +109,7 @@ export function localServerRouter(prisma: PrismaClient, opts: { publish?: LivePu
       res.status(400).json({ error: "Code d'appairage invalide" });
       return;
     }
-    const box = await prisma.boxDevice.findUnique({ where: { pairingCode: parsed.data.code }, include: { restaurant: { select: { id: true, name: true, slug: true } } } });
+    const box = await prisma.boxDevice.findUnique({ where: { pairingCode: parsed.data.code }, include: { restaurant: { select: { id: true, name: true, slug: true } }, merchant: { select: { id: true, shopName: true } } } });
     if (!box || box.revokedAt || !box.pairingExpiresAt || box.pairingExpiresAt.getTime() < now().getTime()) {
       res.status(404).json({ error: "Code inconnu ou expiré : demandez un nouveau code à l'équipe Zedeka" });
       return;
@@ -127,14 +128,17 @@ export function localServerRouter(prisma: PrismaClient, opts: { publish?: LivePu
         schemaVersion: parsed.data.schemaVersion ?? null,
       },
     });
-    res.json({ boxId: box.id, token, restaurant: box.restaurant, cloudNow: now().toISOString() });
+    const owner = box.restaurant
+      ? { kind: "restaurant", id: box.restaurant.id, name: box.restaurant.name, slug: box.restaurant.slug }
+      : { kind: "merchant", id: box.merchant?.id ?? "", name: box.merchant?.shopName ?? "", slug: null };
+    res.json({ boxId: box.id, token, owner, cloudNow: now().toISOString() });
   });
 
   router.get("/sync/snapshot/start", async (req, res) => {
     const box = await authBox(prisma, req, res);
     if (!box) return;
     const max = await prisma.$queryRawUnsafe<{ seq: number | null }[]>(`SELECT MAX("seq") AS "seq" FROM "SyncLog"`);
-    res.json({ cursor: Number(max[0]?.seq ?? 0), models: SYNCED_MODELS.map((m) => m.model), cloudNow: now().toISOString() });
+    res.json({ cursor: Number(max[0]?.seq ?? 0), models: modelsFor(box.kind).map((m) => m.model), cloudNow: now().toISOString() });
   });
 
   router.get("/sync/snapshot", async (req, res) => {
@@ -146,8 +150,12 @@ export function localServerRouter(prisma: PrismaClient, opts: { publish?: LivePu
       return;
     }
     const after = String(req.query.after ?? "");
-    const where = restaurantWhere(m);
-    const params: unknown[] = where ? [box.restaurantId] : [];
+    if (m.kind !== box.kind) {
+      res.status(400).json({ error: "Table d'un autre type de commerce" });
+      return;
+    }
+    const where = ownerWhere(m);
+    const params: unknown[] = where ? [box.ownerId] : [];
     const sql = `SELECT * FROM "${m.model}" WHERE ${where ?? "1 = 1"} AND "id" > ? ORDER BY "id" LIMIT ${SNAPSHOT_PAGE}`;
     const rows = (await prisma.$queryRawUnsafe<Row[]>(sql, ...params, after)).map(normalizeRow);
     res.json({ rows, next: rows.length === SNAPSHOT_PAGE ? String(rows.at(-1)?.id) : null });
@@ -168,14 +176,18 @@ export function localServerRouter(prisma: PrismaClient, opts: { publish?: LivePu
     }
     type Entry = { seq: number; model: string; rowId: string; op: string };
     const mine = await prisma.$queryRawUnsafe<Entry[]>(
-      `SELECT "seq", "model", "rowId", "op" FROM "SyncLog" WHERE "restaurantId" = ? AND "seq" > ? ORDER BY "seq" LIMIT ${PULL_LIMIT}`,
-      box.restaurantId,
+      `SELECT "seq", "model", "rowId", "op" FROM "SyncLog" WHERE "ownerId" = ? AND "seq" > ? ORDER BY "seq" LIMIT ${PULL_LIMIT}`,
+      box.ownerId,
       since,
     );
-    const common = await prisma.$queryRawUnsafe<Entry[]>(
-      `SELECT "seq", "model", "rowId", "op" FROM "SyncLog" WHERE "restaurantId" IS NULL AND "model" = 'Zone' AND "seq" > ? ORDER BY "seq" LIMIT ${PULL_LIMIT}`,
-      since,
-    );
+    // Tables communes (zones) : seulement pour les serveurs de restaurant.
+    const commonModels = modelsFor(box.kind).filter((m) => !m.owner).map((m) => `'${m.model}'`);
+    const common = commonModels.length
+      ? await prisma.$queryRawUnsafe<Entry[]>(
+          `SELECT "seq", "model", "rowId", "op" FROM "SyncLog" WHERE "ownerId" IS NULL AND "model" IN (${commonModels.join(", ")}) AND "seq" > ? ORDER BY "seq" LIMIT ${PULL_LIMIT}`,
+          since,
+        )
+      : [];
     // Une liste coupée à la limite fixe le dernier numéro sûr : au-delà, l'autre liste pourrait sauter des lignes.
     const cut = Math.min(...[mine, common].filter((l) => l.length === PULL_LIMIT).map((l) => Number(l.at(-1)!.seq)), Infinity);
     const entries = [...mine, ...common].map((e) => ({ ...e, seq: Number(e.seq) })).filter((e) => e.seq <= cut).sort((a, b) => a.seq - b.seq);
@@ -250,7 +262,7 @@ export function localServerRouter(prisma: PrismaClient, opts: { publish?: LivePu
         ...(parsed.data.schemaVersion ? { schemaVersion: parsed.data.schemaVersion } : {}),
       },
     });
-    if (touched) opts.publish?.([`restaurant:${box.restaurantId}`]);
+    if (touched) opts.publish?.([`${box.kind}:${box.ownerId}`]);
     res.json({ accepted, rejected, cloudNow: now().toISOString() });
   });
 
@@ -263,7 +275,8 @@ async function applyPushed(prisma: PrismaClient, box: Box, change: PushChange, s
   if (!m) return "Table non synchronisée";
   if (m.policy === "CLOUD") return "Réglé par l'équipe Zedeka";
   const existing = (await rowsByIds(prisma, m.model, [change.rowId])).get(change.rowId) ?? null;
-  if (existing && (await ownerOf(prisma, m, existing)) !== box.restaurantId) return "Ligne d'un autre restaurant";
+  if (m.kind !== box.kind) return "Table d'un autre type de commerce";
+  if (existing && (await ownerOf(prisma, m, existing)) !== box.ownerId) return "Ligne d'un autre commerce";
   // Heure du changement, à l'horloge du cloud, comparée au dernier changement de la même ligne côté cloud.
   const at = new Date(change.at).getTime() - skew;
   const cloudAt = async () => {
@@ -282,7 +295,7 @@ async function applyPushed(prisma: PrismaClient, box: Box, change: PushChange, s
 
   const row = normalizeRow(change.data ?? {});
   if (row.id !== change.rowId) return "Ligne incomplète";
-  if ((await ownerOf(prisma, m, row)) !== box.restaurantId) return "Ligne d'un autre restaurant";
+  if ((await ownerOf(prisma, m, row)) !== box.ownerId) return "Ligne d'un autre commerce";
   const columns = await columnsOf(prisma, m.model);
   let keep: readonly string[] = [];
   let toWrite = row;
@@ -301,7 +314,7 @@ async function applyPushed(prisma: PrismaClient, box: Box, change: PushChange, s
   return null;
 }
 
-// Équipe Zedeka : serveurs locaux des restaurants (page Serveurs locaux de l'admin).
+// Équipe Zedeka : serveurs locaux des restaurants, boutiques et marchands (page Serveurs locaux de l'admin).
 export function adminLocalServersRouter(prisma: PrismaClient, opts: { now?: () => Date } = {}) {
   const router = Router();
   const now = opts.now ?? (() => new Date());
@@ -325,7 +338,8 @@ export function adminLocalServersRouter(prisma: PrismaClient, opts: { now?: () =
         schemaVersion: true,
         clockSkewMs: true,
         revokedAt: true,
-        restaurant: { select: { id: true, name: true, slug: true } },
+        restaurant: { select: { id: true, name: true, slug: true, kind: true } },
+        merchant: { select: { id: true, shopName: true } },
       },
     });
     const t = now().getTime();
@@ -334,21 +348,27 @@ export function adminLocalServersRouter(prisma: PrismaClient, opts: { now?: () =
 
   // Nouveau serveur local : code d'une heure à taper sur la page « Serveur local » du PC ou de la caisse.
   router.post("/local-servers", async (req, res) => {
-    const parsed = z.object({ restaurantId: z.string().min(1).max(60), name: z.string().trim().min(1).max(60).optional() }).safeParse(req.body);
+    const parsed = z
+      .object({ restaurantId: z.string().min(1).max(60).optional(), merchantId: z.string().min(1).max(60).optional(), name: z.string().trim().min(1).max(60).optional() })
+      .refine((b) => !!b.restaurantId !== !!b.merchantId)
+      .safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: "Restaurant manquant" });
+      res.status(400).json({ error: "Choisissez un restaurant, une boutique ou un marchand" });
       return;
     }
-    const restaurant = await prisma.restaurant.findUnique({ where: { id: parsed.data.restaurantId }, select: { id: true } });
-    if (!restaurant) {
-      res.status(404).json({ error: "Restaurant introuvable" });
+    const found = parsed.data.restaurantId
+      ? await prisma.restaurant.findUnique({ where: { id: parsed.data.restaurantId }, select: { id: true } })
+      : await prisma.merchant.findUnique({ where: { id: parsed.data.merchantId }, select: { id: true } });
+    if (!found) {
+      res.status(404).json({ error: "Commerce introuvable" });
       return;
     }
+    const owner = parsed.data.restaurantId ? { restaurantId: found.id } : { merchantId: found.id };
     const expiresAt = new Date(now().getTime() + PAIRING_TTL_MS);
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = pairingCode();
       const created = await prisma.boxDevice
-        .create({ data: { restaurantId: restaurant.id, name: parsed.data.name ?? "Serveur local", pairingCode: code, pairingExpiresAt: expiresAt }, select: { id: true } })
+        .create({ data: { ...owner, name: parsed.data.name ?? "Serveur local", pairingCode: code, pairingExpiresAt: expiresAt }, select: { id: true } })
         .catch(() => null);
       if (created) {
         res.status(201).json({ id: created.id, code, expiresAt: expiresAt.toISOString() });

@@ -1438,6 +1438,7 @@ model Merchant {
   stockItems           StockItem[]
   stockDeposits        StockDeposit[]
   parcelReturns        ParcelReturn[]
+  boxDevices           BoxDevice[]
   logisticsCharges     LogisticsCharge[]
   posSales             PosSale[]
   // Vente en ligne (src/store.ts) : NONE, PENDING (à valider par l'équipe), ONLINE, REJECTED ou SUSPENDED.
@@ -3332,9 +3333,12 @@ model AppUpdateLevel {
 // du serveur n'est gardé que haché. revokedAt : serveur retiré, ses envois sont refusés.
 model BoxDevice {
   id               String     @id @default(cuid())
-  restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  restaurantId     String
-  name             String     @default("Serveur local")
+  // Un seul des deux : le restaurant (ou la boutique) ou le marchand du serveur.
+  restaurant       Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId     String?
+  merchant         Merchant?   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchantId       String?
+  name             String      @default("Serveur local")
   tokenHash        String?    @unique
   pairingCode      String?    @unique
   pairingExpiresAt DateTime?
@@ -3350,18 +3354,19 @@ model BoxDevice {
   revokedAt        DateTime?
 
   @@index([restaurantId])
+  @@index([merchantId])
 }
 
 // Journal des changements des tables synchronisées (déclencheurs de la migration 0141, src/sync/triggers.ts).
 model SyncLog {
   seq          Int     @id @default(autoincrement())
-  restaurantId String?
+  ownerId      String? // restaurant ou marchand de la ligne ; vide : table commune (zones)
   model        String
   rowId        String
   op           String // UPSERT ou DELETE
   at           String // heure ISO du changement
 
-  @@index([restaurantId, seq])
+  @@index([ownerId, seq])
   @@index([model, rowId])
 }
 

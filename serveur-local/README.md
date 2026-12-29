@@ -110,7 +110,8 @@ port 8080 est ouvert sur le réseau privé, les données vont dans `C:\ZedekaSer
 
 ### Mécanisme (phase 2, en place)
 
-1. **Appairage** : dans l'admin, page **Serveurs locaux**, l'équipe choisit le restaurant et crée un code de
+1. **Appairage** : dans l'admin, page **Serveurs locaux**, l'équipe choisit le commerce (restaurant, boutique ou
+   marchand ; les tables des marchands arrivent avec la phase suivante) et crée un code de
    8 caractères valable 1 heure. Sur le PC ou la caisse, la page `http://localhost:8080/serveur-local` demande ce
    code : le serveur reçoit son jeton (gardé seulement haché dans le cloud) et télécharge toutes les données du
    restaurant (premier téléchargement, par pages de 500 lignes).

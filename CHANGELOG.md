@@ -8,7 +8,7 @@
 - Serveur local, nouvelle page `/serveur-local` : relier le serveur avec le code, suivre la synchronisation, bouton **Synchroniser maintenant**. Lien depuis **Mon compte > Serveur local**.
 - Premier téléchargement complet du restaurant, puis envoi et réception des changements toutes les 5 s quand Internet répond. Sans Internet, tout continue sur place ; l'envoi reprend seul au retour du réseau.
 - Pas de doublon (lot renvoyé après une coupure), pas de recul d'une commande, encaissement jamais perdu ; la modification la plus récente gagne sur la carte et les tables ; les réglages de l'équipe Zedeka restent au cloud.
-- Migration 0141 (additive) : tables `BoxDevice`, `SyncLog`, `SyncReceipt` et déclencheurs qui ne notent que les restaurants équipés d'un serveur local.
+- Migration 0141 (additive) : tables `BoxDevice` (relié à un restaurant, une boutique ou un marchand), `SyncLog`, `SyncReceipt` et déclencheurs qui ne notent que les commerces équipés d'un serveur local.
 
 ### Restaurant hors ligne, phase 1 : serveur local utilisable en salle (rien ne change en production)
 

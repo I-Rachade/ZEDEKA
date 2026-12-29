@@ -32,7 +32,7 @@ describe("journal des changements", () => {
     expect(await prisma.syncLog.count()).toBe(0);
     await prisma.boxDevice.create({ data: { restaurantId: "r1" } });
     await prisma.menuItem.update({ where: { id: "m1" }, data: { price: 2500 } });
-    expect(await prisma.syncLog.findMany({ select: { restaurantId: true, model: true, rowId: true, op: true } })).toEqual([{ restaurantId: "r1", model: "MenuItem", rowId: "m1", op: "UPSERT" }]);
+    expect(await prisma.syncLog.findMany({ select: { ownerId: true, model: true, rowId: true, op: true } })).toEqual([{ ownerId: "r1", model: "MenuItem", rowId: "m1", op: "UPSERT" }]);
     await prisma.$disconnect();
   });
 });
@@ -106,7 +106,7 @@ describe("serveur local ↔ cloud", () => {
     await expect(client.pair("ZZZZZZZZ")).rejects.toThrow(/expiré/);
     await pairBox();
     const status = client.status();
-    expect(status).toMatchObject({ paired: true, snapshotDone: true, restaurant: { id: "r1", name: "Chez Ama" }, lastError: null, pending: 0 });
+    expect(status).toMatchObject({ paired: true, snapshotDone: true, owner: { kind: "restaurant", id: "r1", name: "Chez Ama" }, lastError: null, pending: 0 });
     expect(await box.restaurant.findMany({ select: { id: true, commissionRate: true } })).toEqual([{ id: "r1", commissionRate: 15 }]);
     expect((await box.menuItem.findMany()).map((m) => m.id)).toEqual(["m1"]);
     expect(await box.zone.count()).toBe(await cloud.zone.count());
@@ -203,7 +203,7 @@ describe("serveur local ↔ cloud", () => {
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify({ sentAt: new Date().toISOString(), changes: [{ id: "x1", model: "MenuItem", rowId: "m9", op: "UPSERT", at: new Date().toISOString(), data: { id: "m9", restaurantId: "r1", category: "Plats", name: "Volé", price: 1 } }] }),
     });
-    expect((await res.json()).rejected[0].reason).toMatch(/autre restaurant/);
+    expect((await res.json()).rejected[0].reason).toMatch(/autre commerce/);
     expect((await cloud.menuItem.findUniqueOrThrow({ where: { id: "m9" } })).name).toBe("Autre plat");
   });
 

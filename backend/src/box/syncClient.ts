@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { mergeOrderRow } from "../sync/merge.js";
 import { normalizeRow, upsertStatement, type Row } from "../sync/rows.js";
-import { applyRank, modelOf, SYNCED_MODELS } from "../sync/scope.js";
+import { applyRank, modelOf, modelsFor, type OwnerKind } from "../sync/scope.js";
 import { journalTriggers } from "../sync/triggers.js";
 
 // Synchronisation du serveur local avec le cloud (serveur-local/README.md, « Synchronisation »).
@@ -20,7 +20,7 @@ export type SyncStatus = {
   paired: boolean;
   revoked: boolean;
   boxId: string | null;
-  restaurant: { id: string; name: string; slug: string } | null;
+  owner: Owner | null;
   cloudUrl: string;
   online: boolean;
   snapshotDone: boolean;
@@ -31,7 +31,8 @@ export type SyncStatus = {
 };
 
 type Fetch = typeof fetch;
-type Opts = { dbPath: string; cloudUrl: string; version: string; schemaVersion: string; fetch?: Fetch; now?: () => Date; onApplied?: (restaurantId: string) => void };
+type Opts = { dbPath: string; cloudUrl: string; version: string; schemaVersion: string; fetch?: Fetch; now?: () => Date; onApplied?: (owner: Owner) => void };
+export type Owner = { kind: OwnerKind; id: string; name: string; slug: string | null };
 type OutboxRow = { id: number; model: string; rowId: string; op: string; at: string };
 
 export function prepareSyncTables(db: Database) {
@@ -73,9 +74,9 @@ export function createSyncClient(opts: Opts) {
   let running: Promise<void> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
 
-  const restaurant = () => {
-    const r = get("restaurant");
-    return r ? (JSON.parse(r) as { id: string; name: string; slug: string }) : null;
+  const owner = () => {
+    const r = get("owner");
+    return r ? (JSON.parse(r) as Owner) : null;
   };
 
   async function call(path: string, init: { method?: string; body?: unknown } = {}) {
@@ -130,11 +131,11 @@ export function createSyncClient(opts: Opts) {
   }
 
   async function pair(code: string, name?: string) {
-    if (get("token")) throw new Error("Ce serveur local est déjà relié à un restaurant");
+    if (get("token")) throw new Error("Ce serveur local est déjà relié à un commerce");
     const out = await call("/api/sync/pair", { method: "POST", body: { code, name, version: opts.version, schemaVersion: opts.schemaVersion } });
     set("token", String(out.token));
     set("boxId", String(out.boxId));
-    set("restaurant", JSON.stringify(out.restaurant));
+    set("owner", JSON.stringify(out.owner));
     set("revoked", null);
     set("snapshotDone", null);
     set("cursor", "0");
@@ -145,7 +146,7 @@ export function createSyncClient(opts: Opts) {
 
   async function snapshot() {
     const start = await call("/api/sync/snapshot/start");
-    for (const model of SYNCED_MODELS.map((m) => m.model)) {
+    for (const model of modelsFor(owner()?.kind ?? "restaurant").map((m) => m.model)) {
       let after = "";
       for (;;) {
         const page = await call(`/api/sync/snapshot?model=${encodeURIComponent(model)}&after=${encodeURIComponent(after)}`);
@@ -161,8 +162,8 @@ export function createSyncClient(opts: Opts) {
     db.exec(`DELETE FROM box_outbox`);
     set("cursor", String(start.cursor ?? 0));
     set("snapshotDone", "1");
-    const r = restaurant();
-    if (r) opts.onApplied?.(r.id);
+    const o = owner();
+    if (o) opts.onApplied?.(o);
   }
 
   async function push(): Promise<boolean> {
@@ -212,8 +213,8 @@ export function createSyncClient(opts: Opts) {
       db.prepare(`INSERT INTO box_sync_state (key, value) VALUES ('cursor', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(String(out.cursor ?? get("cursor") ?? "0"));
     });
     set("lastPullAt", now().toISOString());
-    const r = restaurant();
-    if (changes.length && r) opts.onApplied?.(r.id);
+    const o = owner();
+    if (changes.length && o) opts.onApplied?.(o);
     return !!out.more;
   }
 
@@ -246,7 +247,7 @@ export function createSyncClient(opts: Opts) {
       paired: !!get("token"),
       revoked: get("revoked") === "1",
       boxId: get("boxId"),
-      restaurant: restaurant(),
+      owner: owner(),
       cloudUrl: opts.cloudUrl,
       online,
       snapshotDone: get("snapshotDone") === "1",

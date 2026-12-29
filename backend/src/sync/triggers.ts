@@ -1,4 +1,4 @@
-import { restaurantOf, SYNCED_MODELS } from "./scope.js";
+import { ownerOf, SYNCED_MODELS } from "./scope.js";
 
 // Déclencheurs SQLite qui notent chaque changement des tables synchronisées dans un journal :
 // - côté cloud (D1), dans "SyncLog" (migration 0141, générée par ce fichier : voir sync.test.ts) ;
@@ -15,17 +15,17 @@ export function journalTriggers(journal: JournalTable): string[] {
   for (const m of SYNCED_MODELS) {
     for (const op of ["INSERT", "UPDATE", "DELETE"] as const) {
       const row = op === "DELETE" ? "OLD" : "NEW";
-      const restaurant = restaurantOf(m, row) ?? "NULL";
+      const owner = ownerOf(m, row) ?? "NULL";
       const name = `${journal}_${m.model}_${op.toLowerCase()}`;
       const values =
         journal === "SyncLog"
-          ? `INSERT INTO "SyncLog" ("restaurantId", "model", "rowId", "op", "at") VALUES (${restaurant}, '${m.model}', ${row}."id", '${op === "DELETE" ? "DELETE" : "UPSERT"}', ${NOW});`
+          ? `INSERT INTO "SyncLog" ("ownerId", "model", "rowId", "op", "at") VALUES (${owner}, '${m.model}', ${row}."id", '${op === "DELETE" ? "DELETE" : "UPSERT"}', ${NOW});`
           : `INSERT INTO "box_outbox" ("model", "rowId", "op", "at") VALUES ('${m.model}', ${row}."id", '${op === "DELETE" ? "DELETE" : "UPSERT"}', ${NOW});`;
-      // Cloud : seulement pour les restaurants qui ont un serveur local (les autres n'ont rien à synchroniser, le journal
+      // Cloud : seulement pour les restaurants (ou marchands) qui ont un serveur local (les autres n'ont rien à synchroniser, le journal
       // resterait à vide). Le serveur local applique aussi cette migration, mais n'a aucun BoxDevice : rien n'y est noté.
       const when =
         journal === "SyncLog"
-          ? `\nWHEN EXISTS (SELECT 1 FROM "BoxDevice" WHERE "revokedAt" IS NULL${m.owner ? ` AND "restaurantId" = ${restaurant}` : ""})`
+          ? `\nWHEN EXISTS (SELECT 1 FROM "BoxDevice" WHERE "revokedAt" IS NULL${m.owner ? ` AND "${m.kind === "merchant" ? "merchantId" : "restaurantId"}" = ${owner}` : ` AND "restaurantId" IS NOT NULL`})`
           : "";
       out.push(`CREATE TRIGGER IF NOT EXISTS "${name}" AFTER ${op} ON "${m.model}"${when}\nBEGIN\n    ${values}\nEND;`);
     }

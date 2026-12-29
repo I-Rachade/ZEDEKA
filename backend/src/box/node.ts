@@ -55,7 +55,7 @@ const sync = createSyncClient({
   cloudUrl: process.env.ZEDEKA_CLOUD_URL || config.cloudUrl,
   version: BOX_VERSION,
   schemaVersion,
-  onApplied: (restaurantId) => hub.publish([`restaurant:${restaurantId}`, "admin"]),
+  onApplied: (owner) => hub.publish([`${owner.kind}:${owner.id}`, "admin"]),
 });
 const base = withoutCrossRequestBatching(new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: `file:${dbPath}` }) }));
 const prisma = withLive(base, hub.publish, (p) => void p.catch((e) => console.error("temps réel", e)));

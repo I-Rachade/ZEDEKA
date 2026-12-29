@@ -516,7 +516,7 @@ const en: Record<string, string> = {
   "Pas de serveur local ici": "No local server here",
   "Cette page s'ouvre sur le PC ou la caisse où le serveur local Zedeka est installé.": "Open this page on the PC or till where the Zedeka local server is installed.",
   "Version {v}.": "Version {v}.",
-  "Relier au restaurant": "Link to the restaurant",
+  "Relier au commerce": "Link to the business",
   "Ce serveur a été retiré par l'équipe Zedeka. Demandez un nouveau code pour le relier à nouveau.": "This server was removed by the Zedeka team. Ask for a new code to link it again.",
   "Demandez un code à l'équipe Zedeka (valable 1 heure). Il faut Internet pour cette étape seulement.": "Ask the Zedeka team for a code (valid for 1 hour). Only this step needs the Internet.",
   "Code à 8 caractères": "8-character code",

@@ -1239,10 +1239,10 @@ const en: Record<string, string> = {
   // Page Serveurs locaux de l'admin (29 décembre 2026).
   "Serveurs locaux": "Local servers",
   "Retirer « {name} » de {restaurant} ? Il ne pourra plus envoyer ni recevoir de données.": "Remove \"{name}\" from {restaurant}? It will no longer send or receive data.",
-  "Restaurants qui travaillent aussi sans Internet, avec un PC ou une caisse sur place.": "Restaurants that also work without the Internet, with a PC or till on site.",
+  "Restaurants, boutiques et marchands qui travaillent aussi sans Internet, avec un PC ou une caisse sur place.": "Restaurants, shops and merchants that also work without the Internet, with a PC or till on site.",
+  "Choisir le commerce": "Choose the business",
   "Relier un nouveau serveur": "Link a new server",
-  "Choisissez le restaurant, puis tapez le code sur la page « Serveur local » du PC ou de la caisse (adresse http://localhost:8080/serveur-local). Le code vaut 1 heure.": "Choose the restaurant, then type the code on the \"Local server\" page of the PC or till (address http://localhost:8080/serveur-local). The code is valid for 1 hour.",
-  "Choisir le restaurant": "Choose the restaurant",
+  "Choisissez le commerce, puis tapez le code sur la page « Serveur local » du PC ou de la caisse (adresse http://localhost:8080/serveur-local). Le code vaut 1 heure.": "Choose the business, then type the code on the \"Local server\" page of the PC or till (address http://localhost:8080/serveur-local). The code is valid for 1 hour.",
   "Créer le code": "Create the code",
   "Code pour {restaurant} :": "Code for {restaurant}:",
   "valable jusqu'à {time}": "valid until {time}",

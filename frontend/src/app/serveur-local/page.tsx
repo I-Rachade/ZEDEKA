@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { button, Card, ErrorNote, input, Loading } from "@/components/panel/ui";
 import { useI18n, useT } from "@/lib/i18n/client";
 
-// Page du serveur local d'un restaurant (serveur-local/README.md) : relier le serveur à son restaurant avec le code
+// Page du serveur local d'un commerce (serveur-local/README.md) : relier le serveur à son restaurant, sa boutique ou son marchand, avec le code
 // donné par l'équipe Zedeka, puis suivre la synchronisation avec le cloud. Ouverte sans connexion : au premier
 // démarrage, le serveur n'a encore aucun compte (ils arrivent du cloud avec le premier téléchargement).
 
@@ -14,7 +14,7 @@ type Status = {
   addresses: string[];
   paired: boolean;
   revoked: boolean;
-  restaurant: { id: string; name: string; slug: string } | null;
+  owner: { kind: "restaurant" | "merchant"; id: string; name: string } | null;
   online: boolean;
   snapshotDone: boolean;
   lastPushAt: string | null;
@@ -85,7 +85,7 @@ export default function LocalServerPage() {
           </Card>
 
           {!status.paired ? (
-            <Card title="Relier au restaurant" icon="shield">
+            <Card title="Relier au commerce" icon="shield">
               {status.revoked && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{t("Ce serveur a été retiré par l'équipe Zedeka. Demandez un nouveau code pour le relier à nouveau.")}</p>}
               <p className="mb-3 text-sm text-stone-600">{t("Demandez un code à l'équipe Zedeka (valable 1 heure). Il faut Internet pour cette étape seulement.")}</p>
               <form
@@ -111,8 +111,8 @@ export default function LocalServerPage() {
           ) : (
             <Card title="Synchronisation" icon="refresh">
               <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1.5 text-sm">
-                <dt className="text-stone-500">{t("Restaurant")}</dt>
-                <dd className="font-semibold">{status.restaurant?.name ?? "—"}</dd>
+                <dt className="text-stone-500">{t("Commerce")}</dt>
+                <dd className="font-semibold">{status.owner?.name ?? "—"}</dd>
                 <dt className="text-stone-500">{t("Internet")}</dt>
                 <dd className={status.online ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{status.online ? t("connecté") : t("coupé : tout marche sur place, l'envoi reprendra seul")}</dd>
                 <dt className="text-stone-500">{t("En attente d'envoi")}</dt>

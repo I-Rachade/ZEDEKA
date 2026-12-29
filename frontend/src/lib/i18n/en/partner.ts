@@ -530,7 +530,7 @@ const en: Record<string, string> = {
   "{n} changement(s)": "{n} change(s)",
   "Dernier envoi": "Last sent",
   "Dernière réception": "Last received",
-  "Premier téléchargement des données du restaurant en cours…": "First download of the restaurant's data in progress…",
+  "Premier téléchargement des données du commerce en cours…": "First download of the business's data in progress…",
   "Synchronisation…": "Syncing…",
   "Synchroniser maintenant": "Sync now",
   // Page Stock des restaurants et boutiques (29 décembre 2026).

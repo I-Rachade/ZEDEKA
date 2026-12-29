@@ -59,6 +59,10 @@ async function rowsByIds(prisma: PrismaClient, model: string, ids: string[]): Pr
 async function ownerOf(prisma: PrismaClient, m: SyncedModel, row: Row): Promise<string | null> {
   if (!m.owner) return null;
   if ("column" in m.owner) return row[m.owner.column] == null ? null : String(row[m.owner.column]);
+  if ("child" in m.owner) {
+    const found = await prisma.$queryRawUnsafe<{ id: string }[]>(`SELECT "id" FROM "${m.owner.child}" WHERE "${m.owner.childFk}" = ?`, row.id);
+    return found[0]?.id ?? null;
+  }
   const parentId = row[m.owner.fk];
   if (parentId == null) return null;
   const found = await prisma.$queryRawUnsafe<{ owner: string | null }[]>(`SELECT "${m.owner.parentColumn}" AS "owner" FROM "${m.owner.parent}" WHERE "id" = ?`, parentId);
@@ -294,7 +298,7 @@ async function applyPushed(prisma: PrismaClient, box: Box, change: PushChange, s
 
   if (change.op === "DELETE") {
     if (!existing) return null;
-    if (m.model === "Restaurant" || m.model === "Order") return "Suppression refusée";
+    if (m.model === "Restaurant" || m.model === "Order" || m.model === "Merchant" || m.model === "PosSale") return "Suppression refusée";
     if (lww && (await cloudAt()) > at) return "Modifié plus récemment sur le cloud";
     await prisma.$executeRawUnsafe(`DELETE FROM "${m.model}" WHERE "id" = ?`, change.rowId);
     return null;
@@ -307,17 +311,39 @@ async function applyPushed(prisma: PrismaClient, box: Box, change: PushChange, s
   const keep: readonly string[] = [...(CLOUD_ONLY_FIELDS[m.model] ?? []), ...(DELTA_FIELDS[m.model] ?? [])];
   let toWrite = row;
   if (m.model === "Restaurant" && !existing) return "Restaurant inconnu du cloud";
+  if (m.model === "Merchant" && !existing) return "Marchand inconnu du cloud";
+  // Le stock de l'entrepôt Zedeka n'est compté que par l'équipe : un serveur local ne note que la boutique.
+  if (m.model === "StockMovement" && row.place !== "SHOP") return "Mouvement de l'entrepôt : réservé à l'équipe Zedeka";
+  if (!existing && CLOUD_ONLY_FIELDS[m.model]) {
+    toWrite = { ...row };
+    for (const f of CLOUD_ONLY_FIELDS[m.model]) delete toWrite[f];
+  }
   if (existing && lww && (await cloudAt()) > at) return "Modifié plus récemment sur le cloud";
   if (existing && m.model === "Order") {
     const merged = mergeOrderRow(existing, row, at >= (await cloudAt()));
     toWrite = merged.row;
     if (merged.lateCancel) console.warn("Annulation arrivée après la remise, commande %s : à vérifier par le gérant", change.rowId);
   }
+  if (m.model === "PosSale") toWrite = await freeSaleNumber(prisma, toWrite);
   const { sql, params } = upsertStatement(m.model, toWrite, columns, keep);
   await prisma.$executeRawUnsafe(sql, ...params);
   const effect = existing ? null : effectOf(m.model, toWrite);
   if (effect) await prisma.$executeRawUnsafe(effect.sql, ...effect.params);
   return null;
+}
+
+// Ticket de caisse fait hors ligne avec un numéro déjà pris en ligne (vente faite sur le téléphone pendant la
+// coupure) : il prend le numéro suivant de la boutique. Le serveur local reçoit le nouveau numéro au prochain tour.
+async function freeSaleNumber(prisma: PrismaClient, row: Row): Promise<Row> {
+  const taken = await prisma.$queryRawUnsafe<{ id: string }[]>(
+    `SELECT "id" FROM "PosSale" WHERE "merchantId" = ? AND "number" = ? AND "id" <> ? LIMIT 1`,
+    row.merchantId,
+    row.number,
+    row.id,
+  );
+  if (!taken.length) return row;
+  const max = await prisma.$queryRawUnsafe<{ n: number | null }[]>(`SELECT MAX("number") AS "n" FROM "PosSale" WHERE "merchantId" = ?`, row.merchantId);
+  return { ...row, number: Number(max[0]?.n ?? 0) + 1 };
 }
 
 // Équipe Zedeka : serveurs locaux des restaurants, boutiques et marchands (page Serveurs locaux de l'admin).

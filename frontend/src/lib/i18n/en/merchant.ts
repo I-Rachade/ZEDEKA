@@ -202,6 +202,7 @@ const en: Record<string, string> = {
   "Entrée de marchandise": "Goods received",
   "Perte": "Loss",
   "Inventaire": "Stocktake",
+  "Stock de départ": "Opening stock",
   "achat {p}": "cost {p}",
   "Prix d'achat": "Purchase price",
   "Prix d'achat unitaire": "Unit purchase price",

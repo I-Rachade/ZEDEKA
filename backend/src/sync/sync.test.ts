@@ -16,13 +16,15 @@ import { mergeOrderRow } from "./merge.js";
 import { journalTriggers } from "./triggers.js";
 import { recordManualMove, updateMenuItem } from "../menuStock.js";
 import { takeStock } from "../stock.js";
+import { checkPin, hashPin } from "../pin.js";
+import { createSale } from "../pos.js";
 
 const MIGRATIONS = new URL("../../migrations/", import.meta.url);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("journal des changements", () => {
   it("les migrations 0141 et suivantes contiennent exactement les déclencheurs générés par src/sync/triggers.ts", () => {
-    const sql = ["0141_serveur_local_synchro.sql", "0142_stock_complet.sql", "0143_stock_cuisine.sql"].map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8")).join("\n");
+    const sql = ["0141_serveur_local_synchro.sql", "0142_stock_complet.sql", "0143_stock_cuisine.sql", "0144_serveur_local_marchands.sql"].map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8")).join("\n");
     for (const t of journalTriggers("SyncLog")) expect(sql).toContain(t);
     expect(sql.match(/CREATE TRIGGER/g)?.length).toBe(journalTriggers("SyncLog").length);
   });
@@ -96,8 +98,8 @@ describe("serveur local ↔ cloud", () => {
     await new Promise((ok) => server.close(ok));
   });
 
-  async function pairBox() {
-    const res = await fetch(`${url}/api/admin/local-servers`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ restaurantId: "r1" }) });
+  async function pairBox(owner: { restaurantId: string } | { merchantId: string } = { restaurantId: "r1" }) {
+    const res = await fetch(`${url}/api/admin/local-servers`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(owner) });
     const { code } = (await res.json()) as { code: string };
     await client.pair(code, "PC de la caisse");
     await client.syncOnce();
@@ -196,8 +198,11 @@ describe("serveur local ↔ cloud", () => {
     await client.syncOnce();
     expect(await cloud.restaurant.findUniqueOrThrow({ where: { id: "r1" }, select: { name: true, commissionRate: true } })).toEqual({ name: "Chez Ama Bè", commissionRate: 15 });
     expect((await cloud.zone.findUniqueOrThrow({ where: { id: "z1" } })).deliveryFee).toBe(500);
-    // Refus : le serveur local reprend la valeur du cloud.
-    expect((await box.zone.findUniqueOrThrow({ where: { id: "z1" } })).deliveryFee).toBe(500);
+    // Table du cloud : rien n'est envoyé, et la prochaine version du cloud remplace la valeur locale.
+    expect(outbox()).toBe(0);
+    await cloud.zone.update({ where: { id: "z1" }, data: { name: "Bè Kpota" } });
+    await client.syncOnce();
+    expect(await box.zone.findUniqueOrThrow({ where: { id: "z1" }, select: { name: true, deliveryFee: true } })).toEqual({ name: "Bè Kpota", deliveryFee: 500 });
 
     // Jeton volé, ligne d'un autre restaurant : refusée.
     const token = (boxDb.prepare("SELECT value FROM box_sync_state WHERE key = 'token'").all() as { value: string }[])[0].value;
@@ -265,6 +270,58 @@ describe("serveur local ↔ cloud", () => {
     await client.syncOnce();
     for (const db of [cloud, box]) expect((await db.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).quantity).toBe(16.2);
     expect((await cloud.ingredient.findUniqueOrThrow({ where: { id: oil.id } })).costPrice).toBe(1500);
+    expect(outbox()).toBe(0);
+  });
+
+  it("marchand : connexion par code PIN sur place, caisse et stock des deux côtés pendant une coupure", async () => {
+    for (const n of [1, 2]) {
+      await cloud.customer.create({ data: { id: `c${n}`, phone: `+2289100000${n}`, name: `Marchand ${n}`, pinHash: await hashPin(`123${n}`) } });
+      await cloud.merchant.create({ data: { id: `mc${n}`, customerId: `c${n}`, shopName: `Boutique ${n}`, phone: `+2289100000${n}`, pickupAddress: "Bè", payoutPhone: "+22891000009" } });
+      await cloud.stockItem.create({ data: { id: `s${n}`, merchantId: `mc${n}`, name: "Savon", price: 500, quantity: 7, shopQuantity: 10 } });
+    }
+    await pairBox({ merchantId: "mc1" });
+    expect(client.status()).toMatchObject({ snapshotDone: true, owner: { kind: "merchant", id: "mc1", name: "Boutique 1" }, lastError: null });
+    // Seulement ce marchand, avec son code PIN : il se connecte sur place sans SMS.
+    const account = await box.customer.findMany();
+    expect(account.map((c) => c.id)).toEqual(["c1"]);
+    expect(await checkPin("1231", account[0].pinHash!)).toBe(true);
+    expect((await box.stockItem.findMany()).map((i) => i.id)).toEqual(["s1"]);
+    expect(await box.restaurant.count()).toBe(0);
+    // Essais du code PIN sur place : restent sur place.
+    await box.customer.update({ where: { id: "c1" }, data: { pinAttempts: 1, lastLoginAt: new Date() } });
+    expect(outbox()).toBe(0);
+
+    down = true;
+    // Sur place : ticket de 3 savons, nouvel article avec 5 en boutique, nom de la boutique et numéro de versement changés.
+    const here = await createSale(box, "mc1", { lines: [{ stockItemId: "s1", quantity: 3 }], discount: 0, method: "CASH", received: 2000 }, "Ama");
+    const item = await box.stockItem.create({ data: { merchantId: "mc1", name: "Huile", price: 1500, shopQuantity: 5, quantity: 40 } });
+    await box.stockMovement.create({ data: { stockItemId: item.id, merchantId: "mc1", kind: "START", place: "SHOP", quantity: 5 } });
+    await box.merchant.update({ where: { id: "mc1" }, data: { shopName: "Boutique Ama", payoutPhone: "+22899999999" } });
+    // En ligne, sur le téléphone : ticket de 2 savons (même numéro 1) ; l'équipe reçoit 4 savons à l'entrepôt.
+    const online = await createSale(cloud, "mc1", { lines: [{ stockItemId: "s1", quantity: 2 }], discount: 0, method: "FLOOZ", reference: "ABC123" }, "Ama");
+    expect([here.sale.number, online.sale.number]).toEqual([1, 1]);
+    await cloud.stockItem.update({ where: { id: "s1" }, data: { quantity: { increment: 4 } } });
+    down = false;
+    await client.syncOnce();
+    await client.syncOnce();
+
+    for (const db of [cloud, box]) {
+      expect(await db.stockItem.findUniqueOrThrow({ where: { id: "s1" } })).toMatchObject({ shopQuantity: 5, quantity: 11 });
+      const sales = await db.posSale.findMany({ orderBy: { number: "asc" }, select: { id: true, number: true } });
+      // Les deux tickets sont gardés ; celui fait hors ligne prend le numéro suivant.
+      expect(sales).toEqual([
+        { id: online.sale.id, number: 1 },
+        { id: here.sale.id, number: 2 },
+      ]);
+      expect(await db.merchant.findUniqueOrThrow({ where: { id: "mc1" } })).toMatchObject({ shopName: "Boutique Ama" });
+    }
+    // Le numéro de versement et le stock de l'entrepôt restent ceux du cloud.
+    expect(await cloud.merchant.findUniqueOrThrow({ where: { id: "mc1" } })).toMatchObject({ payoutPhone: "+22891000009" });
+    expect(await box.merchant.findUniqueOrThrow({ where: { id: "mc1" } })).toMatchObject({ payoutPhone: "+22891000009" });
+    expect(await cloud.stockItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({ shopQuantity: 5, quantity: 0 });
+    expect(await cloud.stockMovement.count({ where: { merchantId: "mc1" } })).toBe(await box.stockMovement.count());
+    // L'autre marchand n'a pas bougé.
+    expect(await cloud.stockItem.findUniqueOrThrow({ where: { id: "s2" } })).toMatchObject({ shopQuantity: 10 });
     expect(outbox()).toBe(0);
   });
 

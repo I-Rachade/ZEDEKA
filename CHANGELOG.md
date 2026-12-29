@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Marchands sur le serveur local
+
+- Un marchand peut avoir son serveur local (PC ou caisse Android), comme un restaurant : **caisse et stock de la boutique marchent sans Internet**, et tout part au cloud au retour du réseau.
+- **Connexion par code PIN sur place**, sans SMS ni Internet : le compte du marchand (avec son code PIN) arrive sur le serveur local.
+- Ventes faites des deux côtés pendant une coupure (caisse sur place, téléphone en ligne) : **toutes comptent**, le stock de la boutique est juste des deux côtés. Deux tickets avec le même numéro : celui fait hors ligne prend le numéro suivant, aucun n'est perdu.
+- Protégé : le numéro de versement, la vente en ligne et en live, la suspension et le stock de l'entrepôt Zedeka restent réglés par le cloud et l'équipe.
+- Migration 0144 (additive : déclencheurs du journal seulement).
+
 ### Stock de cuisine (module à activer, étape 1)
 
 - Nouvelle page **Stock cuisine** pour les restaurants : ingrédients comptés en kg, en litres ou à la pièce (huile, œufs, farine, spaghetti…), avec leur conditionnement d'achat (sac de 25 kg, plateau de 30 œufs, bidon de 5 L).

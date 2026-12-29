@@ -36,7 +36,7 @@ const returnInput = z.object({
   note: z.string().trim().max(300).optional(),
 });
 
-export const stockItemSelect = { id: true, name: true, sku: true, quantity: true, shopQuantity: true, price: true, alertAt: true, location: true, updatedAt: true } as const;
+export const stockItemSelect = { id: true, name: true, sku: true, quantity: true, shopQuantity: true, price: true, costPrice: true, alertAt: true, location: true, updatedAt: true } as const;
 
 export function mountLogisticsRoutes(router: Router, prisma: PrismaClient, notifier: Notifier, merchantOf: (res: Response) => MerchantLike | null) {
   function shop(res: Response, { sending = false } = {}) {

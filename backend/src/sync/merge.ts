@@ -43,3 +43,34 @@ export function mergeRestaurant(local: Versioned, cloud: Versioned): Versioned {
   for (const f of CLOUD_ONLY_RESTAURANT_FIELDS) if (f in cloud.data) data[f] = cloud.data[f];
   return { hlc: winner.hlc, data };
 }
+
+type Row = Record<string, unknown>;
+const STAMPS = ["confirmedAt", "preparingAt", "readyAt", "pickedUpAt", "deliveredAt", "cancelledAt", "handedOverAt"] as const;
+
+// Commande modifiée des deux côtés pendant une coupure (ligne brute de la table "Order", côté cloud et côté serveur
+// local). La ligne de base est la plus récente (heure du changement) ; puis :
+// - statut : le plus avancé gagne ; l'annulation gagne tant que le repas n'est pas parti (mergeOrderStatus) ;
+// - heures d'étape (acceptée, prête…) : on garde celle qui existe, la plus ancienne si les deux existent ;
+// - encaissement : une commande payée d'un côté reste payée, avec qui a encaissé et quand.
+export function mergeOrderRow(cloud: Row, local: Row, localIsNewer: boolean): { row: Row; lateCancel: boolean } {
+  const row: Row = { ...(localIsNewer ? cloud : local), ...(localIsNewer ? local : cloud) };
+  const merged = mergeOrderStatus([
+    { status: String(cloud.status ?? "PENDING"), hlc: "0" },
+    { status: String(local.status ?? "PENDING"), hlc: "0" },
+  ]);
+  row.status = merged.status;
+  for (const f of STAMPS) {
+    const a = cloud[f] ?? null;
+    const b = local[f] ?? null;
+    row[f] = a === null ? b : b === null ? a : new Date(String(a)).getTime() <= new Date(String(b)).getTime() ? a : b;
+  }
+  // Annulation arrivée trop tard : la commande reste servie ; lateCancel prévient le gérant (remboursement à voir).
+  if (merged.status !== "CANCELLED") row.cancelledAt = null;
+  const paid = [cloud, local].find((r) => r.paymentStatus === "PAID");
+  if (paid) {
+    row.paymentStatus = "PAID";
+    row.counterPaidBy = paid.counterPaidBy ?? row.counterPaidBy ?? null;
+    row.counterPaidAt = paid.counterPaidAt ?? row.counterPaidAt ?? null;
+  }
+  return { row, lateCancel: merged.lateCancel };
+}

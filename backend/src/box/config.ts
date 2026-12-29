@@ -26,6 +26,9 @@ const configSchema = z.object({
   // Heure (Lomé, UTC) de la sauvegarde de nuit.
   backupHour: z.number().int().min(0).max(23).default(3),
   keepBackups: z.number().int().min(1).max(90).default(14),
+  // Synchronisation avec le cloud (une fois appairé par la page « Serveur local ») : adresse et rythme.
+  cloudUrl: z.string().url().max(200).default("https://zedeka.poinderecharge.com"),
+  syncSeconds: z.number().int().min(2).max(600).default(5),
 });
 
 export type BoxConfig = z.infer<typeof configSchema>;

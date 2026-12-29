@@ -10,6 +10,7 @@ export const MODULES = {
   feedbackEnabled: "La tablette d'avis n'est pas activée",
   whatsappEnabled: "La commande WhatsApp n'est pas activée",
   liveEnabled: "La vente en live n'est pas activée",
+  stockEnabled: "La gestion du stock n'est pas activée",
 } as const;
 export type ModuleKey = keyof typeof MODULES;
 

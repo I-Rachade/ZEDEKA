@@ -221,6 +221,7 @@ export type Me = {
   reservationsEnabled?: boolean;
   feedbackEnabled?: boolean;
   liveEnabled?: boolean; // vente en live (onglet Live)
+  stockEnabled?: boolean; // module Stock des articles vendus
   deliveryTimeMin: number;
   deliveryTimeMax: number;
   zone: { name: string } | null;

@@ -18,7 +18,8 @@ type ModuleKey =
   | "reservationsEnabled"
   | "feedbackEnabled"
   | "whatsappEnabled"
-  | "liveEnabled";
+  | "liveEnabled"
+  | "stockEnabled";
 const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
   {
     key: "counterEnabled",
@@ -49,6 +50,11 @@ const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
     key: "liveEnabled",
     label: "Vente en live",
     hint: "Pendant un live TikTok, le commerce note les acheteurs ; chacun reçoit un code à écrire au WhatsApp de Zedeka, qui livre.",
+  },
+  {
+    key: "stockEnabled",
+    label: "Stock des articles vendus",
+    hint: "Page Stock : entrées avec prix d'achat, pertes, inventaire, alertes et historique ; aussi hors ligne.",
   },
 ];
 

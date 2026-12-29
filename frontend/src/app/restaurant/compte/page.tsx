@@ -100,6 +100,9 @@ function LocalServerCard() {
                 {t("Adresse à saisir sur les autres appareils :")} <strong className="tabular-nums">{box.addresses.join(", ")}</strong>
               </p>
             )}
+            <a href="/serveur-local" className={`${button} mb-2 mr-2`}>
+              {t("Synchronisation avec Internet")}
+            </a>
           </>
         ) : (
           <p className="mb-3 text-sm text-stone-600">{t("Si votre restaurant a un serveur local, l'appli peut passer par lui : elle marche alors sans Internet.")}</p>

@@ -2,8 +2,8 @@ import type { SyncPolicy } from "./scope.js";
 
 // Protocole de synchronisation serveur local ↔ cloud (serveur-local/README.md, « Synchronisation »).
 // Deux routes côté cloud, appelées par le serveur local dès qu'Internet répond :
-//   POST /api/box/push  : le serveur local envoie ses changements (journal d'envoi, « outbox »), par lots de 200.
-//   GET  /api/box/pull?since=<curseur> : il reçoit les changements du cloud pour son restaurant depuis le curseur.
+//   POST /api/sync/push : le serveur local envoie ses changements (journal d'envoi, « outbox »), par lots de 100.
+//   GET  /api/sync/pull?since=<curseur> : il reçoit les changements du cloud pour son restaurant depuis le curseur.
 // Chaque changement porte un identifiant unique : renvoyer un lot déjà reçu ne fait rien (idempotence), comme
 // clientKey pour les commandes envoyées hors ligne aujourd'hui.
 

@@ -33,6 +33,7 @@ model Restaurant {
   // Vente en live (src/liveSale.ts) : paniers notés pendant un live TikTok, repris par le robot WhatsApp avec leur code.
   // Tarif : COMMISSION (pourcentage des ventes du live, 10 % par défaut) ou FIXED (forfait mensuel liveMonthlyFee).
   liveEnabled         Boolean                @default(false)
+  stockEnabled        Boolean                @default(false) // module « Stock des articles vendus » (page Stock)
   liveFeeMode         String                 @default("COMMISSION")
   liveCommissionRate  Int                    @default(10)
   liveMonthlyFee      Int?
@@ -97,6 +98,8 @@ model Restaurant {
   tableCalls          TableCall[]
   reservations        TableReservation[]
   feedbacks           RestaurantFeedback[]
+  boxDevices          BoxDevice[]
+  stockMoves          MenuStockMove[]
   staff               RestaurantStaff[]
   createdAt           DateTime               @default(now())
   vendorApplication   VendorApplication?
@@ -291,6 +294,8 @@ model MenuItem {
   minUnits       Int                @default(1) // nombre minimum de pièces par plat
   options        Json               @default("[]") // choix sans prix : [{ name: "Sauce", values: ["Arachide", "Tomate"] }]
   stock          Int? // vide : illimité ; à 0, le plat est épuisé
+  costPrice      Int? // prix d'achat (FCFA), dernier noté à une entrée de marchandise : valeur du stock
+  stockAlertAt   Int? // alerte quand le stock passe à ce seuil ou en dessous
   available      Boolean            @default(true)
   onSiteOnly     Boolean            @default(false) // sur place uniquement (vin, etc.) : commandé seulement à table (QR code)
   sortOrder      Int                @default(0)
@@ -301,8 +306,34 @@ model MenuItem {
   banners        RestaurantBanner[]
   editProposals  MenuEditProposal[]
   zoneRules      TableZoneItem[]
+  stockMoves     MenuStockMove[]
 
   @@index([restaurantId])
+}
+
+// Mouvement de stock d'un plat ou d'un article (restaurants et boutiques, src/menuStock.ts) : RECEIPT (entrée de
+// marchandise, avec le prix d'achat), LOSS (perte, casse, périmé), INVENTORY (écart d'un comptage), ADJUST
+// (correction, fiche modifiée), SALE (vendu), SALE_CANCEL (commande annulée), TRACK (stock suivi à partir de
+// stockAfter), UNTRACK (stock plus suivi). quantity est signé (+ entrée, - sortie). Toute variation du stock a son
+// mouvement : c'est lui que le serveur local et le cloud s'échangent, pour que les quantités restent justes des deux
+// côtés.
+model MenuStockMove {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  menuItem     MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItemId   String
+  kind         String
+  quantity     Int
+  stockAfter   Int? // stock juste après, vu de l'appareil qui l'a noté
+  unitCost     Int? // entrée : prix d'achat unitaire
+  note         String?
+  by           String?
+  orderId      String?
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId, createdAt])
+  @@index([menuItemId, createdAt])
 }
 
 // Bannière en haut de la page d'un commerce : image ou vidéo publicitaire, qui peut mener à un plat ou article.
@@ -1437,6 +1468,7 @@ model Merchant {
   stockItems           StockItem[]
   stockDeposits        StockDeposit[]
   parcelReturns        ParcelReturn[]
+  boxDevices           BoxDevice[]
   logisticsCharges     LogisticsCharge[]
   posSales             PosSale[]
   // Vente en ligne (src/store.ts) : NONE, PENDING (à valider par l'équipe), ONLINE, REJECTED ou SUSPENDED.
@@ -1939,6 +1971,7 @@ model StockItem {
   quantity     Int             @default(0) // à l'entrepôt Zedeka
   shopQuantity Int             @default(0) // en boutique, chez le marchand
   price        Int? // prix de vente à la caisse (FCFA)
+  costPrice    Int? // prix d'achat (FCFA), dernier noté à une entrée de marchandise : valeur du stock
   alertAt      Int? // alerte quand le stock total passe sous ce seuil
   location     String? // emplacement à l'entrepôt (rayon, étagère)
   archivedAt   DateTime?
@@ -1950,7 +1983,8 @@ model StockItem {
 }
 
 // Mouvement de stock : DEPOSIT (dépôt reçu), SHIPMENT (colis expédié), CANCEL (colis annulé avant ramassage),
-// RETURN (retour remis en stock), ADJUST (correction), SALE (vente à la caisse), SALE_CANCEL (vente annulée).
+// RETURN (retour remis en stock), ADJUST (correction), SALE (vente à la caisse), SALE_CANCEL (vente annulée),
+// RECEIPT (entrée de marchandise en boutique, avec le prix d'achat), LOSS (perte, casse), INVENTORY (écart d'un comptage).
 // place : WAREHOUSE (entrepôt) ou SHOP (boutique). quantity est signé (+ entrée, - sortie).
 model StockMovement {
   id          String    @id @default(cuid())
@@ -1963,6 +1997,7 @@ model StockMovement {
   orderId     String?
   depositId   String?
   saleId      String?
+  unitCost    Int? // entrée de marchandise : prix d'achat unitaire
   note        String?
   by          String?
   createdAt   DateTime  @default(now())
@@ -3325,4 +3360,54 @@ model AppUpdateLevel {
   app       String   @id
   level     String
   updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Serveur local d'un restaurant (serveur-local/README.md), appairé par un code d'une heure donné par l'équipe. Le jeton
+// du serveur n'est gardé que haché. revokedAt : serveur retiré, ses envois sont refusés.
+model BoxDevice {
+  id               String     @id @default(cuid())
+  // Un seul des deux : le restaurant (ou la boutique) ou le marchand du serveur.
+  restaurant       Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId     String?
+  merchant         Merchant?   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchantId       String?
+  name             String      @default("Serveur local")
+  tokenHash        String?    @unique
+  pairingCode      String?    @unique
+  pairingExpiresAt DateTime?
+  createdAt        DateTime   @default(now())
+  pairedAt         DateTime?
+  lastSeenAt       DateTime?
+  lastPushAt       DateTime?
+  lastPullAt       DateTime?
+  pending          Int        @default(0) // changements pas encore envoyés, d'après le serveur local
+  schemaVersion    String?
+  version          String?
+  clockSkewMs      Int        @default(0) // avance (+) ou retard (-) de l'horloge du serveur local sur le cloud
+  revokedAt        DateTime?
+
+  @@index([restaurantId])
+  @@index([merchantId])
+}
+
+// Journal des changements des tables synchronisées (déclencheurs de la migration 0141, src/sync/triggers.ts).
+model SyncLog {
+  seq          Int     @id @default(autoincrement())
+  ownerId      String? // restaurant ou marchand de la ligne ; vide : table commune (zones)
+  model        String
+  rowId        String
+  op           String // UPSERT ou DELETE
+  at           String // heure ISO du changement
+
+  @@index([ownerId, seq])
+  @@index([model, rowId])
+}
+
+// Changements déjà reçus d'un serveur local : un lot renvoyé après une coupure ne s'applique pas deux fois.
+model SyncReceipt {
+  changeId   String   @id
+  boxId      String
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
 }

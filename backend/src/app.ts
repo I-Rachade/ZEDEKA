@@ -12,6 +12,7 @@ import { readDriverPhotoToken } from "./driverDocuments.js";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { adminRouter } from "./routes/admin.js";
+import { localServerRouter } from "./routes/localServer.js";
 import type { BroadcastConfig } from "./routes/adminBroadcasts.js";
 import { customerRouter } from "./routes/customer.js";
 import { groupOrderPublicRouter } from "./routes/companyRoutes.js";
@@ -125,6 +126,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/payments/webhook", express.text({ type: "*/*", limit: "100kb" }));
   // Notifications WhatsApp de Bird : corps brut aussi, pour la signature.
   app.use("/api/whatsapp/bird", express.text({ type: "*/*", limit: "200kb" }));
+  // Serveur local d'un restaurant : lots de 100 changements (lignes complètes de commandes, de plats…).
+  app.use("/api/sync/push", express.json({ limit: "3mb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(i18nResponses);
 
@@ -144,6 +147,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // Suivi par code : empêche de parcourir les codes de commande.
   // Écran du bureau : un code d'appairage demandé par une adresse, en rafale au plus.
   app.use("/api/screen/pair", limitFor(["POST"], limits.ipBurst));
+  app.use("/api/sync/pair", limitFor(["POST"], limits.ipBurst));
   app.use("/api/orders", limitFor(["GET"], limits.lookup));
   app.use("/api/track", limitFor(["POST"], limits.lookup));
   // Aperçu d'un code promo : sans limite, on pouvait essayer les codes un par un (audit du 15 décembre 2026).
@@ -237,6 +241,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   const catalog = catalogCache(prisma, config.catalogCacheMs ?? 0);
   // Écran du bureau (Raspberry Pi) : lecture seule avec la clé de l'écran, hors de Cloudflare Access.
   app.use("/api/screen", screenRouter(prisma, { secret, online: config.online }));
+  // Serveurs locaux des restaurants (hors ligne) : appairage et synchronisation avec le cloud, par leur jeton.
+  app.use("/api", localServerRouter(prisma, { publish: config.calls?.publish, limiter: limits.partner ?? limits.ipBurst }));
   app.use("/api", chargingPublicRouter(prisma, { notifier }));
   app.use("/api", feedbackPublicRouter(prisma));
   app.use("/api", publicRouter(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret, notifier, frontendOrigin: config.frontendOrigin, catalog, mobileMoneyReady: config.payments === undefined ? undefined : !!config.payments }));

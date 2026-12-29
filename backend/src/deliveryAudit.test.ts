@@ -170,10 +170,15 @@ describe("annulation : stock rendu et propositions retirées", () => {
           stock[where.id] = (stock[where.id] as number) + data.stock.increment;
           return { count: 1 };
         },
+        findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id, restaurantId: "r1", stock: stock[id] })),
       },
+      menuStockMove: { createMany: async ({ data }: { data: unknown[] }) => (moves.push(...data), { count: data.length }) },
     } as unknown as PrismaClient;
+    const moves: unknown[] = [];
     expect(await restoreOrderStock(prisma, "o1")).toBe(3);
     expect(await restoreOrderStock(prisma, "o1")).toBe(0);
+    // Mouvement noté (synchronisé avec le serveur local), une seule fois.
+    expect(moves).toEqual([{ restaurantId: "r1", menuItemId: "a", kind: "SALE_CANCEL", quantity: 3, stockAfter: 5, orderId: "o1" }]);
     expect(stock).toEqual({ a: 5, b: null });
   });
 

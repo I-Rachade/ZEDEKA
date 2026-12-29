@@ -17,6 +17,7 @@ import { autoCloseDeliveries } from "./receipt.js";
 import { autoDispatch } from "./autoDispatch.js";
 import { favoriteDispatch } from "./favorites.js";
 import { runScheduledPickups } from "./scheduledPickup.js";
+import { pruneSyncLog } from "./routes/localServer.js";
 import { runPlannedMeals } from "./plannedMeals.js";
 import { closeExpiredGroups } from "./routes/companyRoutes.js";
 import { remindLeases } from "./lease.js";
@@ -410,6 +411,8 @@ export default {
       minute % 5 === 1 ? healthRound(controller.scheduledTime).catch(cronFailed("santé de l'API")) : null,
       // Chaque jour à 6 h (heure de Lomé, UTC) : bilan de sécurité et d'état.
       new Date(controller.scheduledTime).getUTCHours() === 6 && minute === 0 ? dailyAudit().catch(cronFailed("bilan quotidien")) : null,
+      // Chaque jour à 4 h 10 : journal de synchronisation des serveurs locaux élagué (plus de 30 jours).
+      new Date(controller.scheduledTime).getUTCHours() === 4 && minute === 10 ? pruneSyncLog(prisma).catch(cronFailed("serveurs locaux")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 7 && minute === 0 ? retryAuditWithoutReport().catch(cronFailed("bilan quotidien")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 5 && minute === 30 ? dispatchReport().catch(cronFailed("rapport du dépôt")) : null,
       new Date(controller.scheduledTime).getUTCHours() === 6 && minute === 30 ? redispatchStaleReport().catch(cronFailed("rapport du dépôt")) : null,

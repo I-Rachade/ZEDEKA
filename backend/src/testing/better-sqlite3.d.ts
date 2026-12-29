@@ -10,6 +10,6 @@ declare module "better-sqlite3" {
     pragma(source: string): unknown;
     prepare(sql: string): Statement;
     backup(destination: string): Promise<unknown>;
-    transaction<T extends (...args: never[]) => unknown>(fn: T): T;
+    transaction<T extends (...args: never[]) => unknown>(fn: T): T & { immediate: T };
   }
 }

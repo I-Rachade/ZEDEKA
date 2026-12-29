@@ -36,6 +36,15 @@ type Opts = { dbPath: string; cloudUrl: string; version: string; schemaVersion: 
 export type Owner = { kind: OwnerKind; id: string; name: string; slug: string | null };
 type OutboxRow = { id: number; model: string; rowId: string; op: string; at: string };
 
+// Erreur à montrer telle quelle sur l'écran du serveur local (message du cloud ou du serveur), sans détail technique.
+export class SyncError extends Error {
+  readonly userMessage: string;
+  constructor(message: string) {
+    super(message);
+    this.userMessage = message;
+  }
+}
+
 export function prepareSyncTables(db: Database) {
   db.exec(`CREATE TABLE IF NOT EXISTS box_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT NOT NULL, rowId TEXT NOT NULL, op TEXT NOT NULL, at TEXT NOT NULL)`);
   db.exec(`CREATE INDEX IF NOT EXISTS box_outbox_row ON box_outbox (model, rowId)`);
@@ -48,6 +57,9 @@ export function prepareSyncTables(db: Database) {
 }
 
 export function createSyncClient(opts: Opts) {
+  // Adresse du cloud lue dans la configuration : seulement http(s), et toutes les requêtes partent de cette base.
+  const cloudBase = new URL(opts.cloudUrl);
+  if (cloudBase.protocol !== "https:" && cloudBase.protocol !== "http:") throw new Error("Adresse du cloud invalide");
   const db = new Database(opts.dbPath);
   db.pragma("journal_mode = WAL");
   db.pragma("busy_timeout = 5000");
@@ -82,7 +94,7 @@ export function createSyncClient(opts: Opts) {
 
   async function call(path: string, init: { method?: string; body?: unknown } = {}) {
     const token = get("token");
-    const res = await doFetch(new URL(path, opts.cloudUrl), {
+    const res = await doFetch(new URL(path, cloudBase.origin), {
       method: init.method ?? "GET",
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -94,9 +106,9 @@ export function createSyncClient(opts: Opts) {
       // Retiré par l'équipe (serveur perdu, remplacé) : plus d'envoi ; un nouveau code permet de l'appairer à nouveau.
       set("token", null);
       set("revoked", "1");
-      throw new Error("Serveur local retiré par l'équipe Zedeka");
+      throw new SyncError("Serveur local retiré par l'équipe Zedeka");
     }
-    if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : `Erreur ${res.status}`);
+    if (!res.ok) throw new SyncError(typeof json.error === "string" ? json.error.slice(0, 200) : `Erreur ${res.status}`);
     return json;
   }
 
@@ -137,7 +149,7 @@ export function createSyncClient(opts: Opts) {
   }
 
   async function pair(code: string, name?: string) {
-    if (get("token")) throw new Error("Ce serveur local est déjà relié à un commerce");
+    if (get("token")) throw new SyncError("Ce serveur local est déjà relié à un commerce");
     const out = await call("/api/sync/pair", { method: "POST", body: { code, name, version: opts.version, schemaVersion: opts.schemaVersion } });
     set("token", String(out.token));
     set("boxId", String(out.boxId));

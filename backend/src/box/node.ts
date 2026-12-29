@@ -26,7 +26,7 @@ import { loadConfig, loadSecret } from "./config.js";
 import { diskStore } from "./diskStore.js";
 import { prepareKitchenTable, printPendingTickets } from "./kitchenPrint.js";
 import { createLocalHub } from "./localHub.js";
-import { createSyncClient } from "./syncClient.js";
+import { createSyncClient, SyncError } from "./syncClient.js";
 import { applyMigrations } from "./migrate.js";
 
 export const BOX_VERSION = "1.0.0";
@@ -155,7 +155,7 @@ async function boxRoutes(path: string, req: IncomingMessage, res: ServerResponse
     try {
       return sendJson(res, 200, await sync.pair(code, name));
     } catch (e) {
-      return sendJson(res, 400, { error: e instanceof Error ? e.message : "Appairage impossible" });
+      return sendJson(res, 400, { error: e instanceof SyncError ? e.userMessage : "Appairage impossible" });
     }
   }
   if (path === "/api/box/sync" && req.method === "POST") {

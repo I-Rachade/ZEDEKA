@@ -148,6 +148,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // Écran du bureau : un code d'appairage demandé par une adresse, en rafale au plus.
   app.use("/api/screen/pair", limitFor(["POST"], limits.ipBurst));
   app.use("/api/sync/pair", limitFor(["POST"], limits.ipBurst));
+  // Synchro des serveurs locaux : environ 25 requêtes par minute et par serveur, plus les pages du rechargement complet.
+  app.use("/api/sync", limitFor(["GET", "POST"], limits.partner ?? limits.ipBurst));
   app.use("/api/orders", limitFor(["GET"], limits.lookup));
   app.use("/api/track", limitFor(["POST"], limits.lookup));
   // Aperçu d'un code promo : sans limite, on pouvait essayer les codes un par un (audit du 15 décembre 2026).

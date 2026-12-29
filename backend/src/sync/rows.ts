@@ -14,9 +14,15 @@ export function sqlValue(v: unknown): string | number | null {
   return JSON.stringify(v);
 }
 
+// Noms de colonnes seulement : une ligne reçue d'un serveur local ne peut pas glisser « __proto__ » ou autre clé.
+const COLUMN_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
 export function normalizeRow(row: Row): Row {
-  const out: Row = {};
-  for (const [k, v] of Object.entries(row)) out[k] = sqlValue(v);
+  const out: Row = Object.create(null) as Row;
+  for (const [k, v] of Object.entries(row)) {
+    if (!COLUMN_NAME.test(k) || k === "constructor" || k === "prototype") continue;
+    out[k] = sqlValue(v);
+  }
   return out;
 }
 

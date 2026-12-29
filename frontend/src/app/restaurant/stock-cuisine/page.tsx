@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader, StatTile, Tabs } from "@/components/panel/ui";
 import { fcfa } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { restaurantFetch } from "@/lib/restaurant";
+import { restaurantFetch, type Menu } from "@/lib/restaurant";
 import { useRestaurantRole } from "../RestaurantRole";
 import { useRestaurant } from "../useRestaurant";
 
@@ -12,6 +12,9 @@ import { useRestaurant } from "../useRestaurant";
 // à la pièce (huile, œufs, farine, spaghetti…). On note les achats (aussi en sacs, plateaux ou bidons), ce qui part
 // en cuisine, les pertes et l'inventaire ; le bilan montre ce que la cuisine a coûté à côté des ventes. Même page sur
 // le téléphone, la caisse et l'ordinateur, en ligne comme sur le serveur local (src/kitchenStock.ts de l'API).
+// Étape 2, facultative plat par plat : la recette d'un plat (150 g de spaghetti, 2 cl d'huile, 2 œufs). Chaque plat
+// vendu retire alors ses ingrédients tout seul, le coût de revient et la marge apparaissent, et l'inventaire montre
+// l'écart entre ce qui devrait rester et ce qui reste vraiment.
 
 type Unit = "kg" | "L" | "piece";
 type Ingredient = { id: string; name: string; unit: Unit; quantity: number; alertAt: number | null; costPrice: number | null; packLabel: string | null; packSize: number | null; low: boolean };
@@ -29,12 +32,21 @@ type Move = {
   ingredient: { id: string; name: string; unit: Unit };
 };
 type Report = {
-  lines: { id: string; name: string; unit: Unit; purchased: number; purchaseCost: number; kitchen: number; kitchenCost: number; lost: number; lossCost: number; gap: number; gapCost: number }[];
-  daily: { date: string; kitchenCost: number; lossCost: number; purchaseCost: number; sales: number }[];
-  total: { kitchenCost: number; lossCost: number; purchaseCost: number; sales: number };
+  lines: { id: string; name: string; unit: Unit; purchased: number; purchaseCost: number; kitchen: number; kitchenCost: number; sold: number; soldCost: number; lost: number; lossCost: number; gap: number; gapCost: number }[];
+  daily: { date: string; kitchenCost: number; soldCost: number; lossCost: number; purchaseCost: number; sales: number }[];
+  total: { kitchenCost: number; soldCost: number; lossCost: number; purchaseCost: number; sales: number };
   gapCost: number;
 };
 type Action = "PURCHASE" | "KITCHEN" | "LOSS" | "INVENTORY";
+type Dish = {
+  menuItemId: string;
+  name: string;
+  price: number;
+  cost: number;
+  margin: number | null;
+  missingPrice: boolean;
+  lines: { id: string; ingredientId: string; name: string; unit: Unit; quantity: number; cost: number | null }[];
+};
 
 const UNIT_LABEL: Record<Unit, string> = { kg: "kg", L: "L", piece: "pièce(s)" };
 const MOVE_LABEL: Record<string, string> = {
@@ -44,7 +56,11 @@ const MOVE_LABEL: Record<string, string> = {
   LOSS: "Perte",
   INVENTORY: "Inventaire",
   ADJUST: "Correction",
+  SALE: "Plats vendus (recette)",
+  SALE_CANCEL: "Plats rendus (annulation)",
 };
+// Recettes : quantités saisies dans la petite unité (150 g, 2 cl), gardées dans l'unité de l'ingrédient.
+const SMALL: Record<Unit, { label: string; factor: number }> = { kg: { label: "g", factor: 1000 }, L: { label: "cl", factor: 100 }, piece: { label: "pièce(s)", factor: 1 } };
 const ACTIONS: Action[] = ["PURCHASE", "KITCHEN", "LOSS", "INVENTORY"];
 
 // 2,5 au lieu de 2.5 ; jamais plus de 3 décimales.
@@ -63,7 +79,7 @@ export default function KitchenStockPage() {
   const manager = role === "OWNER" || role === "MANAGER";
   const qty = useQty();
   const { data: items, error, reload } = useRestaurant<Ingredient[]>("/kitchen-stock");
-  const [tab, setTab] = useState<"items" | "history" | "report">("items");
+  const [tab, setTab] = useState<"items" | "recipes" | "history" | "report">("items");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -90,6 +106,7 @@ export default function KitchenStockPage() {
       <Tabs
         tabs={[
           { value: "items", label: "Ingrédients", count: items.length },
+          ...(manager ? [{ value: "recipes" as const, label: "Recettes" }] : []),
           { value: "history", label: "Historique" },
           ...(manager ? [{ value: "report" as const, label: "Bilan" }] : []),
         ]}
@@ -98,6 +115,7 @@ export default function KitchenStockPage() {
       />
       {tab === "history" && <History />}
       {tab === "report" && manager && <ReportView />}
+      {tab === "recipes" && manager && <Recipes ingredients={items} onSaved={reload} />}
       {tab === "items" && (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -447,6 +465,9 @@ function ReportView() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {data.total.soldCost !== 0 && (
+              <StatTile label="Plats vendus (recettes)" value={fcfa(data.total.soldCost)} hint={t("{p} des ventes", { p: share(data.total.soldCost, data.total.sales) })} />
+            )}
             <StatTile label="Parti en cuisine" value={fcfa(data.total.kitchenCost)} hint={t("{p} des ventes", { p: share(data.total.kitchenCost, data.total.sales) })} />
             <StatTile label="Pertes" value={fcfa(data.total.lossCost)} />
             <StatTile label="Écart d'inventaire" value={fcfa(data.gapCost)} hint={data.gapCost < 0 ? "manque" : data.gapCost > 0 ? "surplus" : undefined} />
@@ -463,6 +484,7 @@ function ReportView() {
                       <th className="py-1">{t("Ingrédient")}</th>
                       <th className="py-1 text-right">{t("Acheté")}</th>
                       <th className="py-1 text-right">{t("En cuisine")}</th>
+                      <th className="py-1 text-right">{t("Vendu (recettes)")}</th>
                       <th className="py-1 text-right">{t("Perdu")}</th>
                       <th className="py-1 text-right">{t("Écart")}</th>
                     </tr>
@@ -478,6 +500,10 @@ function ReportView() {
                         <td className="py-1.5 text-right tabular-nums">
                           {qty(l.kitchen)} {t(UNIT_LABEL[l.unit])}
                           <span className="block text-xs text-stone-500">{fcfa(l.kitchenCost)}</span>
+                        </td>
+                        <td className="py-1.5 text-right tabular-nums">
+                          {qty(l.sold)} {t(UNIT_LABEL[l.unit])}
+                          <span className="block text-xs text-stone-500">{fcfa(l.soldCost)}</span>
                         </td>
                         <td className="py-1.5 text-right tabular-nums">
                           {qty(l.lost)} {t(UNIT_LABEL[l.unit])}
@@ -503,16 +529,170 @@ function ReportView() {
                   <li key={d.date} className="flex items-center justify-between gap-3 py-1.5">
                     <span>{dayLabel(d.date)}</span>
                     <span className="text-right tabular-nums">
-                      {t("cuisine {c} · ventes {s}", { c: fcfa(d.kitchenCost), s: fcfa(d.sales) })}
-                      <span className="block text-xs text-stone-500">{share(d.kitchenCost, d.sales)}</span>
+                      {t("cuisine {c} · ventes {s}", { c: fcfa(d.kitchenCost + d.soldCost), s: fcfa(d.sales) })}
+                      <span className="block text-xs text-stone-500">{share(d.kitchenCost + d.soldCost, d.sales)}</span>
                     </span>
                   </li>
                 ))}
             </ul>
           </Card>
           <p className="text-xs text-stone-500">{t("Coût au dernier prix d'achat de chaque ingrédient. Un écart négatif veut dire qu'il manque du stock par rapport à ce qui a été noté.")}</p>
+          {data.total.soldCost !== 0 && (
+            <p className="text-xs text-stone-500">{t("Avec les recettes, l'écart d'inventaire compare ce qui devrait rester (achats moins plats vendus) avec ce qui reste vraiment : pertes, vol ou portions trop grosses.")}</p>
+          )}
         </>
       )}
     </div>
+  );
+}
+
+function Recipes({ ingredients, onSaved }: { ingredients: Ingredient[]; onSaved: () => Promise<void> }) {
+  const t = useT();
+  const menu = useRestaurant<Menu>("/menu");
+  const { data: dishes, error, reload } = useRestaurant<Dish[]>("/kitchen-stock/recipes");
+  const [q, setQ] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  if ((error && !dishes) || (menu.error && !menu.data)) return <ErrorNote message={error ?? menu.error} />;
+  if (!dishes || !menu.data) return <Loading />;
+  const byId = new Map(dishes.map((d) => [d.menuItemId, d]));
+  const s = q.trim().toLowerCase();
+  const items = menu.data.menuItems.filter((m) => !s || m.name.toLowerCase().includes(s)).sort((a, b) => Number(byId.has(b.id)) - Number(byId.has(a.id)) || a.name.localeCompare(b.name, "fr"));
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-stone-600">
+        {t("Facultatif, plat par plat. Avec une recette, chaque plat vendu retire ses ingrédients tout seul : plus besoin de noter les sorties de ces ingrédients.")}
+      </p>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Chercher un plat")} aria-label={t("Chercher un plat")} className={`${input} max-w-sm`} />
+      <Card>
+        {items.length === 0 ? (
+          <Empty>{"Aucun plat sur la carte."}</Empty>
+        ) : (
+          <ul className="divide-y divide-stone-100">
+            {items.map((m) => {
+              const d = byId.get(m.id);
+              return (
+                <li key={m.id} className="py-2">
+                  <button type="button" onClick={() => setOpenId(openId === m.id ? null : m.id)} className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={openId === m.id}>
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{m.name}</span>
+                      <span className="block text-xs text-stone-500">{d ? d.lines.map((l) => l.name).join(", ") : t("Pas de recette")}</span>
+                    </span>
+                    {d ? (
+                      <span className="shrink-0 text-right text-sm tabular-nums">
+                        <span className="block font-bold">{t("coût {p}", { p: fcfa(d.cost) })}</span>
+                        <span className={`block text-xs ${d.margin !== null && d.margin < 50 ? "text-red-700" : "text-emerald-700"}`}>
+                          {d.missingPrice ? t("prix d'achat manquant") : d.margin !== null ? t("marge {n} %", { n: d.margin }) : ""}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-sm text-emerald-700">{t("Ajouter")}</span>
+                    )}
+                  </button>
+                  {openId === m.id && (
+                    <RecipeEditor
+                      dish={d}
+                      menuItemId={m.id}
+                      ingredients={ingredients}
+                      onSaved={async () => {
+                        await reload();
+                        await onSaved();
+                      }}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function RecipeEditor({ dish, menuItemId, ingredients, onSaved }: { dish: Dish | undefined; menuItemId: string; ingredients: Ingredient[]; onSaved: () => Promise<void> }) {
+  const t = useT();
+  const qty = useQty();
+  const unitOf = (id: string) => ingredients.find((i) => i.id === id)?.unit ?? "piece";
+  const [rows, setRows] = useState<{ ingredientId: string; amount: string }[]>(() =>
+    (dish?.lines ?? []).map((l) => ({ ingredientId: l.ingredientId, amount: qty(l.quantity * SMALL[l.unit].factor) })),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const free = ingredients.filter((i) => !rows.some((r) => r.ingredientId === i.id));
+  const save = async (lines: { ingredientId: string; quantity: number }[]) => {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await restaurantFetch(`/kitchen-stock/recipes/${menuItemId}`, { method: "PUT", body: { lines } });
+      setSaved(true);
+      await onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("Erreur, réessayez"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (ingredients.length === 0) return <p className="mt-2 text-sm text-stone-600">{t("Ajoutez d'abord vos ingrédients dans l'onglet Ingrédients.")}</p>;
+  return (
+    <form
+      className="mt-3 space-y-2 rounded-xl bg-stone-50 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const lines = rows
+          .map((r) => ({ ingredientId: r.ingredientId, quantity: (parseNum(r.amount) ?? 0) / SMALL[unitOf(r.ingredientId)].factor }))
+          .filter((l) => l.quantity > 0);
+        void save(lines);
+      }}
+    >
+      <p className="text-xs text-stone-500">{t("Pour une portion. Pesez une fois une portion normale pour être juste.")}</p>
+      {rows.map((r, i) => (
+        <div key={r.ingredientId} className="flex max-w-lg items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{ingredients.find((x) => x.id === r.ingredientId)?.name}</span>
+          <div className="w-24 shrink-0">
+            <input
+              inputMode="decimal"
+              value={r.amount}
+              onChange={(e) => setRows((all) => all.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
+              aria-label={t("Quantité")}
+              className={`${input} text-right`}
+              required
+            />
+          </div>
+          <span className="w-16 shrink-0 text-sm text-stone-600">{t(SMALL[unitOf(r.ingredientId)].label)}</span>
+          <button type="button" className={buttonGhost} onClick={() => setRows((all) => all.filter((_, j) => j !== i))} aria-label={t("Retirer")}>
+            ✕
+          </button>
+        </div>
+      ))}
+      {free.length > 0 && (
+        <select
+          className={`${input} max-w-xs`}
+          value=""
+          aria-label={t("Ajouter un ingrédient")}
+          onChange={(e) => e.target.value && setRows((all) => [...all, { ingredientId: e.target.value, amount: "" }])}
+        >
+          <option value="">{t("+ Ajouter un ingrédient")}</option>
+          {free.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" className={button} disabled={busy}>
+          {busy ? t("Enregistrement…") : t("Enregistrer la recette")}
+        </button>
+        {dish && (
+          <button type="button" className={buttonGhost} disabled={busy} onClick={() => void save([]).then(() => setRows([]))}>
+            {t("Supprimer la recette")}
+          </button>
+        )}
+        {saved && <span className="text-sm text-emerald-700">{t("Enregistré")}</span>}
+      </div>
+      <ErrorNote message={error} />
+    </form>
   );
 }

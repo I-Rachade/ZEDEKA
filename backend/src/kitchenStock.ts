@@ -108,6 +108,76 @@ export function applyIngredientMove(move: { ingredientId: unknown; kind: unknown
   return { sql: `UPDATE "Ingredient" SET "quantity" = ROUND("quantity" + ?, 3) WHERE "id" = ?`, params: [Number(move.quantity ?? 0), move.ingredientId] };
 }
 
+// Recettes (étape 2, facultative plat par plat) : quantités d'ingrédients pour une portion.
+export type RecipeInput = { ingredientId: string; quantity: number }[];
+
+// Remplace la recette d'un plat (liste vide : le plat n'a plus de recette).
+export async function setRecipe(prisma: PrismaClient, restaurantId: string, menuItemId: string, lines: RecipeInput) {
+  const item = await prisma.menuItem.findFirst({ where: { id: menuItemId, restaurantId }, select: { id: true } });
+  if (!item) throw new HttpError(404, "Plat introuvable");
+  const merged = new Map<string, number>();
+  for (const l of lines) merged.set(l.ingredientId, round3((merged.get(l.ingredientId) ?? 0) + l.quantity));
+  const known = await prisma.ingredient.findMany({ where: { restaurantId, id: { in: [...merged.keys()] } }, select: { id: true } });
+  if (known.length !== merged.size) throw new HttpError(400, "Ingrédient introuvable");
+  const existing = await prisma.recipeLine.findMany({ where: { menuItemId } });
+  // Lignes gardées modifiées sur place (pas effacées puis recréées) : la synchro n'échange que ce qui a changé.
+  for (const line of existing) {
+    const q = merged.get(line.ingredientId);
+    if (q === undefined || q <= 0) await prisma.recipeLine.delete({ where: { id: line.id } });
+    else if (q !== line.quantity) await prisma.recipeLine.update({ where: { id: line.id }, data: { quantity: q } });
+    merged.delete(line.ingredientId);
+  }
+  for (const [ingredientId, quantity] of merged) if (quantity > 0) await prisma.recipeLine.create({ data: { restaurantId, menuItemId, ingredientId, quantity } });
+  return prisma.recipeLine.findMany({ where: { menuItemId }, orderBy: { createdAt: "asc" } });
+}
+
+// Plats vendus (ou rendus à l'annulation) : leurs ingrédients sortent du stock de cuisine (ou y reviennent), un
+// mouvement par ingrédient. Jamais bloquant : une vente passe même si le stock compté est à zéro (il sera corrigé à
+// l'inventaire, et l'écart montrera ce qui manquait).
+export async function useRecipes(prisma: PrismaClient, lines: [string, number][], kind: "SALE" | "SALE_CANCEL", note: string | null = null) {
+  if (!lines.length) return 0;
+  const recipe = await prisma.recipeLine.findMany({ where: { menuItemId: { in: lines.map(([id]) => id) } }, select: { restaurantId: true, menuItemId: true, ingredientId: true, quantity: true } });
+  if (!recipe.length) return 0;
+  const sold = new Map(lines);
+  const per = new Map<string, { restaurantId: string; quantity: number }>();
+  for (const r of recipe) {
+    const q = (sold.get(r.menuItemId) ?? 0) * r.quantity;
+    const cur = per.get(r.ingredientId) ?? { restaurantId: r.restaurantId, quantity: 0 };
+    cur.quantity = round3(cur.quantity + q);
+    per.set(r.ingredientId, cur);
+  }
+  let n = 0;
+  for (const [ingredientId, { restaurantId, quantity }] of per) {
+    if (!quantity) continue;
+    const delta = kind === "SALE" ? -quantity : quantity;
+    await prisma.$executeRawUnsafe(`UPDATE "Ingredient" SET "quantity" = ROUND("quantity" + ?, 3) WHERE "id" = ?`, delta, ingredientId);
+    const after = await prisma.ingredient.findUnique({ where: { id: ingredientId }, select: { quantity: true } });
+    await prisma.ingredientMove.create({ data: { restaurantId, ingredientId, kind, quantity: delta, stockAfter: after?.quantity ?? null, note } });
+    n++;
+  }
+  return n;
+}
+
+// Coût de revient d'une portion de chaque plat qui a une recette, au dernier prix d'achat des ingrédients.
+export async function recipeCosts(prisma: PrismaClient, restaurantId: string) {
+  const lines = await prisma.recipeLine.findMany({
+    where: { restaurantId },
+    select: { id: true, menuItemId: true, ingredientId: true, quantity: true, ingredient: { select: { name: true, unit: true, costPrice: true } }, menuItem: { select: { name: true, price: true } } },
+  });
+  const dishes = new Map<string, { menuItemId: string; name: string; price: number; cost: number; missingPrice: boolean; lines: { id: string; ingredientId: string; name: string; unit: string; quantity: number; cost: number | null }[] }>();
+  for (const l of lines) {
+    const d = dishes.get(l.menuItemId) ?? { menuItemId: l.menuItemId, name: l.menuItem.name, price: l.menuItem.price, cost: 0, missingPrice: false, lines: [] };
+    const cost = l.ingredient.costPrice == null ? null : Math.round(l.quantity * l.ingredient.costPrice);
+    if (cost == null) d.missingPrice = true;
+    d.cost += cost ?? 0;
+    d.lines.push({ id: l.id, ingredientId: l.ingredientId, name: l.ingredient.name, unit: l.ingredient.unit, quantity: l.quantity, cost });
+    dishes.set(l.menuItemId, d);
+  }
+  return [...dishes.values()]
+    .map((d) => ({ ...d, margin: d.price > 0 ? Math.round(((d.price - d.cost) / d.price) * 100) : null }))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+}
+
 const DAY = 86_400_000;
 
 // Bilan d'une période : par ingrédient, ce qui est entré, sorti, perdu et l'écart d'inventaire, en quantité et en
@@ -116,24 +186,24 @@ export async function kitchenReport(prisma: PrismaClient, restaurantId: string, 
   const [ingredients, moves, orders] = await Promise.all([
     prisma.ingredient.findMany({ where: { restaurantId }, select: { id: true, name: true, unit: true, costPrice: true } }),
     prisma.ingredientMove.findMany({
-      where: { restaurantId, createdAt: { gte: from, lt: to }, kind: { in: [...MOVE_KINDS] } },
+      where: { restaurantId, createdAt: { gte: from, lt: to }, kind: { in: [...MOVE_KINDS, "SALE", "SALE_CANCEL"] } },
       select: { ingredientId: true, kind: true, quantity: true, unitCost: true, totalCost: true, createdAt: true },
     }),
     prisma.order.findMany({ where: { restaurantId, createdAt: { gte: from, lt: to }, status: { not: "CANCELLED" } }, select: { subtotal: true, createdAt: true } }),
   ]);
   const cost = new Map(ingredients.map((i) => [i.id, i.costPrice ?? 0]));
-  type Line = { purchased: number; purchaseCost: number; kitchen: number; lost: number; gap: number };
+  type Line = { purchased: number; purchaseCost: number; kitchen: number; sold: number; lost: number; gap: number };
   const per = new Map<string, Line>();
-  const days = new Map<string, { kitchenCost: number; lossCost: number; purchaseCost: number; sales: number }>();
+  const days = new Map<string, { kitchenCost: number; soldCost: number; lossCost: number; purchaseCost: number; sales: number }>();
   const dayOf = (d: Date) => d.toISOString().slice(0, 10);
   const day = (d: Date) => {
     const k = dayOf(d);
-    if (!days.has(k)) days.set(k, { kitchenCost: 0, lossCost: 0, purchaseCost: 0, sales: 0 });
+    if (!days.has(k)) days.set(k, { kitchenCost: 0, soldCost: 0, lossCost: 0, purchaseCost: 0, sales: 0 });
     return days.get(k)!;
   };
   for (let t = from.getTime(); t < to.getTime(); t += DAY) day(new Date(t));
   for (const m of moves) {
-    const line = per.get(m.ingredientId) ?? { purchased: 0, purchaseCost: 0, kitchen: 0, lost: 0, gap: 0 };
+    const line = per.get(m.ingredientId) ?? { purchased: 0, purchaseCost: 0, kitchen: 0, sold: 0, lost: 0, gap: 0 };
     const value = Math.round(Math.abs(m.quantity) * (cost.get(m.ingredientId) ?? 0));
     if (m.kind === "PURCHASE") {
       line.purchased += m.quantity;
@@ -142,6 +212,10 @@ export async function kitchenReport(prisma: PrismaClient, restaurantId: string, 
     } else if (m.kind === "KITCHEN") {
       line.kitchen += -m.quantity;
       day(m.createdAt).kitchenCost += value;
+    } else if (m.kind === "SALE" || m.kind === "SALE_CANCEL") {
+      // Plats vendus, d'après les recettes : la consommation « théorique ».
+      line.sold += -m.quantity;
+      day(m.createdAt).soldCost += m.kind === "SALE" ? value : -value;
     } else if (m.kind === "LOSS") {
       line.lost += -m.quantity;
       day(m.createdAt).lossCost += value;
@@ -162,19 +236,19 @@ export async function kitchenReport(prisma: PrismaClient, restaurantId: string, 
         purchaseCost: l.purchaseCost,
         kitchen: round3(l.kitchen),
         kitchenCost: Math.round(l.kitchen * unit),
+        sold: round3(l.sold),
+        soldCost: Math.round(l.sold * unit),
         lost: round3(l.lost),
         lossCost: Math.round(l.lost * unit),
         gap: round3(l.gap),
         gapCost: Math.round(l.gap * unit),
       };
     })
-    .sort((a, b) => b.kitchenCost - a.kitchenCost);
+    .sort((a, b) => b.kitchenCost + b.soldCost - (a.kitchenCost + a.soldCost));
   const daily = [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, d]) => ({ date, ...d }));
-  const total = daily.reduce((s, d) => ({ kitchenCost: s.kitchenCost + d.kitchenCost, lossCost: s.lossCost + d.lossCost, purchaseCost: s.purchaseCost + d.purchaseCost, sales: s.sales + d.sales }), {
-    kitchenCost: 0,
-    lossCost: 0,
-    purchaseCost: 0,
-    sales: 0,
-  });
+  const total = daily.reduce(
+    (s, d) => ({ kitchenCost: s.kitchenCost + d.kitchenCost, soldCost: s.soldCost + d.soldCost, lossCost: s.lossCost + d.lossCost, purchaseCost: s.purchaseCost + d.purchaseCost, sales: s.sales + d.sales }),
+    { kitchenCost: 0, soldCost: 0, lossCost: 0, purchaseCost: 0, sales: 0 },
+  );
   return { from: from.toISOString(), to: to.toISOString(), lines, daily, total, gapCost: lines.reduce((s, l) => s + l.gapCost, 0) };
 }

@@ -46,6 +46,7 @@ export const SYNCED_MODELS: readonly SyncedModel[] = [
   { model: "MenuStockMove", policy: "LOCAL", kind: "restaurant", owner: { column: "restaurantId" } },
   { model: "Ingredient", policy: "SHARED", kind: "restaurant", owner: { column: "restaurantId" } },
   { model: "IngredientMove", policy: "LOCAL", kind: "restaurant", owner: { column: "restaurantId" } },
+  { model: "RecipeLine", policy: "SHARED", kind: "restaurant", owner: { column: "restaurantId" } },
   // Marchands : le compte (code PIN, pour se connecter sur le serveur local sans SMS), la boutique, le stock et la caisse.
   { model: "Customer", policy: "CLOUD", kind: "merchant", owner: { child: "Merchant", childFk: "customerId" } },
   { model: "Merchant", policy: "SHARED", kind: "merchant", owner: { column: "id" } },

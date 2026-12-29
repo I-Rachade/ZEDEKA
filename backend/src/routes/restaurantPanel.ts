@@ -24,7 +24,7 @@ import { startOfDayUtc } from "../stats.js";
 import { tablesRouter } from "../tables.js";
 import { kioskPanelRouter } from "../kiosk.js";
 import { counterRouter } from "../counter.js";
-import { createIngredient, isLowIngredient, kitchenReport, MOVE_KINDS, recordIngredientMove, UNITS } from "../kitchenStock.js";
+import { createIngredient, isLowIngredient, kitchenReport, MOVE_KINDS, recipeCosts, recordIngredientMove, setRecipe, UNITS } from "../kitchenStock.js";
 import { requireModule } from "../modules.js";
 import { liveSaleRouter, type LiveInvite, type LiveReaderFactory } from "../liveSale.js";
 import type { LiveAnalyzer } from "../liveIntent.js";
@@ -1198,6 +1198,22 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     });
     res.json(moves);
   });
+  // Recettes (étape 2, facultatives) : plats qui en ont une, avec leur coût de revient et leur marge.
+  router.get("/kitchen-stock/recipes", async (_req, res) => {
+    notWaiter(res);
+    res.json(await recipeCosts(prisma, me(res)));
+  });
+  router.put(
+    "/kitchen-stock/recipes/:id",
+    write(
+      z.object({ lines: z.array(z.object({ ingredientId: z.string().min(1).max(60), quantity: z.number().min(0).max(10_000) })).max(40) }),
+      async (data, id, res) => {
+        managerOnly(res);
+        await setRecipe(prisma, me(res), id, data.lines);
+        return (await recipeCosts(prisma, me(res))).find((d) => d.menuItemId === id) ?? { menuItemId: id, lines: [] };
+      },
+    ),
+  );
   // Bilan : 1 à 92 jours jusqu'à aujourd'hui (heure de Lomé = UTC).
   router.get("/kitchen-stock/report", async (req, res) => {
     managerOnly(res);

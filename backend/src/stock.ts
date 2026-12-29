@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { useRecipes } from "./kitchenStock.js";
 import { noteSales } from "./menuStock.js";
 import { stampOnce } from "./orderTrack.js";
 
@@ -6,6 +7,8 @@ import { stampOnce } from "./orderTrack.js";
 // clients commandent le dernier en même temps. Rend ce qui a été pris si la commande n'est finalement pas créée.
 
 export class OutOfStock extends Error {}
+
+const kitchenWarn = (e: unknown) => console.warn("stock de cuisine : ingrédients pas retirés", e instanceof Error ? e.message : e);
 
 type Line = { menuItemId: string; quantity: number };
 type Item = { id: string; name: string; stock?: number | null };
@@ -17,8 +20,10 @@ export async function takeStock(prisma: PrismaClient, lines: Line[], items: Item
   const restore = async () => {
     for (const [id, qty] of taken) await prisma.menuItem.update({ where: { id }, data: { stock: { increment: qty } } }).catch(() => {});
     if (noted) await noteSales(prisma, taken, "SALE_CANCEL", null).catch(() => {});
+    if (cooked) await useRecipes(prisma, [...wanted], "SALE_CANCEL", "Commande pas créée").catch(() => {});
   };
   let noted = false;
+  let cooked = false;
   for (const item of items) {
     const qty = wanted.get(item.id);
     if (!qty || item.stock == null) continue;
@@ -32,6 +37,12 @@ export async function takeStock(prisma: PrismaClient, lines: Line[], items: Item
   // Mouvements de stock (src/menuStock.ts) : la vente part aussi vers le serveur local ou le cloud.
   await noteSales(prisma, taken, "SALE", null);
   noted = true;
+  // Stock de cuisine (recettes, src/kitchenStock.ts) : les ingrédients des plats sortent tout seuls. Jamais bloquant :
+  // une erreur ici ne coûte pas la vente (l'inventaire corrigera le stock de cuisine).
+  cooked = await useRecipes(prisma, [...wanted], "SALE").then(
+    () => true,
+    (e) => (kitchenWarn(e), false),
+  );
   return restore;
 }
 
@@ -53,5 +64,6 @@ export async function restoreOrderStock(prisma: PrismaClient, orderId: string, n
     }
   }
   await noteSales(prisma, back, "SALE_CANCEL", orderId);
+  await useRecipes(prisma, [...wanted], "SALE_CANCEL", "Commande annulée").catch(kitchenWarn);
   return restored;
 }

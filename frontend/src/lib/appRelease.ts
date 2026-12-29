@@ -1,13 +1,16 @@
 // Constantes des APK, sans code du navigateur : lisibles par les pages du serveur (Découvrir) et par l'appli.
 
-// Dernière version des APK Android (écrans de mise à jour validés le 28 décembre 2026). À changer à chaque nouvelle
+// Dernière version des APK Android (écrans de mise à jour validés le 28 décembre 2026, version 2.2.0 du 29 décembre). À changer à chaque nouvelle
 // release (étiquette vX.Y.Z, action « Release ») : la page Découvrir l'affiche, et chaque appli plus ancienne propose
 // la mise à jour. build = numéro de version Android de la release (1.2.3 donne 10203, voir .github/workflows/release.yml).
 export const LATEST_APK = {
-  version: "2.1.0",
-  build: 20100,
-  date: "28 déc. 2026",
-  notes: ["Les appels sonnent même appli fermée.", "« Appel manqué » s'affiche si vous ne répondez pas."],
+  version: "2.2.0",
+  build: 20200,
+  date: "29 déc. 2026",
+  notes: [
+    "Restaurants et boutiques : l'appli marche sans Internet avec le serveur local du commerce.",
+    "Rien ne change pour les clients et les livreurs.",
+  ],
 } as const;
 
 // Avant la 2.0.0, les APK étaient signés d'une autre clé : Android refuse de les mettre à jour par-dessus. Il faut

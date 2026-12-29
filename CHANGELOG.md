@@ -40,6 +40,7 @@
 - Mêmes limites que l'appel client ↔ livreur : 45 s de sonnerie, 30 min au plus, 6 appels en 10 min, aucun numéro montré, aucun enregistrement, offres de connexion effacées en fin d'appel.
 - Applis Android et iOS admin, restaurant et marchand : permission du micro ajoutée (nouvelle version à installer ; dans le navigateur, ça marche tout de suite).
 - Base de données : table `DirectCall` (migration 0135, ajout seul).
+- Micro refusé sur ordinateur (back-office dans Chrome) : le message dit maintenant où le débloquer (cadenas du site, ou réglages du Mac pour Chrome), et prévient quand une autre appli tient déjà le micro.
 
 ### Appel dans l'appli entre le client et le livreur
 

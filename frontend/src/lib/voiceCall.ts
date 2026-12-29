@@ -349,8 +349,18 @@ export function useVoiceCall(api: CallApi | null, opts: { outgoingOnly?: boolean
 type MemoryStream = { local: MediaStream | null };
 
 function micError(e: unknown): string | null {
-  const name = (e as { name?: string } | null)?.name;
-  if (name === "NotAllowedError" || name === "SecurityError") return "Autorisez le micro pour appeler dans l'appli.";
-  if (name === "NotFoundError") return "Aucun micro trouvé sur ce téléphone.";
+  const { name, message } = (e as { name?: string; message?: string } | null) ?? {};
+  // Sur ordinateur, le message dit où débloquer le micro (cadenas du navigateur, réglages du Mac).
+  const computer = typeof navigator !== "undefined" && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+  if (name === "NotAllowedError" && computer && /system/i.test(message ?? ""))
+    return "Le Mac bloque le micro pour le navigateur : Réglages Système › Confidentialité et sécurité › Micro, cochez Google Chrome, puis relancez Chrome.";
+  if (name === "NotAllowedError" || name === "SecurityError")
+    return computer
+      ? "Le micro est bloqué pour ce site : cliquez sur le cadenas à gauche de l'adresse, mettez Micro sur Autoriser, puis rechargez la page."
+      : "Autorisez le micro pour appeler dans l'appli.";
+  if (name === "NotFoundError" || name === "OverconstrainedError")
+    return computer ? "Aucun micro trouvé sur cet ordinateur. Branchez un casque ou un micro." : "Aucun micro trouvé sur ce téléphone.";
+  if (name === "NotReadableError" || name === "AbortError")
+    return "Le micro est déjà pris par une autre appli (WhatsApp, Zoom, Meet…). Fermez-la puis réessayez.";
   return null;
 }

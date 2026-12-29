@@ -13,6 +13,9 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 export function journalTriggers(journal: JournalTable): string[] {
   const out: string[] = [];
   for (const m of SYNCED_MODELS) {
+    // Tables réglées par le cloud : le serveur local ne les renvoie jamais (ses écritures locales, comme le compteur
+    // d'essais du code PIN, restent sur place et la prochaine version du cloud les remplace).
+    if (journal === "box_outbox" && m.policy === "CLOUD") continue;
     for (const op of ["INSERT", "UPDATE", "DELETE"] as const) {
       const row = op === "DELETE" ? "OLD" : "NEW";
       const owner = ownerOf(m, row) ?? "NULL";

@@ -18,7 +18,7 @@ export type StockItem = {
 
 export type StockMovement = {
   id: string;
-  kind: "DEPOSIT" | "SHIPMENT" | "CANCEL" | "RETURN" | "ADJUST" | "SALE" | "SALE_CANCEL" | "RECEIPT" | "LOSS" | "INVENTORY";
+  kind: "DEPOSIT" | "SHIPMENT" | "CANCEL" | "RETURN" | "ADJUST" | "SALE" | "SALE_CANCEL" | "RECEIPT" | "LOSS" | "INVENTORY" | "START";
   place: "WAREHOUSE" | "SHOP";
   quantity: number;
   note: string | null;
@@ -38,6 +38,7 @@ export const MOVEMENT_LABEL: Record<StockMovement["kind"], string> = {
   RECEIPT: "Entrée de marchandise",
   LOSS: "Perte",
   INVENTORY: "Inventaire",
+  START: "Stock de départ",
 };
 
 export type SaleLine = { stockItemId: string; name: string; quantity: number; price: number };

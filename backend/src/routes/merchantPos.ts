@@ -86,7 +86,7 @@ export function mountPosRoutes(router: Router, prisma: PrismaClient, merchantOf:
     }
     const item = await prisma.stockItem.create({ data: { merchantId: m.id, ...data }, select: stockItemSelect });
     if (data.shopQuantity > 0) {
-      await prisma.stockMovement.create({ data: { stockItemId: item.id, merchantId: m.id, kind: "ADJUST", place: "SHOP", quantity: data.shopQuantity, note: "Stock de départ", by: cashier(res) } });
+      await prisma.stockMovement.create({ data: { stockItemId: item.id, merchantId: m.id, kind: "START", place: "SHOP", quantity: data.shopQuantity, note: "Stock de départ", by: cashier(res) } });
     }
     res.status(201).json(item);
   });

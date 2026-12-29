@@ -113,6 +113,15 @@ export async function recordMovements(
   });
 }
 
+// Mouvement du stock de la boutique reçu par la synchronisation (src/sync/effects.ts) : START fixe le stock de départ,
+// les autres le déplacent. Les mouvements de l'entrepôt n'ont pas d'effet : la quantité de l'entrepôt voyage avec la
+// fiche de l'article, seul le cloud la tient.
+export function applyShopMove(m: { stockItemId: string; kind: string; place: string; quantity: number }): { sql: string; params: unknown[] } | null {
+  if (m.place !== "SHOP") return null;
+  if (m.kind === "START") return { sql: `UPDATE "StockItem" SET "shopQuantity" = ? WHERE "id" = ?`, params: [Number(m.quantity), m.stockItemId] };
+  return { sql: `UPDATE "StockItem" SET "shopQuantity" = "shopQuantity" + ? WHERE "id" = ?`, params: [Number(m.quantity), m.stockItemId] };
+}
+
 // Remet en stock les articles d'un colis (annulé avant le ramassage, ou retour remis en stock).
 export async function restoreStock(prisma: PrismaClient, order: { id: string; merchantId: string | null; stockLines: string | null }, kind: "CANCEL" | "RETURN", by: string | null) {
   const lines = parseStockLines(order.stockLines);

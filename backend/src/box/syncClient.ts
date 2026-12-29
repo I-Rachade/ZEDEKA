@@ -131,7 +131,15 @@ export function createSyncClient(opts: Opts) {
       const m = e instanceof Error ? /UNIQUE constraint failed: (.+)$/m.exec(e.message) : null;
       const cols = m ? m[1].split(",").map((c) => c.trim().split(".")[1]).filter(Boolean) : [];
       if (!cols.length || !cols.every((c) => c in row)) throw e;
-      db.prepare(`DELETE FROM "${model}" WHERE ${cols.map((c) => `"${c}" = ?`).join(" AND ")} AND "id" <> ?`).run(...cols.map((c) => row[c] as never), rowId);
+      if (model === "PosSale" && cols.includes("number")) {
+        // Ticket fait ici avec le même numéro qu'une vente faite en ligne : le nôtre prend le numéro suivant et repart
+        // au cloud (il n'est jamais effacé).
+        const mine = db.prepare(`SELECT "id" FROM "PosSale" WHERE "merchantId" = ? AND "number" = ? AND "id" <> ?`).all(row.merchantId as never, row.number as never, rowId) as { id: string }[];
+        for (const r of mine) {
+          db.prepare(`UPDATE "PosSale" SET "number" = (SELECT COALESCE(MAX("number"), 0) + 1 FROM "PosSale" WHERE "merchantId" = ?) WHERE "id" = ?`).run(row.merchantId as never, r.id);
+          rejournal.push({ model, rowId: r.id });
+        }
+      } else db.prepare(`DELETE FROM "${model}" WHERE ${cols.map((c) => `"${c}" = ?`).join(" AND ")} AND "id" <> ?`).run(...cols.map((c) => row[c] as never), rowId);
       db.prepare(sql).run(...params);
     }
     if (effect && isNew) db.prepare(effect.sql).run(...(effect.params as never[]));
@@ -140,11 +148,16 @@ export function createSyncClient(opts: Opts) {
   // Applique des lignes du cloud sans les renvoyer : les entrées que nos écritures ajoutent au journal sont retirées.
   // IMMEDIATE : le verrou d'écriture est pris dès le début, aucune écriture de la caisse ne se glisse entre la lecture
   // du dernier numéro du journal et le nettoyage de l'écho.
+  // Lignes locales changées pendant l'application (ticket renuméroté) : elles, au contraire, partent au cloud.
+  let rejournal: { model: string; rowId: string }[] = [];
   function applyQuietly(fn: () => void) {
     db.transaction(() => {
       const before = Number((db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM box_outbox`).all() as { id: number }[])[0]?.id ?? 0);
+      rejournal = [];
       fn();
       db.prepare(`DELETE FROM box_outbox WHERE id > ?`).run(before);
+      for (const r of rejournal) db.prepare(`INSERT INTO box_outbox (model, rowId, op, at) VALUES (?, ?, 'UPSERT', ?)`).run(r.model, r.rowId, now().toISOString());
+      rejournal = [];
     }).immediate();
   }
 

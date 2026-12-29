@@ -122,7 +122,7 @@ export default function LocalServerPage() {
                 <dt className="text-stone-500">{t("Dernière réception")}</dt>
                 <dd>{when(status.lastPullAt)}</dd>
               </dl>
-              {!status.snapshotDone && <p className="mt-3 text-sm text-stone-600">{t("Premier téléchargement des données du restaurant en cours…")}</p>}
+              {!status.snapshotDone && <p className="mt-3 text-sm text-stone-600">{t("Premier téléchargement des données du commerce en cours…")}</p>}
               {status.lastError && status.online && <p className="mt-3 text-sm text-red-700">{status.lastError}</p>}
               <button type="button" className={`${button} mt-4`} disabled={busy} onClick={() => void post("/api/box/sync")}>
                 {busy ? t("Synchronisation…") : t("Synchroniser maintenant")}

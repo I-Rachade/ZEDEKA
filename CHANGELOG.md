@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Restaurant hors ligne, phase 2 : synchronisation du serveur local avec le cloud
+
+- Admin, nouvelle page **Serveurs locaux** : code d'une heure pour relier le serveur local d'un restaurant, état de chaque serveur (synchronisé ou sans Internet, changements en attente, horloge décalée), bouton **Retirer**.
+- Serveur local, nouvelle page `/serveur-local` : relier le serveur avec le code, suivre la synchronisation, bouton **Synchroniser maintenant**. Lien depuis **Mon compte > Serveur local**.
+- Premier téléchargement complet du restaurant, puis envoi et réception des changements toutes les 5 s quand Internet répond. Sans Internet, tout continue sur place ; l'envoi reprend seul au retour du réseau.
+- Pas de doublon (lot renvoyé après une coupure), pas de recul d'une commande, encaissement jamais perdu ; la modification la plus récente gagne sur la carte et les tables ; les réglages de l'équipe Zedeka restent au cloud.
+- Migration 0141 (additive) : tables `BoxDevice`, `SyncLog`, `SyncReceipt` et déclencheurs qui ne notent que les restaurants équipés d'un serveur local.
+
 ### Restaurant hors ligne, phase 1 : serveur local utilisable en salle (rien ne change en production)
 
 - Le serveur local sert tout le site Zedeka (espace restaurant, caisse, cuisine, borne, QR codes de table) sur un seul port, 8080, sans Internet.

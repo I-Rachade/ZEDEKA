@@ -26,6 +26,7 @@ import { loadConfig, loadSecret } from "./config.js";
 import { diskStore } from "./diskStore.js";
 import { prepareKitchenTable, printPendingTickets } from "./kitchenPrint.js";
 import { createLocalHub } from "./localHub.js";
+import { createSyncClient } from "./syncClient.js";
 import { applyMigrations } from "./migrate.js";
 
 export const BOX_VERSION = "1.0.0";
@@ -48,6 +49,14 @@ const schemaVersion = applyMigrations(db, migrationsDir);
 prepareKitchenTable(db);
 
 const hub = createLocalHub(() => secret);
+// Synchronisation avec le cloud, une fois le serveur relié à son restaurant (page « Serveur local », code de l'équipe).
+const sync = createSyncClient({
+  dbPath,
+  cloudUrl: process.env.ZEDEKA_CLOUD_URL || config.cloudUrl,
+  version: BOX_VERSION,
+  schemaVersion,
+  onApplied: (restaurantId) => hub.publish([`restaurant:${restaurantId}`, "admin"]),
+});
 const base = withoutCrossRequestBatching(new PrismaClient({ adapter: new PrismaBetterSQLite3({ url: `file:${dbPath}` }) }));
 const prisma = withLive(base, hub.publish, (p) => void p.catch((e) => console.error("temps réel", e)));
 
@@ -110,9 +119,56 @@ function proxyToSite(req: IncomingMessage, res: ServerResponse) {
   req.pipe(upstream);
 }
 
+function sendJson(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(body));
+}
+
+function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((ok) => {
+    let text = "";
+    req.on("data", (chunk: Buffer) => {
+      text += chunk.toString("utf8");
+      if (text.length > 10_000) req.destroy();
+    });
+    req.on("end", () => {
+      try {
+        ok(JSON.parse(text || "{}") as Record<string, unknown>);
+      } catch {
+        ok({});
+      }
+    });
+    req.on("error", () => ok({}));
+  });
+}
+
+// Page « Serveur local » : état de la synchronisation, appairage avec le code donné par l'équipe, synchro immédiate.
+async function boxRoutes(path: string, req: IncomingMessage, res: ServerResponse) {
+  if (path === "/api/box/status" && req.method === "GET") {
+    return sendJson(res, 200, { ...sync.status(), name: config.name, version: BOX_VERSION, schemaVersion, addresses: lanAddresses().map((a) => `${a}:${port}`) });
+  }
+  if (path === "/api/box/pair" && req.method === "POST") {
+    const body = await readJson(req);
+    const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+    const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 60) : config.name;
+    if (!/^[A-Z0-9]{8}$/.test(code)) return sendJson(res, 400, { error: "Le code a 8 caractères" });
+    try {
+      return sendJson(res, 200, await sync.pair(code, name));
+    } catch (e) {
+      return sendJson(res, 400, { error: e instanceof Error ? e.message : "Appairage impossible" });
+    }
+  }
+  if (path === "/api/box/sync" && req.method === "POST") {
+    await sync.syncOnce();
+    return sendJson(res, 200, sync.status());
+  }
+  return sendJson(res, 404, { error: "Introuvable" });
+}
+
 const server = createServer((req, res) => {
   const path = (req.url ?? "/").split("?")[0];
   if (path === "/api/box/info") return boxInfo(res);
+  if (path.startsWith("/api/box/")) return void boxRoutes(path, req, res);
   if (path === "/api" || path.startsWith("/api/")) return api(req, res);
   return proxyToSite(req, res);
 });
@@ -137,6 +193,7 @@ const backupTick = () => {
     .catch((e) => console.error("sauvegarde", e));
 };
 setInterval(backupTick, 10 * 60_000).unref();
+sync.start(config.syncSeconds);
 
 // Site Zedeka (Next.js autonome) lancé et surveillé par le serveur local quand ZEDEKA_SITE_DIR est donné (paquet
 // Windows ou Linux) : un seul programme à démarrer. Arrêt inattendu : relancé 2 s plus tard.
@@ -169,6 +226,7 @@ const stop = () => {
   stopping = true;
   site?.kill();
   hub.close();
+  sync.close();
   server.close();
   db.close();
   process.exit(0);

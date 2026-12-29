@@ -1236,6 +1236,24 @@ const en: Record<string, string> = {
   "Visible dans l'appli client : livraison, à emporter, WhatsApp, plus le sur place.": "Visible in the customer app: delivery, takeaway, WhatsApp, plus on-site.",
   "Partenaire sur place seulement": "On-site partner only",
   "Pas dans l'appli client ni de livraison. QR de table, borne, caisse et espace commerce marchent.": "Not in the customer app, no delivery. Table QR codes, kiosk, till and merchant space still work.",
+  // Page Serveurs locaux de l'admin (29 décembre 2026).
+  "Serveurs locaux": "Local servers",
+  "Retirer « {name} » de {restaurant} ? Il ne pourra plus envoyer ni recevoir de données.": "Remove \"{name}\" from {restaurant}? It will no longer send or receive data.",
+  "Restaurants qui travaillent aussi sans Internet, avec un PC ou une caisse sur place.": "Restaurants that also work without the Internet, with a PC or till on site.",
+  "Relier un nouveau serveur": "Link a new server",
+  "Choisissez le restaurant, puis tapez le code sur la page « Serveur local » du PC ou de la caisse (adresse http://localhost:8080/serveur-local). Le code vaut 1 heure.": "Choose the restaurant, then type the code on the \"Local server\" page of the PC or till (address http://localhost:8080/serveur-local). The code is valid for 1 hour.",
+  "Choisir le restaurant": "Choose the restaurant",
+  "Créer le code": "Create the code",
+  "Code pour {restaurant} :": "Code for {restaurant}:",
+  "valable jusqu'à {time}": "valid until {time}",
+  "Serveurs reliés": "Linked servers",
+  "Aucun serveur local relié pour l'instant.": "No local server linked yet.",
+  "Version": "Version",
+  "synchronisé": "in sync",
+  "sans Internet": "no Internet",
+  "vu {time}": "seen {time}",
+  "Horloge décalée de {n} min : à remettre à l'heure": "Clock off by {n} min: set it to the right time",
+  "Codes en attente :": "Pending codes:",
 };
 
 export default en;

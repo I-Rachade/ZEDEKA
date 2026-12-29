@@ -97,6 +97,7 @@ model Restaurant {
   tableCalls          TableCall[]
   reservations        TableReservation[]
   feedbacks           RestaurantFeedback[]
+  boxDevices          BoxDevice[]
   staff               RestaurantStaff[]
   createdAt           DateTime               @default(now())
   vendorApplication   VendorApplication?
@@ -3325,4 +3326,50 @@ model AppUpdateLevel {
   app       String   @id
   level     String
   updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Serveur local d'un restaurant (serveur-local/README.md), appairé par un code d'une heure donné par l'équipe. Le jeton
+// du serveur n'est gardé que haché. revokedAt : serveur retiré, ses envois sont refusés.
+model BoxDevice {
+  id               String     @id @default(cuid())
+  restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId     String
+  name             String     @default("Serveur local")
+  tokenHash        String?    @unique
+  pairingCode      String?    @unique
+  pairingExpiresAt DateTime?
+  createdAt        DateTime   @default(now())
+  pairedAt         DateTime?
+  lastSeenAt       DateTime?
+  lastPushAt       DateTime?
+  lastPullAt       DateTime?
+  pending          Int        @default(0) // changements pas encore envoyés, d'après le serveur local
+  schemaVersion    String?
+  version          String?
+  clockSkewMs      Int        @default(0) // avance (+) ou retard (-) de l'horloge du serveur local sur le cloud
+  revokedAt        DateTime?
+
+  @@index([restaurantId])
+}
+
+// Journal des changements des tables synchronisées (déclencheurs de la migration 0141, src/sync/triggers.ts).
+model SyncLog {
+  seq          Int     @id @default(autoincrement())
+  restaurantId String?
+  model        String
+  rowId        String
+  op           String // UPSERT ou DELETE
+  at           String // heure ISO du changement
+
+  @@index([restaurantId, seq])
+  @@index([model, rowId])
+}
+
+// Changements déjà reçus d'un serveur local : un lot renvoyé après une coupure ne s'applique pas deux fois.
+model SyncReceipt {
+  changeId   String   @id
+  boxId      String
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
 }

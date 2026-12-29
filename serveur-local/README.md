@@ -96,30 +96,39 @@ port 8080 est ouvert sur le réseau privé, les données vont dans `C:\ZedekaSer
 
 ### Qui a le dernier mot (`backend/src/sync/scope.ts`)
 
-- **CLOUD** : réglé par l'équipe Zedeka (commission, abonnement, modules allumés, relevés et versements). Le serveur
-  local le reçoit, ne le modifie jamais.
-- **SHARED** : modifiable des deux côtés (carte, prix, horaires, tables, équipe). La modification la plus récente
-  gagne, ligne par ligne, selon l'horloge HLC.
-- **LOCAL** : né dans le restaurant (appels de table, réservations notées sur place, avis de la tablette). Le serveur
-  local est la référence ; le cloud garde la copie pour les rapports et la sauvegarde.
-- **ORDER** : les commandes. Leur statut avance par événements fusionnés par `mergeOrderStatus` : une commande ne
-  recule jamais ; une annulation gagne tant que le repas n'est pas parti, sinon elle est signalée au gérant.
+- **CLOUD** : réglé par l'équipe Zedeka (zones). Le serveur local le reçoit, ne le modifie jamais : un changement
+  local est refusé et remplacé par la valeur du cloud. Dans la fiche du restaurant, les champs de l'équipe
+  (commission, abonnement, modules allumés…) restent aussi au cloud.
+- **SHARED** : modifiable des deux côtés (fiche du restaurant, carte, prix, variantes, suppléments, salles, tables,
+  équipe). La modification la plus récente gagne, ligne par ligne : heure du changement sur le serveur local, corrigée
+  du décalage de son horloge, comparée au dernier changement de la ligne dans le cloud.
+- **LOCAL** : né dans le restaurant (appels de table, réservations, avis de la tablette, retouches de commande). Le
+  serveur local est la référence ; le cloud garde la copie pour les rapports et la sauvegarde.
+- **ORDER** : les commandes. Fusion par `mergeOrderRow` (`backend/src/sync/merge.ts`) : une commande ne recule
+  jamais ; une annulation gagne tant que le repas n'est pas parti, sinon la commande reste servie ; un encaissement
+  n'est jamais perdu. Les articles d'une commande suivent la règle SHARED.
 
-### Mécanisme
+### Mécanisme (phase 2, en place)
 
-1. **Côté serveur local** : des déclencheurs SQLite sur les tables synchronisées écrivent chaque modification dans
-   un journal d'envoi (`box_outbox` : table, ligne, opération, HLC). Aucune route de l'API n'est à réécrire.
-2. **Côté cloud** : un journal `sync_log` (numéro croissant, restaurant, table, ligne, HLC), rempli de la même façon
-   par des déclencheurs D1. Migration additive.
-3. **Push** (`POST /api/box/push`) : le serveur local envoie son journal par lots de 200. Chaque changement a un
-   identifiant unique : un lot renvoyé après une coupure ne crée pas de doublon (comme `clientKey` aujourd'hui).
-4. **Pull** (`GET /api/box/pull?since=<curseur>`) : le serveur local reçoit les changements du cloud pour son
-   restaurant (commandes en ligne, modifications de l'admin).
-5. **Temps réel** : quand Internet est là, le serveur local garde une connexion WebSocket ouverte vers le cloud ; une
-   commande de livraison arrive en cuisine en quelques secondes. Sans réponse du serveur local pendant quelques
-   minutes, le cloud met le restaurant en pause pour la livraison (aucune commande perdue).
-6. **Version du schéma** : chaque lot porte la dernière migration du serveur local. Si elle diffère de celle du
-   cloud, la synchronisation attend la mise à jour automatique du serveur local.
+1. **Appairage** : dans l'admin, page **Serveurs locaux**, l'équipe choisit le restaurant et crée un code de
+   8 caractères valable 1 heure. Sur le PC ou la caisse, la page `http://localhost:8080/serveur-local` demande ce
+   code : le serveur reçoit son jeton (gardé seulement haché dans le cloud) et télécharge toutes les données du
+   restaurant (premier téléchargement, par pages de 500 lignes).
+2. **Côté serveur local** : des déclencheurs SQLite sur les tables synchronisées notent chaque modification dans
+   `box_outbox` (table, ligne, opération, heure). Aucune route de l'API n'est réécrite.
+3. **Côté cloud** : le journal `SyncLog` (numéro croissant, restaurant, table, ligne, heure) est rempli par les
+   déclencheurs de la migration 0141, seulement pour les restaurants qui ont un serveur local. Élagué après 30 jours ;
+   un serveur resté éteint plus longtemps recharge tout.
+4. **Envoi** (`POST /api/sync/push`) toutes les 5 s quand Internet répond, par lots de 100 lignes complètes. Chaque
+   changement a un identifiant unique (`SyncReceipt`) : un lot renvoyé après une coupure ne crée pas de doublon. Un
+   changement refusé revient avec la ligne du cloud, que le serveur local reprend.
+5. **Réception** (`GET /api/sync/pull?since=<curseur>`) : les changements du cloud pour ce restaurant (modifications
+   de l'admin, commandes en ligne). Ils sont appliqués dans une transaction, sans repartir vers le cloud. Une ligne
+   modifiée sur place et pas encore envoyée n'est pas écrasée : elle part au prochain envoi et le cloud tranche.
+6. **Retrait** : bouton **Retirer** de la page Serveurs locaux (serveur perdu ou remplacé). Ses envois sont refusés
+   tout de suite ; il peut être relié à nouveau avec un nouveau code.
+7. **À venir (phase 3)** : connexion temps réel vers le cloud pour que les commandes de livraison arrivent en cuisine
+   en quelques secondes, et pause automatique de la livraison quand le serveur local ne répond plus.
 
 ### Identifiants et numéros
 

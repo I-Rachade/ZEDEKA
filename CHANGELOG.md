@@ -2,6 +2,14 @@
 
 ## 2.0.0 (en cours)
 
+### Indicateurs sans les essais de l'équipe (plan 2027, phase 1)
+
+- Admin > Indicateurs : les commandes d'essai sont retirées des chiffres par défaut. Une commande est un essai si son motif d'annulation ou le nom du client commence par « test » ou « essai » (règle de l'équipe : essais avec le mot TEST). Rien n'est changé ni supprimé dans la base.
+- Case « Compter les essais de l'équipe » pour les remettre, et ligne « N commande(s) d'essai retirée(s) ».
+- Nouvelle tuile **Commerces qui vendent** (au moins une commande non annulée dans la période). L'ancienne tuile « Commerces actifs » devient **Commerces en ligne** (inscrits et actifs).
+- Tuile « Terminées » : nombre de livraisons à domicile.
+- Pas de migration.
+
 ### APK 2.3.0 sur la page Découvrir (30 décembre 2026)
 
 - Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.3.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.3.0)), plus la borne dans la release. Ils s'installent par-dessus la 2.2.0.

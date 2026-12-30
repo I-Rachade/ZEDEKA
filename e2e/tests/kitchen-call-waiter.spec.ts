@@ -72,4 +72,13 @@ test("cuisine : appeler le serveur de la table quand le plat est prêt", async (
     const left = await r.get<{ calls: { kind: string }[] }>("/restaurant/table-calls");
     expect(left.calls.filter((c) => c.kind === "SERVE")).toHaveLength(0);
   });
+
+  await test.step("« Quitter » en haut ferme le mode cuisine, qui ne se rouvre plus tout seul", async () => {
+    await shot(kitchen, "5-cuisine-bouton-quitter");
+    await kitchen.getByRole("button", { name: "Quitter" }).click();
+    await expect(kitchen).toHaveURL(/\/restaurant$/);
+    await kitchen.goto("/restaurant");
+    await expect(kitchen).toHaveURL(/\/restaurant$/);
+    await expect(kitchen.getByRole("button", { name: "Quitter" })).toHaveCount(0);
+  });
 });

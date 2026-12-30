@@ -22,9 +22,11 @@ export type KpiOrder = {
   deliveredAt: Date | null;
   cancelledAt: Date | null;
   cancellationReason: string | null;
+  customerName?: string | null;
   customerId: string | null;
   driverId: string | null;
   restaurantId: string | null;
+  merchantId?: string | null;
   subtotal: number;
   total: number;
   deliveryFee: number;
@@ -57,6 +59,13 @@ export type KpiService = {
   customerId: string | null;
   providerId: string | null;
 };
+
+// Commande d'essai de l'équipe : annulée avec un motif qui commence par « test » (« test », « TEST », « test micro »),
+// ou passée au nom de « TEST » (règle de l'équipe : les essais se font avec le mot TEST). Elles sont retirées des
+// indicateurs par défaut, sans rien changer dans la base.
+const TEST_WORD = /^\s*(test|essai)\b/i;
+export const isTestOrder = (o: Pick<KpiOrder, "cancellationReason" | "customerName">) =>
+  TEST_WORD.test(o.cancellationReason ?? "") || TEST_WORD.test(o.customerName ?? "");
 
 export const SERVICES = ["food", "shop", "parcel", "ride", "service"] as const;
 export type Service = (typeof SERVICES)[number];
@@ -135,6 +144,10 @@ export function computeKpis(orders: KpiOrder[], rides: KpiRide[], services: KpiS
     ),
   );
 
+  // Commerces qui vendent : restaurants et marchands avec au moins une commande non annulée dans la période.
+  const sellers = new Set(valid.map((o) => o.restaurantId ?? (o.merchantId ? `m:${o.merchantId}` : null)).filter((x): x is string => !!x));
+  const homeDeliveries = delivered.filter((o) => o.fulfillment === "DELIVERY").length;
+
   const reasons = new Map<string, number>();
   for (const o of cancelledOrders) {
     const key = (o.cancellationReason ?? "").trim().slice(0, 60) || "Sans motif";
@@ -168,6 +181,8 @@ export function computeKpis(orders: KpiOrder[], rides: KpiRide[], services: KpiS
     revenuePerDay: Math.round(zedeka / days),
     revenueByService: revenue,
     activeCustomers: customers.size,
+    sellingMerchants: sellers.size,
+    homeDeliveries,
     activeDrivers: drivers.size,
     deliveriesPerDriverPerDay: drivers.size ? Math.round((completed / drivers.size / days) * 10) / 10 : null,
     customerIds: customers,
@@ -176,7 +191,7 @@ export function computeKpis(orders: KpiOrder[], rides: KpiRide[], services: KpiS
 
 type Window = { from: Date; to: Date };
 
-async function load(prisma: PrismaClient, w: Window) {
+async function load(prisma: PrismaClient, w: Window, withTests: boolean) {
   const where = { createdAt: { gte: w.from, lt: w.to } };
   const [orders, rides, services] = await Promise.all([
     prisma.order.findMany({
@@ -194,9 +209,11 @@ async function load(prisma: PrismaClient, w: Window) {
         deliveredAt: true,
         cancelledAt: true,
         cancellationReason: true,
+        customerName: true,
         customerId: true,
         driverId: true,
         restaurantId: true,
+        merchantId: true,
         subtotal: true,
         total: true,
         deliveryFee: true,
@@ -218,7 +235,9 @@ async function load(prisma: PrismaClient, w: Window) {
       select: { module: true, status: true, createdAt: true, acceptedAt: true, completedAt: true, cancelledAt: true, finalPrice: true, estimate: true, customerId: true, providerId: true },
     }),
   ]);
-  return { orders: orders as unknown as KpiOrder[], rides: rides as unknown as KpiRide[], services: services as unknown as KpiService[] };
+  const all = orders as unknown as KpiOrder[];
+  const kept = withTests ? all : all.filter((o) => !isTestOrder(o));
+  return { orders: kept, testsExcluded: all.length - kept.length, rides: rides as unknown as KpiRide[], services: services as unknown as KpiService[] };
 }
 
 // Volume et revenu jour par jour sur la période (graphique de tendance).
@@ -258,7 +277,7 @@ export function dailySeries(data: { orders: KpiOrder[]; rides: KpiRide[]; servic
 
 // Rapport complet : période en cours (depuis minuit il y a days-1 jours), période précédente de même durée écoulée,
 // et les chiffres « en ce moment » (livreurs en ligne, abonnements).
-export async function kpiReport(prisma: PrismaClient, days: number, now = new Date()) {
+export async function kpiReport(prisma: PrismaClient, days: number, now = new Date(), withTests = false) {
   const from = new Date(startOfDayUtc(now).getTime() - (days - 1) * DAY);
   const span = now.getTime() - from.getTime();
   const cur: Window = { from, to: now };
@@ -267,8 +286,8 @@ export async function kpiReport(prisma: PrismaClient, days: number, now = new Da
   const onDuty = { active: true, status: "APPROVED", deletedAt: null } as const;
 
   const [curData, prevData, newCustomers, newCustomersPrev, driversOnline, driversApproved, restaurants, merchants] = await Promise.all([
-    load(prisma, cur),
-    load(prisma, prev),
+    load(prisma, cur, withTests),
+    load(prisma, prev, withTests),
     prisma.customer.count({ where: { createdAt: { gte: cur.from, lt: cur.to } } }),
     prisma.customer.count({ where: { createdAt: { gte: prev.from, lt: prev.to } } }),
     prisma.driver.count({ where: { ...onDuty, online: true, lastSeenAt: { gte: stale } } }),
@@ -291,6 +310,8 @@ export async function kpiReport(prisma: PrismaClient, days: number, now = new Da
   const strip = ({ customerIds: _c, ...k }: ReturnType<typeof computeKpis>) => k;
   return {
     days,
+    withTests,
+    testsExcluded: curData.testsExcluded,
     from: cur.from.toISOString(),
     to: cur.to.toISOString(),
     previousFrom: prev.from.toISOString(),

@@ -24,6 +24,8 @@ import OrderEditor from "./OrderEditor";
 import DriverMessage from "./DriverMessage";
 import { useRestaurantRole } from "../../RestaurantRole";
 import { useT } from "@/lib/i18n/client";
+import { hasPrinterFor, printOrBrowser, printRole } from "@/lib/printing/printers";
+import { kitchenTicket, orderSlip } from "@/lib/printing/tickets";
 
 const REASONS = [
   "Plat épuisé",
@@ -296,6 +298,16 @@ export default function RestaurantOrderPage({
       </button>
     ) : null;
 
+  // Imprimante de tickets de cette tablette (appli Android 2.3.0 et plus), sinon impression du navigateur.
+  const kitchenPrinter = hasPrinterFor("cuisine");
+  const printSlip = () =>
+    action.run(() =>
+      printOrBrowser("recu", (p) =>
+        orderSlip({ ...o, restaurantName: o.restaurant?.name, legal: o.restaurant, total: o.subtotal - o.discount }, p.width),
+      ),
+    );
+  const printKitchen = () => action.run(async () => void (await printRole("cuisine", (p) => kitchenTicket(o, p.width))));
+
   return (
     <div>
       <PageHeader
@@ -305,9 +317,14 @@ export default function RestaurantOrderPage({
         actions={
           <>
             <LivePill o={o} />
-            <button onClick={() => window.print()} className={buttonGhost}>
+            <button onClick={printSlip} className={buttonGhost}>
               <Icon name="print" className="h-4 w-4" /> {t("Bon de commande")}
             </button>
+            {kitchenPrinter && (
+              <button onClick={printKitchen} className={buttonGhost}>
+                <Icon name="fire" className="h-4 w-4" /> {t("Ticket cuisine")}
+              </button>
+            )}
             {main}
           </>
         }
@@ -506,7 +523,7 @@ export default function RestaurantOrderPage({
                 </button>
               )}
               <button
-                onClick={() => window.print()}
+                onClick={printSlip}
                 className="w-full rounded-lg border border-stone-300 bg-surface px-4 py-3 text-sm font-bold hover:bg-stone-50"
               >
                 {t("Imprimer le bon")}

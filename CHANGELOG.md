@@ -8,6 +8,74 @@
 - Paquet `zedeka-serveur-mac` (onglet Actions), construit et essayé sur un vrai Mac à chaque changement. `LISEZMOI.txt` explique l'installation Mac.
 - Pas de serveur local sur iPad (Apple ne laisse pas une appli tourner en continu comme serveur), mais l'iPad peut s'y connecter comme caisse ou écran.
 
+### Mentions légales et ventes du mois pour le comptable (30 décembre 2026, plan 2027 phase 1, module B étape 1)
+
+- Horaires et réglages : nouvelle carte « Mentions légales sur les tickets » (raison sociale, NIF, RCCM), réservée au gérant. Elles s'impriment sous le nom du commerce sur les bons de commande.
+- Relevés : « Ventes du mois pour votre comptable », téléchargement CSV (une ligne par commande, séparateur « ; »).
+- La facture certifiée de l'OTR n'est pas encore branchée : étape suivante, quand l'OTR ouvre la connexion.
+- Migration 0150, additive : colonnes `legalName`, `nif`, `rccm` sur `Restaurant`.
+
+### Dépenses du commerce et bénéfice du jour (30 décembre 2026, plan 2027 phase 1, module R)
+
+- Nouvel écran « Dépenses et bénéfice » (gérant et manageuse) : le commerce note ses dépenses du jour (marché, gaz, salaires, loyer, transport, autre) et voit ventes nettes, dépenses et reste. Chiffres privés au commerce.
+- Ventes nettes = plats vendus moins la commission Zedeka et les codes promo payés par le commerce (même calcul que le tableau de bord).
+- Migration 0149, additive : table `ShopExpense`.
+
+### Menu du jour et plats par horaire (30 décembre 2026, plan 2027 phase 1, module L)
+
+- Fiche d'un plat : jours où il est servi, heures de service (heure de Lomé) et case « Plat du jour ».
+- Carte du client : rubrique « Plat du jour » tout en haut les jours où il est servi ; un plat hors de ses jours ou heures est grisé (« Pas servi maintenant ») et l'API refuse la commande.
+- Migration 0148, additive : 4 colonnes sur `MenuItem`.
+
+### Clôture de caisse du soir (30 décembre 2026, plan 2027 phase 1, module K)
+
+- Nouvel écran « Clôture de caisse » (menu « Plus » de la caisse, caissière comprise) : encaissé au comptoir du jour par personne, commandes du comptoir pas encore encaissées, fond de caisse et espèces comptées, écart affiché.
+- La clôture s'enregistre une fois par jour (heure de Lomé) et s'imprime ; elle peut être mise à jour le même jour.
+- Migration 0147, additive : table `CashClosing`.
+
+### Kit « Commandez chez nous » (30 décembre 2026, plan 2027 phase 1, module F)
+
+- Nouvel écran « Commandez chez nous » dans l'espace restaurant et boutique : lien à partager (copier, WhatsApp), affiche QR à imprimer, QR code à télécharger.
+- Les commandes venues de l'affiche (`?via=qr`) ou du lien (`?via=lien`) sont marquées (`Order.via`) et comptées sur l'écran, sur 30 jours, avec les ventes directes.
+- Migration 0146, additive : colonne `Order.via`.
+
+### Avis clients après un repas sans livreur (plan 2027, module E)
+
+- Un repas servi à table, à emporter ou au comptoir peut maintenant être noté : le suivi de la commande affiche « Notez votre repas » (note du restaurant obligatoire, commentaire facultatif) pendant 7 jours. Avant, seules les livraisons avec un livreur pouvaient recevoir un avis (0 avis reçu au 30 décembre 2026).
+- Livraison : rien ne change, la note du livreur reste obligatoire, celle du restaurant facultative.
+- Notification « livrée » d'un repas : « Notez votre repas en 1 clic. »
+- Pas de migration (colonnes de notes déjà présentes).
+
+### Indicateurs sans les essais de l'équipe (plan 2027, phase 1)
+
+- Admin > Indicateurs : les commandes d'essai sont retirées des chiffres par défaut. Une commande est un essai si son motif d'annulation ou le nom du client commence par « test » ou « essai » (règle de l'équipe : essais avec le mot TEST). Rien n'est changé ni supprimé dans la base.
+- Case « Compter les essais de l'équipe » pour les remettre, et ligne « N commande(s) d'essai retirée(s) ».
+- Nouvelle tuile **Commerces qui vendent** (au moins une commande non annulée dans la période). L'ancienne tuile « Commerces actifs » devient **Commerces en ligne** (inscrits et actifs).
+- Tuile « Terminées » : nombre de livraisons à domicile.
+- Pas de migration.
+
+### APK 2.3.0 sur la page Découvrir (30 décembre 2026)
+
+- Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.3.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.3.0)), plus la borne dans la release. Ils s'installent par-dessus la 2.2.0.
+- Les applis 2.2.0 proposent la mise à jour : impression des tickets (Restaurant, Marchand, Borne).
+
+### Imprimantes de tickets : Wi-Fi, Ethernet, Bluetooth et USB (Restaurant, Marchand, Borne)
+
+- Nouvelle page **Imprimantes** (Restaurant : menu Compte ; Marchand : Plus ; Borne : écran de réglage de la borne). On ajoute une imprimante par appareil : **Wi-Fi ou Ethernet** (adresse IP, port 9100), **Bluetooth** (imprimante appairée au téléphone) ou **USB** (câble OTG). Papier 58 ou 80 mm, nombre d'exemplaires, bouton **Page de test**.
+- **Restaurant** : « Bon de commande » et « Imprimer le bon » sortent sur l'imprimante de tickets, bouton **Ticket cuisine** pour réimprimer, et option **ticket cuisine automatique** à chaque commande acceptée (une tablette par restaurant, appli ouverte ; pas besoin si le serveur local imprime déjà).
+- **Marchand** : le reçu de la caisse sort tout seul après chaque vente ; option d'ouverture du **tiroir-caisse** branché sur l'imprimante pour les ventes en espèces.
+- **Borne** : chaque client repart avec un ticket (numéro d'appel, commande, montant à payer au comptoir).
+- Tickets sans accents (imprimantes ESC/POS bon marché). Sans imprimante réglée, ou dans le navigateur d'un ordinateur, le bouton Imprimer garde l'impression habituelle.
+- Demande une **nouvelle APK** Restaurant, Marchand et Borne (plugin natif `ZedekaPrinter`, permissions Bluetooth et USB). Pas de migration.
+
+### Montres des serveurs (29 décembre 2026)
+
+- **Nouveau module « Montres des serveurs »**, à activer par restaurant dans le backoffice (fiche du commerce, Modules en option).
+- Espace restaurant, page **Montres des serveurs** (gérant et manageuse) : ajouter une montre, code à 6 chiffres à taper sur la montre (valable 15 min), attribuer la montre à un serveur et la changer à chaque service, nouveau code ou suppression (l'ancienne montre est déconnectée tout de suite).
+- **Appli Zedeka Service pour montre Android (Wear OS)** : la montre vibre pour chaque appel ou demande des tables du serveur, même écran éteint, avec « J'arrive » puis « Fait » au poignet. Renforts pour un collègue qui ne répond pas. Marche avec le cloud ou le serveur local du restaurant.
+- **Appli Zedeka Service pour Apple Watch** : mêmes écrans ; elle lit les appels quand elle est ouverte. Installation sur une vraie montre après l'ouverture du compte Apple Developer.
+- API : `/api/montre` (jeton propre à chaque montre, appels du serveur attribué seulement), `/api/restaurant/watches`. Migration additive `0151_montres_serveurs.sql`.
+
 ### APK 2.2.0 sur la page Découvrir (29 décembre 2026)
 
 - Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.2.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.2.0)). Ils s'installent par-dessus la 2.1.0.

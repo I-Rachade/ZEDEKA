@@ -1,0 +1,17 @@
+// Zedeka Service pour montre Android (Wear OS) : application native (Java), sans Capacitor ni dépendance.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}

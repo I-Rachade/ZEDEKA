@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RingerPlugin.class);
+        registerPlugin(PrinterPlugin.class);
         super.onCreate(savedInstanceState);
         openFromNotification(getIntent());
     }

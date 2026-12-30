@@ -9,6 +9,8 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import { METHOD_LABEL, saleKey, type PosDay, type PosMethod, type PosSale, type StockItem } from "@/lib/logistics";
 import { merchantFetch } from "@/lib/merchant";
 import { useMerchant } from "../MerchantShell";
+import { hasPrinterFor, printOrBrowser, printRole } from "@/lib/printing/printers";
+import { posReceipt } from "@/lib/printing/tickets";
 import { shortDate } from "../ui";
 
 type Cart = Record<string, number>;
@@ -219,6 +221,20 @@ function Ticket({ sale, lowStock, onNext }: { sale: PosSale; lowStock: { name: s
   const t = useT();
   const { locale } = useI18n();
   const { me } = useMerchant();
+  const [printError, setPrintError] = useState<string | null>(null);
+  const receipt = (width: 32 | 48, drawer: boolean) =>
+    posReceipt({ ...sale, shopName: me?.merchant?.shopName, methodLabel: t(METHOD_LABEL[sale.method]) }, width, drawer);
+  // Imprimante de tickets réglée sur cet appareil : le reçu sort tout seul (et le tiroir s'ouvre en espèces).
+  useEffect(() => {
+    if (!hasPrinterFor("recu")) return;
+    printRole("recu", (p) => receipt(p.width, !!p.drawer && sale.method === "CASH")).catch((e: Error) => setPrintError(e.message));
+    // Une seule fois par vente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sale.id]);
+  const reprint = () => {
+    setPrintError(null);
+    printOrBrowser("recu", (p) => receipt(p.width, false)).catch((e: Error) => setPrintError(e.message));
+  };
   return (
     <div className="space-y-4 px-4 pb-8 pt-4">
       <section className={`${card} mx-auto max-w-sm space-y-2 p-4 font-mono text-[14px] print:shadow-none`}>
@@ -258,11 +274,12 @@ function Ticket({ sale, lowStock, onNext }: { sale: PosSale; lowStock: { name: s
         )}
         <p className="pt-2 text-center text-stone-500">{t("Merci pour votre achat !")}</p>
       </section>
+      {printError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700 print:hidden">{printError}</p>}
       {lowStock.length > 0 && (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 print:hidden">{t("Stock bas : {names}", { names: lowStock.map((l) => l.name).join(", ") })}</p>
       )}
       <div className="grid grid-cols-2 gap-2 print:hidden">
-        <button type="button" onClick={() => window.print()} className={secondary}>
+        <button type="button" onClick={reprint} className={secondary}>
           <Icon name="print" className="h-5 w-5" /> {t("Imprimer")}
         </button>
         <button type="button" onClick={onNext} className={primary}>

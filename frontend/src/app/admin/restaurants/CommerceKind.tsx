@@ -20,7 +20,8 @@ type ModuleKey =
   | "whatsappEnabled"
   | "liveEnabled"
   | "stockEnabled"
-  | "kitchenStockEnabled";
+  | "kitchenStockEnabled"
+  | "watchesEnabled";
 const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
   {
     key: "counterEnabled",
@@ -61,6 +62,11 @@ const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
     key: "kitchenStockEnabled",
     label: "Stock de cuisine",
     hint: "Ingrédients (huile, œufs, farine…) : achats, sorties vers la cuisine, pertes, inventaire et bilan ; aussi hors ligne.",
+  },
+  {
+    key: "watchesEnabled",
+    label: "Montres des serveurs",
+    hint: "Montre connectée (Android ou Apple) attribuée à un serveur : elle vibre et affiche les appels et demandes de ses tables.",
   },
 ];
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { DialogBox } from "@/components/DialogBox";
 import { Icon } from "@/components/panel/icons";
-import { ACTIVE_PROMO_KEY, checkPromo, soldOut, type MenuItem, type Restaurant } from "@/lib/api";
+import { ACTIVE_PROMO_KEY, checkPromo, offLabel, soldOut, type MenuItem, type Restaurant } from "@/lib/api";
 import { useStored, writeStored } from "@/lib/device";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { dishArt } from "@/lib/pattern";
@@ -269,7 +269,7 @@ export function DishCard({
           {price}
           {struck && <s className="ml-1.5 text-[12px] font-normal text-stone-400">{struck}</s>}
         </span>
-        {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-600">{t("Épuisé")}</span>}
+        {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-600">{t(offLabel(item))}</span>}
         {item.onSiteOnly && onSiteBadge && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
       </button>
     </li>

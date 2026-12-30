@@ -35,6 +35,7 @@ model Restaurant {
   liveEnabled         Boolean                @default(false)
   stockEnabled        Boolean                @default(false) // module « Stock des articles vendus » (page Stock)
   kitchenStockEnabled Boolean                @default(false) // module « Stock de cuisine » (huile, œufs, farine…)
+  watchesEnabled      Boolean                @default(false) // module « Montres des serveurs » (src/watches.ts)
   liveFeeMode         String                 @default("COMMISSION")
   liveCommissionRate  Int                    @default(10)
   liveMonthlyFee      Int?
@@ -105,12 +106,54 @@ model Restaurant {
   ingredientMoves     IngredientMove[]
   recipeLines         RecipeLine[]
   staff               RestaurantStaff[]
+  watches             StaffWatch[]
   createdAt           DateTime               @default(now())
   vendorApplication   VendorApplication?
   locationRequest     LocationRequest? // position demandée au gérant par un lien
   // Livreurs favoris (src/favorites.ts) : courses proposées d'abord à eux si favoriteFirst.
   favoriteDrivers     FavoriteDriver[]
   favoriteFirst       Boolean                @default(true)
+  cashClosings        CashClosing[]
+  expenses            ShopExpense[]
+  // Mentions légales imprimées sur les tickets et bons (plan 2027, module B étape 1), saisies par le gérant.
+  legalName           String? // raison sociale, si elle diffère du nom affiché
+  nif                 String? // numéro d'identification fiscale (OTR)
+  rccm                String? // registre du commerce
+}
+
+// Dépenses du commerce (plan 2027, module R, src/shopExpenses.ts) : gaz, marché, loyer… notées par le gérant pour
+// voir ce qui reste de la journée. Privées : Zedeka ne s'en sert pour rien d'autre.
+model ShopExpense {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  day          String // « 2026-12-30 » (heure de Lomé)
+  category     String // MARCHE, GAZ, SALAIRES, LOYER, TRANSPORT, AUTRE
+  label        String?
+  amount       Int // FCFA
+  createdBy    String
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId, day])
+}
+
+// Clôture de caisse du soir (plan 2027, module K, src/cashClosing.ts) : une par restaurant et par jour (heure de Lomé).
+// Espèces attendues = fond de caisse + encaissements au comptoir du jour ; l'écart compare au comptage.
+model CashClosing {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  day          String // « 2026-12-30 »
+  openingFloat Int // fond de caisse du matin (FCFA)
+  cashSales    Int // encaissé en espèces au comptoir ce jour-là (FCFA), figé à la clôture
+  countedCash  Int // espèces comptées dans le tiroir le soir (FCFA)
+  gap          Int // countedCash - (openingFloat + cashSales)
+  note         String?
+  closedBy     String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([restaurantId, day])
 }
 
 // Équipe d'un restaurant : comptes créés par le gérant (propriétaire du compte) ou une manageuse.
@@ -131,6 +174,29 @@ model RestaurantStaff {
   createdAt         DateTime            @default(now())
   zones             TableZone[]
   tables            RestaurantTable[]
+  watches           StaffWatch[]
+
+  @@index([restaurantId])
+}
+
+// Montre connectée d'un serveur (module watchesEnabled, src/watches.ts) : ajoutée par le gérant ou la manageuse,
+// appairée avec un code à 6 chiffres (pairingCode, 15 min), puis attribuée à un serveur (waiterId), changeable à chaque
+// service. La montre s'authentifie par son propre jeton (seule son empreinte SHA-256 est gardée).
+model StaffWatch {
+  id               String           @id @default(cuid())
+  restaurant       Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId     String
+  name             String
+  waiter           RestaurantStaff? @relation(fields: [waiterId], references: [id], onDelete: SetNull)
+  waiterId         String?
+  platform         String? // WEAR_OS ou WATCH_OS, dit par la montre à l'appairage
+  pairingCode      String?          @unique
+  pairingExpiresAt DateTime?
+  tokenHash        String?          @unique
+  pairedAt         DateTime?
+  lastSeenAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   @@index([restaurantId])
 }
@@ -302,6 +368,11 @@ model MenuItem {
   stockAlertAt   Int? // alerte quand le stock passe à ce seuil ou en dessous
   available      Boolean            @default(true)
   onSiteOnly     Boolean            @default(false) // sur place uniquement (vin, etc.) : commandé seulement à table (QR code)
+  // Menu du jour et horaires du plat (plan 2027, module L, src/menuHours.ts), à l'heure de Lomé (UTC).
+  serveDays      String             @default("") // jours où le plat est servi : « 1,3,5 » (0 = dimanche) ; vide = tous
+  serveFrom      String? // « 11:30 » : servi à partir de
+  serveUntil     String? // « 15:00 » : servi jusqu'à
+  dishOfDay      Boolean            @default(false) // « Plat du jour » : mis en tête de la carte les jours où il est servi
   sortOrder      Int                @default(0)
   variants       MenuVariant[]
   addons         Addon[]
@@ -637,6 +708,8 @@ model Order {
   // PHONE, WHATSAPP, WALK_IN (au bureau) ou OTHER : saisie au back-office par l'équipe (src/routes/adminManual.ts).
   // WHATSAPP sans createdBy : commande de repas passée au robot WhatsApp (src/whatsappCatalog.ts).
   source              String                @default("APP")
+  // Kit « Commandez chez nous » (plan 2027, module F) : QR (affiche scannée) ou LIEN (lien partagé par le commerce).
+  via                 String?
   createdBy           String? // membre de l'équipe qui a saisi la commande au back-office
   // Ancienne vente d'une boutique en ligne de l'appli marchand (retirée : les boutiques sont des commerces).
   // Toujours faux pour les nouvelles commandes ; gardé pour l'historique.

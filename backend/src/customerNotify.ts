@@ -31,7 +31,7 @@ export function customerNotice(o: OrderForNotice, event: CustomerEvent): PushPay
     case "HANDED_OVER":
       return { ...base, title: `${what} remise`, body: "Confirmez la réception et notez la livraison." };
     case "DELIVERED":
-      return { ...base, title: `${what} ${pickup ? "remise" : "livrée"}`, body: parcel ? "Merci d'avoir choisi Zedeka." : "Merci d'avoir choisi Zedeka. Bon appétit !" };
+      return { ...base, title: `${what} ${pickup ? "remise" : "livrée"}`, body: parcel ? "Merci d'avoir choisi Zedeka." : "Merci d'avoir choisi Zedeka. Bon appétit ! Notez votre repas en 1 clic." };
     case "CANCELLED":
       return { ...base, title: `${what} annulée`, body: o.cancellationReason ? `Motif : ${o.cancellationReason}` : "Ouvrez le suivi pour en savoir plus." };
     default:

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
@@ -99,6 +100,11 @@ export default function TabletSetup({ kind }: { kind: TabletKind }) {
         </button>
       </form>
       <p className="text-sm text-stone-500">{t("Le lien reste gardé sur la tablette : elle se rouvrira toute seule.")}</p>
+      {kind === "borne" && (
+        <Link href="/borne/imprimante" className="text-center font-semibold text-emerald-700 underline">
+          {t("Régler l'imprimante de tickets")}
+        </Link>
+      )}
     </main>
   );
 }

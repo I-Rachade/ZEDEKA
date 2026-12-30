@@ -32,8 +32,8 @@ test("tables numérotées avec QR code, commande sur place servie à table", asy
   });
 
   let code = "";
+  const guest = await actor();
   await test.step("le client scanne la table 2 et commande sur place", async () => {
-    const guest = await actor();
     await guest.goto(new URL(link).pathname);
     await expect(guest.getByText("Table 2 · sur place")).toBeVisible();
     await guest.getByRole("button", { name: `Ajouter ${restaurant.items[0].name}` }).click();
@@ -78,10 +78,25 @@ test("tables numérotées avec QR code, commande sur place servie à table", asy
     await expect.poll(async () => (await api.get(`/orders/${code}`)).status).toBe("DELIVERED");
   });
 
-  await test.step("le client voit sa commande servie", async () => {
-    const guest = await actor();
+  await test.step("le client voit sa commande servie et note le restaurant", async () => {
     await guest.goto(`/commande/${code}`);
     await expect(guest.getByText("Servie à table")).toBeVisible();
-    await guest.screenshot({ path: shots("6-suivi-servie") });
+    // Repas sans livreur : on note le restaurant (plan 2027, module E).
+    await expect(guest.getByRole("heading", { name: "Notez votre repas" })).toBeVisible();
+    await expect(guest.getByText("Note du livreur")).toHaveCount(0);
+    await guest.screenshot({ path: shots("6-suivi-servie"), fullPage: true });
+    await guest.getByRole("button", { name: "5 sur 5" }).click();
+    await guest.getByLabel("Commentaire").fill("Très bon accueil");
+    await guest.getByRole("button", { name: "Envoyer ma note" }).click();
+    await expect(guest.getByText("Merci pour votre avis.")).toBeVisible();
+    await guest.screenshot({ path: shots("7-avis-envoye") });
+    await expect.poll(async () => (await api.get(`/orders/${code}/receipt`)).restaurantRating).toBe(5);
+  });
+
+  await test.step("un autre téléphone ne voit pas la demande d'avis", async () => {
+    const other = await actor();
+    await other.goto(`/commande/${code}`);
+    await expect(other.getByText("Servie à table")).toBeVisible();
+    await expect(other.getByText(/Confirmez la réception/)).toHaveCount(0);
   });
 });

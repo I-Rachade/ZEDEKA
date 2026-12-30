@@ -324,6 +324,11 @@ export type AdminMenuItem = {
   minUnits?: number;
   stock?: number | null;
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : commandé seulement à table
+  // Menu du jour : jours « 1,3,5 » (vide : tous), heures de service, « Plat du jour » en tête de la carte.
+  serveDays?: string;
+  serveFrom?: string | null;
+  serveUntil?: string | null;
+  dishOfDay?: boolean;
   available: boolean;
   sortOrder: number;
   variants: AdminOption[];
@@ -389,6 +394,7 @@ export type AdminRestaurant = {
   liveEnabled?: boolean;
   stockEnabled?: boolean;
   kitchenStockEnabled?: boolean;
+  watchesEnabled?: boolean;
   liveFeeMode?: "COMMISSION" | "FIXED";
   liveCommissionRate?: number;
   liveMonthlyFee?: number | null;

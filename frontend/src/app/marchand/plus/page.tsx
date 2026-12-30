@@ -23,6 +23,7 @@ export default function MerchantMorePage() {
   const ready: Row[] = [
     { label: "Appeler Zedeka", hint: "Appel dans l'appli, numéro caché", icon: "phone", href: "/marchand/appels" },
     { label: "Caisse", hint: "Vendre en boutique", icon: "bag", href: "/marchand/caisse" },
+    { label: "Imprimantes", hint: "Reçus de la caisse", icon: "print", href: "/marchand/imprimantes" },
     { label: "Stock", hint: "Mes articles", icon: "grid", href: "/marchand/stock" },
     { label: "Mes livreurs", hint: "Favoris en premier", icon: "heart", href: "/marchand/livreurs" },
     ...(live ? [{ label: "Vente en live", hint: "Vendre en vidéo", icon: "reel" as IconName, href: "/marchand/live" }] : []),

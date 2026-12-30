@@ -7,6 +7,10 @@
 
 ## 2.0.0 (en cours)
 
+### APK 2.4.1 sur la page Découvrir (30 décembre 2026)
+
+- Nouveaux APK signés ([release v2.4.1](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.4.1)) : les applis Restaurant et Marchand passent leurs modules (imprimante, sonnerie, version) aux pages du site. La page Imprimantes demande maintenant la 2.4.1.
+
 ### APK 2.4.0 sur la page Découvrir (30 décembre 2026)
 
 - Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.4.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.4.0)), plus la borne dans la release. Ils s'installent par-dessus la 2.3.0.

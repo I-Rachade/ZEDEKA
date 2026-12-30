@@ -27,7 +27,7 @@ const ROLE_LABEL: Record<Role, string> = { cuisine: "Tickets cuisine", recu: "Re
 // Réglage des imprimantes de tickets de cet appareil (Restaurant, Marchand, Borne). Une imprimante par liaison :
 // Wi-Fi ou Ethernet (adresse IP), Bluetooth (appairée dans les réglages du téléphone), USB (câble OTG).
 // Version des applis Android qui savent imprimer (plugin ZedekaPrinter).
-const PRINT_VERSION = "2.3.0";
+const PRINT_VERSION = "2.4.1";
 const downloadUrl = (app: "restaurant" | "marchand" | "borne") =>
   `https://github.com/I-Rachade/ZEDEKA/releases/download/v${PRINT_VERSION}/zedeka-${app}-v${PRINT_VERSION}.apk`;
 
@@ -93,7 +93,7 @@ export default function PrinterSettings({ app, roles, auto = false, drawer = fal
           </div>
         ) : (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-            {t("Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.3.0 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.")}
+            {t("Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.4.1 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.")}
           </p>
         ))}
       <ErrorNote message={error} />

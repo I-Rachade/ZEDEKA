@@ -14,8 +14,8 @@ const en: Record<string, string> = {
   "Tickets cuisine et bons de commande sur une imprimante Wi-Fi, Ethernet, Bluetooth ou USB.": "Kitchen tickets and order slips on a Wi-Fi, Ethernet, Bluetooth or USB printer.",
   "Régler l'imprimante de tickets": "Set up the ticket printer",
   "Page de test envoyée à {name}.": "Test page sent to {name}.",
-  "Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.3.0 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.":
-    "To print on a ticket printer (Wi-Fi, Ethernet, Bluetooth or USB), open this page in the Zedeka Android app, version 2.3.0 or later. In a computer's browser, the Print button uses the printer installed on the computer.",
+  "Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.4.1 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.":
+    "To print on a ticket printer (Wi-Fi, Ethernet, Bluetooth or USB), open this page in the Zedeka Android app, version 2.4.1 or later. In a computer's browser, the Print button uses the printer installed on the computer.",
   "Imprimantes de cet appareil": "Printers on this device",
   "Aucune imprimante pour l'instant.": "No printer yet.",
   "chaque commande acceptée": "every accepted order",

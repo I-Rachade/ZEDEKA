@@ -44,11 +44,8 @@ final class Kiosk {
             home.addCategory(Intent.CATEGORY_HOME);
             home.addCategory(Intent.CATEGORY_DEFAULT);
             dpm.addPersistentPreferredActivity(admin(a), home, new ComponentName(a, MainActivity.class));
-            try {
-                dpm.setLockTaskFeatures(admin(a), DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
-            } catch (Exception ignored) {
-                // Android 8 : fonction absente, le verrouillage suffit.
-            }
+            // Android 9 et plus : ni couronne, ni notifications, ni réglages rapides pendant le verrouillage.
+            if (android.os.Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin(a), DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
             // Sans propriétaire, pas de verrouillage (la montre demanderait d'épingler l'écran à chaque fois) :
             // le retour et le glissement restent bloqués quand même.
             if (!locked(a)) a.startLockTask();

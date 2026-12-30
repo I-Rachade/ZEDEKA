@@ -27,6 +27,8 @@ const en: Record<string, string> = {
   "Code de sortie :": "Exit code:",
   "Changer le code": "Change the code",
   "Changer le code de sortie ? L'ancien ne marchera plus.": "Change the exit code? The old one will stop working.",
+  "Batterie faible : {n} %": "Low battery: {n}%",
+  "Batterie : {n} %": "Battery: {n}%",
 };
 
 export default en;

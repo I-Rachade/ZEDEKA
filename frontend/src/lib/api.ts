@@ -236,7 +236,7 @@ export type TableInfo = {
 };
 // Sonnerie de table : appel en cours vu par le client (prénom du serveur une fois « J'arrive » touché).
 export type TableCallKind = "WAITER" | "BILL" | "OTHER" | "SERVICE";
-export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; reminded?: boolean; escalated?: boolean; canRingAgainAt: string };
+export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; etaAt?: string | null; reminded?: boolean; escalated?: boolean; canRingAgainAt: string };
 // Commande à table : le téléphone du client garde la clé, pour noter son repas une fois servi.
 export const createTableOrder = (order: NewTableOrder) => created<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
 // Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.

@@ -198,6 +198,8 @@ model StaffWatch {
   tokenHash        String?          @unique
   pairedAt         DateTime?
   lastSeenAt       DateTime?
+  battery          Int? // batterie de la montre en %, dite à chaque lecture (en-tête X-Watch-Battery)
+  batteryAt        DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
@@ -344,6 +346,7 @@ model TableCall {
   sentBy       String? // gérant ou manageuse qui a envoyé un serveur à la table
   ackAt        DateTime?
   ackBy        String?
+  ackEtaMin    Int? // « J'arrive dans 2 min » depuis la montre (null : tout de suite)
   doneAt       DateTime?
   createdAt    DateTime        @default(now())
 

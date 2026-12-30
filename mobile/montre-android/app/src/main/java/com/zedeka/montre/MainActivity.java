@@ -373,7 +373,7 @@ public class MainActivity extends Activity {
         boolean open = false;
         for (Calls.Call c : WatchService.latest.list) if ("OPEN".equals(c.status)) open = true;
         // Pas de veille pendant un appel de table en attente, un enregistrement ou un appel d'un collègue.
-        if (open || recorder != null || busyScreen()) bumpIdle();
+        if (open || this.recorder != null || busyScreen()) bumpIdle();
         else sleepNow();
     };
 

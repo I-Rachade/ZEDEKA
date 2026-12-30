@@ -94,6 +94,8 @@ export default function ReceiptCard({ code, stamp, parcel = false }: { code: str
       </section>
     );
 
+  // Repas sans livreur ouvert sur un autre téléphone : rien à confirmer, l'avis se donne depuis celui qui a commandé.
+  if (!receipt.allowed && receipt.hasDriver === false) return null;
   if (!receipt.allowed)
     return (
       <section className="rounded-[12px] bg-surface p-5 text-sm text-stone-600">

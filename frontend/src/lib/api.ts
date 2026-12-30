@@ -226,7 +226,8 @@ export type TableInfo = {
 // Sonnerie de table : appel en cours vu par le client (prénom du serveur une fois « J'arrive » touché).
 export type TableCallKind = "WAITER" | "BILL" | "OTHER" | "SERVICE";
 export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; reminded?: boolean; escalated?: boolean; canRingAgainAt: string };
-export const createTableOrder = (order: NewTableOrder) => apiPost<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
+// Commande à table : le téléphone du client garde la clé, pour noter son repas une fois servi.
+export const createTableOrder = (order: NewTableOrder) => created<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
 // Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.
 export type KioskMode = "SUR_PLACE" | "A_EMPORTER";
 export type NewKioskOrder = Omit<NewOrder, "customerPhone" | "fulfillment" | "address" | "paymentMethod"> & { kioskToken: string; kioskMode: KioskMode; paymentMethod: "CASH" };
@@ -476,8 +477,8 @@ export const sendChat = (code: string, body: string) => apiPost<ChatMessage>(`/a
 export const answerReceipt = (code: string, answer: ReceiptAnswer) => apiPost<{ ok: true }>(`/api/orders/${encodeURIComponent(code)}/receipt`, answer, receiptKeyHeader(code));
 
 // La clé de suivi d'une commande sans compte est gardée dès la réponse, quel que soit l'écran qui suit.
-async function created(path: string, payload: unknown): Promise<CreatedOrder> {
-  const order = await apiPost<CreatedOrder>(path, payload);
+async function created<T extends CreatedOrder = CreatedOrder>(path: string, payload: unknown): Promise<T> {
+  const order = await apiPost<T>(path, payload);
   rememberReceiptKey(order.code, order.receiptKey);
   return order;
 }

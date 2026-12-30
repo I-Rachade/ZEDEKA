@@ -69,6 +69,11 @@ const columns = (t: T): Column<RestaurantOrder>[] => [
         <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">
           {t("Table {number}", { number: o.tableNumber })}
         </span>
+      ) : o.kioskNumber != null ? (
+        <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800" title={o.kioskDeviceName ?? undefined}>
+          {t("Borne n° {number}", { number: o.kioskNumber })}
+          {o.kioskDeviceName && ` · ${o.kioskDeviceName}`}
+        </span>
       ) : o.fulfillment === "PICKUP" ? (
         t("À emporter")
       ) : (

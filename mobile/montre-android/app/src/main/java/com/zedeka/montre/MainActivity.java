@@ -121,6 +121,7 @@ public class MainActivity extends Activity {
         WatchService.onChange = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ui.removeCallbacks(clock);
+        ui.removeCallbacks(idle);
         super.onPause();
     }
 
@@ -336,6 +337,7 @@ public class MainActivity extends Activity {
 
     private void wakeUp() {
         asleep = false;
+        ui.removeCallbacks(idle);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         getWindow().setAttributes(lp);
@@ -360,8 +362,25 @@ public class MainActivity extends Activity {
 
     /** Réglage « Écran » : toujours allumé, ou veille (l'écran s'éteint comme d'habitude ; un appel le rallume). */
     private void applyScreen() {
-        if (prefs.screenOn()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // L'appli garde l'écran allumé ; avec un délai, elle le met en veille elle-même (idle ci-dessous).
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        bumpIdle();
+    }
+
+    /** Veille après le délai choisi sans toucher l'écran (réglage « Écran s'éteint après »). */
+    private final Runnable idle = () -> {
+        if (asleep || prefs.screenDelay() <= 0) return;
+        boolean open = false;
+        for (Calls.Call c : WatchService.latest.list) if ("OPEN".equals(c.status)) open = true;
+        // Pas de veille pendant un appel de table en attente, un enregistrement ou un appel d'un collègue.
+        if (open || recorder != null || busyScreen()) bumpIdle();
+        else sleepNow();
+    };
+
+    private void bumpIdle() {
+        ui.removeCallbacks(idle);
+        int d = prefs.screenDelay();
+        if (d > 0 && !asleep) ui.postDelayed(idle, d * 1000L);
     }
 
     /** Réglages du serveur (30 déc. 2026, demande de Rachade : pouvoir mettre la montre en veille). */
@@ -371,25 +390,34 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER);
         head.setLayoutParams(wide());
         root.addView(head);
-        boolean on = prefs.screenOn();
-        root.addView(muted("Écran"));
-        Button always = button((on ? "● " : "○ ") + "Toujours allumé", on ? GREEN : CARD);
+        int delay = prefs.screenDelay();
+        root.addView(muted("Écran s'éteint après"));
+        Button always = button((delay == 0 ? "● " : "○ ") + "Jamais (toujours allumé)", delay == 0 ? GREEN : CARD);
         always.setOnClickListener(v -> {
-            prefs.screenOn(true);
+            prefs.screenDelay(0);
             applyScreen();
             render();
         });
         root.addView(always);
-        Button sleep = button((!on ? "● " : "○ ") + "Veille (s'éteint seul)", !on ? GREEN : CARD);
-        sleep.setOnClickListener(v -> {
-            prefs.screenOn(false);
-            applyScreen();
-            render();
-        });
-        root.addView(sleep);
-        root.addView(muted(on
+        LinearLayout delays = row();
+        for (int sec : new int[] {15, 30, 60}) {
+            Button b = button(sec == 60 ? "1 min" : sec + " s", delay == sec ? GREEN : CARD);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp.leftMargin = dp(2);
+            lp.rightMargin = dp(2);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                prefs.screenDelay(sec);
+                applyScreen();
+                render();
+            });
+            delays.addView(b);
+        }
+        root.addView(delays);
+        root.addView(muted(delay == 0
                 ? "L'écran reste allumé pendant le service. La batterie dure moins longtemps."
-                : "L'écran s'éteint après quelques secondes. Un appel de table ou d'un collègue le rallume et fait vibrer la montre."));
+                : "Sans toucher l'écran, il s'éteint. Un appel de table ou d'un collègue le rallume et fait vibrer la montre."));
         Button back = button("Retour", CARD);
         back.setOnClickListener(v -> go(PAGE_PHONE));
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) back.getLayoutParams();
@@ -419,6 +447,7 @@ public class MainActivity extends Activity {
             return true;
         }
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
+            bumpIdle();
             downX = e.getX();
             downY = e.getY();
         } else if (e.getAction() == MotionEvent.ACTION_UP && recorder == null && !settings && !exitPrompt && prefs.paired()) {

@@ -38,7 +38,7 @@ final class Prefs {
     boolean kiosk() { return p.getBoolean("kiosk", true); }
     void kiosk(boolean on) { p.edit().putBoolean("kiosk", on).apply(); }
 
-    /** Écran toujours allumé pendant le service (sinon veille : il s'éteint seul, un appel le rallume). */
-    boolean screenOn() { return p.getBoolean("screenOn", true); }
-    void screenOn(boolean on) { p.edit().putBoolean("screenOn", on).apply(); }
+    /** Écran : 0 = toujours allumé ; 15, 30 ou 60 = secondes sans toucher avant la veille (un appel le rallume). */
+    int screenDelay() { return p.getInt("screenDelay", 0); }
+    void screenDelay(int seconds) { p.edit().putInt("screenDelay", seconds).apply(); }
 }

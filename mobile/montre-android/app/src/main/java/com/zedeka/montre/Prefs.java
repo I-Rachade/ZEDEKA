@@ -33,4 +33,8 @@ final class Prefs {
     /** « En service » : la montre lit les appels en arrière-plan et vibre (coupé avec « Fin de service »). */
     boolean onDuty() { return p.getBoolean("onDuty", true); }
     void onDuty(boolean on) { p.edit().putBoolean("onDuty", on).apply(); }
+
+    /** Mode kiosque (Kiosk.java) : actif par défaut, le gérant peut le couper. */
+    boolean kiosk() { return p.getBoolean("kiosk", true); }
+    void kiosk(boolean on) { p.edit().putBoolean("kiosk", on).apply(); }
 }

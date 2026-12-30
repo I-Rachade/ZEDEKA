@@ -89,6 +89,19 @@ public class MainActivity extends Activity {
         WatchService.start(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ui.post(clock);
+        if (prefs.paired()) Kiosk.enter(this, prefs);
+    }
+
+    /** Mode kiosque : le bouton retour ne ferme pas l'appli. */
+    @Override
+    public void onBackPressed() {
+        if (settings) {
+            settings = false;
+            render();
+            return;
+        }
+        if (prefs.paired() && prefs.kiosk()) return;
+        super.onBackPressed();
     }
 
     @Override
@@ -201,6 +214,21 @@ public class MainActivity extends Activity {
             render();
         });
         root.addView(reset);
+        if (prefs.paired()) {
+            Button kiosk = button(prefs.kiosk() ? "Quitter le mode kiosque" : "Bloquer la montre (kiosque)", CARD);
+            kiosk.setOnClickListener(v -> {
+                if (prefs.kiosk()) {
+                    Kiosk.leave(this, prefs);
+                    toast("Mode kiosque coupé");
+                } else {
+                    prefs.kiosk(true);
+                    Kiosk.enter(this, prefs);
+                }
+                settings = false;
+                render();
+            });
+            root.addView(kiosk);
+        }
     }
 
     // --- Appels des tables ---
@@ -208,7 +236,18 @@ public class MainActivity extends Activity {
     private void renderCalls() {
         String waiter = prefs.waiter();
         root.addView(muted(prefs.restaurantName()));
-        root.addView(title(waiter != null ? waiter.split(" ")[0] : "Montre en attente"));
+        TextView name = title(waiter != null ? waiter.split(" ")[0] : "Montre en attente");
+        // Gérant : maintenir 5 s le nom ouvre les réglages (sortie du mode kiosque).
+        Runnable openSettings = () -> {
+            settings = true;
+            render();
+        };
+        name.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) ui.postDelayed(openSettings, 5000);
+            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) ui.removeCallbacks(openSettings);
+            return true;
+        });
+        root.addView(name);
         if (!prefs.onDuty()) {
             root.addView(muted("Hors service : la montre ne vibre pas."));
             Button on = button("Commencer le service", GREEN);

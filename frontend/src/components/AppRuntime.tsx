@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { FIRST_ORDER_KEY, useStored, writeStored } from "@/lib/device";
-import { isNativeApp, openNotificationTarget } from "@/lib/native";
+import { bridgeReady, isNativeApp, nativePlatform, openNotificationTarget } from "@/lib/native";
 import { useT } from "@/lib/i18n/client";
 import { LAST_FRESH_KEY, fcfa } from "@/lib/api";
 import { useApplyEco } from "@/lib/eco";
@@ -138,6 +138,8 @@ export function InstallPrompt({ always = false }: { always?: boolean }) {
   );
 }
 
+const BRIDGE_RELOAD = "zedeka-bridge-reload";
+
 export default function AppRuntime() {
   const online = useOnline();
   const pathname = usePathname();
@@ -150,7 +152,24 @@ export default function AppRuntime() {
   }, []);
 
   useEffect(() => {
-    if (process.env.NODE_ENV === "production") serviceWorkers()?.register("/sw.js").catch(() => {});
+    if (process.env.NODE_ENV !== "production") return;
+    const sw = serviceWorkers();
+    if (!sw) return;
+    // Appli Android : pas de service worker. Une page servie par lui n'a pas le pont de l'appli (imprimante,
+    // alertes, version installée). On le retire, et on recharge une fois si la page actuelle venait de lui.
+    if (isNativeApp() && nativePlatform() === "android") {
+      sw.getRegistrations()
+        .then(async (regs) => {
+          await Promise.all(regs.map((r) => r.unregister()));
+          if (regs.length && !bridgeReady() && !sessionStorage.getItem(BRIDGE_RELOAD)) {
+            sessionStorage.setItem(BRIDGE_RELOAD, "1");
+            location.reload();
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+    sw.register("/sw.js").catch(() => {});
   }, []);
 
   useApplyEco();

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { button, buttonDanger, buttonGhost, Card, ErrorNote, input } from "@/components/panel/ui";
 import { readInstalled, type Installed } from "@/lib/appVersion";
 import { useT } from "@/lib/i18n/client";
-import { isNativeApp } from "@/lib/native";
+import { isNativeApp, nativePluginNames } from "@/lib/native";
 import type { PaperWidth } from "@/lib/printing/escpos";
 import {
   canPrintDirect,
@@ -37,6 +37,7 @@ export default function PrinterSettings({ app, roles, auto = false, drawer = fal
   const [direct, setDirect] = useState(false);
   const [inApp, setInApp] = useState(false);
   const [installed, setInstalled] = useState<Installed | null>(null);
+  const [plugins, setPlugins] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +48,7 @@ export default function PrinterSettings({ app, roles, auto = false, drawer = fal
     const ok = canPrintDirect();
     setDirect(ok);
     setInApp(isNativeApp());
+    setPlugins(nativePluginNames());
     if (!ok) readInstalled().then(setInstalled);
   }, []);
 
@@ -78,12 +80,16 @@ export default function PrinterSettings({ app, roles, auto = false, drawer = fal
             <p>
               {installed
                 ? t("Cette appli est en version {version}. Pour imprimer, il faut la version {needed} ou plus.", { version: installed.version, needed: PRINT_VERSION })
-                : t("Cette appli est trop ancienne pour imprimer. Il faut la version {needed} ou plus.", { needed: PRINT_VERSION })}
+                : t("La page ne trouve pas le module d'impression de l'appli. Fermez l'appli complètement et rouvrez-la. Si rien ne change, installez la version {needed} ou plus.", { needed: PRINT_VERSION })}
             </p>
             <a href={downloadUrl(app)} className={`${button} w-full`}>
               {t("Télécharger la version {needed}", { needed: PRINT_VERSION })}
             </a>
             <p>{t("Installez-la par-dessus l'ancienne (rien n'est perdu), rouvrez l'appli, puis revenez sur cette page.")}</p>
+            {/* Pour l'équipe : ce que la page voit de l'appli (photo d'écran utile en cas de souci). */}
+            <p className="text-xs text-amber-800/80" translate="no">
+              {`Diagnostic : ${location.host} · ${installed ? `v${installed.version}` : "version ?"} · ${plugins.length ? plugins.join(", ") : "aucun module natif"}`}
+            </p>
           </div>
         ) : (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">

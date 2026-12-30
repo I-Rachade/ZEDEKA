@@ -51,7 +51,7 @@ const en: Record<string, string> = {
   "Ouvrir le tiroir-caisse branché sur l'imprimante à chaque vente en espèces.": "Open the cash drawer connected to the printer on every cash sale.",
   "Exemplaires": "Copies",
   "Cette appli est en version {version}. Pour imprimer, il faut la version {needed} ou plus.": "This app is version {version}. Printing needs version {needed} or later.",
-  "Cette appli est trop ancienne pour imprimer. Il faut la version {needed} ou plus.": "This app is too old to print. Version {needed} or later is needed.",
+  "La page ne trouve pas le module d'impression de l'appli. Fermez l'appli complètement et rouvrez-la. Si rien ne change, installez la version {needed} ou plus.": "The page cannot find the app's printing module. Close the app completely and reopen it. If nothing changes, install version {needed} or later.",
   "Télécharger la version {needed}": "Download version {needed}",
   "Installez-la par-dessus l'ancienne (rien n'est perdu), rouvrez l'appli, puis revenez sur cette page.": "Install it over the old one (nothing is lost), reopen the app, then come back to this page.",
 };

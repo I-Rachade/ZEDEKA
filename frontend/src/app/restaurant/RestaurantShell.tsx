@@ -248,6 +248,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
             { href: "/restaurant/partager", label: "Commandez chez nous", icon: "share" },
             { href: "/restaurant/reglages", label: "Horaires et réglages", icon: "settings" },
             { href: "/restaurant/releves", label: "Relevés", icon: "wallet" },
+            { href: "/restaurant/depenses", label: "Dépenses et bénéfice", icon: "wallet" },
             ...(mods.feedback ? [{ href: "/restaurant/avis", label: "Avis clients", icon: "comment" as const }] : []),
             { href: "/restaurant/livreurs", label: "Mes livreurs", icon: "heart" },
             { href: "/restaurant/equipe", label: "Équipe", icon: "team" },

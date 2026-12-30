@@ -112,6 +112,27 @@ model Restaurant {
   favoriteDrivers     FavoriteDriver[]
   favoriteFirst       Boolean                @default(true)
   cashClosings        CashClosing[]
+  expenses            ShopExpense[]
+  // Mentions légales imprimées sur les tickets et bons (plan 2027, module B étape 1), saisies par le gérant.
+  legalName           String? // raison sociale, si elle diffère du nom affiché
+  nif                 String? // numéro d'identification fiscale (OTR)
+  rccm                String? // registre du commerce
+}
+
+// Dépenses du commerce (plan 2027, module R, src/shopExpenses.ts) : gaz, marché, loyer… notées par le gérant pour
+// voir ce qui reste de la journée. Privées : Zedeka ne s'en sert pour rien d'autre.
+model ShopExpense {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  day          String // « 2026-12-30 » (heure de Lomé)
+  category     String // MARCHE, GAZ, SALAIRES, LOYER, TRANSPORT, AUTRE
+  label        String?
+  amount       Int // FCFA
+  createdBy    String
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId, day])
 }
 
 // Clôture de caisse du soir (plan 2027, module K, src/cashClosing.ts) : une par restaurant et par jour (heure de Lomé).

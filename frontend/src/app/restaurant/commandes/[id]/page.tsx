@@ -303,7 +303,7 @@ export default function RestaurantOrderPage({
   const printSlip = () =>
     action.run(() =>
       printOrBrowser("recu", (p) =>
-        orderSlip({ ...o, restaurantName: o.restaurant?.name, total: o.subtotal - o.discount }, p.width),
+        orderSlip({ ...o, restaurantName: o.restaurant?.name, legal: o.restaurant, total: o.subtotal - o.discount }, p.width),
       ),
     );
   const printKitchen = () => action.run(async () => void (await printRole("cuisine", (p) => kitchenTicket(o, p.width))));

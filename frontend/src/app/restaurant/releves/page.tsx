@@ -1,7 +1,8 @@
 "use client";
 
 import DataTable from "@/components/panel/DataTable";
-import { Card, ErrorNote, Loading, PageHeader, StatTile } from "@/components/panel/ui";
+import { button, Card, ErrorNote, input, Loading, PageHeader, StatTile } from "@/components/panel/ui";
+import { useEffect, useState } from "react";
 import { fcfa } from "@/lib/api";
 import type { Settlement } from "@/lib/restaurant";
 import { useRestaurant } from "../useRestaurant";
@@ -52,6 +53,8 @@ export default function RestaurantSettlementsPage() {
       </div>
 
       {data.deposit?.active && <DepositCard deposit={data.deposit} />}
+
+      <SalesExport />
 
       <Card title="Historique des relevés" icon="receipt">
         <DataTable
@@ -108,6 +111,89 @@ function DepositCard({ deposit }: { deposit: Deposit }) {
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+// Ventes du mois pour le comptable (plan 2027, module B étape 1) : une ligne par commande, fichier CSV (séparateur « ; »,
+// lu tel quel par Excel en français). Heures en heure de Lomé (UTC).
+type ExportRow = {
+  code: string;
+  createdAt: string;
+  status: string;
+  fulfillment: string;
+  tableNumber: number | null;
+  customerName: string;
+  subtotal: number;
+  discount: number;
+  commission: number;
+  paymentMethod: string;
+  paymentStatus: string;
+};
+const csvCell = (v: string | number) => {
+  const text = String(v);
+  return /[;"\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+function salesCsv(rows: ExportRow[]): string {
+  const head = ["Date", "Heure", "Code", "Type", "Client", "Sous-total (FCFA)", "Remise (FCFA)", "Commission Zedeka (FCFA)", "Paiement", "Payée", "Statut"];
+  const type = (r: ExportRow) => (r.tableNumber != null ? `Table ${r.tableNumber}` : r.fulfillment === "PICKUP" ? "A emporter / sur place" : "Livraison");
+  const lines = rows.map((r) =>
+    [
+      `${r.createdAt.slice(8, 10)}/${r.createdAt.slice(5, 7)}/${r.createdAt.slice(0, 4)}`,
+      r.createdAt.slice(11, 16),
+      r.code,
+      type(r),
+      r.customerName,
+      r.subtotal,
+      r.discount,
+      r.commission,
+      r.paymentMethod === "MOBILE_MONEY" ? "Mobile money" : "Especes",
+      r.paymentStatus === "PAID" ? "Oui" : "Non",
+      r.status === "CANCELLED" ? "Annulee" : r.status === "DELIVERED" ? "Terminee" : "En cours",
+    ]
+      .map(csvCell)
+      .join(";"),
+  );
+  return [head.join(";"), ...lines].join("\r\n");
+}
+
+function SalesExport() {
+  const t = useT();
+  const [month, setMonth] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setMonth(new Date().toISOString().slice(0, 7)), []);
+  const download = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { rows } = await restaurantFetch<{ month: string; rows: ExportRow[] }>(`/sales-export?month=${month}`);
+      const blob = new Blob(["\ufeff" + salesCsv(rows)], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ventes-${month}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="Ventes du mois pour votre comptable" icon="doc">
+      <p className="text-sm text-stone-600">{t("Une ligne par commande : date, code, client, montants, paiement. À ouvrir dans Excel ou à envoyer à votre comptable.")}</p>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          <span className="mb-1 block text-stone-600">{t("Mois")}</span>
+          <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className={input} />
+        </label>
+        <button onClick={download} disabled={!month || busy} className={button}>
+          {t("Télécharger (CSV)")}
+        </button>
+      </div>
+      <ErrorNote message={error} />
     </Card>
   );
 }

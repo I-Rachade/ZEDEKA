@@ -60,7 +60,15 @@ export default function RestaurantSettingsPage() {
               deliveryTimeMax: Number(f.get("deliveryTimeMax")),
               // Numéro, adresse et logo : le gérant seulement (la manageuse les voit sans les changer).
               ...(owner
-                ? { phone: String(f.get("phone")).trim(), address: String(f.get("address")).trim(), logoUrl: String(f.get("logoUrl") ?? "").trim() || null, payoutPhone: String(f.get("payoutPhone") ?? "").trim() }
+                ? {
+                    phone: String(f.get("phone")).trim(),
+                    address: String(f.get("address")).trim(),
+                    logoUrl: String(f.get("logoUrl") ?? "").trim() || null,
+                    payoutPhone: String(f.get("payoutPhone") ?? "").trim(),
+                    legalName: String(f.get("legalName") ?? "").trim() || null,
+                    nif: String(f.get("nif") ?? "").trim() || null,
+                    rccm: String(f.get("rccm") ?? "").trim() || null,
+                  }
                 : {}),
             },
           });
@@ -145,6 +153,25 @@ export default function RestaurantSettingsPage() {
           </div>
         </div>
         {!owner && <p className="mt-2 text-xs text-stone-500">{t("Le numéro, l'adresse et le logo sont réservés au gérant.")}</p>}
+      </Card>
+
+      {/* Module B étape 1 : mentions imprimées sur les tickets et bons. La facture certifiée OTR viendra plus tard. */}
+      <Card title="Mentions légales sur les tickets" icon="receipt">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="text-sm">
+            {t("Raison sociale (facultatif)")}
+            <input name="legalName" maxLength={120} disabled={!owner} defaultValue={data.legalName ?? ""} className={`${input} mt-1`} />
+          </label>
+          <label className="text-sm">
+            {t("NIF")}
+            <input name="nif" maxLength={30} disabled={!owner} defaultValue={data.nif ?? ""} className={`${input} mt-1`} />
+          </label>
+          <label className="text-sm">
+            {t("RCCM")}
+            <input name="rccm" maxLength={40} disabled={!owner} defaultValue={data.rccm ?? ""} className={`${input} mt-1`} />
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-stone-500">{t("Imprimés sous votre nom sur les bons de commande. Laissez vide pour ne rien imprimer.")}</p>
         <p className="mt-2 text-xs text-stone-500">
           {t("Commission Zedeka : {rate} % · Zone : {zone} · Page client : /r/{slug}", { rate: Math.max(data.commissionRate ?? 0, 5), zone: data.zone?.name ?? t("non définie"), slug: data.slug })}
         </p>

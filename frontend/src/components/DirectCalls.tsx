@@ -71,7 +71,7 @@ export function useDirectCall(fetcher: Fetcher) {
 }
 
 // Écran « Appels » des applis livreur, restaurant et marchand : « Appeler Zedeka », collègues, derniers appels.
-type ScreenProps = { fetcher: Fetcher; subtitle?: string; note?: string; colleaguesNote?: string };
+type ScreenProps = { fetcher: Fetcher; subtitle?: string; note?: string; colleaguesNote?: string; colleaguesTitle?: string };
 // Suspense : l'écran lit l'adresse (useSearchParams).
 export function CallsScreen(props: ScreenProps) {
   return (
@@ -81,7 +81,7 @@ export function CallsScreen(props: ScreenProps) {
   );
 }
 
-function CallsScreenInner({ fetcher, subtitle, note, colleaguesNote }: ScreenProps) {
+function CallsScreenInner({ fetcher, subtitle, note, colleaguesNote, colleaguesTitle = "Collègues salariés" }: ScreenProps) {
   const t = useT();
   const { peer, call, dial, busy } = useDirectCall(fetcher);
   const [contacts, setContacts] = useState<Contact[] | null>(null);
@@ -124,28 +124,38 @@ function CallsScreenInner({ fetcher, subtitle, note, colleaguesNote }: ScreenPro
 
         {colleagues.length > 0 && (
           <>
-            <h2 className="px-1 pt-2 text-[17px] font-extrabold">{t("Collègues salariés")}</h2>
-            {colleagues.map((c) => (
+            <h2 className="px-1 pt-2 text-[17px] font-extrabold">{t(colleaguesTitle)}</h2>
+            {colleagues.map((c) => {
+              // online null : pas d'état « en service » (équipe d'un restaurant), on peut toujours appeler.
+              const reachable = c.online !== false;
+              return (
               <div key={c.key} className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-4">
                 <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-50 font-extrabold text-[#0a6a3f]">{initials(c.name)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">{c.name}</p>
                   <p className="text-[13px] text-stone-500">
-                    <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${c.online ? "bg-green-600" : "bg-stone-300"}`} />
-                    {c.online ? t("En service") : t("Hors service")}
+                    {c.online === null ? (
+                      t(c.detail ?? "")
+                    ) : (
+                      <>
+                        <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${c.online ? "bg-green-600" : "bg-stone-300"}`} />
+                        {c.online ? t("En service") : t("Hors service")}
+                      </>
+                    )}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => dial(c.key)}
-                  disabled={busy || !c.online}
+                  disabled={busy || !reachable}
                   aria-label={t("Appeler {name}", { name: c.name })}
-                  className={`grid h-12 w-12 shrink-0 place-items-center rounded-full text-white ${c.online ? "bg-[#0a6a3f]" : "bg-stone-300"} disabled:cursor-not-allowed`}
+                  className={`grid h-12 w-12 shrink-0 place-items-center rounded-full text-white ${reachable ? "bg-[#0a6a3f]" : "bg-stone-300"} disabled:cursor-not-allowed`}
                 >
                   <Icon name="phone" className="h-5 w-5" />
                 </button>
               </div>
-            ))}
+              );
+            })}
             {colleaguesNote && <p className="px-2 text-center text-[12.5px] text-stone-500">{t(colleaguesNote)}</p>}
           </>
         )}

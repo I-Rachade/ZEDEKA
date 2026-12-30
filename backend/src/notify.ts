@@ -17,6 +17,9 @@ export type SmsSender = (phone: string, text: string) => Promise<void>;
 export type Notifier = {
   publicKey: string;
   push: (role: string, subject: string, payload: PushPayload) => Promise<number>;
+  // Appareils d'un seul compte d'un restaurant (member : id du membre, ou « owner » pour le gérant) : appels et talkie
+  // entre équipiers (src/directCall.ts, src/teamVoice.ts).
+  pushMember?: (role: string, subject: string, member: string, payload: PushPayload) => Promise<number>;
   // Événement pour l'équipe de l'admin : écrit dans le fil, puis envoyé aux navigateurs des membres dont le rôle
   // reçoit cette catégorie et qui ne l'ont pas coupée.
   staff: (category: NotificationCategory, payload: PushPayload) => Promise<number>;
@@ -75,6 +78,10 @@ export function createNotifier(prisma: PrismaClient, opts: { vapid: VapidKeys | 
     async push(role, subject, payload) {
       if (!keys && !fcm) return 0;
       return deliver(await prisma.pushSubscription.findMany({ where: { role, subject } }), payload);
+    },
+    async pushMember(role, subject, member, payload) {
+      if (!keys && !fcm) return 0;
+      return deliver(await prisma.pushSubscription.findMany({ where: { role, subject, member } }), payload);
     },
     async staff(category, payload) {
       const row = await prisma.staffNotification

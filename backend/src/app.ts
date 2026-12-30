@@ -129,6 +129,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/whatsapp/bird", express.text({ type: "*/*", limit: "200kb" }));
   // Serveur local d'un restaurant : lots de 100 changements (lignes complètes de commandes, de plats…).
   app.use("/api/sync/push", express.json({ limit: "3mb" }));
+  // Talkie de l'équipe d'un restaurant (src/teamVoice.ts) : message vocal de 15 s au plus (WAV en base64).
+  app.use(["/api/restaurant/talkie", "/api/montre/talkie"], express.json({ limit: "700kb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(i18nResponses);
 
@@ -245,7 +247,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // Écran du bureau (Raspberry Pi) : lecture seule avec la clé de l'écran, hors de Cloudflare Access.
   app.use("/api/screen", screenRouter(prisma, { secret, online: config.online }));
   // Montres des serveurs (src/watches.ts) : appels des tables au poignet, par le jeton de la montre.
-  app.use("/api/montre", watchDeviceRouter(prisma, notifier));
+  app.use("/api/montre", watchDeviceRouter(prisma, notifier, Date.now, config.calls?.publish));
   // Serveurs locaux des restaurants (hors ligne) : appairage et synchronisation avec le cloud, par leur jeton.
   app.use("/api", localServerRouter(prisma, { publish: config.calls?.publish, limiter: limits.partner ?? limits.ipBurst }));
   app.use("/api", chargingPublicRouter(prisma, { notifier }));

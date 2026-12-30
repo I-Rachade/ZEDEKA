@@ -17,6 +17,7 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -96,6 +97,8 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        // Pendant un enregistrement, l'écran ne bouge pas (le bouton « Parler » doit rester sous le doigt).
+        if (recorder != null) return;
         root.removeAllViews();
         if (settings) renderSettings();
         else if (!prefs.paired()) renderPairing();
@@ -224,6 +227,7 @@ public class MainActivity extends Activity {
             long now = System.currentTimeMillis();
             for (Calls.Call c : calls.list) root.addView(card(c, now));
         }
+        if (waiter != null && calls.assigned) renderTalkie();
         if (!ignoresBattery()) {
             Button bg = button("Autoriser en arrière-plan", CARD);
             bg.setOnClickListener(v -> askBackground());
@@ -236,6 +240,168 @@ public class MainActivity extends Activity {
             render();
         });
         root.addView(off);
+    }
+
+    // --- Talkie de l'équipe (src/teamVoice.ts) ---
+
+    private Talkie.Recorder recorder;
+    private final Runnable recTick = new Runnable() {
+        @Override
+        public void run() {
+            if (recorder == null) return;
+            if (recorder.elapsed() >= Talkie.MAX_MS) {
+                finishRecording();
+                return;
+            }
+            if (talkButton != null) talkButton.setText((recorder.elapsed() / 1000) + " s · relâchez");
+            ui.postDelayed(this, 250);
+        }
+    };
+    private Button talkButton;
+
+    private void renderTalkie() {
+        TextView head = text("Talkie", 16, true);
+        head.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams hp = wide();
+        hp.topMargin = dp(16);
+        head.setLayoutParams(hp);
+        root.addView(head);
+        if (Talkie.contacts.isEmpty()) {
+            root.addView(muted("Chargement des collègues…"));
+            return;
+        }
+        Button target = button("Pour : " + Talkie.toName() + " ▸", CARD);
+        target.setOnClickListener(v -> {
+            Talkie.nextTarget();
+            render();
+        });
+        root.addView(target);
+
+        talkButton = button(recorder != null ? "Relâchez pour envoyer" : "🎙 Maintenir pour parler", recorder != null ? RED : GREEN);
+        talkButton.setMinHeight(dp(64));
+        talkButton.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                startRecording();
+                return true;
+            }
+            if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                finishRecording();
+                return true;
+            }
+            return false;
+        });
+        root.addView(talkButton);
+
+        for (String q : Talkie.quick) {
+            Button b = button(q, CARD);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            b.setOnClickListener(v -> sendQuick(q));
+            root.addView(b);
+        }
+
+        int shown = 0;
+        for (Talkie.Note n : Talkie.notes) {
+            if (shown++ >= 4) break;
+            root.addView(noteRow(n));
+        }
+    }
+
+    private View noteRow(Talkie.Note n) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(CARD);
+        box.setBackground(bg);
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(6);
+        box.setLayoutParams(lp);
+        TextView who = text(n.mine ? "Vous → " + n.toName : n.fromName.split(" ")[0] + " → " + n.toName, 12, false);
+        who.setTextColor(MUTED);
+        box.addView(who);
+        box.addView(text(n.text != null ? n.text : "Message vocal · " + Math.max(1, n.durationMs / 1000) + " s", 14, true));
+        if (n.audio && Talkie.hasSpeaker(this)) {
+            Button play = button("▶ Écouter", GREEN);
+            play.setOnClickListener(v -> new Thread(() -> {
+                try {
+                    Talkie.play(this, n.id, null);
+                } catch (Exception e) {
+                    ui.post(() -> toast("Lecture impossible"));
+                }
+            }).start());
+            box.addView(play);
+        }
+        return box;
+    }
+
+    private void startRecording() {
+        if (recorder != null || busy) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 2);
+            return;
+        }
+        try {
+            recorder = new Talkie.Recorder();
+            if (talkButton != null) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(24));
+                bg.setColor(RED);
+                talkButton.setBackground(bg);
+            }
+            ui.post(recTick);
+        } catch (Exception e) {
+            recorder = null;
+            toast("Micro indisponible sur cette montre");
+        }
+    }
+
+    private void finishRecording() {
+        Talkie.Recorder r = recorder;
+        recorder = null;
+        ui.removeCallbacks(recTick);
+        if (r == null) return;
+        byte[] wav = r.stop();
+        render();
+        if (wav == null) return;
+        busy = true;
+        new Thread(() -> {
+            String error = null;
+            try {
+                Talkie.sendAudio(this, wav);
+            } catch (Api.Failure f) {
+                error = f.getMessage();
+            } catch (Exception e) {
+                error = e.getMessage() != null ? e.getMessage() : "Pas de connexion : réessayez";
+            }
+            final String err = error;
+            ui.post(() -> {
+                busy = false;
+                toast(err != null ? err : "Envoyé à " + Talkie.toName());
+                WatchService.start(this);
+            });
+        }).start();
+    }
+
+    private void sendQuick(String text) {
+        if (busy) return;
+        busy = true;
+        new Thread(() -> {
+            String error = null;
+            try {
+                Talkie.sendText(this, text);
+            } catch (Api.Failure f) {
+                error = f.getMessage();
+            } catch (Exception e) {
+                error = e.getMessage() != null ? e.getMessage() : "Pas de connexion : réessayez";
+            }
+            final String err = error;
+            ui.post(() -> {
+                busy = false;
+                toast(err != null ? err : "Envoyé à " + Talkie.toName());
+                WatchService.start(this);
+            });
+        }).start();
     }
 
     private View card(Calls.Call c, long now) {

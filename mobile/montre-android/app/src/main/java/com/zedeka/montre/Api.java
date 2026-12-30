@@ -32,6 +32,29 @@ final class Api {
         return call(c, "POST", path, body);
     }
 
+    /** Son d'un message du talkie (WAV). */
+    static byte[] bytes(Context c, String path) throws IOException {
+        Prefs prefs = new Prefs(c);
+        String base = prefs.server().replaceAll("/+$", "");
+        HttpURLConnection h = (HttpURLConnection) new URL(base + "/api/montre" + path).openConnection();
+        try {
+            h.setConnectTimeout(8000);
+            h.setReadTimeout(15000);
+            String token = prefs.token();
+            if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
+            int status = h.getResponseCode();
+            if (status >= 400) throw new Failure(status, "Message introuvable ou effacé");
+            try (InputStream s = h.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = s.read(buf)) > 0) out.write(buf, 0, n);
+                return out.toByteArray();
+            }
+        } finally {
+            h.disconnect();
+        }
+    }
+
     private static JSONObject call(Context c, String method, String path, JSONObject body) throws IOException {
         Prefs prefs = new Prefs(c);
         String base = prefs.server().replaceAll("/+$", "");

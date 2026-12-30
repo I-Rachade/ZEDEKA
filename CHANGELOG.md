@@ -2,6 +2,18 @@
 
 ## 2.0.0 (en cours)
 
+### APK 2.4.0 sur la page Découvrir (30 décembre 2026)
+
+- Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.4.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.4.0)), plus la borne dans la release. Ils s'installent par-dessus la 2.3.0.
+- Les applis 2.3.0 proposent la mise à jour : appels entre équipiers et talkie (Restaurant), connexion https au serveur local pour le micro.
+- La montre Wear OS reste hors de la page Découvrir (APK de test, brouillon de release « montre-test »).
+
+### Serveur local sur un Mac
+
+- Le serveur local s'installe aussi sur un **Mac à puce Apple** (M1 ou plus récent) : double-clic sur `INSTALLER.command`, puis le mot de passe du Mac. Il démarre avec le Mac, même sans session ouverte, et le Mac ne se met plus en veille sur secteur.
+- Paquet `zedeka-serveur-mac` (onglet Actions), construit et essayé sur un vrai Mac à chaque changement. `LISEZMOI.txt` explique l'installation Mac.
+- Pas de serveur local sur iPad (Apple ne laisse pas une appli tourner en continu comme serveur), mais l'iPad peut s'y connecter comme caisse ou écran.
+
 ### Mentions légales et ventes du mois pour le comptable (30 décembre 2026, plan 2027 phase 1, module B étape 1)
 
 - Horaires et réglages : nouvelle carte « Mentions légales sur les tickets » (raison sociale, NIF, RCCM), réservée au gérant. Elles s'impriment sous le nom du commerce sur les bons de commande.

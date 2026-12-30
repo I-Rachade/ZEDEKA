@@ -39,7 +39,7 @@ type Deps = {
   store: PartnerStore;
   subject: (res: Response) => string;
   /** Abonnements aux notifications d'une autre personne que le compte (serveur du restaurant). */
-  push?: { role: (res: Response) => string; subject: (res: Response) => string };
+  push?: PushOwner;
 };
 
 const RESET_TTL_MS = 15 * 60_000;
@@ -161,6 +161,9 @@ export function sessionGuard(deps: Pick<Deps, "secret" | "store" | "subject">) {
   };
 }
 
+// À qui appartient un appareil abonné : rôle et sujet, et pour un restaurant le compte du membre (member).
+export type PushOwner = { role: (res: Response) => string; subject: (res: Response) => string; member?: (res: Response) => string | null };
+
 // Abonnements Web Push d'un navigateur pour le compte connecté.
 // push : rôle et sujet des abonnements selon la personne connectée, s'ils diffèrent du compte (serveur d'un restaurant :
 // « restaurant-waiter » avec son identifiant, pour ne recevoir que les appels de ses tables). Le temps réel reste celui
@@ -173,7 +176,7 @@ export function pushRoutes(
   accountSubject: (res: Response) => string,
   testUrl: string,
   secret: string,
-  push?: { role: (res: Response) => string; subject: (res: Response) => string },
+  push?: PushOwner,
 ) {
   const roleFor = (res: Response) => (push ? push.role(res) : role);
   const subject = (res: Response) => (push ? push.subject(res) : accountSubject(res));
@@ -200,7 +203,7 @@ export function pushRoutes(
       return;
     }
     const { endpoint, keys } = parsed.data;
-    const data = { role: roleFor(res), subject: subject(res), p256dh: keys.p256dh, auth: keys.auth, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
+    const data = { role: roleFor(res), subject: subject(res), member: push?.member?.(res) ?? null, p256dh: keys.p256dh, auth: keys.auth, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
     await prisma.pushSubscription.upsert({ where: { endpoint }, update: data, create: { endpoint, ...data } });
     res.status(201).json({ ok: true, devices: await prisma.pushSubscription.count({ where: { role: roleFor(res), subject: subject(res) } }) });
   });
@@ -215,7 +218,7 @@ export function pushRoutes(
     const endpoint = NATIVE_PREFIX + parsed.data.token;
     // ringer : l'application Android sait faire sonner un appel entrant (version 2.1 et plus).
     const ringer = parsed.data.platform === "android" && Boolean(parsed.data.ringer);
-    const data = { role: roleFor(res), subject: subject(res), p256dh: "", auth: parsed.data.platform, ringer, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
+    const data = { role: roleFor(res), subject: subject(res), member: push?.member?.(res) ?? null, p256dh: "", auth: parsed.data.platform, ringer, userAgent: String(req.headers["user-agent"] ?? "").slice(0, 200) || null };
     await prisma.pushSubscription.upsert({ where: { endpoint }, update: data, create: { endpoint, ...data } });
     res.status(201).json({ ok: true, devices: await prisma.pushSubscription.count({ where: { role: roleFor(res), subject: subject(res) } }) });
   });

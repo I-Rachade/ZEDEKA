@@ -1,7 +1,8 @@
-# Paquet Windows du serveur local de restaurant (serveur-local/README.md) : construit sur une machine Windows
-# (better-sqlite3 et Prisma sont natifs), avec Node.js portable, puis démarré pour vérifier que l'API et le site
-# répondent. Le zip est disponible dans l'onglet Actions (artefact « zedeka-serveur-windows ») pendant 30 jours.
-name: Serveur local (paquet Windows)
+# Paquets Windows et Mac du serveur local (serveur-local/README.md) : construits chacun sur leur système
+# (better-sqlite3 et Prisma sont natifs), avec Node.js portable, puis démarrés pour vérifier que l'API et le site
+# répondent. Sur Mac, l'installateur lui-même est essayé (lancement au démarrage par launchd).
+# Disponibles dans l'onglet Actions pendant 30 jours : artefacts « zedeka-serveur-windows » et « zedeka-serveur-mac ».
+name: Serveur local (paquets Windows et Mac)
 
 on:
   pull_request:
@@ -71,4 +72,53 @@ jobs:
         with:
           name: zedeka-serveur-windows
           path: serveur-local/dist/zedeka-serveur
+          retention-days: 30
+
+  mac:
+    name: Paquet Mac
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Dépendances
+        run: |
+          (cd backend && npm ci --no-audit --no-fund)
+          (cd frontend && npm ci --no-audit --no-fund)
+      - name: Construction du paquet
+        run: node serveur-local/construire.mjs
+      - name: Node.js portable (Mac à puce Apple)
+        run: |
+          v="$(node -p process.version)"
+          curl -fsSL "https://nodejs.org/dist/$v/node-$v-darwin-arm64.tar.gz" -o node.tar.gz
+          tar -xzf node.tar.gz
+          mkdir -p serveur-local/dist/zedeka-serveur/node
+          cp "node-$v-darwin-arm64/bin/node" serveur-local/dist/zedeka-serveur/node/node
+      # Archive .tar.gz : le zip des artefacts perd le droit d'exécution de INSTALLER.command et des scripts.
+      - name: Archive
+        run: tar -czf zedeka-serveur-mac.tar.gz -C serveur-local/dist zedeka-serveur
+      - name: Essai de l'installateur
+        run: |
+          mkdir -p essai && tar -xzf zedeka-serveur-mac.tar.gz -C essai
+          sudo /bin/sh essai/zedeka-serveur/installer-mac.sh "$(id -un)"
+          ok=0
+          for i in $(seq 1 30); do
+            sleep 2
+            if curl -fs http://localhost:8080/api/box/info | grep -q '"box"' \
+              && curl -fs -o /dev/null http://localhost:8080/restaurant/connexion \
+              && curl -fs -o /dev/null http://localhost:8080/marchand/connexion; then ok=1; break; fi
+          done
+          cat /Users/Shared/ZedekaServeur/donnees/journal.txt || true
+          [ "$ok" = 1 ] || { echo "::error::Le serveur local ne répond pas"; exit 1; }
+          echo "Serveur local OK : $(curl -fs http://localhost:8080/api/box/info)"
+          sudo launchctl bootout system /Library/LaunchDaemons/com.zedeka.serveur.plist || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zedeka-serveur-mac
+          path: zedeka-serveur-mac.tar.gz
           retention-days: 30

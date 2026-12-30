@@ -4,6 +4,11 @@ Appli SwiftUI autonome (watchOS 9 et plus, Apple Watch Series 4 et plus récente
 code à 6 chiffres pour l'appairage, appels des tables du serveur attribué, **J'arrive** puis **Fait**, vibrations à
 chaque nouvel appel, adresse du serveur local possible.
 
+## Talkie de l'équipe
+
+*Pour : …* choisit le collègue, la caisse ou toute la salle. **Parler** enregistre (15 s au plus), **Envoyer** l'envoie.
+Les messages rapides partent d'un toucher. Les messages reçus vibrent et se jouent sur le haut-parleur de la montre.
+
 ## Limite d'Apple
 
 watchOS ne laisse pas une appli lire Internet en continu en arrière-plan. L'appli lit les appels toutes les 4 secondes

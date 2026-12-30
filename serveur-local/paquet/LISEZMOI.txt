@@ -14,6 +14,16 @@ INSTALLER (PC Windows 10 ou 11)
    Attendre la fin du premier téléchargement.
 5. Dans le routeur : réserver cette adresse pour ce PC (adresse fixe).
 
+INSTALLER (Mac à puce Apple M1 ou plus récent, macOS 13 ou plus récent)
+1. Copier le fichier zedeka-serveur-mac.tar.gz sur le Mac, puis double-clic dessus :
+   le dossier zedeka-serveur apparaît à côté.
+2. Double-clic sur INSTALLER.command. Si le Mac refuse de l'ouvrir : Réglages Système >
+   Confidentialité et sécurité > en bas, « Ouvrir quand même », puis recommencer.
+3. Le Terminal s'ouvre et demande le mot de passe du Mac (rien ne s'affiche quand on le
+   tape, c'est normal), puis Entrée.
+4. Suivre ensuite les étapes 3 à 5 ci-dessus. Les données sont dans
+   /Users/Shared/ZedekaServeur/donnees (journal.txt, box.json, sauvegardes).
+
 BRANCHER LES APPAREILS
 - Appli Zedeka Restaurant : Mon compte > Serveur local > saisir l'adresse.
 - Appli Zedeka Marchand : Plus > Serveur local > saisir l'adresse. Connexion avec le
@@ -28,8 +38,8 @@ Modifier C:\ZedekaServeur\donnees\box.json, par exemple :
   "printers": [{ "name": "Cuisine", "host": "192.168.1.50", "width": 48 }],
   "backupDir": "E:\\Sauvegardes-Zedeka"
 }
-puis redémarrer le PC. Une copie de la base est faite chaque nuit à 3 h
+puis redémarrer le PC ou le Mac. Une copie de la base est faite chaque nuit à 3 h
 (C:\ZedekaServeur\donnees\sauvegardes et la clé USB si elle est branchée).
 
 JOURNAL
-C:\ZedekaServeur\donnees\journal.txt
+C:\ZedekaServeur\donnees\journal.txt (Mac : /Users/Shared/ZedekaServeur/donnees/journal.txt)

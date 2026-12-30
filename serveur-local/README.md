@@ -50,14 +50,15 @@ maintenir : chaque correction profite aux deux.
 | `backend/src/box/node.ts` | Serveur local : API, temps réel, site, impression, sauvegardes, sur un seul port (8080) | Fait (phase 1) |
 | `backend/src/box/localHub.ts` | Temps réel des écrans en local (WebSocket), à la place du Durable Object du cloud | Fait, testé |
 | `backend/src/box/escpos.ts`, `printer.ts`, `kitchenPrint.ts` | Ticket cuisine automatique sur les imprimantes réseau (ESC/POS, port 9100) | Fait, testé |
+| `backend/src/box/tls.ts` | Connexion sécurisée (https, port 8443) avec un certificat propre au serveur : le micro des appels et du talkie de l'équipe marche sans Internet. L'appli restaurant vérifie l'empreinte (`BoxWebViewClient`) | Fait, testé |
 | `backend/src/box/backup.ts` | Sauvegarde de nuit (disque + clé USB), 14 dernières copies | Fait, testé |
 | `backend/src/box/config.ts` | Réglages `box.json` (nom, imprimantes, sauvegarde) et secret propre au serveur | Fait, testé |
 | `backend/src/box/migrate.ts`, `diskStore.ts` | Migrations au démarrage, photos sur le disque | Fait |
 | `backend/src/sync/` | Périmètre, horloge HLC, règles de fusion, format des échanges | Fait (types et règles) |
 | `frontend/next.config.ts` (`ZEDEKA_BOX=1`) | Site Zedeka autonome (Next.js « standalone ») servi par le serveur local | Fait |
 | `mobile/restaurant/www/index.html` | Page de démarrage de l'appli : serveur local s'il répond, sinon Internet | Fait (nouvel APK requis) |
-| `serveur-local/construire.mjs`, `paquet/` | Paquet à copier sur le PC, installateur Windows, lancement au démarrage | Fait |
-| `.github/workflows/serveur-local.yml` | Construit et essaie le paquet Windows, zip téléchargeable | Fait |
+| `serveur-local/construire.mjs`, `paquet/` | Paquet à copier sur le PC ou le Mac, installateurs Windows et Mac, lancement au démarrage | Fait |
+| `.github/workflows/serveur-local.yml` | Construit et essaie les paquets Windows et Mac, téléchargeables | Fait |
 | Journal d'envoi, routes `/api/box/*`, appairage | Synchronisation réelle avec le cloud | Phase 2 |
 
 ### Essai sur un ordinateur de développement
@@ -74,15 +75,25 @@ PORT=3000 HOSTNAME=127.0.0.1 API_ORIGIN=http://127.0.0.1:8080 node server.js
 
 ### Paquet pour le restaurant
 
-`node serveur-local/construire.mjs` (sur Windows pour un PC Windows) produit `serveur-local/dist/zedeka-serveur` :
+`node serveur-local/construire.mjs` (sur Windows pour un PC Windows, sur Mac pour un Mac) produit `serveur-local/dist/zedeka-serveur` :
 `app/box.mjs` (serveur en un fichier), `app/migrations`, `app/node_modules` (Prisma et SQLite), `site/` (site
-autonome), `demarrer.cmd` / `demarrer.sh`, `INSTALLER.cmd`, `installer-windows.ps1`, `LISEZMOI.txt`. Le workflow « Serveur local
-(paquet Windows) » le construit, y ajoute Node.js portable, le démarre pour vérifier qu'il répond et le publie en zip
-(onglet Actions, artefact `zedeka-serveur-windows`).
+autonome), `demarrer.cmd` / `demarrer.sh`, `INSTALLER.cmd` + `installer-windows.ps1`, `INSTALLER.command` + `installer-mac.sh`, `LISEZMOI.txt`.
+Le workflow « Serveur local (paquets Windows et Mac) » le construit sur chaque système, y ajoute Node.js portable,
+le démarre pour vérifier qu'il répond et le publie (onglet Actions, artefacts `zedeka-serveur-windows` et
+`zedeka-serveur-mac`, ce dernier en `.tar.gz` pour garder le droit d'exécution des scripts).
 
 Installation sur le PC : copier le dossier, double-clic sur `INSTALLER.cmd` (il demande l'accès administrateur et
 lance `installer-windows.ps1`), puis relier le serveur au commerce sur la page qui s'ouvre (code de l'équipe). Le serveur démarre avec le PC (tâche planifiée « Zedeka Serveur », relancée en cas d'arrêt), le
 port 8080 est ouvert sur le réseau privé, les données vont dans `C:\ZedekaServeur\donnees`.
+
+Installation sur un Mac (puce Apple M1 ou plus récente, macOS 13 ou plus récent) : double-clic sur
+`zedeka-serveur-mac.tar.gz`, puis sur `INSTALLER.command` (le Terminal demande le mot de passe du Mac ; si macOS
+refuse d'ouvrir le fichier : Réglages Système > Confidentialité et sécurité > « Ouvrir quand même »). `installer-mac.sh`
+copie le programme dans `/Users/Shared/ZedekaServeur/programme`, lève le blocage des fichiers venus d'Internet,
+crée le service `com.zedeka.serveur` (launchd, lancé au démarrage même sans session, relancé en cas d'arrêt,
+exécuté sous l'utilisateur du Mac), autorise Node.js dans le pare-feu du Mac et coupe la veille sur secteur.
+Données et journal dans `/Users/Shared/ZedekaServeur/donnees`. Pas de version pour les Mac Intel ni pour l'iPad :
+iPadOS ne laisse pas une appli tourner en continu comme serveur (l'iPad reste un très bon appareil client).
 
 ### Brancher les appareils
 
@@ -147,7 +158,7 @@ port 8080 est ouvert sur le réseau privé, les données vont dans `C:\ZedekaSer
   toute donnée d'un autre restaurant.
 - **Connexions hors ligne** : les empreintes de mot de passe de l'équipe du restaurant (jamais les mots de passe)
   sont copiées sur le serveur local ; gérant, manageuses et caissières se connectent même sans Internet.
-- Le serveur local n'écoute que sur le réseau du restaurant. Disque chiffré (BitLocker ou LUKS) conseillé contre le vol.
+- Le serveur local n'écoute que sur le réseau du restaurant. Disque chiffré (BitLocker, FileVault ou LUKS) conseillé contre le vol.
 
 ## Données et sauvegardes
 
@@ -162,7 +173,7 @@ ne voient pas la différence.
 
 | | Ordinateur (PC, mini PC) | Caisse POS Android |
 | --- | --- | --- |
-| Logiciel | Installateur « Zedeka Serveur » pour Windows 10/11 (Linux possible), service lancé au démarrage | Appli Android « Zedeka Serveur » (APK), Node.js embarqué ([nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile)), service au premier plan |
+| Logiciel | Installateur « Zedeka Serveur » pour Windows 10/11 ou Mac à puce Apple (Linux possible), service lancé au démarrage | Appli Android « Zedeka Serveur » (APK), Node.js embarqué ([nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile)), service au premier plan |
 | Base | SQLite (`better-sqlite3`) | SQLite compilé pour Android ([better-sqlite3-nodejs-mobile](https://github.com/digidem/better-sqlite3-nodejs-mobile)) |
 | Prisma | Comme le cloud | Mode [sans moteur Rust](https://www.prisma.io/docs/orm/v6/prisma-client/setup-and-configuration/no-rust-engine) (rien de natif à porter) |
 | Caisse | Appli restaurant sur un autre appareil ou dans le navigateur du PC | Le même appareil est serveur et caisse |

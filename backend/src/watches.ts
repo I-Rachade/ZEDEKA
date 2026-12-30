@@ -4,7 +4,9 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { bearer } from "./auth.js";
 import type { Notifier } from "./notify.js";
+import type { LivePublisher } from "./live.js";
 import { tableCallPanelRouter } from "./tableCalls.js";
+import { teamVoiceRouter } from "./teamVoice.js";
 import { firstError } from "./util.js";
 
 // Montres connectées des serveurs (module watchesEnabled, 29 décembre 2026, demande de Rachade).
@@ -179,7 +181,7 @@ const pairInput = z.object({
 type WatchLocals = { watchId: string; restaurantId: string; restaurantName: string; watchName: string; waiterId: string | null; waiterName: string | null };
 const watchOf = (res: Response) => res.locals.watch as WatchLocals;
 
-export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now) {
+export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher) {
   const router = Router();
 
   router.post("/pair", async (req, res) => {
@@ -265,6 +267,20 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
       clock,
       (res) => watchOf(res).waiterId,
       notifier,
+    ),
+  );
+
+  // Talkie de l'équipe (src/teamVoice.ts) : la montre parle au nom du serveur attribué. Montre sans serveur : refusé.
+  router.use(
+    "/talkie",
+    teamVoiceRouter(
+      prisma,
+      notifier,
+      (res) => {
+        const w = watchOf(res);
+        return w.waiterId ? { restaurantId: w.restaurantId, key: `staff:${w.waiterId}`, name: w.waiterName ?? "Serveur", role: "WAITER" } : null;
+      },
+      { publish, clock },
     ),
   );
 

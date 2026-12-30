@@ -14,6 +14,7 @@ final class Store: ObservableObject {
     @Published var assigned = true
     @Published var error: String?
     @Published var busy = false
+    let talkie = Talkie()
 
     private var timer: Timer?
     private var rung = Set<String>()
@@ -70,6 +71,7 @@ final class Store: ObservableObject {
                 waiterName = me.waiterName
                 if let r = me.restaurantName { restaurantName = r }
                 lastMe = Date()
+                if waiterName != nil { await talkie.loadContacts(server: server, token: token) }
             }
             let r: CallsResponse = try await Api.request(server, "/calls", token: token)
             assigned = r.assigned ?? true
@@ -79,6 +81,7 @@ final class Store: ObservableObject {
             calls = r.calls
             error = nil
             if fresh { buzz() }
+            if assigned && waiterName != nil { await talkie.poll(server: server, token: token) }
         } catch let e as ApiError {
             error = e.message
             if e.status == 401 { forget() }

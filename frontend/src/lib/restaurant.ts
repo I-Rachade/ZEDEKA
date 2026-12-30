@@ -141,6 +141,14 @@ export async function restaurantUploadImage(path: string, photo: Blob): Promise<
   return body.url as string;
 }
 
+// Son d'un message du talkie (WAV), lu avec le jeton de l'appareil.
+export async function restaurantAudio(path: string): Promise<Blob> {
+  const token = getRestaurantToken();
+  const res = await fetch(`${API_URL}/api/restaurant${path}`, { headers: { Authorization: `Bearer ${token ?? ""}` } });
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? tr("Erreur {status}", { status: res.status }));
+  return res.blob();
+}
+
 export const restaurantLogin = (email: string, password: string) => openSession("/login", { email, password });
 // Gérant : numéro du commerce et code PIN.
 export const restaurantPinLogin = (phone: string, pin: string) => openSession("/pin/login", { phone, pin });

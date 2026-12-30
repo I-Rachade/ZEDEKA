@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import express, { Router } from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { directCallLog, lineOf, mountDirectCallRoutes, parseParty, type Viewer } from "./directCall.js";
+import { directCallLog, lineOf, mountDirectCallRoutes, parseParty, teamCallLog, type Viewer } from "./directCall.js";
 import type { Notifier, PushPayload } from "./notify.js";
 import { CALL_BURST, RING_MS } from "./voiceCall.js";
 
@@ -34,7 +34,16 @@ function setup() {
     { id: "p2", role: "admin", subject: "m2" },
     { id: "p3", role: "admin", subject: "admin" },
   ];
+  // Équipe du restaurant r1 : une manageuse, deux caissières, un serveur ; un serveur d'un autre restaurant (x1).
+  const staff: Row[] = [
+    { id: "st-man", name: "Afi Manageuse", role: "MANAGER", active: true, restaurantId: "r1" },
+    { id: "st-c1", name: "Dela Caisse", role: "CASHIER", active: true, restaurantId: "r1" },
+    { id: "st-c2", name: "Esi Caisse", role: "CASHIER", active: true, restaurantId: "r1" },
+    { id: "st-w1", name: "Kossi Serveur", role: "WAITER", active: true, restaurantId: "r1" },
+    { id: "st-x1", name: "Autre Resto", role: "WAITER", active: true, restaurantId: "s1" },
+  ];
   const calls: Row[] = [];
+  const memberPushes: { role: string; subject: string; member: string }[] = [];
   const pushes: { role: string; subject: string; payload: PushPayload }[] = [];
   const published: string[][] = [];
   let n = 0;
@@ -51,6 +60,11 @@ function setup() {
       findMany: async ({ where }: { where: { id: { not: string } } }) => drivers.filter((d) => d.employment === "STAFF" && d.id !== where.id.not),
     },
     restaurant: { findUnique: byId(restaurants) },
+    restaurantStaff: {
+      findUnique: byId(staff),
+      findMany: async ({ where }: { where: { restaurantId: string; role?: string; active?: boolean } }) =>
+        staff.filter((m) => m.restaurantId === where.restaurantId && (!where.role || m.role === where.role) && (where.active === undefined || m.active === where.active)),
+    },
     merchant: { findUnique: byId(merchants) },
     teamMember: {
       findMany: async ({ where }: { where: { id: { in: string[] }; role?: { in: string[] } } }) =>
@@ -59,8 +73,16 @@ function setup() {
     pushSubscription: { findMany: async ({ where }: { where: { role: string } }) => subs.filter((s) => s.role === where.role) },
     directCall: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) => newest(calls.filter((c) => match(c, where)))[0] ?? null,
-      findMany: async ({ where }: { where?: { OR?: Record<string, string>[] } } = {}) =>
-        newest(calls.filter((c) => !where?.OR?.length || where.OR.some((w) => Object.entries(w).every(([k, v]) => c[k] === v)))),
+      findMany: async ({ where }: { where?: { OR?: Record<string, string>[]; NOT?: { callerParty: { startsWith: string } }[]; callerParty?: { in: string[] }; calleeParty?: { in: string[] } } } = {}) =>
+        newest(
+          calls.filter(
+            (c) =>
+              (!where?.OR?.length || where.OR.some((w) => Object.entries(w).every(([k, v]) => c[k] === v))) &&
+              !where?.NOT?.some((n) => String(c.callerParty).startsWith(n.callerParty.startsWith)) &&
+              (!where?.callerParty || where.callerParty.in.includes(c.callerParty as string)) &&
+              (!where?.calleeParty || where.calleeParty.in.includes(c.calleeParty as string)),
+          ),
+        ),
       count: async ({ where }: { where: Record<string, unknown> }) => calls.filter((c) => match(c, where)).length,
       create: async ({ data }: { data: Row }) => {
         const row = { id: `call${++n}`, status: "RINGING", endReason: null, answer: null, answeredBy: null, answeredAt: null, endedAt: null, ...data };
@@ -80,6 +102,10 @@ function setup() {
       pushes.push({ role, subject, payload });
       return 1;
     },
+    pushMember: async (role, subject, member) => {
+      memberPushes.push({ role, subject, member });
+      return 1;
+    },
     staff: async () => 0,
     sms: async () => {},
   };
@@ -87,24 +113,37 @@ function setup() {
   const clock = () => now;
   const app = express();
   app.use(express.json());
-  const mount = (path: string, viewer: (req: express.Request) => Viewer) => {
+  const mount = (path: string, viewer: (req: express.Request) => Viewer, viewers?: (req: express.Request) => Viewer[]) => {
     const r = Router();
     r.use((req, res, next) => {
       res.locals.viewer = viewer(req);
+      res.locals.viewers = viewers?.(req);
       next();
     });
-    mountDirectCallRoutes(r, prisma, notifier, config, (res) => res.locals.viewer as Viewer, { clock });
+    mountDirectCallRoutes(r, prisma, notifier, config, (res) => res.locals.viewer as Viewer, { clock, viewersOf: viewers ? (res) => res.locals.viewers as Viewer[] : undefined });
     app.use(path, r);
   };
   mount("/team", (req) => ({ party: { kind: "TEAM" }, user: req.get("x-user") ?? "m1" }));
   mount("/driver", (req) => ({ party: { kind: "DRIVER", id: req.get("x-user") ?? "d1" }, user: req.get("x-user") ?? "d1" }));
   mount("/restaurant", (req) => ({ party: { kind: "RESTAURANT", id: "r1" }, user: req.get("x-user") ?? "owner" }));
   mount("/merchant", () => ({ party: { kind: "MERCHANT", id: "mc1" }, user: "mc1" }));
+  // Espace restaurant avec ses lignes, comme src/routes/restaurantPanel.ts (x-user : « owner » ou l'id du membre).
+  mount(
+    "/resto",
+    (req) => ({ party: { kind: "RESTAURANT", id: "r1" }, user: req.get("x-user") || "owner" }),
+    (req) => {
+      const user = req.get("x-user") || "owner";
+      const m = staff.find((x) => x.id === user);
+      const own: Viewer = m ? { party: { kind: "STAFF", id: m.id }, user } : { party: { kind: "OWNER", id: "r1" }, user };
+      const desk: Viewer[] = m?.role === "CASHIER" ? [{ party: { kind: "DESK", id: "r1" }, user }] : [];
+      return [own, ...desk, { party: { kind: "RESTAURANT", id: "r1" }, user }];
+    },
+  );
   const as = (app_: string, user?: string) => ({
     get: (path: string) => request(app).get(`/${app_}/calls${path}`).set("x-user", user ?? ""),
     post: (path: string, body: object = {}) => request(app).post(`/${app_}/calls${path}`).set("x-user", user ?? "").send(body),
   });
-  return { prisma, notifier, calls, pushes, published, drivers, as, tick: (ms: number) => (now += ms) };
+  return { prisma, notifier, calls, pushes, memberPushes, published, drivers, as, tick: (ms: number) => (now += ms) };
 }
 
 const enc = encodeURIComponent;
@@ -280,5 +319,53 @@ describe("journal des appels directs", () => {
     expect(await directCallLog(t.prisma, t.notifier, 100, "driver:d2")).toHaveLength(0);
     const recent = await t.as("driver", "d1").get("/recent");
     expect(recent.body).toEqual([expect.objectContaining({ peer: { key: "team", name: "Équipe Zedeka" }, outgoing: true, seconds: 90, endReason: "HANGUP" })]);
+  });
+});
+
+describe("appels entre équipiers d'un restaurant", () => {
+  it("le serveur appelle la manageuse : seul son compte sonne, puis elle décroche", async () => {
+    const t = setup();
+    const contacts = await t.as("resto", "st-w1").get("/contacts");
+    expect(contacts.body.map((c: { key: string }) => c.key)).toEqual(["owner:r1", "desk:r1", "staff:st-man", "staff:st-c1", "staff:st-c2", "team"]);
+    const started = await t.as("resto", "st-w1").post(`/with/${enc("staff:st-man")}`, { offer: OFFER });
+    expect(started.status).toBe(200);
+    expect(t.calls.at(-1)).toMatchObject({ line: "staff:st-man|staff:st-w1", callerParty: "staff:st-w1", calleeParty: "staff:st-man" });
+    expect(t.memberPushes.at(-1)).toEqual({ role: "restaurant", subject: "r1", member: "st-man" });
+    expect(t.published.at(-1)).toEqual(["restaurant:r1"]);
+    const banner = await t.as("resto", "st-man").get("/incoming");
+    expect(banner.body).toMatchObject({ callId: started.body.id, name: "Kossi Serveur", url: "/restaurant/appels?avec=staff%3Ast-w1" });
+    // Les autres comptes du restaurant ne voient pas l'appel.
+    expect((await t.as("resto", "st-c1").get("/incoming")).body).toBeNull();
+    const answered = await t.as("resto", "st-man").post(`/with/${enc("staff:st-w1")}/${started.body.id}/answer`, { answer: ANSWER });
+    expect(answered.body).toMatchObject({ status: "ACTIVE" });
+  });
+
+  it("la manageuse appelle un serveur : ses appareils à lui sonnent", async () => {
+    const t = setup();
+    await t.as("resto", "st-man").post(`/with/${enc("staff:st-w1")}`, { offer: OFFER });
+    expect(t.pushes.at(-1)).toMatchObject({ role: "restaurant-waiter", subject: "st-w1", payload: { title: "Afi Manageuse vous appelle" } });
+  });
+
+  it("« la caisse » sonne chez toutes les caissières ; la première qui décroche prend l'appel", async () => {
+    const t = setup();
+    const started = await t.as("resto", "owner").post(`/with/${enc("desk:r1")}`, { offer: OFFER });
+    expect(t.memberPushes.map((p) => p.member)).toEqual(["st-c1", "st-c2"]);
+    expect((await t.as("resto", "st-c2").get("/incoming")).body).toMatchObject({ callId: started.body.id, name: "Gérant" });
+    expect((await t.as("resto", "st-c1").post(`/with/${enc("owner:r1")}/${started.body.id}/answer`, { answer: ANSWER })).status).toBe(200);
+    expect((await t.as("resto", "st-c2").get(`/with/${enc("owner:r1")}`)).body.call).toBeNull();
+    const log = await teamCallLog(t.prisma, "r1");
+    expect(log[0]).toMatchObject({ from: { name: "Gérant" }, to: { key: "desk:r1", name: "Caisse", member: "Dela Caisse" } });
+    // Pas dans le journal de Zedeka.
+    expect(await directCallLog(t.prisma, t.notifier)).toHaveLength(0);
+  });
+
+  it("reste à l'intérieur du restaurant", async () => {
+    const t = setup();
+    expect((await t.as("resto", "st-w1").post(`/with/${enc("staff:st-x1")}`, { offer: OFFER })).status).toBe(409);
+    expect((await t.as("team", "m1").post(`/with/${enc("staff:st-w1")}`, { offer: OFFER })).status).toBe(409);
+    expect((await t.as("driver", "d1").post(`/with/${enc("owner:r1")}`, { offer: OFFER })).status).toBe(409);
+    // L'appel à Zedeka part toujours de la ligne du commerce.
+    await t.as("resto", "st-w1").post("/with/team", { offer: OFFER });
+    expect(t.calls.at(-1)).toMatchObject({ callerParty: "restaurant:r1", callerUser: "st-w1" });
   });
 });

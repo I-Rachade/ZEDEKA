@@ -29,6 +29,9 @@ import java.util.Set;
 public class WatchService extends Service {
     static final String CHANNEL_CALLS = "appels";
     static final String CHANNEL_DUTY = "service";
+    static final String CHANNEL_TALKIE = "talkie";
+    // Message du talkie : deux secousses courtes, différentes d'un appel de table.
+    static final long[] TALKIE_PATTERN = {0, 250, 150, 250};
     static final int DUTY_ID = 1;
     static final long POLL_MS = 5_000;
     static final long ME_EVERY_MS = 60_000;
@@ -115,11 +118,25 @@ public class WatchService extends Service {
                 JSONObject me = Api.get(this, "/me");
                 prefs.waiter(me.isNull("waiterName") ? null : me.optString("waiterName"));
                 lastMe = now;
+                // Talkie : destinataires et messages rapides (montre attribuée à un serveur seulement).
+                if (prefs.waiter() != null) {
+                    try {
+                        Talkie.loadContacts(this);
+                    } catch (Exception ignored) {
+                    }
+                }
             }
             Calls calls = Calls.parse(Api.get(this, "/calls"));
             latest = calls;
             lastError = null;
             alert(calls);
+            if (calls.assigned) {
+                try {
+                    talkie(Talkie.poll(this));
+                } catch (Exception ignored) {
+                    // Talkie indisponible (ancien serveur) : les appels des tables continuent.
+                }
+            }
         } catch (Api.Failure f) {
             lastError = f.getMessage();
             if (f.status == 401) {
@@ -162,6 +179,42 @@ public class WatchService extends Service {
         rung.clear();
         rung.addAll(nowRinging);
         if (buzz) vibrate(this);
+    }
+
+    /** Nouveaux messages du talkie : vibration courte et notification ; joué tout de suite si l'écran est ouvert. */
+    private void talkie(java.util.List<Talkie.Note> fresh) {
+        if (fresh.isEmpty()) return;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        for (Talkie.Note n : fresh) {
+            String who = n.fromName.split(" ")[0];
+            String title = n.text != null ? who + " : " + n.text : "Message vocal de " + who;
+            PendingIntent open = PendingIntent.getActivity(this, n.id.hashCode(), new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL_TALKIE) : new Notification.Builder(this);
+            nm.notify(n.id.hashCode(), b.setSmallIcon(R.drawable.ic_notif)
+                    .setContentTitle(title)
+                    .setContentText("Talkie · pour " + n.toName)
+                    .setCategory(Notification.CATEGORY_MESSAGE)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .setVibrate(TALKIE_PATTERN)
+                    .setAutoCancel(true)
+                    .setTimeoutAfter(10 * 60_000)
+                    .setContentIntent(open)
+                    .build());
+        }
+        Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+        if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createWaveform(TALKIE_PATTERN, -1));
+        // Écran de la montre ouvert : le dernier message vocal se joue tout seul.
+        if (onChange != null && Talkie.hasSpeaker(this)) {
+            for (Talkie.Note n : fresh) {
+                if (!n.audio) continue;
+                try {
+                    Talkie.play(this, n.id, null);
+                } catch (Exception ignored) {
+                }
+                break;
+            }
+        }
     }
 
     static void vibrate(Context c) {
@@ -211,6 +264,10 @@ public class WatchService extends Service {
         calls.setVibrationPattern(PATTERN);
         calls.setBypassDnd(true);
         nm.createNotificationChannel(calls);
+        NotificationChannel talkie = new NotificationChannel(CHANNEL_TALKIE, "Talkie de l'équipe", NotificationManager.IMPORTANCE_HIGH);
+        talkie.enableVibration(true);
+        talkie.setVibrationPattern(TALKIE_PATTERN);
+        nm.createNotificationChannel(talkie);
         NotificationChannel duty = new NotificationChannel(CHANNEL_DUTY, "En service", NotificationManager.IMPORTANCE_LOW);
         duty.setShowBadge(false);
         nm.createNotificationChannel(duty);

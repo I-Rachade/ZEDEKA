@@ -11,6 +11,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import type { Duplex } from "node:stream";
 import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -28,6 +30,7 @@ import { prepareKitchenTable, printPendingTickets } from "./kitchenPrint.js";
 import { createLocalHub } from "./localHub.js";
 import { createSyncClient, SyncError } from "./syncClient.js";
 import { applyMigrations } from "./migrate.js";
+import { HTTPS_OFFSET, loadOrCreateTls } from "./tls.js";
 
 export const BOX_VERSION = "1.0.0";
 
@@ -37,6 +40,7 @@ const dbPath = join(dataDir, "zedeka.db");
 const config = loadConfig(dataDir);
 const secret = process.env.ADMIN_SECRET || loadSecret(dataDir);
 const port = Number(process.env.PORT ?? 8080);
+const httpsPort = Number(process.env.HTTPS_PORT ?? port + HTTPS_OFFSET);
 const nextOrigin = new URL(process.env.NEXT_ORIGIN ?? "http://127.0.0.1:3000");
 
 // WAL : les lectures des écrans (cuisine, salle) ne bloquent pas les écritures de la caisse.
@@ -49,6 +53,11 @@ const schemaVersion = applyMigrations(db, migrationsDir);
 prepareKitchenTable(db);
 
 const hub = createLocalHub(() => secret);
+// Certificat du serveur (créé une fois) : sans lui, pas de https, et le micro reste refusé sur les tablettes.
+const tls = await loadOrCreateTls(dataDir, lanAddresses()).catch((e) => {
+  console.error("certificat https", e);
+  return null;
+});
 // Synchronisation avec le cloud, une fois le serveur relié à son restaurant (page « Serveur local », code de l'équipe).
 const sync = createSyncClient({
   dbPath,
@@ -69,6 +78,12 @@ const notifier: typeof baseNotifier = {
     if (channel) hub.publish([channel]);
     return baseNotifier.push(role, subject, payload);
   },
+  // Appels et talkie entre équipiers (src/directCall.ts, src/teamVoice.ts) : les écrans du restaurant se réveillent.
+  pushMember: (role, subject, member, payload) => {
+    const channel = channelOf(role, subject);
+    if (channel) hub.publish([channel]);
+    return baseNotifier.pushMember?.(role, subject, member, payload) ?? Promise.resolve(0);
+  },
   staff: (category, payload) => {
     hub.publish(["admin"]);
     return baseNotifier.staff(category, payload);
@@ -86,6 +101,9 @@ const api = createApp(prisma, {
   // Hors ligne : pas d'itinéraires ni de prix à la distance par la route.
   roadPricing: false,
   catalogCacheMs: 0,
+  // Appels dans l'appli par le Wi-Fi du restaurant : les écrans se réveillent par le temps réel local, et la voix passe
+  // directement d'un appareil à l'autre (aucun serveur STUN ou relais : il n'y a peut-être pas d'Internet).
+  calls: { publish: hub.publish, ice: async () => [] },
 });
 
 // Adresses du serveur sur le réseau du restaurant (à saisir ou scanner sur les tablettes et les POS).
@@ -99,7 +117,17 @@ export function lanAddresses(): string[] {
 // Fiche du serveur : l'appli restaurant l'interroge au démarrage pour savoir si le serveur local répond.
 function boxInfo(res: ServerResponse) {
   res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
-  res.end(JSON.stringify({ box: true, name: config.name, version: BOX_VERSION, schemaVersion, addresses: lanAddresses().map((a) => `${a}:${port}`) }));
+  res.end(
+    JSON.stringify({
+      box: true,
+      name: config.name,
+      version: BOX_VERSION,
+      schemaVersion,
+      addresses: lanAddresses().map((a) => `${a}:${port}`),
+      // Connexion sécurisée (src/box/tls.ts) : port et empreinte du certificat, vérifiée par l'appli restaurant.
+      ...(tls ? { httpsPort, certSha256: tls.sha256 } : {}),
+    }),
+  );
 }
 
 // Site Zedeka : relayé tel quel vers le serveur Next.js local.
@@ -165,17 +193,22 @@ async function boxRoutes(path: string, req: IncomingMessage, res: ServerResponse
   return sendJson(res, 404, { error: "Introuvable" });
 }
 
-const server = createServer((req, res) => {
+const handle = (req: IncomingMessage, res: ServerResponse) => {
   const path = (req.url ?? "/").split("?")[0];
   if (path === "/api/box/info") return boxInfo(res);
   if (path.startsWith("/api/box/")) return void boxRoutes(path, req, res);
   if (path === "/api" || path.startsWith("/api/")) return api(req, res);
   return proxyToSite(req, res);
-});
-server.on("upgrade", (req, socket, head) => {
+};
+const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
   if ((req.url ?? "").split("?")[0] === "/api/live") return hub.handleUpgrade(req, socket, head);
   socket.destroy();
-});
+};
+const server = createServer(handle);
+server.on("upgrade", upgrade);
+// Même site et même API en https (micro autorisé pour les appels et le talkie) : port du serveur + 363 (8443).
+const secure = tls ? createHttpsServer({ key: tls.key, cert: tls.cert }, handle) : null;
+secure?.on("upgrade", upgrade);
 
 // Tâches de fond : tickets cuisine toutes les 3 s, sauvegarde vérifiée toutes les 10 min.
 let printing = false;
@@ -216,6 +249,7 @@ let site: ReturnType<typeof spawn> | null = null;
 let stopping = false;
 if (process.env.ZEDEKA_SITE_DIR) startSite(resolve(process.env.ZEDEKA_SITE_DIR));
 
+secure?.listen(httpsPort, () => console.log("  Connexion sécurisée (micro des appels et du talkie) : port %d", httpsPort));
 server.listen(port, () => {
   console.log("Serveur local Zedeka « %s » (base %s, schéma %s)", config.name, dbPath, schemaVersion);
   for (const a of lanAddresses()) console.log("  Sur le réseau du restaurant : http://%s:%d", a, port);
@@ -228,6 +262,7 @@ const stop = () => {
   hub.close();
   sync.close();
   server.close();
+  secure?.close();
   db.close();
   process.exit(0);
 };

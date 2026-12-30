@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isLowMenuStock, MANUAL_KINDS, noteStockEdit, recordManualMove, updateMenuItem } from "../menuStock.js";
-import { mountDirectCallRoutes } from "../directCall.js";
+import { mountDirectCallRoutes, teamCallLog } from "../directCall.js";
+import { teamVoiceRouter } from "../teamVoice.js";
 import type { CallConfig } from "../voiceCall.js";
 import { Router, type Response } from "express";
 import type { OrderStatus, Prisma, PrismaClient } from "@prisma/client";
@@ -179,6 +180,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   const push = {
     role: (res: Response) => (waiterIdOf(res) ? "restaurant-waiter" : "restaurant"),
     subject: (res: Response) => waiterIdOf(res) ?? me(res),
+    // Gérant, manageuse, caissière : leur compte, pour que l'appel d'un collègue ne sonne que chez eux.
+    member: (res: Response) => (waiterIdOf(res) ? null : (actorOf(res)?.memberId ?? "owner")),
   };
   const deps = { prisma, role: "restaurant" as const, secret: config.secret, notifier: config.notifier, devCodes: config.devCodes, email: config.email, store, subject: me, push };
 
@@ -333,7 +336,35 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   // Appels directs (src/directCall.ts) : l'équipe Zedeka appelle le commerce (tous ses comptes sonnent) et le commerce
   // appelle l'équipe. Le gérant répond sous « owner », un membre sous son id.
-  mountDirectCallRoutes(router, prisma, config.notifier, config.calls ?? {}, (res) => ({ party: { kind: "RESTAURANT", id: res.locals.restaurantId as string }, user: actorOf(res).memberId ?? "owner" }));
+  // Entre équipiers (30/12/2026) : chacun appelle de sa propre ligne (« staff:<id> », le gérant « owner:<restaurant> ») ;
+  // une caissière écoute aussi « la caisse » (desk), ligne partagée de toutes les caissières.
+  const commerceLine = (res: Response) => ({ party: { kind: "RESTAURANT" as const, id: me(res) }, user: actorOf(res).memberId ?? "owner" });
+  mountDirectCallRoutes(router, prisma, config.notifier, config.calls ?? {}, commerceLine, {
+    viewersOf: (res) => {
+      const a = actorOf(res);
+      const user = a.memberId ?? "owner";
+      const own = a.memberId ? { party: { kind: "STAFF" as const, id: a.memberId }, user } : { party: { kind: "OWNER" as const, id: me(res) }, user };
+      const desk = a.role === "CASHIER" ? [{ party: { kind: "DESK" as const, id: me(res) }, user }] : [];
+      return [own, ...desk, commerceLine(res)];
+    },
+  });
+  // Talkie entre équipiers (src/teamVoice.ts) : messages vocaux courts et messages rapides, aussi depuis les montres.
+  router.use(
+    "/talkie",
+    teamVoiceRouter(
+      prisma,
+      config.notifier,
+      (res) => {
+        const a = actorOf(res);
+        return { restaurantId: me(res), key: a.memberId ? `staff:${a.memberId}` : "owner", name: a.memberId ? a.name : "Gérant", role: a.role };
+      },
+      { publish: config.calls?.publish },
+    ),
+  );
+  router.get("/team-calls/log", async (_req, res) => {
+    if (!["OWNER", "MANAGER"].includes(actorOf(res).role)) return void res.status(403).json({ error: "Accès réservé au gérant ou à la manageuse" });
+    res.json(await teamCallLog(prisma, me(res)));
+  });
   router.get("/me", async (_req, res) => {
     const row = await prisma.restaurant.findUnique({
       where: { id: me(res) },

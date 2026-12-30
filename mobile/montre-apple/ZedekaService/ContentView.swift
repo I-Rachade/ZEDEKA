@@ -76,6 +76,7 @@ struct CallsView: View {
             } footer: {
                 if let e = store.error { Text(e).foregroundStyle(.orange) }
             }
+            if store.assigned && store.waiterName != nil { TalkieSection(talkie: store.talkie) }
         }
         .onAppear { store.startPolling() }
     }
@@ -102,5 +103,47 @@ struct CallRow: View {
         }
         .padding(.vertical, 4)
         .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(call.open ? ((call.help ?? false) ? Color.orange : Color.red) : Color.gray.opacity(0.3)))
+    }
+}
+
+// Talkie de l'équipe : « Parler » puis « Envoyer » (15 s au plus), messages rapides, derniers messages.
+struct TalkieSection: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject var talkie: Talkie
+
+    var body: some View {
+        Section {
+            Button("Pour : \(talkie.toName) ▸") { talkie.nextTarget() }
+            Button(talkie.recording ? "Envoyer" : "🎙 Parler") {
+                guard let token = store.token else { return }
+                if talkie.recording { Task { await talkie.stopAndSend(server: store.server, token: token) } } else { talkie.startRecording() }
+            }
+            .tint(talkie.recording ? .red : .green)
+            ForEach(talkie.quick, id: \.self) { q in
+                Button(q) {
+                    guard let token = store.token else { return }
+                    Task { await talkie.send(text: q, server: store.server, token: token) }
+                }
+                .font(.footnote)
+            }
+            ForEach(Array(talkie.notes.prefix(4))) { n in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(n.mine ? "Vous → \(n.to.name)" : "\(n.from.name.split(separator: " ").first.map(String.init) ?? n.from.name) → \(n.to.name)")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(n.text ?? "Message vocal · \(max(1, n.durationMs / 1000)) s").font(.footnote.bold())
+                    if n.hasAudio {
+                        Button(talkie.playing == n.id ? "Lecture…" : "▶ Écouter") {
+                            guard let token = store.token else { return }
+                            Task { await talkie.play(n, server: store.server, token: token) }
+                        }
+                        .font(.footnote)
+                    }
+                }
+            }
+        } header: {
+            Text("Talkie")
+        } footer: {
+            if let e = talkie.error { Text(e).foregroundStyle(.orange) }
+        }
     }
 }

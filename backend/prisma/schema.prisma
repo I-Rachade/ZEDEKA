@@ -36,6 +36,7 @@ model Restaurant {
   stockEnabled        Boolean                @default(false) // module « Stock des articles vendus » (page Stock)
   kitchenStockEnabled Boolean                @default(false) // module « Stock de cuisine » (huile, œufs, farine…)
   watchesEnabled      Boolean                @default(false) // module « Montres des serveurs » (src/watches.ts)
+  teamQuickMessages   String? // messages rapides du talkie choisis par le gérant, en JSON (src/teamVoice.ts)
   liveFeeMode         String                 @default("COMMISSION")
   liveCommissionRate  Int                    @default(10)
   liveMonthlyFee      Int?
@@ -107,6 +108,7 @@ model Restaurant {
   recipeLines         RecipeLine[]
   staff               RestaurantStaff[]
   watches             StaffWatch[]
+  teamVoiceNotes      TeamVoiceNote[]
   createdAt           DateTime               @default(now())
   vendorApplication   VendorApplication?
   locationRequest     LocationRequest? // position demandée au gérant par un lien
@@ -1335,6 +1337,9 @@ model PushSubscription {
   alarmOnly Boolean  @default(false)
   // Application Android qui fait sonner les appels entrants comme un vrai appel (version 2.1 et plus).
   ringer    Boolean  @default(false)
+  // Compte du restaurant qui a abonné l'appareil (id du membre, ou « owner » pour le gérant) : les appels entre
+  // équipiers ne sonnent que chez la personne appelée (src/directCall.ts).
+  member    String?
   createdAt DateTime @default(now())
 
   @@index([role, subject])
@@ -1843,6 +1848,24 @@ model VoiceCall {
   @@index([orderId, createdAt])
   @@index([rideId, createdAt])
   @@index([driverId, status])
+}
+
+// Message du talkie-walkie entre équipiers d'un restaurant (src/teamVoice.ts) : message vocal court (WAV 8 kHz mono,
+// en base64, 15 s au plus) ou message rapide (texte). Expéditeur et destinataire : « staff:<id> », « owner » (gérant),
+// « desk » (toutes les caissières) ou « salle » (tous les serveurs). Effacé 12 h après l'envoi.
+model TeamVoiceNote {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  fromKey      String
+  fromName     String
+  toKey        String
+  text         String?
+  audio        String?
+  durationMs   Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId, createdAt])
 }
 
 // Appel direct dans l'appli, sans commande (src/directCall.ts) : équipe ↔ livreurs, restaurants, boutiques et marchands,

@@ -25,6 +25,8 @@ targets:
         WKApplication: true
         WKWatchOnly: true
         ITSAppUsesNonExemptEncryption: false
+        # Talkie de l'équipe : le micro n'enregistre que pendant « Parler » (15 s au plus).
+        NSMicrophoneUsageDescription: "Le talkie enregistre votre message vocal pour vos collègues, seulement pendant « Parler »."
         # Serveur local du restaurant en http (ex. http://192.168.1.10:8080) ; le cloud reste en https.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

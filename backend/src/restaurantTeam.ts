@@ -41,6 +41,8 @@ const CASHIER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["POST", /^\/(stock|kitchen-stock)\/[^/]+\/moves$/],
   // Clôture de caisse du soir (src/cashClosing.ts) : la caissière compte son tiroir.
   ["ANY", /^\/cash-closing$/],
+  // Talkie de l'équipe (src/teamVoice.ts).
+  ["ANY", /^\/talkie(\/|$)/],
 ];
 
 const WAITER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
@@ -52,6 +54,7 @@ const WAITER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["POST", /^\/(password|sessions\/logout-all)$/],
   ["ANY", /^\/push(\/|$)/],
   ["ANY", /^\/calls(\/|$)/],
+  ["ANY", /^\/talkie(\/|$)/],
 ];
 
 // Champs des réglages qui décrivent le restaurant lui-même : réservés au gérant (et à Zedeka).

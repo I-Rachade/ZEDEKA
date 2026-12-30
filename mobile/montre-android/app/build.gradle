@@ -11,6 +11,8 @@ android {
         targetSdkVersion 34
         versionCode((System.getenv("ZEDEKA_VERSION_CODE") ?: "1") as Integer)
         versionName(System.getenv("ZEDEKA_VERSION_NAME") ?: "1.0.0")
+        // Voix des appels (WebRTC) : seulement les processeurs ARM des montres, pour garder l'APK léger.
+        ndk { abiFilters "armeabi-v7a", "arm64-v8a" }
     }
 
     signingConfigs {
@@ -53,4 +55,9 @@ android {
     lint {
         abortOnError false
     }
+}
+
+dependencies {
+    // WebRTC pour décrocher un appel à la voix (VoiceCall.java). Maven Central.
+    implementation "io.getstream:stream-webrtc-android:1.3.10"
 }

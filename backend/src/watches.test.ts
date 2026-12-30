@@ -73,6 +73,22 @@ describe("montres des serveurs", () => {
     expect(list.body.waiters.map((w: { id: string }) => w.id)).toEqual(["ama", "kossi"]);
   });
 
+  it("mode kiosque : code de sortie vu par le gérant ; code faux refusé, 5 erreurs bloquent ; nouveau code", async () => {
+    const { token } = await pairedWatch();
+    const list = await request(app).get("/api/restaurant/watches").set(auth()).expect(200);
+    const code = list.body.exitCode as string;
+    expect(code).toMatch(/^\d{6}$/);
+    expect((await request(app).get("/api/restaurant/watches").set(auth()).expect(200)).body.exitCode).toBe(code);
+    const wrong = code === "000000" ? "111111" : "000000";
+    await request(app).post("/api/montre/kiosk/exit").set(watch(token)).send({ code: wrong }).expect(403);
+    await request(app).post("/api/montre/kiosk/exit").set(watch(token)).send({ code }).expect(200, { ok: true });
+    for (let i = 0; i < 5; i++) await request(app).post("/api/montre/kiosk/exit").set(watch(token)).send({ code: wrong }).expect(403);
+    await request(app).post("/api/montre/kiosk/exit").set(watch(token)).send({ code }).expect(429);
+    const fresh = await request(app).post("/api/restaurant/watches/exit-code").set(auth()).expect(200);
+    expect(fresh.body.exitCode).toMatch(/^\d{6}$/);
+    await request(app).post("/api/montre/kiosk/exit").send({ code }).expect(401);
+  });
+
   it("code expiré ou faux : refusé", async () => {
     const created = await request(app).post("/api/restaurant/watches").set(auth()).send({ name: "M" }).expect(201);
     await request(app).post("/api/montre/pair").send({ code: "12a456" }).expect(400);
@@ -103,6 +119,30 @@ describe("montres des serveurs", () => {
     const amaCall = await prisma.tableCall.findFirstOrThrow({ where: { tableNumber: 8 } });
     await request(app).post(`/api/montre/calls/${amaCall.id}/ack`).set(watch(token)).expect(404);
     await request(app).post(`/api/montre/calls/${amaCall.id}/send`).set(watch(token)).send({ waiterId: "kossi" }).expect(403);
+  });
+
+  it("appel du gérant vers le serveur : la montre le voit sonner, pas celle d'un autre serveur", async () => {
+    const { token } = await pairedWatch("kossi");
+    const other = await pairedWatch("ama");
+    const none = await request(app).get("/api/montre/ringing").set(watch(token)).expect(200);
+    expect(none.body).toEqual({ call: null });
+    await prisma.directCall.create({
+      data: { id: "dc1", line: "owner:r1|staff:kossi", callerParty: "owner:r1", callerUser: "owner", calleeParty: "staff:kossi", status: "RINGING", offer: "" },
+    });
+    const ringing = await request(app).get("/api/montre/ringing").set(watch(token)).expect(200);
+    expect(ringing.body.call).toMatchObject({ id: "dc1", name: "Gérant", peer: "owner:r1" });
+    // Décrocher sur la montre : l'offre se lit et la réponse s'envoie sur la ligne du serveur.
+    const state = await request(app).get("/api/montre/voice/calls/with/owner:r1").set(watch(token)).expect(200);
+    expect(state.body.call).toMatchObject({ id: "dc1", status: "RINGING", mine: false });
+    await request(app).get("/api/montre/voice/calls/with/owner:r1/ice").set(watch(token)).expect(200);
+    const notMine = await request(app).get("/api/montre/ringing").set(watch(other.token)).expect(200);
+    expect(notMine.body).toEqual({ call: null });
+    const answered = await request(app).post("/api/montre/voice/calls/with/owner:r1/dc1/answer").set(watch(token)).send({ answer: "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n" }).expect(200);
+    expect(answered.body).toMatchObject({ id: "dc1", status: "ACTIVE" });
+    expect((await prisma.directCall.findUniqueOrThrow({ where: { id: "dc1" } })).answeredBy).toMatch(/^watch:/);
+    await prisma.directCall.update({ where: { id: "dc1" }, data: { status: "ENDED", endReason: "CANCELLED", endedAt: new Date() } });
+    const over = await request(app).get("/api/montre/ringing").set(watch(token)).expect(200);
+    expect(over.body).toEqual({ call: null });
   });
 
   it("attribution : seulement un serveur actif du restaurant", async () => {

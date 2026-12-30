@@ -30,6 +30,9 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Écran de la montre, construit en code (pas de dépendance) :
  * - pas encore appairée : saisie du code à 6 chiffres donné par le gérant (page Montres des serveurs) ;
@@ -44,9 +47,14 @@ public class MainActivity extends Activity {
 
     private Prefs prefs;
     private LinearLayout root;
+    private ScrollView scroll;
+    /** Dernier message du talkie déjà montré : un nouveau message fait remonter l'écran jusqu'à lui. */
+    private String lastNoteShown = null;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean settings = false;
     private boolean busy = false;
+    /** Saisie du code de sortie du kiosque : l'écran ne se redessine pas (le code tapé resterait effacé). */
+    private boolean exitPrompt = false;
     private final Runnable clock = new Runnable() {
         @Override
         public void run() {
@@ -64,7 +72,7 @@ public class MainActivity extends Activity {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.BLACK);
         scroll.setFillViewport(true);
         root = new LinearLayout(this);
@@ -86,6 +94,25 @@ public class MainActivity extends Activity {
         WatchService.start(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ui.post(clock);
+        if (prefs.paired()) Kiosk.enter(this, prefs);
+    }
+
+    /** Mode kiosque : le bouton retour ne ferme pas l'appli. */
+    @Override
+    public void onBackPressed() {
+        if (exitPrompt) {
+            exitPrompt = false;
+            settings = false;
+            render();
+            return;
+        }
+        if (settings) {
+            settings = false;
+            render();
+            return;
+        }
+        if (prefs.paired() && prefs.kiosk()) return;
+        super.onBackPressed();
     }
 
     @Override
@@ -98,8 +125,9 @@ public class MainActivity extends Activity {
 
     private void render() {
         // Pendant un enregistrement, l'écran ne bouge pas (le bouton « Parler » doit rester sous le doigt).
-        if (recorder != null) return;
+        if (recorder != null || exitPrompt) return;
         root.removeAllViews();
+        root.setPadding(dp(18), dp(26), dp(18), dp(40));
         if (settings) renderSettings();
         else if (!prefs.paired()) renderPairing();
         else renderCalls();
@@ -198,15 +226,135 @@ public class MainActivity extends Activity {
             render();
         });
         root.addView(reset);
+        if (prefs.paired()) {
+            Button kiosk = button(prefs.kiosk() ? "Quitter le mode kiosque" : "Bloquer la montre (kiosque)", CARD);
+            kiosk.setOnClickListener(v -> {
+                if (prefs.kiosk()) {
+                    askExitCode();
+                    return;
+                } else {
+                    prefs.kiosk(true);
+                    Kiosk.enter(this, prefs);
+                }
+                settings = false;
+                render();
+            });
+            root.addView(kiosk);
+        }
+    }
+
+    /** Sortie du mode kiosque : code à 6 chiffres affiché au gérant sur la page Montres du backoffice. */
+    private void askExitCode() {
+        exitPrompt = true;
+        root.removeAllViews();
+        root.addView(title("Code du gérant"));
+        root.addView(muted("Le code est sur la page Montres des serveurs du backoffice."));
+        EditText code = new EditText(this);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        code.setTextColor(Color.WHITE);
+        code.setGravity(Gravity.CENTER);
+        code.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        root.addView(code, wide());
+        Button ok = button("Quitter le mode kiosque", RED);
+        ok.setOnClickListener(v -> {
+            String typed = code.getText().toString().trim();
+            if (busy) return;
+            busy = true;
+            new Thread(() -> {
+                String error = null;
+                try {
+                    Api.post(this, "/kiosk/exit", new JSONObject().put("code", typed));
+                } catch (Api.Failure f) {
+                    error = f.getMessage();
+                } catch (Exception e) {
+                    error = "Pas de connexion : réessayez";
+                }
+                final String err = error;
+                ui.post(() -> {
+                    busy = false;
+                    if (err != null) {
+                        toast(err);
+                        return;
+                    }
+                    Kiosk.leave(this, prefs);
+                    toast("Mode kiosque coupé");
+                    exitPrompt = false;
+                    settings = false;
+                    render();
+                });
+            }).start();
+        });
+        root.addView(ok);
+        Button cancel = button("Annuler", CARD);
+        cancel.setOnClickListener(v -> {
+            exitPrompt = false;
+            settings = false;
+            render();
+        });
+        root.addView(cancel);
     }
 
     // --- Appels des tables ---
 
+    // --- Écrans du style A (30 déc. 2026, choix de Rachade) : l'heure en grand ---
+    // Trois pages qu'on fait glisser : Talkie (0) · Accueil (1) · Appeler (2). Page 3 : tous les appels.
+    // Un appel d'un collègue ou une conversation prend tout l'écran, quelle que soit la page.
+
+    static final int PAGE_TALKIE = 0, PAGE_HOME = 1, PAGE_PHONE = 2, PAGE_LIST = 3;
+    private int page = PAGE_HOME;
+    private float downX, downY;
+    /** Collègues à appeler (/voice/calls/contacts) : clé et nom. */
+    private volatile List<String[]> phoneBook = new ArrayList<>();
+    private long phoneBookAt = 0;
+    private final Runnable callTick = new Runnable() {
+        @Override
+        public void run() {
+            VoiceCall v = VoiceCall.current;
+            if (v == null || "ended".equals(v.phase)) return;
+            render();
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    /** Glisser à gauche ou à droite change de page (le défilement vertical reste libre). */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getAction() == MotionEvent.ACTION_DOWN) {
+            downX = e.getX();
+            downY = e.getY();
+        } else if (e.getAction() == MotionEvent.ACTION_UP && recorder == null && !settings && !exitPrompt && prefs.paired()) {
+            float dx = e.getX() - downX, dy = e.getY() - downY;
+            if (Math.abs(dx) > dp(60) && Math.abs(dx) > 2 * Math.abs(dy) && !busyScreen()) {
+                if (page == PAGE_LIST) page = PAGE_HOME;
+                else page = Math.max(PAGE_TALKIE, Math.min(PAGE_PHONE, page + (dx < 0 ? 1 : -1)));
+                MotionEvent cancel = MotionEvent.obtain(e);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+                render();
+                scroll.scrollTo(0, 0);
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    /** Appel d'un collègue ou conversation : l'écran ne change pas de page. */
+    private boolean busyScreen() {
+        VoiceCall v = VoiceCall.current;
+        return (v != null && !"ended".equals(v.phase)) || (WatchService.ringId != null && !WatchService.ringId.equals(WatchService.ringSeen));
+    }
+
+    private void go(int p) {
+        page = p;
+        render();
+        scroll.scrollTo(0, 0);
+    }
+
     private void renderCalls() {
         String waiter = prefs.waiter();
-        root.addView(muted(prefs.restaurantName()));
-        root.addView(title(waiter != null ? waiter.split(" ")[0] : "Montre en attente"));
         if (!prefs.onDuty()) {
+            renderClock(true);
             root.addView(muted("Hors service : la montre ne vibre pas."));
             Button on = button("Commencer le service", GREEN);
             on.setOnClickListener(v -> {
@@ -217,21 +365,133 @@ public class MainActivity extends Activity {
             root.addView(on);
             return;
         }
+        VoiceCall voice = VoiceCall.current;
+        if (voice != null && !"ended".equals(voice.phase)) {
+            renderInCall(voice);
+            return;
+        }
+        if (voice != null && voice.error != null) {
+            String err = voice.error;
+            VoiceCall.current = null;
+            toast(err);
+        }
+        String ringId = WatchService.ringId;
+        if (ringId != null && !ringId.equals(WatchService.ringSeen)) {
+            renderIncoming(ringId);
+            return;
+        }
+        if (page == PAGE_TALKIE) renderTalkiePage(waiter);
+        else if (page == PAGE_PHONE) renderPhonePage();
+        else if (page == PAGE_LIST) renderListPage(waiter);
+        else renderHome(waiter);
+    }
+
+    /** L'heure (grande sur l'accueil, petite ailleurs), mise à jour toute seule. */
+    private void renderClock(boolean big) {
+        android.widget.TextClock clock = new android.widget.TextClock(this);
+        clock.setFormat24Hour("HH:mm");
+        clock.setFormat12Hour("HH:mm");
+        clock.setTextColor(Color.WHITE);
+        clock.setTypeface(Typeface.DEFAULT_BOLD);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 50 : 16);
+        clock.setGravity(Gravity.CENTER);
+        clock.setIncludeFontPadding(false);
+        clock.setLayoutParams(wide());
+        root.addView(clock);
+    }
+
+    /** Date et prénom du serveur ; le gérant maintient 5 s ici pour ouvrir les réglages (sortie du kiosque). */
+    private void renderWho(String waiter, String extra) {
+        String day = new java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.FRENCH).format(new java.util.Date());
+        String who = waiter != null ? waiter.split(" ")[0] : "Montre en attente";
+        TextView line = muted(day + " · " + who + (extra != null ? " · " + extra : ""));
+        Runnable openSettings = () -> {
+            settings = true;
+            render();
+        };
+        line.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) ui.postDelayed(openSettings, 5000);
+            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) ui.removeCallbacks(openSettings);
+            return true;
+        });
+        root.addView(line);
+    }
+
+    private void renderHome(String waiter) {
         Calls calls = WatchService.latest;
+        List<Calls.Call> open = new ArrayList<>();
+        for (Calls.Call c : calls.list) if ("OPEN".equals(c.status)) open.add(c);
+        renderClock(true);
+        renderWho(waiter, null);
         if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
         if (waiter == null || !calls.assigned) {
             root.addView(muted("Le gérant doit attribuer cette montre à un serveur (page Montres des serveurs)."));
+        } else if (!open.isEmpty()) {
+            // L'appel qui attend depuis le plus longtemps, en gros bouton : une touche = « J'arrive ».
+            Calls.Call first = open.get(0);
+            for (Calls.Call c : open) if (c.waitingSince < first.waitingSince) first = c;
+            long min = Math.max(0, (System.currentTimeMillis() - first.waitingSince) / 60_000);
+            Button big = button("Table " + first.table + " · " + (min < 1 ? "à l'instant" : min + " min") + "\n" + first.label + " · touche = J'arrive", first.help ? AMBER : RED);
+            big.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+            big.setTypeface(Typeface.DEFAULT_BOLD);
+            big.setMinHeight(dp(64));
+            String id = first.id;
+            big.setOnClickListener(v -> answer(id, "ack"));
+            root.addView(big);
         } else if (calls.list.isEmpty()) {
-            root.addView(note("Aucun appel. Tout va bien ✓", GREEN));
+            root.addView(note("✓ Aucun appel", GREEN));
         } else {
-            long now = System.currentTimeMillis();
-            for (Calls.Call c : calls.list) root.addView(card(c, now));
+            root.addView(note("En route vers " + calls.list.size() + (calls.list.size() > 1 ? " tables" : " table"), GREEN));
         }
-        if (waiter != null && calls.assigned) renderTalkie();
+        // Pastilles : tous les appels, talkie (messages reçus), appeler.
+        LinearLayout pills = row();
+        if (!calls.list.isEmpty()) pills.addView(pill(calls.list.size() + (calls.list.size() > 1 ? " appels" : " appel"), Color.WHITE, () -> go(PAGE_LIST)));
+        int unread = 0;
+        long since = System.currentTimeMillis() - 10 * 60_000;
+        for (Talkie.Note n : Talkie.notes) if (!n.mine && n.at > since) unread++;
+        pills.addView(pill(unread > 0 ? unread + " message" + (unread > 1 ? "s" : "") : "🎙 Talkie", unread > 0 ? Color.parseColor("#FFB020") : Color.WHITE, () -> go(PAGE_TALKIE)));
+        if (calls.list.isEmpty()) pills.addView(pill("📞 Appeler", Color.WHITE, () -> go(PAGE_PHONE)));
+        root.addView(pills);
+        root.addView(dots(PAGE_HOME));
         if (!ignoresBattery()) {
             Button bg = button("Autoriser en arrière-plan", CARD);
             bg.setOnClickListener(v -> askBackground());
             root.addView(bg);
+        }
+    }
+
+    private void renderListPage(String waiter) {
+        renderClock(false);
+        Calls calls = WatchService.latest;
+        if (calls.list.isEmpty()) root.addView(note("✓ Aucun appel", GREEN));
+        long now = System.currentTimeMillis();
+        for (Calls.Call c : calls.list) root.addView(card(c, now));
+        Button back = button("Retour", CARD);
+        back.setOnClickListener(v -> go(PAGE_HOME));
+        root.addView(back);
+    }
+
+    private void renderTalkiePage(String waiter) {
+        renderClock(false);
+        Calls calls = WatchService.latest;
+        if (waiter != null && calls.assigned) renderTalkie();
+        else root.addView(muted("Le talkie marche quand la montre est attribuée à un serveur."));
+        root.addView(dots(PAGE_TALKIE));
+    }
+
+    private void renderPhonePage() {
+        renderClock(false);
+        TextView head = text("Appeler", 16, true);
+        head.setGravity(Gravity.CENTER);
+        head.setLayoutParams(wide());
+        root.addView(head);
+        if (System.currentTimeMillis() - phoneBookAt > 60_000) loadPhoneBook();
+        List<String[]> book = phoneBook;
+        if (book.isEmpty()) root.addView(muted("Chargement des collègues…"));
+        for (String[] c : book) {
+            Button b = button("📞 " + c[1], CARD);
+            b.setOnClickListener(v -> callColleague(c[0], c[1]));
+            root.addView(b);
         }
         Button off = button("Fin de service", CARD);
         off.setOnClickListener(v -> {
@@ -239,7 +499,159 @@ public class MainActivity extends Activity {
             WatchService.stop(this);
             render();
         });
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) off.getLayoutParams();
+        lp.topMargin = dp(20);
         root.addView(off);
+        root.addView(dots(PAGE_PHONE));
+    }
+
+    private void loadPhoneBook() {
+        phoneBookAt = System.currentTimeMillis();
+        new Thread(() -> {
+            try {
+                org.json.JSONArray a = Api.array(this, "/voice/calls/contacts");
+                List<String[]> list = new ArrayList<>();
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    list.add(new String[] {o.getString("key"), o.optString("name", "Collègue")});
+                }
+                phoneBook = list;
+                ui.post(this::render);
+            } catch (Exception e) {
+                phoneBookAt = 0;
+            }
+        }).start();
+    }
+
+    private boolean micReady() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return true;
+        requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 3);
+        toast("Autorise le micro, puis réessaie.");
+        return false;
+    }
+
+    private void callColleague(String key, String name) {
+        if (!micReady()) return;
+        VoiceCall.call(this, key, name);
+        ui.post(callTick);
+        render();
+    }
+
+    /** Un collègue appelle : plein écran, vert pour décrocher, rouge pour refuser. */
+    private void renderIncoming(String ringId) {
+        root.setPadding(dp(18), dp(40), dp(18), dp(40));
+        renderClock(false);
+        TextView kind = muted("APPEL");
+        kind.setTextColor(Color.parseColor("#7FD3A6"));
+        root.addView(kind);
+        TextView who = text(WatchService.ringName != null ? WatchService.ringName : "Un collègue", 28, true);
+        who.setGravity(Gravity.CENTER);
+        who.setLayoutParams(wide());
+        root.addView(who);
+        root.addView(muted("t'appelle…"));
+        String peer = WatchService.ringPeer;
+        LinearLayout pair = row();
+        pair.addView(roundButton("✕", RED, () -> declineRing(ringId, peer)));
+        if (peer != null && !peer.isEmpty()) pair.addView(roundButton("📞", GREEN, () -> pickUp(ringId, peer, WatchService.ringName)));
+        root.addView(pair);
+    }
+
+    private void declineRing(String ringId, String peer) {
+        WatchService.ringSeen = ringId;
+        getSystemService(android.app.NotificationManager.class).cancel(WatchService.RING_ID);
+        render();
+        if (peer == null || peer.isEmpty()) return;
+        new Thread(() -> {
+            try {
+                Api.post(this, "/voice/calls/with/" + java.net.URLEncoder.encode(peer, "UTF-8") + "/" + ringId + "/end", new JSONObject().put("reason", "DECLINED"));
+            } catch (Exception ignored) {
+                // L'appel s'arrêtera tout seul.
+            }
+        }).start();
+    }
+
+    /** Conversation (ou appel sortant qui sonne) : nom, temps, Muet et Raccrocher. */
+    private void renderInCall(VoiceCall voice) {
+        renderClock(false);
+        TextView who = text(voice.name, 26, true);
+        who.setGravity(Gravity.CENTER);
+        who.setLayoutParams(wide());
+        root.addView(who);
+        String status;
+        if ("ringing".equals(voice.phase)) status = "Ça sonne…";
+        else if ("active".equals(voice.phase)) {
+            long s = (System.currentTimeMillis() - voice.startedAt) / 1000;
+            status = "En ligne · " + (s / 60) + ":" + String.format(java.util.Locale.FRENCH, "%02d", s % 60);
+        } else status = "Connexion…";
+        root.addView(note(status, GREEN));
+        LinearLayout pair = row();
+        pair.addView(roundButton(voice.muted ? "🔇" : "🎙", voice.muted ? AMBER : CARD, voice::toggleMute));
+        pair.addView(roundButton("✆", RED, voice::hangUp));
+        root.addView(pair);
+        root.addView(muted("Muet · Raccrocher"));
+        ui.removeCallbacks(callTick);
+        ui.postDelayed(callTick, 1000);
+    }
+
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(10);
+        r.setLayoutParams(lp);
+        return r;
+    }
+
+    private TextView pill(String label, int color, Runnable onTap) {
+        TextView t = text(label, 12, false);
+        t.setTextColor(color);
+        t.setPadding(dp(10), dp(5), dp(10), dp(5));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(CARD);
+        t.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(3);
+        lp.rightMargin = dp(3);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> onTap.run());
+        return t;
+    }
+
+    private TextView roundButton(String label, int color, Runnable onTap) {
+        TextView t = text(label, 22, true);
+        t.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(color);
+        t.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(56));
+        lp.leftMargin = dp(14);
+        lp.rightMargin = dp(14);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> onTap.run());
+        return t;
+    }
+
+    /** Points en bas : quelle page parmi Talkie · Accueil · Appeler. */
+    private LinearLayout dots(int active) {
+        LinearLayout r = row();
+        for (int i = 0; i < 3; i++) {
+            View d = new View(this);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(3));
+            bg.setColor(i == active ? Color.WHITE : Color.parseColor("#4A5650"));
+            d.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(i == active ? 14 : 6), dp(6));
+            lp.leftMargin = dp(3);
+            lp.rightMargin = dp(3);
+            d.setLayoutParams(lp);
+            final int target = i;
+            d.setOnClickListener(v -> go(target));
+            r.addView(d);
+        }
+        return r;
     }
 
     // --- Talkie de l'équipe (src/teamVoice.ts) ---
@@ -270,6 +682,26 @@ public class MainActivity extends Activity {
             root.addView(muted("Chargement des collègues…"));
             return;
         }
+        // Messages reçus juste sous le titre « Talkie » (30 déc. 2026, retour de Rachade : il fallait défiler
+        // jusqu'en bas pour les lire). Un nouveau message reçu fait défiler l'écran jusqu'à lui.
+        View firstNote = null;
+        int shown = 0;
+        for (Talkie.Note n : Talkie.notes) {
+            if (shown++ >= 3) break;
+            View row = noteRow(n);
+            if (firstNote == null) firstNote = row;
+            root.addView(row);
+        }
+        Talkie.Note newest = Talkie.notes.isEmpty() ? null : Talkie.notes.get(0);
+        if (newest != null && !newest.id.equals(lastNoteShown)) {
+            boolean fresh = lastNoteShown != null || System.currentTimeMillis() - newest.at < 60_000;
+            lastNoteShown = newest.id;
+            if (fresh && !newest.mine && firstNote != null) {
+                final View target0 = head;
+                scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, target0.getTop() - dp(8))));
+            }
+        }
+
         Button target = button("Pour : " + Talkie.toName() + " ▸", CARD);
         target.setOnClickListener(v -> {
             Talkie.nextTarget();
@@ -299,11 +731,6 @@ public class MainActivity extends Activity {
             root.addView(b);
         }
 
-        int shown = 0;
-        for (Talkie.Note n : Talkie.notes) {
-            if (shown++ >= 4) break;
-            root.addView(noteRow(n));
-        }
     }
 
     private View noteRow(Talkie.Note n) {
@@ -432,6 +859,20 @@ public class MainActivity extends Activity {
         action.setOnClickListener(v -> answer(c.id, open ? "ack" : "done"));
         box.addView(action);
         return box;
+    }
+
+    /** Décroche l'appel d'un collègue : vraie conversation à la voix (VoiceCall). */
+    private void pickUp(String callId, String peer, String name) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 3);
+            toast("Autorise le micro, puis décroche encore.");
+            return;
+        }
+        WatchService.ringSeen = callId;
+        getSystemService(android.app.NotificationManager.class).cancel(WatchService.RING_ID);
+        VoiceCall.answer(this, callId, peer, name);
+        ui.post(callTick);
+        render();
     }
 
     private void answer(String id, String what) {

@@ -94,4 +94,30 @@ test("vente au comptoir sur téléphone : quantité sur le plat, barre du total,
     const code = (await page.locator("p.font-mono").textContent())?.trim() ?? "";
     expect((await api.get<{ total: number }>(`/orders/${code}`)).total).toBe(2000);
   });
+
+  await test.step("tablette : plein écran, rubriques à gauche, ticket à droite, « Quitter » revient à l'espace", async () => {
+    const tab = await actor({ desktop: true });
+    await tab.setViewportSize({ width: 1280, height: 800 });
+    await tab.goto("/restaurant/connexion");
+    await tab.getByRole("button", { name: "E-mail", exact: true }).click();
+    await tab.getByPlaceholder("E-mail").fill(restaurant.email);
+    await tab.getByPlaceholder("Mot de passe").fill(restaurant.password);
+    await tab.getByRole("button", { name: "Se connecter" }).click();
+    await expect(tab).toHaveURL(/\/restaurant$/);
+    await tab.goto("/restaurant/caisse/nouvelle");
+    const rail = tab.getByRole("navigation", { name: "Rubriques" });
+    await expect(rail.getByRole("button", { name: /Plats/ })).toBeVisible();
+    // Plein écran : pas de menu de l'espace restaurant.
+    await expect(tab.getByRole("link", { name: "Tableau de bord" })).toHaveCount(0);
+    const t = (name: string) => tab.getByTestId("counter-tile").filter({ hasText: name }).getByRole("button", { name: new RegExp(name) });
+    await t("Riz au poulet").click();
+    await t("Riz au poulet").click();
+    await t("Jus de bissap").click();
+    await expect(tab.getByRole("button", { name: /Envoyer en cuisine/ })).toContainText("5 500 FCFA");
+    await tab.screenshot({ path: shots("4-plein-ecran-tablette") });
+    await rail.getByRole("button", { name: /Boissons/ }).click();
+    await expect(tab.getByTestId("counter-tile")).toHaveCount(1);
+    await tab.getByRole("button", { name: "Quitter" }).click();
+    await expect(tab).toHaveURL(/\/restaurant$/);
+  });
 });

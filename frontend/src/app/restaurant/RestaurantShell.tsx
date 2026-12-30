@@ -50,6 +50,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   const login = pathname === "/restaurant/connexion" || pathname === "/restaurant/mot-de-passe";
   // Mode caisse : plein écran, sans menu ; il a sa propre alerte de nouvelle commande.
   const pos = pathname === "/restaurant/caisse";
+  // Vente au comptoir : plein écran aussi (version validée le 30/12), avec l'alerte de nouvelle commande du mode complet.
+  const counterScreen = pathname === "/restaurant/caisse/nouvelle";
   const [status, setStatus] = useState<OpenState | null>(null);
   const [role, setRole] = useState<RestaurantRole>("OWNER");
   const [memberName, setMemberName] = useState<string | null>(null);
@@ -182,7 +184,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       <PulseLostAlarm lastOk={lastPulseOk} />
     </>
   );
-  if (pos)
+  if (pos || counterScreen)
     return (
       <>
         <ConnectionBanner />
@@ -197,6 +199,9 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
         {ready && <IncomingCallBanner read={readRestaurantIncoming} />}
         {ready && <AppUpdate report={reportVersion} />}
         <RestaurantRoleContext.Provider value={role}>{ready && !cashierBlocked ? children : null}</RestaurantRoleContext.Provider>
+        {counterScreen && ready && counts && !waiter && (
+          <OrderAlarm area="restaurant" pending={pending} label={(n) => (n > 1 ? t("{n} nouvelles commandes", { n }) : t("Nouvelle commande"))} onView={() => router.push("/restaurant/commandes")} quick={quickAccept} />
+        )}
       </>
     );
 

@@ -181,6 +181,8 @@ const en: Record<string, string> = {
   "Vente au comptoir": "Counter sale",
   "Vider": "Clear",
   "Cuisine": "Kitchen",
+  "Quitter": "Exit",
+  "Rubriques": "Categories",
   "Voir le ticket": "View ticket",
   "Vider le ticket ?": "Clear the ticket?",
   "{n} article(s), {total}, seront retirés. Rien n'est envoyé.": "{n} item(s), {total}, will be removed. Nothing is sent.",

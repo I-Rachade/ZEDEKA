@@ -1,0 +1,83 @@
+package com.zedeka.montre;
+
+import android.content.Context;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/** Appels à l'API Zedeka (/api/montre, src/watches.ts). À lancer hors du fil de l'interface. */
+final class Api {
+    static final class Failure extends IOException {
+        final int status;
+        Failure(int status, String message) {
+            super(message);
+            this.status = status;
+        }
+    }
+
+    private Api() {}
+
+    static JSONObject get(Context c, String path) throws IOException {
+        return call(c, "GET", path, null);
+    }
+
+    static JSONObject post(Context c, String path, JSONObject body) throws IOException {
+        return call(c, "POST", path, body);
+    }
+
+    private static JSONObject call(Context c, String method, String path, JSONObject body) throws IOException {
+        Prefs prefs = new Prefs(c);
+        String base = prefs.server().replaceAll("/+$", "");
+        HttpURLConnection h = (HttpURLConnection) new URL(base + "/api/montre" + path).openConnection();
+        try {
+            h.setRequestMethod(method);
+            h.setConnectTimeout(8000);
+            h.setReadTimeout(10000);
+            h.setRequestProperty("Accept", "application/json");
+            String token = prefs.token();
+            if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
+            if (body != null) {
+                h.setDoOutput(true);
+                h.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream out = h.getOutputStream()) {
+                    out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            int status = h.getResponseCode();
+            String text = read(status >= 400 ? h.getErrorStream() : h.getInputStream());
+            JSONObject json = text.isEmpty() ? new JSONObject() : parse(text);
+            if (status >= 400) {
+                String msg = json.optString("error", "");
+                throw new Failure(status, msg.isEmpty() ? "Erreur " + status : msg);
+            }
+            return json;
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    private static JSONObject parse(String text) {
+        try {
+            return new JSONObject(text);
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    private static String read(InputStream in) throws IOException {
+        if (in == null) return "";
+        try (InputStream s = in; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = s.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        }
+    }
+}

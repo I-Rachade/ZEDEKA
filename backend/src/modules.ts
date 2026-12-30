@@ -12,6 +12,7 @@ export const MODULES = {
   liveEnabled: "La vente en live n'est pas activée",
   stockEnabled: "La gestion du stock n'est pas activée",
   kitchenStockEnabled: "Le stock de cuisine n'est pas activé",
+  watchesEnabled: "Les montres des serveurs ne sont pas activées",
 } as const;
 export type ModuleKey = keyof typeof MODULES;
 

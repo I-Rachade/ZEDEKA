@@ -1,0 +1,36 @@
+package com.zedeka.montre;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Réglages gardés sur la montre : adresse du serveur, jeton de la montre, noms affichés. */
+final class Prefs {
+    /** Cloud Zedeka. Un restaurant avec un serveur local peut mettre son adresse (ex. http://192.168.1.10:8080). */
+    static final String DEFAULT_SERVER = "https://zedeka.poinderecharge.com";
+
+    private final SharedPreferences p;
+
+    Prefs(Context c) {
+        p = c.getApplicationContext().getSharedPreferences("montre", Context.MODE_PRIVATE);
+    }
+
+    String server() { return p.getString("server", DEFAULT_SERVER); }
+    void server(String s) { p.edit().putString("server", s).apply(); }
+
+    String token() { return p.getString("token", null); }
+    boolean paired() { return token() != null; }
+
+    void paired(String token, String watchName, String restaurantName) {
+        p.edit().putString("token", token).putString("watchName", watchName).putString("restaurantName", restaurantName).apply();
+    }
+
+    void forget() { p.edit().remove("token").remove("watchName").remove("restaurantName").remove("waiter").apply(); }
+
+    String restaurantName() { return p.getString("restaurantName", ""); }
+    String waiter() { return p.getString("waiter", null); }
+    void waiter(String name) { p.edit().putString("waiter", name).apply(); }
+
+    /** « En service » : la montre lit les appels en arrière-plan et vibre (coupé avec « Fin de service »). */
+    boolean onDuty() { return p.getBoolean("onDuty", true); }
+    void onDuty(boolean on) { p.edit().putBoolean("onDuty", on).apply(); }
+}

@@ -53,6 +53,7 @@ import { errorCapture, type ErrorLog } from "./errorLog.js";
 import { techSignalsRouter } from "./routes/techSignals.js";
 import type { OnlineCounter } from "./techSamples.js";
 import type { AuditConfig } from "./securityAudit.js";
+import { watchDeviceRouter } from "./watches.js";
 
 type Config = {
   frontendOrigin: string;
@@ -148,6 +149,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // Écran du bureau : un code d'appairage demandé par une adresse, en rafale au plus.
   app.use("/api/screen/pair", limitFor(["POST"], limits.ipBurst));
   app.use("/api/sync/pair", limitFor(["POST"], limits.ipBurst));
+  // Montres des serveurs : un code à 6 chiffres, valable 15 min. Rafales et essais répétés limités par adresse.
+  app.use("/api/montre/pair", limitFor(["POST"], limits.ipBurst), limitFor(["POST"], limits.login));
   app.use("/api/orders", limitFor(["GET"], limits.lookup));
   app.use("/api/track", limitFor(["POST"], limits.lookup));
   // Aperçu d'un code promo : sans limite, on pouvait essayer les codes un par un (audit du 15 décembre 2026).
@@ -241,6 +244,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   const catalog = catalogCache(prisma, config.catalogCacheMs ?? 0);
   // Écran du bureau (Raspberry Pi) : lecture seule avec la clé de l'écran, hors de Cloudflare Access.
   app.use("/api/screen", screenRouter(prisma, { secret, online: config.online }));
+  // Montres des serveurs (src/watches.ts) : appels des tables au poignet, par le jeton de la montre.
+  app.use("/api/montre", watchDeviceRouter(prisma, notifier));
   // Serveurs locaux des restaurants (hors ligne) : appairage et synchronisation avec le cloud, par leur jeton.
   app.use("/api", localServerRouter(prisma, { publish: config.calls?.publish, limiter: limits.partner ?? limits.ipBurst }));
   app.use("/api", chargingPublicRouter(prisma, { notifier }));

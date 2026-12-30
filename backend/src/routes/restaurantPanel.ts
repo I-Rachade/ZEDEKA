@@ -33,6 +33,7 @@ import { liveSaleRouter, type LiveInvite, type LiveReaderFactory } from "../live
 import type { LiveAnalyzer } from "../liveIntent.js";
 import { reservationsRouter } from "../reservations.js";
 import { feedbackPanelRouter } from "../feedback.js";
+import { watchPanelRouter } from "../watches.js";
 import { activeTableCalls, CALL_HELP_SCOPES, tableCallPanelRouter } from "../tableCalls.js";
 import { alertLowDeposit, depositBalance, depositMovements } from "../deposit.js";
 import { CLIENT_KEY_PATTERN, ClientKeyTakenError, createOrderOnceByKey, createOrderWithCode, getSettings, phone, webUrl, zedekaWhatsapp } from "../util.js";
@@ -1136,6 +1137,8 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   // --- Stock de cuisine (src/kitchenStock.ts) : ingrédients, achats, sorties vers la cuisine, pertes, inventaire ---
 
   router.use("/kitchen-stock", requireModule(prisma, me, "kitchenStockEnabled"));
+  // Montres des serveurs (src/watches.ts) : gérant et manageuse (le rôle bloque la caissière et le serveur).
+  router.use("/watches", requireModule(prisma, me, "watchesEnabled"), watchPanelRouter(prisma, me));
   const managerOnly = (res: Response) => {
     if (!["OWNER", "MANAGER"].includes(actorOf(res).role)) throw new HttpError(403, "Réservé au gérant ou à la manageuse");
   };

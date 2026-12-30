@@ -57,7 +57,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   // Vidéos Nouveautés : la page n'apparaît que si l'équipe l'a activée pour ce commerce.
   const [reels, setReels] = useState(false);
   // Modules en option : visibles seulement quand l'équipe les a allumés dans le backoffice.
-  const [mods, setMods] = useState({ kiosk: false, counter: false, reservations: false, feedback: false, live: false, stock: false, kitchen: false });
+  const [mods, setMods] = useState({ kiosk: false, counter: false, reservations: false, feedback: false, live: false, stock: false, kitchen: false, watches: false });
   const t = useT();
   const loadStatus = () =>
     restaurantFetch<Me>("/me").then((me) => {
@@ -66,7 +66,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       setMemberName(me.account.role === "OWNER" ? null : me.account.name);
       setKind(me.kind === "SHOP" ? "SHOP" : "RESTAURANT");
       setReels(!!me.reelsEnabled);
-      setMods({ kiosk: !!me.kioskEnabled, counter: !!me.counterEnabled, reservations: !!me.reservationsEnabled, feedback: !!me.feedbackEnabled, live: !!me.liveEnabled, stock: !!me.stockEnabled, kitchen: !!me.kitchenStockEnabled });
+      setMods({ kiosk: !!me.kioskEnabled, counter: !!me.counterEnabled, reservations: !!me.reservationsEnabled, feedback: !!me.feedbackEnabled, live: !!me.liveEnabled, stock: !!me.stockEnabled, kitchen: !!me.kitchenStockEnabled, watches: !!me.watchesEnabled });
     }, () => {});
   useWakeLock(ready);
   // Temps réel : le pouls est relu dès qu'une commande du restaurant change (nouvelle, annulée, livreur…).
@@ -166,6 +166,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       (/^\/restaurant\/live(\/|$)/.test(pathname) && !mods.live) ||
       (/^\/restaurant\/stock(\/|$)/.test(pathname) && !mods.stock) ||
       (/^\/restaurant\/stock-cuisine(\/|$)/.test(pathname) && !mods.kitchen) ||
+      (/^\/restaurant\/montres(\/|$)/.test(pathname) && !mods.watches) ||
       (/^\/restaurant\/videos(\/|$)/.test(pathname) && !reels));
   useEffect(() => {
     if (soonBlocked) router.replace("/restaurant/bientot");
@@ -252,6 +253,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
             ...(mods.feedback ? [{ href: "/restaurant/avis", label: "Avis clients", icon: "comment" as const }] : []),
             { href: "/restaurant/livreurs", label: "Mes livreurs", icon: "heart" },
             { href: "/restaurant/equipe", label: "Équipe", icon: "team" },
+            // Montres des serveurs (module) : ajout, code d'appairage et attribution à un serveur.
+            ...(mods.watches && !shop ? [{ href: "/restaurant/montres", label: "Montres des serveurs", icon: "watch" as const }] : []),
           ],
         },
         // Outils pas encore ouverts : une seule entrée « Bientôt », en bas (écran validé le 25/12).

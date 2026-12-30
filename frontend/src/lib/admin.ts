@@ -394,6 +394,7 @@ export type AdminRestaurant = {
   liveEnabled?: boolean;
   stockEnabled?: boolean;
   kitchenStockEnabled?: boolean;
+  watchesEnabled?: boolean;
   liveFeeMode?: "COMMISSION" | "FIXED";
   liveCommissionRate?: number;
   liveMonthlyFee?: number | null;

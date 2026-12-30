@@ -82,6 +82,8 @@ const restaurantInput = z.object({
   stockEnabled: z.boolean().default(false),
   // Stock de cuisine (ingrédients : huile, œufs, farine…), src/kitchenStock.ts.
   kitchenStockEnabled: z.boolean().default(false),
+  // Montres des serveurs (src/watches.ts) : appels des tables au poignet.
+  watchesEnabled: z.boolean().default(false),
 });
 
 // Bannière en haut de la page d'un commerce (image, ou vidéo avec son image d'attente).

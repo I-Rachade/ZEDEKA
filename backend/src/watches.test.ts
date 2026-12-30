@@ -114,9 +114,16 @@ describe("montres des serveurs", () => {
       data: { id: "dc1", line: "owner:r1|staff:kossi", callerParty: "owner:r1", callerUser: "owner", calleeParty: "staff:kossi", status: "RINGING", offer: "" },
     });
     const ringing = await request(app).get("/api/montre/ringing").set(watch(token)).expect(200);
-    expect(ringing.body.call).toMatchObject({ id: "dc1", name: "Gérant" });
+    expect(ringing.body.call).toMatchObject({ id: "dc1", name: "Gérant", peer: "owner:r1" });
+    // Décrocher sur la montre : l'offre se lit et la réponse s'envoie sur la ligne du serveur.
+    const state = await request(app).get("/api/montre/voice/calls/with/owner:r1").set(watch(token)).expect(200);
+    expect(state.body.call).toMatchObject({ id: "dc1", status: "RINGING", mine: false });
+    await request(app).get("/api/montre/voice/calls/with/owner:r1/ice").set(watch(token)).expect(200);
     const notMine = await request(app).get("/api/montre/ringing").set(watch(other.token)).expect(200);
     expect(notMine.body).toEqual({ call: null });
+    const answered = await request(app).post("/api/montre/voice/calls/with/owner:r1/dc1/answer").set(watch(token)).send({ answer: "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n" }).expect(200);
+    expect(answered.body).toMatchObject({ id: "dc1", status: "ACTIVE" });
+    expect((await prisma.directCall.findUniqueOrThrow({ where: { id: "dc1" } })).answeredBy).toMatch(/^watch:/);
     await prisma.directCall.update({ where: { id: "dc1" }, data: { status: "ENDED", endReason: "CANCELLED", endedAt: new Date() } });
     const over = await request(app).get("/api/montre/ringing").set(watch(token)).expect(200);
     expect(over.body).toEqual({ call: null });

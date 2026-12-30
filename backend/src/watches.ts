@@ -7,7 +7,8 @@ import type { Notifier } from "./notify.js";
 import type { LivePublisher } from "./live.js";
 import { tableCallPanelRouter } from "./tableCalls.js";
 import { teamVoiceRouter } from "./teamVoice.js";
-import { directService } from "./directCall.js";
+import { directService, mountDirectCallRoutes } from "./directCall.js";
+import type { CallConfig } from "./voiceCall.js";
 import { firstError } from "./util.js";
 
 // Montres connectées des serveurs (module watchesEnabled, 29 décembre 2026, demande de Rachade).
@@ -182,7 +183,7 @@ const pairInput = z.object({
 type WatchLocals = { watchId: string; restaurantId: string; restaurantName: string; watchName: string; waiterId: string | null; waiterName: string | null };
 const watchOf = (res: Response) => res.locals.watch as WatchLocals;
 
-export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher) {
+export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher, calls: CallConfig = {}) {
   const router = Router();
 
   router.post("/pair", async (req, res) => {
@@ -273,12 +274,26 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
 
   // Appel d'un collègue qui sonne pour le serveur (src/directCall.ts), par ex. le gérant depuis « Appels » (30 déc. 2026,
   // essai de Rachade : la montre ne sonnait pas). La montre vibre et l'affiche ; on décroche sur l'appli ou on y va.
-  const direct = directService(prisma, notifier ?? ({} as Notifier), {}, clock);
+  const direct = directService(prisma, notifier ?? ({} as Notifier), calls, clock);
+  const lineOfWatch = (res: Response) => {
+    const w = watchOf(res);
+    return { party: { kind: "STAFF" as const, id: w.waiterId ?? "" }, user: `watch:${w.watchId}` };
+  };
   router.get("/ringing", async (_req, res) => {
     const w = watchOf(res);
-    const call = w.waiterId ? await direct.incoming({ party: { kind: "STAFF", id: w.waiterId }, user: `watch:${w.watchId}` }) : null;
-    res.json({ call: call ? { id: call.callId, name: call.name, ringsUntil: call.ringsUntil } : null });
+    const call = w.waiterId ? await direct.incoming(lineOfWatch(res)) : null;
+    const row = call ? await prisma.directCall.findUnique({ where: { id: call.callId }, select: { callerParty: true } }) : null;
+    res.json({ call: call && row ? { id: call.callId, name: call.name, peer: row.callerParty, ringsUntil: call.ringsUntil } : null });
   });
+  // Décrocher sur la montre (30 déc. 2026, demande de Rachade) : les mêmes routes que l'appli (/voice/calls/with/:peer,
+  // /ice, /:callId/answer, /:callId/end), sur la ligne du serveur attribué. Montre sans serveur : refusé.
+  const voice = Router();
+  voice.use((_req, res, next) => {
+    if (watchOf(res).waiterId) return next();
+    res.status(403).json({ error: "Cette montre n'est attribuée à aucun serveur." });
+  });
+  mountDirectCallRoutes(voice, prisma, notifier ?? ({} as Notifier), calls, lineOfWatch, { clock });
+  router.use("/voice", voice);
 
   // Talkie de l'équipe (src/teamVoice.ts) : la montre parle au nom du serveur attribué. Montre sans serveur : refusé.
   router.use(

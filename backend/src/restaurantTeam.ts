@@ -39,6 +39,8 @@ const CASHIER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   // Stock (modules) : la caissière voit le stock et note entrées, pertes, sorties vers la cuisine et inventaires.
   ["GET", /^\/(stock|kitchen-stock)(\/moves)?$/],
   ["POST", /^\/(stock|kitchen-stock)\/[^/]+\/moves$/],
+  // Clôture de caisse du soir (src/cashClosing.ts) : la caissière compte son tiroir.
+  ["ANY", /^\/cash-closing$/],
 ];
 
 const WAITER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [

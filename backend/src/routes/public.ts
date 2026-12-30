@@ -9,6 +9,8 @@ import { driverPhotoFor } from "../driverDocuments.js";
 import { type NextFunction, type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { DIRECT_VIA } from "../directOrders.js";
+import { serveLabel, servedAt } from "../menuHours.js";
 import { foodDeliveryFee, PARCEL_ZONE_ID, priceGrid, timeSurcharge, pricingMode, zoneForPoint } from "../delivery.js";
 import { foodRoadKm, roadKmFrom } from "../roadDistance.js";
 import { availability, parseHours } from "../openingHours.js";
@@ -76,6 +78,8 @@ export const orderInput = z.object({
   // Borne de commande du restaurant (src/kiosk.ts) : lien de la borne, sur place ou à emporter. Prénom facultatif.
   kioskToken: z.string().optional(),
   kioskMode: z.enum(KIOSK_MODES).default("A_EMPORTER"),
+  // Venue du kit « Commandez chez nous » du commerce (affiche QR ou lien partagé) : plan 2027, module F.
+  via: z.enum(DIRECT_VIA).optional(),
   customerName: z.string().trim().max(80),
   customerPhone: z.union([phone, z.literal("")]).optional(),
   // Panier d'une vente en live (src/liveSale.ts), repris par le robot WhatsApp : commission du module, panier commandé.
@@ -398,6 +402,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
             requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
             stock: true,
             onSiteOnly: true,
+            serveDays: true,
+            serveFrom: true,
+            serveUntil: true,
+            dishOfDay: true,
           },
         },
       },
@@ -595,8 +603,17 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
         stock: true,
         onSiteOnly: true,
+        serveDays: true,
+        serveFrom: true,
+        serveUntil: true,
       },
     });
+    // Plat servi seulement certains jours ou à certaines heures (menu du jour) : refusé en dehors.
+    const offHours = found.find((m) => !servedAt(m, new Date()));
+    if (offHours) {
+      res.status(400).json({ error: `« ${offHours.name} » n'est pas servi maintenant (${serveLabel(offHours)}) : retirez-le du panier.` });
+      return;
+    }
     // Table rangée dans une zone : plats retirés de cette zone refusés, prix de la zone (plat et variantes).
     const rules = await zoneRules(prisma, table?.zoneId);
     const notInZone = found.find((m) => rules.get(m.id)?.hidden);
@@ -762,6 +779,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       termsAcceptedAt: now,
       tableNumber: table?.number ?? null,
       kioskNumber,
+      via: table || kiosk ? null : (input.via ?? null),
       address: table
         ? tableAddress(table.number, restaurant.name, table.zone?.name)
         : kiosk

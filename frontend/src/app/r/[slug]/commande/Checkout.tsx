@@ -12,6 +12,7 @@ import { CancellationNote, TermsNotice, type Cancellation } from "@/components/l
 import { ACTIVE_PROMO_KEY, checkPromo, createOrder, type PromoCheck, fcfa, type CreatedOrder, type LocationRequest, type ParcelPricing, type Restaurant } from "@/lib/api";
 import { clearCart } from "@/lib/cart";
 import { newClientKey } from "@/lib/outbox";
+import { viaFor } from "@/lib/directVia";
 import {
   addressLine,
   customerFetch,
@@ -315,6 +316,7 @@ export default function Checkout({ restaurant, mobileMoney, pricing, cancellatio
         acceptTerms: true,
         clientKey: submission.current,
         restaurantSlug: restaurant.slug,
+        via: viaFor(restaurant.slug),
         fulfillment,
         customerName: name,
         customerPhone: phone,

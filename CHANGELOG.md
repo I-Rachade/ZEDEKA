@@ -2,6 +2,24 @@
 
 ## 2.0.0 (en cours)
 
+### Menu du jour et plats par horaire (30 décembre 2026, plan 2027 phase 1, module L)
+
+- Fiche d'un plat : jours où il est servi, heures de service (heure de Lomé) et case « Plat du jour ».
+- Carte du client : rubrique « Plat du jour » tout en haut les jours où il est servi ; un plat hors de ses jours ou heures est grisé (« Pas servi maintenant ») et l'API refuse la commande.
+- Migration 0148, additive : 4 colonnes sur `MenuItem`.
+
+### Clôture de caisse du soir (30 décembre 2026, plan 2027 phase 1, module K)
+
+- Nouvel écran « Clôture de caisse » (menu « Plus » de la caisse, caissière comprise) : encaissé au comptoir du jour par personne, commandes du comptoir pas encore encaissées, fond de caisse et espèces comptées, écart affiché.
+- La clôture s'enregistre une fois par jour (heure de Lomé) et s'imprime ; elle peut être mise à jour le même jour.
+- Migration 0147, additive : table `CashClosing`.
+
+### Kit « Commandez chez nous » (30 décembre 2026, plan 2027 phase 1, module F)
+
+- Nouvel écran « Commandez chez nous » dans l'espace restaurant et boutique : lien à partager (copier, WhatsApp), affiche QR à imprimer, QR code à télécharger.
+- Les commandes venues de l'affiche (`?via=qr`) ou du lien (`?via=lien`) sont marquées (`Order.via`) et comptées sur l'écran, sur 30 jours, avec les ventes directes.
+- Migration 0146, additive : colonne `Order.via`.
+
 ### Avis clients après un repas sans livreur (plan 2027, module E)
 
 - Un repas servi à table, à emporter ou au comptoir peut maintenant être noté : le suivi de la commande affiche « Notez votre repas » (note du restaurant obligatoire, commentaire facultatif) pendant 7 jours. Avant, seules les livraisons avec un livreur pouvaient recevoir un avis (0 avis reçu au 30 décembre 2026).

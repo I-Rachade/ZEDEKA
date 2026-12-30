@@ -345,6 +345,12 @@ function PlusMenu({
       hint: "Ventes, commissions, versements",
     },
     {
+      href: "/restaurant/caisse/cloture",
+      icon: "wallet",
+      label: "Clôture de caisse",
+      hint: "Encaissé du jour, comptage du tiroir",
+    },
+    {
       href: "/restaurant/compte",
       icon: "user",
       label: "Mon compte",
@@ -352,7 +358,7 @@ function PlusMenu({
     },
   ];
   const links = cashier
-    ? all.filter((l) => /\/(commandes|compte)/.test(l.href))
+    ? all.filter((l) => /\/(commandes|compte|cloture)/.test(l.href))
     : all;
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-label={t("Plus")}>

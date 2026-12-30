@@ -1,3 +1,4 @@
+import { notServedNow } from "./menuHours";
 import { tr } from "@/lib/i18n";
 import type { CallApi, CallInfo, CallState } from "./voiceCall";
 
@@ -30,6 +31,11 @@ export type MenuItem = {
   minUnits?: number; // nombre minimum de pièces par plat
   stock?: number | null; // vide : illimité ; 0 : épuisé
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : visible et commandable seulement à table
+  // Menu du jour (lib/menuHours.ts) : jours « 1,3,5 » et heures où le plat est servi ; « Plat du jour » en tête.
+  serveDays?: string;
+  serveFrom?: string | null;
+  serveUntil?: string | null;
+  dishOfDay?: boolean;
   variants: Option[];
   addons: Option[];
 };
@@ -44,7 +50,10 @@ export const splitChoice = (raw: string | undefined | null) => [...new Set((raw 
 // Réponse attendue mais absente (question obligatoire sans réponse).
 export const choiceMissing = (g: OptionGroup, raw: string | undefined | null) => !g.optional && splitChoice(raw).length === 0;
 
-export const soldOut = (item: Pick<MenuItem, "stock">) => item.stock === 0;
+// Épuisé, ou pas servi à cette heure ni ce jour (menu du jour) : le plat ne s'ajoute pas au panier.
+export const soldOut = (item: Pick<MenuItem, "stock"> & Partial<Pick<MenuItem, "serveDays" | "serveFrom" | "serveUntil">>) => item.stock === 0 || notServedNow(item);
+// Libellé du badge d'un plat qu'on ne peut pas commander.
+export const offLabel = (item: Pick<MenuItem, "stock">) => (item.stock === 0 ? "Épuisé" : "Pas servi maintenant");
 
 export type Restaurant = {
   slug: string;
@@ -181,6 +190,8 @@ export type NewOrder = Omit<Contact, "zoneId"> & {
   companyId?: string;
   // Clé anti-doublon tirée pour cet envoi : un second envoi (réponse perdue, double appui) renvoie la même commande.
   clientKey?: string;
+  // Venue de l'affiche QR ou du lien du commerce (kit « Commandez chez nous »).
+  via?: "QR" | "LIEN";
 };
 
 // Codes promo : offres de l'accueil, aperçu de la remise à la caisse (la commande la recalcule côté serveur).

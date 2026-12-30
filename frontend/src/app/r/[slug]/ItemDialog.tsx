@@ -1,9 +1,10 @@
 "use client";
 
+import { serveLabel } from "@/lib/menuHours";
 import { DialogBox } from "@/components/DialogBox";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/panel/icons";
-import { choiceMissing, fcfa, joinChoice, limitFor, soldOut, splitChoice, type MenuItem } from "@/lib/api";
+import { choiceMissing, fcfa, joinChoice, limitFor, offLabel, soldOut, splitChoice, type MenuItem } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
 import { fromPrice, unitPrice } from "./useRestaurantCart";
 
@@ -139,7 +140,9 @@ export default function ItemDialog({
             <p className="text-[17px] text-stone-600">{item.variants.length ? t("dès {price}", { price: fcfa(base) }) : fcfa(base)}</p>
             {photos.length > 1 && <p className="text-[13px] text-stone-500">{t("{n} photos : faites glisser pour les voir", { n: photos.length })}</p>}
             {gone ? (
-              <p className="text-[15px] font-semibold text-stone-600">{t("Épuisé pour le moment")}</p>
+              <p className="text-[15px] font-semibold text-stone-600">
+                {item.stock === 0 ? t("Épuisé pour le moment") : t("Servi {when}", { when: serveLabel({ serveDays: item.serveDays ?? "", serveFrom: item.serveFrom ?? null, serveUntil: item.serveUntil ?? null }) })}
+              </p>
             ) : item.stock != null && item.stock <= 5 ? (
               <p className="text-[15px] font-medium text-amber-700">{t("Plus que {n} disponible(s)", { n: item.stock })}</p>
             ) : null}
@@ -310,7 +313,7 @@ export default function ItemDialog({
                   ? t("Boutique fermée")
                   : t("Restaurant fermé")
                 : gone
-                  ? t("Épuisé")
+                  ? t(offLabel(item))
                   : needsVariant
                     ? t("Choisissez une taille")
                     : missingChoice

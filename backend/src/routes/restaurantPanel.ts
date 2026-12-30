@@ -15,6 +15,8 @@ import { z } from "zod";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 import { versionHandler } from "../appVersion.js";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
+import { directStats } from "../directOrders.js";
+import { cashClosingRouter } from "../cashClosing.js";
 import { bearer, issueToken, renewToken, requireRestaurant, sessionEndsAt, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { markSeen } from "../restaurantReach.js";
@@ -1288,6 +1290,14 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       { partial: true },
     ),
   );
+
+  // Clôture de caisse du soir (module K) : la caissière aussi (voir CASHIER_ROUTES).
+  router.use("/cash-closing", cashClosingRouter(prisma, me, (res) => actorOf(res).name));
+
+  // Kit « Commandez chez nous » : ce que l'affiche QR et le lien partagé ont rapporté ces 30 derniers jours.
+  router.get("/direct-orders", async (_req, res) => {
+    res.json(await directStats(prisma, me(res)));
+  });
 
   router.get("/settlements", async (_req, res) => {
     const [settlements, pending] = await Promise.all([

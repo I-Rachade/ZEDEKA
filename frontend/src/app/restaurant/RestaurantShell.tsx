@@ -245,6 +245,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
               ? [{ href: "/restaurant/bannieres", label: "Bannières", icon: "grid" as const }]
               : [{ href: "/restaurant/tables", label: "Tables et QR codes", icon: "qr" as const }]),
             ...(reels ? [{ href: "/restaurant/videos", label: "Vidéos Nouveautés", icon: "reel" as const }] : []),
+            { href: "/restaurant/partager", label: "Commandez chez nous", icon: "share" },
             { href: "/restaurant/reglages", label: "Horaires et réglages", icon: "settings" },
             { href: "/restaurant/releves", label: "Relevés", icon: "wallet" },
             ...(mods.feedback ? [{ href: "/restaurant/avis", label: "Avis clients", icon: "comment" as const }] : []),

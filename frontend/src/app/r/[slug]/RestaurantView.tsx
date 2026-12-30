@@ -5,10 +5,11 @@ import TableBellButton, { TableBellProvider, TableServiceHero } from "./TableBel
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { rememberVia } from "@/lib/directVia";
 import { Icon } from "@/components/panel/icons";
 import { daySummary, WEEK } from "@/components/panel/OpeningHoursEditor";
 import { DAYS } from "@/lib/restaurant";
-import { fcfa, soldOut, type BellSize, type MenuItem, type ParcelPricing, type Restaurant, type ZoneServiceInfo } from "@/lib/api";
+import { fcfa, offLabel, soldOut, type BellSize, type MenuItem, type ParcelPricing, type Restaurant, type ZoneServiceInfo } from "@/lib/api";
 import { useDeliveryFee } from "@/lib/deliveryQuote";
 import { distanceKm, km, restorePosition, usePosition, useSession } from "@/lib/customer";
 import { publicAddress } from "@/lib/address";
@@ -90,6 +91,10 @@ export default function RestaurantView({
   useEffect(() => {
     if (!table) void restorePosition();
   }, [table]);
+  // Arrivé par l'affiche QR ou le lien du commerce (kit « Commandez chez nous ») : l'origine suit la commande.
+  useEffect(() => {
+    if (!table) rememberVia(restaurant.slug, window.location.search);
+  }, [table, restaurant.slug]);
   const distance = position ? distanceKm(position, restaurant) : null;
   // Prix de la livraison : les frais exacts pour la distance entre la position du client et le restaurant, comme à la
   // caisse (pas de zone). Sans position : « dès » la 1re tranche.
@@ -135,7 +140,14 @@ export default function RestaurantView({
     // leur propre rubrique.
     const byId = new Map(restaurant.menuItems.map((m) => [m.id, m]));
     const popular = (restaurant.popularIds ?? []).map((id) => byId.get(id)).filter((m): m is MenuItem => !!m);
-    return popular.length ? [[t("Les plus commandés"), popular] as [string, MenuItem[]], ...groups] : [...groups];
+    // Plat du jour (menu du jour) servi aujourd'hui : rubrique tout en haut, il reste aussi dans sa rubrique.
+    const today = new Date().getUTCDay();
+    const ofDay = restaurant.menuItems.filter((m) => m.dishOfDay && (!m.serveDays || m.serveDays.split(",").map(Number).includes(today)));
+    const head: [string, MenuItem[]][] = [
+      ...(ofDay.length ? [[t("Plat du jour"), ofDay] as [string, MenuItem[]]] : []),
+      ...(popular.length ? [[t("Les plus commandés"), popular] as [string, MenuItem[]]] : []),
+    ];
+    return [...head, ...groups];
   }, [restaurant.menuItems, restaurant.popularIds, t]);
   const fold = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const searching = query.trim() !== "";
@@ -209,7 +221,7 @@ export default function RestaurantView({
                       <button type="button" onClick={() => setOpened(item)} className="min-w-0 flex-1 text-left" aria-label={t("Voir {name}", { name: item.name })}>
                         <span className="block text-[17px] font-semibold leading-snug">{item.name}</span>
                         {item.description && <span className="line-clamp-2 block text-[14px] text-stone-500">{item.description}</span>}
-                        {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[12px] font-semibold text-stone-600">{t("Épuisé")}</span>}
+                        {soldOut(item) && <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[12px] font-semibold text-stone-600">{t(offLabel(item))}</span>}
                         {item.onSiteOnly && table?.kiosk && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[12px] font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
                         <span className="mt-2 block text-[16px] font-bold">
                           {item.variants.length ? t("dès {price}", { price: fcfa(reduced(fromPrice(item))) }) : fcfa(reduced(item.price))}

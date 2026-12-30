@@ -99,7 +99,16 @@ export default function PosPage() {
   }, []);
 
   useEffect(() => {
-    setLayoutState(readLayout());
+    // « Cuisine » depuis l'espace complet : /restaurant/caisse?vue=tableau ouvre directement le tableau cuisine.
+    const asked = new URLSearchParams(window.location.search).get("vue");
+    if (asked === "tableau" || asked === "file" || asked === "caisse") {
+      try {
+        localStorage.setItem(LAYOUT_KEY, asked);
+      } catch {
+        // stockage indisponible : l'affichage vaut pour cette visite
+      }
+      setLayoutState(asked);
+    } else setLayoutState(readLayout());
     setPosMode(true);
     try {
       setLater(JSON.parse(sessionStorage.getItem(LATER_KEY) ?? "[]"));

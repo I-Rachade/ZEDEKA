@@ -758,6 +758,15 @@ const en: Record<string, string> = {
   "Dépenses": "Expenses",
   "Ajouter": "Add",
   "Supprimer": "Delete",
+  "Raison sociale (facultatif)": "Company name (optional)",
+  "NIF": "Tax ID (NIF)",
+  "RCCM": "Trade register (RCCM)",
+  "Imprimés sous votre nom sur les bons de commande. Laissez vide pour ne rien imprimer.": "Printed under your name on order slips. Leave empty to print nothing.",
+  "Une ligne par commande : date, code, client, montants, paiement. À ouvrir dans Excel ou à envoyer à votre comptable.": "One line per order: date, code, customer, amounts, payment. Open it in Excel or send it to your accountant.",
+  "Télécharger (CSV)": "Download (CSV)",
+  "Mentions légales sur les tickets": "Legal details on receipts",
+  "Ventes du mois pour votre comptable": "This month's sales for your accountant",
+  "Mois": "Month",
 };
 
 export default en;

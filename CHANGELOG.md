@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Mentions légales et ventes du mois pour le comptable (30 décembre 2026, plan 2027 phase 1, module B étape 1)
+
+- Horaires et réglages : nouvelle carte « Mentions légales sur les tickets » (raison sociale, NIF, RCCM), réservée au gérant. Elles s'impriment sous le nom du commerce sur les bons de commande.
+- Relevés : « Ventes du mois pour votre comptable », téléchargement CSV (une ligne par commande, séparateur « ; »).
+- La facture certifiée de l'OTR n'est pas encore branchée : étape suivante, quand l'OTR ouvre la connexion.
+- Migration 0150, additive : colonnes `legalName`, `nif`, `rccm` sur `Restaurant`.
+
 ### Dépenses du commerce et bénéfice du jour (30 décembre 2026, plan 2027 phase 1, module R)
 
 - Nouvel écran « Dépenses et bénéfice » (gérant et manageuse) : le commerce note ses dépenses du jour (marché, gaz, salaires, loyer, transport, autre) et voit ventes nettes, dépenses et reste. Chiffres privés au commerce.

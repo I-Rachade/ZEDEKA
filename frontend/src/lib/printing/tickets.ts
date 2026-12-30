@@ -45,9 +45,15 @@ export function kitchenTicket(o: TicketOrder, width: PaperWidth): Uint8Array {
 }
 
 // Bon de commande (restaurant) : comme le bon de l'écran, avec les prix.
-export function orderSlip(o: TicketOrder & { restaurantName?: string | null; subtotal: number; discount?: number; total?: number }, width: PaperWidth): Uint8Array {
+// Mentions légales du commerce (raison sociale, NIF, RCCM) : imprimées sous son nom quand le gérant les a saisies.
+export type LegalMentions = { legalName?: string | null; nif?: string | null; rccm?: string | null };
+export const legalLines = (m: LegalMentions | null | undefined) =>
+  [m?.legalName?.trim() || null, m?.nif?.trim() ? `NIF : ${m.nif.trim()}` : null, m?.rccm?.trim() ? `RCCM : ${m.rccm.trim()}` : null].filter((l): l is string => !!l);
+
+export function orderSlip(o: TicketOrder & { restaurantName?: string | null; legal?: LegalMentions | null; subtotal: number; discount?: number; total?: number }, width: PaperWidth): Uint8Array {
   const r = new Receipt(width).center();
   if (o.restaurantName) r.bold(true).text(o.restaurantName).bold(false);
+  for (const l of legalLines(o.legal)) r.line(l);
   r.bigText(ticketTitle(o)).line(`Bon ${o.code}`).line(ddmm(o.createdAt)).left().sep();
   for (const i of o.items) {
     r.row(`${i.quantity} x ${i.name}`, money((i.unitPrice ?? 0) * i.quantity));

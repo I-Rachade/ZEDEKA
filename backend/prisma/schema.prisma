@@ -113,6 +113,10 @@ model Restaurant {
   favoriteFirst       Boolean                @default(true)
   cashClosings        CashClosing[]
   expenses            ShopExpense[]
+  // Mentions légales imprimées sur les tickets et bons (plan 2027, module B étape 1), saisies par le gérant.
+  legalName           String? // raison sociale, si elle diffère du nom affiché
+  nif                 String? // numéro d'identification fiscale (OTR)
+  rccm                String? // registre du commerce
 }
 
 // Dépenses du commerce (plan 2027, module R, src/shopExpenses.ts) : gaz, marché, loyer… notées par le gérant pour

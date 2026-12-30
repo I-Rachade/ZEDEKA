@@ -37,4 +37,8 @@ final class Prefs {
     /** Mode kiosque (Kiosk.java) : actif par défaut, le gérant peut le couper. */
     boolean kiosk() { return p.getBoolean("kiosk", true); }
     void kiosk(boolean on) { p.edit().putBoolean("kiosk", on).apply(); }
+
+    /** Écran toujours allumé pendant le service (sinon veille : il s'éteint seul, un appel le rallume). */
+    boolean screenOn() { return p.getBoolean("screenOn", true); }
+    void screenOn(boolean on) { p.edit().putBoolean("screenOn", on).apply(); }
 }

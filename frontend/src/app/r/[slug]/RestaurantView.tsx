@@ -257,12 +257,14 @@ export default function RestaurantView({
                   );
   };
 
-  // Client à table (QR code) : il reste sur ce restaurant, sans lien vers l'accueil (ni fil d'Ariane, ni retour, ni favori).
+  // Client à table (QR code) ou borne : il reste sur ce restaurant, sans lien vers l'accueil (ni fil d'Ariane, ni retour,
+  // ni favori). Sur la borne, un retour menait à l'appli client (accueil, profil) au lieu de rester sur la carte.
   const seated = !!table && !table.kiosk;
+  const locked = !!table;
   const bell = seated && table.calls !== false;
   const page = (
     <div className={table ? (table.bellSize && table.bellSize !== "SMALL" ? "pb-32 lg:pb-0" : "pb-24 lg:pb-0") : "pb-28 lg:pb-0"}>
-      <nav aria-label={t("Fil d'Ariane")} className={`mb-3 hidden text-sm text-stone-500 ${seated ? "" : "sm:block"}`}>
+      <nav aria-label={t("Fil d'Ariane")} className={`mb-3 hidden text-sm text-stone-500 ${locked ? "" : "sm:block"}`}>
         <Link href="/app" className="hover:underline">
           {t("Accueil")}
         </Link>{" "}
@@ -283,7 +285,7 @@ export default function RestaurantView({
               {/* eslint-disable-next-line @next/next/no-img-element -- bannière, photo d'un plat du restaurant ou illustration Zedeka */}
               <img src={cover} alt={coverBanner?.title ?? ""} decoding="async" fetchPriority="high" className="h-full w-full object-cover" />
               <div className="absolute inset-x-0 top-0 flex justify-between px-4 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-                {!seated && (
+                {!locked && (
                   <button
                     type="button"
                     onClick={() => (window.history.length > 1 ? router.back() : router.push("/app"))}
@@ -295,7 +297,7 @@ export default function RestaurantView({
                 )}
                 <button
                   type="button"
-                  hidden={seated}
+                  hidden={locked}
                   onClick={toggleFavorite}
                   aria-pressed={favorite}
                   aria-label={favorite ? t("Retirer des favoris") : t("Ajouter aux favoris")}
@@ -402,9 +404,13 @@ export default function RestaurantView({
           {cart.otherCart && (
             <p className="mt-3 rounded-xl bg-stone-100 p-3 text-sm text-stone-700">
               {shop ? t("Votre panier contient des articles de") : t("Votre panier contient des plats de")}{" "}
-              <Link href={`/r/${cart.otherCart.slug}`} className="font-medium text-emerald-700 underline">
-                {cart.otherCart.name}
-              </Link>
+              {locked ? (
+                <strong>{cart.otherCart.name}</strong>
+              ) : (
+                <Link href={`/r/${cart.otherCart.slug}`} className="font-medium text-emerald-700 underline">
+                  {cart.otherCart.name}
+                </Link>
+              )}
               . {shop ? t("Un panier ne peut contenir qu'un seul commerce.") : t("Un panier ne peut contenir qu'un seul restaurant.")}
             </p>
           )}

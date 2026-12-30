@@ -25,6 +25,10 @@ const en: Record<string, string> = {
   "Créer le lien de la borne": "Create the kiosk link",
   "Changer le lien": "Change the link",
   "Arrêter la borne": "Stop the kiosk",
+  "Sur une tablette Android, installez l'appli Borne. Au premier lancement, collez le lien de la borne.": "On an Android tablet, install the Kiosk app. On first launch, paste the kiosk link.",
+  "Sur une tablette Android, installez l'appli Avis. Au premier lancement, collez le lien de la tablette d'avis.": "On an Android tablet, install the Feedback app. On first launch, paste the feedback tablet link.",
+  "Télécharger l'appli Borne ({version})": "Download the Kiosk app ({version})",
+  "Télécharger l'appli Avis ({version})": "Download the Feedback app ({version})",
   // Caisse comptoir (/restaurant/caisse/nouvelle).
   "Commande comptoir": "Counter order",
   "Pour un client présent au restaurant : touchez les plats, choisissez sur place ou à emporter, et la commande part en cuisine.":

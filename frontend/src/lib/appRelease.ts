@@ -37,3 +37,9 @@ export const APP_NAME: Record<ApkApp, string> = {
 // navigateur du téléphone, qui sait télécharger un APK (la vue de l'appli, elle, ne télécharge rien).
 export const apkUrl = (app: ApkApp, version: string = LATEST_APK.version) =>
   `https://github.com/I-Rachade/ZEDEKA/releases/download/v${version}/zedeka-${app}-v${version}.apk`;
+
+// Applis des tablettes posées dans le restaurant (construites à chaque release, comme les autres) : la borne de commande
+// et la tablette d'avis. Proposées dans l'espace restaurant seulement quand l'équipe a allumé le module.
+export type TabletApk = "borne" | "avis";
+export const tabletApkUrl = (app: TabletApk, version: string = LATEST_APK.version) =>
+  `https://github.com/I-Rachade/ZEDEKA/releases/download/v${version}/zedeka-${app}-v${version}.apk`;

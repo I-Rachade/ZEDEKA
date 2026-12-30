@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { buttonGhost, ErrorNote, Loading, PageHeader } from "@/components/panel/ui";
 import { Icon } from "@/components/panel/icons";
 import TablesEditor, { type Table } from "@/components/panel/TablesEditor";
+import TabletApkDownload from "@/components/panel/TabletApkDownload";
 import { getRestaurantName, restaurantFetch, restaurantUploadImage, type Me, type TableCalls } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
 import { useRestaurant, useRestaurantAction } from "../useRestaurant";
@@ -105,6 +106,8 @@ function KioskSetting() {
           </button>
         </div>
       )}
+      {/* Appli Android de la borne : visible seulement ici, donc seulement si le module borne est allumé. */}
+      <TabletApkDownload app="borne" />
       <ErrorNote message={action.error} />
     </section>
   );

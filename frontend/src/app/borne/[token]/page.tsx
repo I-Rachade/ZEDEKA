@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
-import RestaurantView from "@/app/r/[slug]/RestaurantView";
 import { RememberTablet } from "@/components/TabletSetup";
+import KioskApp from "./kiosk/KioskApp";
 import { loadKiosk } from "./loadKiosk";
 
 type Props = { params: Promise<{ token: string }> };
 
-// Borne de commande : la tablette posée dans le restaurant ouvre la carte ; le client commande seul et paie au comptoir.
+// Borne de commande en libre-service (kiosk/KioskApp.tsx) : le client commande seul et paie au comptoir.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
   const found = await loadKiosk(token);
@@ -23,7 +23,7 @@ export default async function KioskPage({ params }: Props) {
   return (
     <>
       <RememberTablet kind="borne" token={token} />
-      <RestaurantView restaurant={found.restaurant} table={{ number: 0, token, calls: false, kiosk: true }} />
+      <KioskApp restaurant={found.restaurant} token={token} />
     </>
   );
 }

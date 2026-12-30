@@ -10,6 +10,7 @@ export type TicketOrder = {
   fulfillment: string;
   tableNumber?: number | null;
   kioskNumber?: number | null;
+  kioskDeviceName?: string | null; // borne qui a pris la commande (Borne 2 · Entrée)
   customerName?: string | null;
   note?: string | null;
   prepMinutes?: number | null;
@@ -31,6 +32,7 @@ export function ticketTitle(o: Pick<TicketOrder, "fulfillment" | "tableNumber" |
 // Ticket cuisine : gros titre, plats en gras avec quantités, variantes et suppléments, note. Sans prix.
 export function kitchenTicket(o: TicketOrder, width: PaperWidth): Uint8Array {
   const r = new Receipt(width).center().bigText(ticketTitle(o)).line(`${o.code}  ${hhmm(o.createdAt)}`);
+  if (o.kioskNumber != null && o.kioskDeviceName) r.line(o.kioskDeviceName);
   if (o.prepMinutes) r.line(`Pret dans ${o.prepMinutes} min`);
   r.left().sep();
   for (const i of o.items) {
@@ -98,15 +100,32 @@ export function posReceipt(s: PosTicket, width: PaperWidth, openDrawer = false):
 }
 
 // Ticket de la borne : le numéro d'appel en très gros, la commande et le montant à payer au comptoir.
-export type KioskTicket = { restaurantName: string; number: number | null; mode: "SUR_PLACE" | "A_EMPORTER"; lines: { label: string; quantity: number; amount: number }[]; total: number; at: Date };
+export type KioskTicket = {
+  restaurantName: string;
+  number: number | null;
+  mode: "SUR_PLACE" | "A_EMPORTER";
+  lines: { label: string; quantity: number; amount: number }[];
+  total: number;
+  at: Date;
+  device?: string | null; // borne qui a imprimé le bon (Borne 2 · Entrée)
+  promo?: { code: string; discount: number } | null;
+  code?: string | null; // code de la commande (ZD-…)
+};
 
 export function kioskTicket(k: KioskTicket, width: PaperWidth): Uint8Array {
-  const r = new Receipt(width).center().bold(true).text(k.restaurantName).bold(false).line("Votre numero");
+  const r = new Receipt(width).center().bold(true).text(k.restaurantName).bold(false).line("Commande a la borne").sep().line("Votre numero");
   r.big(true).line(k.number != null ? String(k.number) : "-").big(false);
-  r.line(k.mode === "SUR_PLACE" ? "Sur place" : "A emporter").line(ddmm(k.at)).left().sep();
+  r.bold(true).line(k.mode === "SUR_PLACE" ? "SUR PLACE" : "A EMPORTER").bold(false).left().sep();
   for (const l of k.lines) r.row(`${l.quantity} x ${l.label}`, money(l.amount));
-  r.sep().bold(true).row("A PAYER AU COMPTOIR", money(k.total)).bold(false);
-  return r.center().line().text("On appelle votre numero quand c'est pret.").cut().build();
+  r.sep();
+  if (k.promo && k.promo.discount > 0) {
+    r.row("Sous-total", money(k.total + k.promo.discount));
+    r.row(`Promo ${k.promo.code}`, `-${money(k.promo.discount)}`);
+  }
+  r.bold(true).row("A PAYER AU COMPTOIR", money(k.total)).bold(false).center();
+  if (k.device) r.sep().bold(true).line(k.device.toUpperCase()).bold(false);
+  r.line(`${ddmm(k.at)}${k.code ? ` - Cmd ${k.code}` : ""}`);
+  return r.line().text("On appelle votre numero quand c'est pret.").cut().build();
 }
 
 // Page de test du réglage des imprimantes.

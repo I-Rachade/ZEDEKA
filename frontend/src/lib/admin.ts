@@ -450,6 +450,7 @@ export type AdminOrder = {
   // Commande sur place, depuis le QR code d'une table : numéro de la table (null sinon).
   tableNumber?: number | null;
   kioskNumber?: number | null;
+  kioskDeviceName?: string | null; // borne qui a pris la commande (Borne 2 · Entrée)
   // APP : passée dans l'appli ; RESTAURANT : livraison enregistrée par le restaurant (client venu par téléphone) ;
   // PHONE, WHATSAPP, WALK_IN, OTHER : saisie au back-office par l'équipe (createdBy : qui l'a saisie).
   source?: "APP" | "RESTAURANT" | ManualChannel;

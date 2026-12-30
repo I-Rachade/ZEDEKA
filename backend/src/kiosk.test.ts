@@ -25,7 +25,11 @@ const restaurant = {
 };
 
 function db(lastNumber: number | null = null) {
-  const state = { orders: [] as Record<string, unknown>[] };
+  const state = {
+    orders: [] as Record<string, unknown>[],
+    counters: new Map<string, number>(),
+    devices: [] as { id: string; restaurantId: string; number: number; name: string; lastSeenAt: Date | null }[],
+  };
   const prisma = {
     settings: { findFirst: async () => ({ id: 1, foodMinFee: 500, foodPerKmFee: 150, foodMaxFee: 0, mobileMoneyEnabled: true }) },
     restaurant: {
@@ -42,6 +46,29 @@ function db(lastNumber: number | null = null) {
         ].filter((m) => where.id.in.includes(m.id)),
     },
     restaurantTable: { findUnique: async () => null },
+    // Compteur du jour : augmenté en une seule écriture (upsert), comme sur D1.
+    kioskCounter: {
+      upsert: async ({ where, create }: { where: { restaurantId_day: { restaurantId: string; day: string } }; create: { last: number } }) => {
+        const key = `${where.restaurantId_day.restaurantId}:${where.restaurantId_day.day}`;
+        const last = state.counters.has(key) ? state.counters.get(key)! + 1 : create.last;
+        state.counters.set(key, last);
+        return { last };
+      },
+    },
+    kioskDevice: {
+      findMany: async ({ where }: { where: { restaurantId: string } }) => state.devices.filter((d) => d.restaurantId === where.restaurantId),
+      findFirst: async ({ where }: { where: { id: string; restaurantId: string } }) => state.devices.find((d) => d.id === where.id && d.restaurantId === where.restaurantId) ?? null,
+      create: async ({ data }: { data: { restaurantId: string; number: number; name: string; lastSeenAt: Date } }) => {
+        const d = { id: `b${state.devices.length + 1}`, ...data };
+        state.devices.push(d);
+        return { id: d.id, number: d.number, name: d.name };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { lastSeenAt: Date } }) => {
+        const d = state.devices.find((x) => x.id === where.id)!;
+        d.lastSeenAt = data.lastSeenAt;
+        return { id: d.id, number: d.number, name: d.name };
+      },
+    },
     order: {
       findFirst: async () => (lastNumber === null ? null : { kioskNumber: lastNumber }),
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -128,5 +155,36 @@ describe("borne de commande", () => {
     const { app } = db();
     const res = await request(app).post("/api/orders").send({ ...order, paymentMethod: "CASH", customerPhone: "90 12 34 56", fulfillment: "PICKUP" }).expect(400);
     expect(res.body.error).toMatch(/customerName|caractère/);
+  });
+
+  it("plusieurs bornes, un seul lien : chacune a son nom, les numéros se suivent, le nom va sur la commande", async () => {
+    const { app, state } = db(6);
+    const a = await request(app).post(`/api/borne/${TOKEN}/bornes`).send({ name: "  Entrée  " }).expect(201);
+    const b = await request(app).post(`/api/borne/${TOKEN}/bornes`).send({}).expect(201);
+    expect(a.body).toMatchObject({ number: 1, name: "Entrée" });
+    expect(b.body).toMatchObject({ number: 2, name: "Borne 2" });
+    const r1 = await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN, kioskDeviceId: a.body.id }).expect(201);
+    const r2 = await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN, kioskDeviceId: b.body.id }).expect(201);
+    expect([r1.body.kioskNumber, r2.body.kioskNumber]).toEqual([7, 8]);
+    expect(r1.body.kioskDeviceName).toBe("Borne 1 · Entrée");
+    expect(state.orders[0]).toMatchObject({ kioskDeviceId: a.body.id, kioskDeviceName: "Borne 1 · Entrée" });
+    expect(state.orders[1]).toMatchObject({ kioskDeviceId: b.body.id, kioskDeviceName: "Borne 2" });
+  });
+
+  it("borne d'un autre restaurant ou inconnue : la commande passe sans nom de borne", async () => {
+    const { app, state } = db();
+    state.devices.push({ id: "x1", restaurantId: "autre", number: 1, name: "Ailleurs", lastSeenAt: null });
+    await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN, kioskDeviceId: "x1" }).expect(201);
+    expect(state.orders[0]).toMatchObject({ kioskDeviceId: null, kioskDeviceName: null });
+  });
+
+  it("signe de vie : borne connue mise à jour, borne retirée ou lien faux : 404", async () => {
+    const { app, state } = db();
+    const a = await request(app).post(`/api/borne/${TOKEN}/bornes`).send({ name: "Comptoir" }).expect(201);
+    const ping = await request(app).post(`/api/borne/${TOKEN}/bornes/${a.body.id}/ping`).expect(200);
+    expect(ping.body).toMatchObject({ name: "Comptoir" });
+    expect(state.devices[0].lastSeenAt).toBeInstanceOf(Date);
+    await request(app).post(`/api/borne/${TOKEN}/bornes/inconnue/ping`).expect(404);
+    await request(app).post(`/api/borne/kZZZZZZZZZZZZZZZZ/bornes`).send({}).expect(404);
   });
 });

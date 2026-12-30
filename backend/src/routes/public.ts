@@ -33,7 +33,7 @@ import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
 import { applyZone, isTableToken, tableAddress, zoneAvailability, zoneRules, type ZoneRule } from "../tables.js";
-import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, nextKioskNumber } from "../kiosk.js";
+import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, kioskDeviceLabel, nextKioskNumber, registerKioskDevice } from "../kiosk.js";
 import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
 
@@ -78,6 +78,8 @@ export const orderInput = z.object({
   // Borne de commande du restaurant (src/kiosk.ts) : lien de la borne, sur place ou à emporter. Prénom facultatif.
   kioskToken: z.string().optional(),
   kioskMode: z.enum(KIOSK_MODES).default("A_EMPORTER"),
+  // Tablette de borne qui passe la commande (son nom est copié sur la commande et imprimé sur le bon).
+  kioskDeviceId: z.string().trim().max(40).optional(),
   // Venue du kit « Commandez chez nous » du commerce (affiche QR ou lien partagé) : plan 2027, module F.
   via: z.enum(DIRECT_VIA).optional(),
   customerName: z.string().trim().max(80),
@@ -766,6 +768,13 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Sans compte : clé de suivi pour cet appareil seulement (voir receiptAllowed).
     const guestKey = owner ? null : newReceiptKey();
     const kioskNumber = kiosk ? await nextKioskNumber(prisma, restaurant.id, now) : null;
+    // Borne nommée : son nom est copié (il reste lisible si la borne est retirée ou renommée ensuite).
+    const kioskDevice =
+      kiosk && input.kioskDeviceId
+        ? await prisma.kioskDevice
+            .findFirst({ where: { id: input.kioskDeviceId, restaurantId: restaurant.id }, select: { id: true, number: true, name: true } })
+            .then((d) => (d ? { id: d.id, name: kioskDeviceLabel(d) } : null))
+        : null;
     const order = await createOrderOnce(req, input.clientKey, {
       type: "FOOD",
       customerId: owner,
@@ -779,6 +788,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       termsAcceptedAt: now,
       tableNumber: table?.number ?? null,
       kioskNumber,
+      kioskDeviceId: kioskDevice?.id ?? null,
+      kioskDeviceName: kioskDevice?.name ?? null,
       via: table || kiosk ? null : (input.via ?? null),
       address: table
         ? tableAddress(table.number, restaurant.name, table.zone?.name)
@@ -821,7 +832,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Alarme chez le restaurant (et pour la répartition), même si son panneau est fermé.
     void config.notifier.push("restaurant", restaurant.id, {
       title: `Nouvelle commande ${order.code}`,
-      body: `${formatFcfa(order.subtotal)} · ${table ? `table ${table.number}` : kioskNumber !== null ? `borne n° ${kioskNumber}` : input.fulfillment === "PICKUP" ? "à emporter" : zone.name}`,
+      body: `${formatFcfa(order.subtotal)} · ${table ? `table ${table.number}` : kioskNumber !== null ? `borne n° ${kioskNumber}${kioskDevice ? ` · ${kioskDevice.name}` : ""}` : input.fulfillment === "PICKUP" ? "à emporter" : zone.name}`,
       url: `/restaurant/commandes/${order.id}`,
       tag: `order-${order.id}`,
       alarm: true,
@@ -830,11 +841,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
     const message = whatsappMessage({
       ...order,
-      title: `Restaurant : ${restaurant.name}${table ? ` (sur place, table ${table.number})` : kioskNumber !== null ? ` (borne n° ${kioskNumber})` : input.fulfillment === "PICKUP" ? " (à emporter)" : ""}`,
+      title: `Restaurant : ${restaurant.name}${table ? ` (sur place, table ${table.number})` : kioskNumber !== null ? ` (borne n° ${kioskNumber}${kioskDevice ? `, ${kioskDevice.name}` : ""})` : input.fulfillment === "PICKUP" ? " (à emporter)" : ""}`,
       zoneName: [zone.name, km !== null ? `${km} km` : ""].filter(Boolean).join(", "),
       details: foodDetails(priced.lines),
     });
-    res.status(201).json({ code: order.code, total: order.total, tableNumber: order.tableNumber, kioskNumber: order.kioskNumber, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) });
+    res.status(201).json({ code: order.code, total: order.total, tableNumber: order.tableNumber, kioskNumber: order.kioskNumber, kioskDeviceName: kioskDevice?.name ?? null, discount: order.discount, subtotal: order.subtotal, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) });
   });
 
   // Offres de l'accueil (« Offres pour vous ») : codes actifs marqués « afficher sur l'accueil ».
@@ -952,6 +963,39 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     res.json({ restaurant: { slug: r.slug, name: r.name } });
+  });
+
+  // Restaurant d'un lien de borne actif, ou null (lien changé, arrêté, module éteint).
+  const kioskRestaurant = async (token: string) => {
+    const r = isKioskToken(token) ? await prisma.restaurant.findUnique({ where: { kioskToken: token }, select: { id: true, active: true, kioskEnabled: true } }) : null;
+    return r && r.active && r.kioskEnabled ? r : null;
+  };
+
+  // Nouvelle tablette sur le lien de borne : elle reçoit un numéro et un nom (« Borne 2 », ou le nom tapé).
+  router.post("/borne/:token/bornes", async (req, res) => {
+    const r = await kioskRestaurant(req.params.token);
+    if (!r) {
+      res.status(404).json({ error: "Borne introuvable" });
+      return;
+    }
+    const device = await registerKioskDevice(prisma, r.id, (req.body as { name?: unknown } | undefined)?.name);
+    if (!device) {
+      res.status(409).json({ error: "Trop de bornes pour ce restaurant : retirez-en une dans l'espace restaurant." });
+      return;
+    }
+    res.status(201).json(device);
+  });
+
+  // Signe de vie d'une tablette (toutes les 2 min) : l'espace restaurant la voit en ligne, et elle reprend son nom s'il
+  // a été changé. 404 : borne retirée par le restaurant, la tablette redemande son nom.
+  router.post("/borne/:token/bornes/:id/ping", async (req, res) => {
+    const r = await kioskRestaurant(req.params.token);
+    const device = r ? await prisma.kioskDevice.findFirst({ where: { id: req.params.id, restaurantId: r.id }, select: { id: true } }) : null;
+    if (!device) {
+      res.status(404).json({ error: "Borne introuvable" });
+      return;
+    }
+    res.json(await prisma.kioskDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() }, select: { id: true, number: true, name: true } }));
   });
 
   router.post("/parcels", async (req, res) => {

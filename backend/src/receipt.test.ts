@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_CLOSE_MS, codeMatches, DELIVERY_NAMES, dueForAutoClose, newDeliveryCode, newReceiptKey, receiptAllowed, receiptState, RATING_WINDOW_MS } from "./receipt.js";
+import { answerReceipt, AUTO_CLOSE_MS, codeMatches, DELIVERY_NAMES, dueForAutoClose, newDeliveryCode, newReceiptKey, receiptAllowed, receiptState, RATING_WINDOW_MS } from "./receipt.js";
 
 const now = new Date("2026-11-01T20:00:00Z");
 const ago = (ms: number) => new Date(now.getTime() - ms);
@@ -18,6 +18,13 @@ describe("clôture par le client", () => {
     expect(receiptState({ ...delivered, ratedAt: now }, now)).toBeNull();
     expect(receiptState({ ...delivered, deliveredAt: ago(RATING_WINDOW_MS + 1) }, now)).toBeNull();
     expect(receiptState({ ...delivered, driverId: null }, now)).toBeNull();
+  });
+
+  it("laisse noter le restaurant d'un repas sans livreur (à table, à emporter)", () => {
+    const table = { ...base, status: "DELIVERED" as const, deliveredAt: ago(3_600_000), driverId: null, fulfillment: "PICKUP" as const, type: "FOOD" as const, restaurantId: "r1" };
+    expect(receiptState(table, now)).toBe("RATE");
+    expect(receiptState({ ...table, ratedAt: now }, now)).toBeNull();
+    expect(receiptState({ ...table, type: "PARCEL" as const }, now)).toBeNull();
   });
 
   it("clôture d'elle-même après 30 min sans réponse, sauf contestation", () => {
@@ -62,5 +69,30 @@ describe("réponse du client sans compte", () => {
     // Commande d'un compte : seul ce compte, la clé n'y change rien.
     expect(receiptAllowed({ customerId: "c1", receiptKeyHash: null }, "c1", undefined)).toBe(true);
     expect(receiptAllowed({ customerId: "c1", receiptKeyHash: hash }, "c2", key)).toBe(false);
+  });
+});
+
+describe("avis après la commande", () => {
+  const delivered = (o: Record<string, unknown>) =>
+    ({ id: "o1", code: "ZD-1", status: "DELIVERED", handedOverAt: null, receiptDisputedAt: null, deliveredAt: ago(60_000), ratedAt: null, fulfillment: "DELIVERY", type: "FOOD", restaurantId: "r1", driverId: "d1", ...o }) as never;
+  const setup = () => {
+    const updates: Record<string, unknown>[] = [];
+    const prisma = { order: { update: async ({ data }: { data: Record<string, unknown> }) => updates.push(data) } } as never;
+    const notifier = { push: async () => {}, staff: async () => {} } as never;
+    return { prisma, notifier, updates };
+  };
+
+  it("repas à table : la note du restaurant suffit, sans livreur", async () => {
+    const { prisma, notifier, updates } = setup();
+    await answerReceipt(prisma, notifier, delivered({ driverId: null, fulfillment: "PICKUP" }), { received: true, restaurantRating: 5, comment: "Très bon" }, now);
+    expect(updates[0]).toMatchObject({ driverRating: null, restaurantRating: 5, ratingComment: "Très bon" });
+    await expect(answerReceipt(prisma, notifier, delivered({ driverId: null, fulfillment: "PICKUP" }), { received: true }, now)).rejects.toThrow("note pour le restaurant");
+  });
+
+  it("livraison : la note du livreur reste obligatoire", async () => {
+    const { prisma, notifier, updates } = setup();
+    await expect(answerReceipt(prisma, notifier, delivered({}), { received: true, restaurantRating: 4 }, now)).rejects.toThrow("note pour le livreur");
+    await answerReceipt(prisma, notifier, delivered({}), { received: true, driverRating: 4 }, now);
+    expect(updates[0]).toMatchObject({ driverRating: 4, restaurantRating: null });
   });
 });

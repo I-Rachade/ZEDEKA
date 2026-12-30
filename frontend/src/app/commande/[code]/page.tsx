@@ -226,7 +226,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
 
       {ongoing && <CustomerPushPrompt />}
 
-      {order.fulfillment !== "PICKUP" && !cancelled && (order.status === "PICKED_UP" || order.status === "DELIVERED") && (
+      {!cancelled && (order.fulfillment !== "PICKUP" ? order.status === "PICKED_UP" || order.status === "DELIVERED" : order.status === "DELIVERED" && !parcel) && (
         <ReceiptCard code={order.code} parcel={parcel} stamp={`${order.status}-${order.handedOverAt ?? ""}`} />
       )}
 

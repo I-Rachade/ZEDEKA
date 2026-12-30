@@ -331,11 +331,12 @@ export type Receipt = {
   handedOverAt: string | null;
   deliveryCode: string | null;
   driverFirstName: string | null;
+  hasDriver?: boolean;
   restaurantName: string | null;
   driverRating: number | null;
   restaurantRating: number | null;
 };
-export type ReceiptAnswer = { received: true; driverRating: number; restaurantRating?: number; comment?: string } | { received: false; note: string };
+export type ReceiptAnswer = { received: true; driverRating?: number; restaurantRating?: number; comment?: string } | { received: false; note: string };
 
 // Commande sans compte : clé de suivi remise par l'API à la commande, gardée seulement sur cet appareil.
 // Elle permet de voir le code de livraison et de confirmer la réception (le livreur connaît le code de la commande).

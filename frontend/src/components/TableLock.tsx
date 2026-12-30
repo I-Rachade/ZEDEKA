@@ -53,6 +53,7 @@ export function TableLockStart({ token }: { token: string }) {
     let since = Date.now();
     try {
       const current = readLock();
+      // nosemgrep: node_timing_attack -- jeton de table public (lu dans l'adresse du QR code), comparé dans le navigateur ; aucun secret.
       if (current?.token === token) since = current.since;
       localStorage.setItem(KEY, JSON.stringify({ token, since, until: Date.now() + TABLE_LOCK_MS } satisfies Lock));
     } catch {
@@ -60,6 +61,7 @@ export function TableLockStart({ token }: { token: string }) {
       return;
     }
     const check = async () => {
+      // nosemgrep: node_timing_attack -- jeton de table public (lu dans l'adresse du QR code), comparé dans le navigateur ; aucun secret.
       if (readLock()?.token !== token) return;
       try {
         const res = await fetch(`/api/tables/${encodeURIComponent(token)}`, { cache: "no-store" });

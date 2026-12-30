@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { button, buttonDanger, buttonGhost, Card, ErrorNote, input } from "@/components/panel/ui";
+import { readInstalled, type Installed } from "@/lib/appVersion";
 import { useT } from "@/lib/i18n/client";
+import { isNativeApp, nativePluginNames } from "@/lib/native";
 import type { PaperWidth } from "@/lib/printing/escpos";
 import {
   canPrintDirect,
@@ -24,10 +26,18 @@ const ROLE_LABEL: Record<Role, string> = { cuisine: "Tickets cuisine", recu: "Re
 
 // Réglage des imprimantes de tickets de cet appareil (Restaurant, Marchand, Borne). Une imprimante par liaison :
 // Wi-Fi ou Ethernet (adresse IP), Bluetooth (appairée dans les réglages du téléphone), USB (câble OTG).
-export default function PrinterSettings({ roles, auto = false, drawer = false }: { roles: Role[]; auto?: boolean; drawer?: boolean }) {
+// Version des applis Android qui savent imprimer (plugin ZedekaPrinter).
+const PRINT_VERSION = "2.3.0";
+const downloadUrl = (app: "restaurant" | "marchand" | "borne") =>
+  `https://github.com/I-Rachade/ZEDEKA/releases/download/v${PRINT_VERSION}/zedeka-${app}-v${PRINT_VERSION}.apk`;
+
+export default function PrinterSettings({ app, roles, auto = false, drawer = false }: { app: "restaurant" | "marchand" | "borne"; roles: Role[]; auto?: boolean; drawer?: boolean }) {
   const t = useT();
   const [list, setList] = useState<SavedPrinter[]>([]);
   const [direct, setDirect] = useState(false);
+  const [inApp, setInApp] = useState(false);
+  const [installed, setInstalled] = useState<Installed | null>(null);
+  const [plugins, setPlugins] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +45,11 @@ export default function PrinterSettings({ roles, auto = false, drawer = false }:
 
   useEffect(() => {
     setList(loadPrinters());
-    setDirect(canPrintDirect());
+    const ok = canPrintDirect();
+    setDirect(ok);
+    setInApp(isNativeApp());
+    setPlugins(nativePluginNames());
+    if (!ok) readInstalled().then(setInstalled);
   }, []);
 
   const save = (next: SavedPrinter[]) => {
@@ -59,11 +73,29 @@ export default function PrinterSettings({ roles, auto = false, drawer = false }:
 
   return (
     <div className="space-y-4">
-      {!direct && (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          {t("Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.3.0 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.")}
-        </p>
-      )}
+      {!direct &&
+        (inApp ? (
+          // Appli installée trop ancienne : elle n'a pas le module d'impression. On dit laquelle et on donne le lien.
+          <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            <p>
+              {installed
+                ? t("Cette appli est en version {version}. Pour imprimer, il faut la version {needed} ou plus.", { version: installed.version, needed: PRINT_VERSION })
+                : t("La page ne trouve pas le module d'impression de l'appli. Fermez l'appli complètement et rouvrez-la. Si rien ne change, installez la version {needed} ou plus.", { needed: PRINT_VERSION })}
+            </p>
+            <a href={downloadUrl(app)} className={`${button} w-full`}>
+              {t("Télécharger la version {needed}", { needed: PRINT_VERSION })}
+            </a>
+            <p>{t("Installez-la par-dessus l'ancienne (rien n'est perdu), rouvrez l'appli, puis revenez sur cette page.")}</p>
+            {/* Pour l'équipe : ce que la page voit de l'appli (photo d'écran utile en cas de souci). */}
+            <p className="text-xs text-amber-800/80" translate="no">
+              {`Diagnostic : ${location.host} · ${installed ? `v${installed.version}` : "version ?"} · androidBridge ${"androidBridge" in window ? "oui" : "non"} · ${plugins.length ? plugins.join(", ") : "aucun module natif"}`}
+            </p>
+          </div>
+        ) : (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            {t("Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.3.0 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.")}
+          </p>
+        ))}
       <ErrorNote message={error} />
       {done && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{done}</p>}
 

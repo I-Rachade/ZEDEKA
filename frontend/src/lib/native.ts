@@ -7,6 +7,12 @@ import { tr } from "@/lib/i18n";
 export const isNativeApp = () => typeof window !== "undefined" && Capacitor.isNativePlatform();
 export const nativePlatform = () => Capacitor.getPlatform() as "android" | "ios" | "web";
 
+// Modules natifs que l'appli a annoncés à la page (pont Capacitor, window.Capacitor.PluginHeaders). Liste vide dans
+// l'appli : la page n'a pas reçu le pont, les plugins (imprimante, alertes, version) sont alors introuvables.
+type CapWindow = Window & { Capacitor?: { PluginHeaders?: { name: string }[] } };
+export const nativePluginNames = (): string[] =>
+  typeof window === "undefined" ? [] : ((window as CapWindow).Capacitor?.PluginHeaders ?? []).map((h) => h.name);
+
 type Permission = { receive: "granted" | "denied" | "prompt" | "prompt-with-rationale" };
 type Notification = { data?: { url?: string } };
 

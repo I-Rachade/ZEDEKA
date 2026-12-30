@@ -4,8 +4,10 @@ import AppUpdate from "@/components/AppUpdate";
 import type { UpdateLevel, VersionReport } from "@/lib/appVersion";
 import { IncomingCallBanner } from "@/components/VoiceCall";
 import type { IncomingCall } from "@/lib/voiceCall";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/panel/icons";
 import ConnectionBanner from "@/components/panel/ConnectionBanner";
 import Shell, { type NavGroup } from "@/components/panel/Shell";
 import { OpenSwitch, OrderAlarm, PushBanner, useWakeLock, type OpenState } from "@/components/panel/partner";
@@ -269,14 +271,42 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     <Shell
       area={shop ? "Boutique" : "Restaurant"}
       nav={nav}
-      mobileNav={waiter ? ["/restaurant/mes-tables", "/restaurant/talkie", "/restaurant/appels", "/restaurant/compte"] : cashier ? ["/restaurant/commandes", "/restaurant/commandes?statut=PREPARING", "/restaurant/commandes?statut=READY", "/restaurant/compte"] : ["/restaurant", "/restaurant/commandes", "/restaurant/carte", "/restaurant/reglages"]}
+      mobileNav={waiter ? ["/restaurant/mes-tables", "/restaurant/talkie", "/restaurant/appels", "/restaurant/compte"] : cashier ? ["/restaurant/commandes", "/restaurant/commandes?statut=PREPARING", "/restaurant/commandes?statut=READY", "/restaurant/compte"] : // Vente au comptoir active : elle prend la place des réglages dans la barre du bas (réglages dans « Plus »).
+        mods.counter ? ["/restaurant", "/restaurant/commandes", "/restaurant/caisse/nouvelle", "/restaurant/carte"]
+        : ["/restaurant", "/restaurant/commandes", "/restaurant/carte", "/restaurant/reglages"]}
       userName={memberName ? `${memberName} · ${name}` : name}
       userRole={ROLE_LABEL[role]}
       onLogout={logout}
       searchPlaceholder="Rechercher une commande (code, nom, téléphone)"
       onSearch={(q) => router.push(`/restaurant/commandes?q=${encodeURIComponent(q)}`)}
       accountHref="/restaurant/compte"
-      headerActions={cashier || waiter ? undefined : <OpenSwitch api={restaurantClient} state={status} onChange={loadStatus} />}
+      headerActions={
+        waiter ? undefined : (
+          <>
+            {/* Vente au comptoir toujours à portée, comme en mode caisse (demande du 30/12). */}
+            {mods.counter && pathname !== "/restaurant/caisse/nouvelle" && (
+              <Link
+                href="/restaurant/caisse/nouvelle"
+                className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-emerald-600 px-3 text-sm font-semibold text-white sm:flex"
+              >
+                <Icon name="plus" className="h-4 w-4" />
+                {t(shop ? "Vente comptoir" : "Vente au comptoir")}
+              </Link>
+            )}
+            {/* Écran cuisine (tableau nouvelles / en cuisine / prêtes), comme le bouton de la tablette. */}
+            {!shop && (
+              <Link
+                href="/restaurant/caisse?vue=tableau"
+                className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full border border-stone-300 bg-surface px-3 text-sm font-semibold sm:flex"
+              >
+                <Icon name="fire" className="h-4 w-4" />
+                {t("Cuisine")}
+              </Link>
+            )}
+            {!cashier && <OpenSwitch api={restaurantClient} state={status} onChange={loadStatus} />}
+          </>
+        )
+      }
       overlay={
         ready && counts && !waiter ? (
           <OrderAlarm area="restaurant" pending={pending} label={(n) => (n > 1 ? t("{n} nouvelles commandes", { n }) : t("Nouvelle commande"))} onView={() => router.push("/restaurant/commandes")} quick={quickAccept} />

@@ -17,7 +17,30 @@ test("vente au comptoir sur téléphone : quantité sur le plat, barre du total,
   await page.getByPlaceholder("Mot de passe").fill(restaurant.password);
   await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).toHaveURL(/\/restaurant$/);
-  await page.goto("/restaurant/caisse/nouvelle");
+
+  await test.step("hors mode caisse : « Vente » dans la barre du bas (téléphone), « Vente au comptoir » et « Cuisine » en haut (tablette)", async () => {
+    const vente = page.getByRole("navigation").last().getByRole("link", { name: /Vente/ });
+    await expect(vente).toBeVisible();
+    await expect(page.getByText("Aucune commande en cours.")).toBeVisible();
+    await page.screenshot({ path: shots("0-acces-telephone") });
+
+    const tablet = await actor({ desktop: true });
+    await tablet.setViewportSize({ width: 1280, height: 800 });
+    await tablet.goto("/restaurant/connexion");
+    await tablet.getByRole("button", { name: "E-mail", exact: true }).click();
+    await tablet.getByPlaceholder("E-mail").fill(restaurant.email);
+    await tablet.getByPlaceholder("Mot de passe").fill(restaurant.password);
+    await tablet.getByRole("button", { name: "Se connecter" }).click();
+    await expect(tablet.getByRole("banner").getByRole("link", { name: "Vente au comptoir" })).toBeVisible();
+    await expect(tablet.getByText("Aucune commande en cours.")).toBeVisible();
+    await tablet.screenshot({ path: shots("0-acces-tablette") });
+    await tablet.getByRole("banner").getByRole("link", { name: "Cuisine" }).click();
+    await expect(tablet).toHaveURL(/\/restaurant\/caisse\?vue=tableau$/);
+    await expect(tablet.getByText("· Mode caisse")).toBeVisible();
+
+    await vente.click();
+    await expect(page).toHaveURL(/\/restaurant\/caisse\/nouvelle$/);
+  });
 
   const tile = (name: string) => page.getByTestId("counter-tile").filter({ hasText: name });
   const bar = page.getByRole("button", { name: /Voir le ticket/ });

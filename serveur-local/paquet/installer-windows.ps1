@@ -2,7 +2,7 @@
 # administrateur), ou clic droit > « Exécuter avec PowerShell » en administrateur.
 # - copie le programme dans C:\ZedekaServeur\programme (les données restent dans C:\ZedekaServeur\donnees)
 # - lance le serveur au démarrage du PC, même sans session ouverte, et le relance s'il s'arrête
-# - ouvre le port 8080 sur le réseau privé du restaurant seulement
+# - ouvre les ports 8080 et 8443 (https) sur le réseau privé du restaurant seulement
 $ErrorActionPreference = "Stop"
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   Write-Host "Relancez ce script en administrateur (clic droit > Exécuter en tant qu'administrateur)." -ForegroundColor Red
@@ -27,9 +27,9 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -RunLevel Highest
 Register-ScheduledTask -TaskName "Zedeka Serveur" -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 
-Write-Host "Pare-feu : port 8080 ouvert sur le réseau privé…"
+Write-Host "Pare-feu : ports 8080 et 8443 (https, micro des appels et du talkie) ouverts sur le réseau privé…"
 Remove-NetFirewallRule -DisplayName "Zedeka Serveur" -ErrorAction SilentlyContinue
-New-NetFirewallRule -DisplayName "Zedeka Serveur" -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private,Domain -Action Allow | Out-Null
+New-NetFirewallRule -DisplayName "Zedeka Serveur" -Direction Inbound -Protocol TCP -LocalPort 8080,8443 -Profile Private,Domain -Action Allow | Out-Null
 
 Write-Host "Ne pas mettre le PC en veille (secteur)…"
 powercfg /change standby-timeout-ac 0

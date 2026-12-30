@@ -61,6 +61,13 @@ function probe(addr, ms) {
 
 function go(url) { location.replace(url); }
 
+// Adresse du site du serveur local : en https quand le serveur le propose (micro des appels et du talkie de l'équipe ;
+// son certificat est vérifié par l'appli, BoxWebViewClient), sinon en http comme avant.
+function boxUrl(addr, info) {
+  if (info && info.httpsPort && info.certSha256) return "https://" + addr.split(":")[0] + ":" + info.httpsPort + "/restaurant";
+  return "http://" + addr + "/restaurant";
+}
+
 function showSettings() {
   document.getElementById("start").hidden = true;
   document.getElementById("settings").hidden = false;
@@ -78,7 +85,7 @@ document.getElementById("save").addEventListener("click", function () {
     if (!info) { msg.className = "ko"; msg.textContent = "Le serveur ne répond pas. Vérifiez le Wi-Fi et l'adresse."; return; }
     localStorage.setItem(KEY, addr);
     msg.className = "ok"; msg.textContent = "Connecté à « " + info.name + " ».";
-    setTimeout(function () { go("http://" + addr + "/restaurant"); }, 600);
+    setTimeout(function () { go(boxUrl(addr, info)); }, 600);
   });
 });
 document.getElementById("addr").addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("save").click(); });
@@ -93,7 +100,7 @@ document.getElementById("cloud").addEventListener("click", function () { localSt
   if (!addr) return go(CLOUD);
   document.getElementById("status").textContent = "Recherche du serveur local…";
   probe(addr, 2500).then(function (info) {
-    if (info) return go("http://" + addr + "/restaurant");
+    if (info) return go(boxUrl(addr, info));
     // Serveur local éteint ou hors de portée : le site en ligne prend le relais (mode secours).
     document.getElementById("status").textContent = "Serveur local injoignable, passage par Internet…";
     setTimeout(function () { go(CLOUD); }, 800);

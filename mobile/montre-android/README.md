@@ -12,6 +12,9 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
   ou nouvelle sonnerie du client : trois longues vibrations et une notification avec le bouton **J'arrive**.
 - **À l'écran** : les appels du serveur (rouge : en attente ; orange : renfort pour un collègue ; gris : en route),
   avec **J'arrive** puis **Fait**. **Fin de service** coupe les vibrations.
+- **Talkie de l'équipe** : *Pour : …* choisit le collègue, la caisse ou toute la salle ; garder le doigt sur
+  **Maintenir pour parler** enregistre un message vocal (15 s au plus) ; les messages rapides partent d'un toucher.
+  Un message reçu fait deux petites vibrations et se joue sur le haut-parleur de la montre (s'il y en a un).
 - **Serveur local** : bouton *Adresse du serveur* sur l'écran d'appairage (ex. `http://192.168.1.10:8080`). Une montre
   s'appaire sur le serveur qu'elle utilise.
 

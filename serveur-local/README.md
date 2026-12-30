@@ -50,6 +50,7 @@ maintenir : chaque correction profite aux deux.
 | `backend/src/box/node.ts` | Serveur local : API, temps réel, site, impression, sauvegardes, sur un seul port (8080) | Fait (phase 1) |
 | `backend/src/box/localHub.ts` | Temps réel des écrans en local (WebSocket), à la place du Durable Object du cloud | Fait, testé |
 | `backend/src/box/escpos.ts`, `printer.ts`, `kitchenPrint.ts` | Ticket cuisine automatique sur les imprimantes réseau (ESC/POS, port 9100) | Fait, testé |
+| `backend/src/box/tls.ts` | Connexion sécurisée (https, port 8443) avec un certificat propre au serveur : le micro des appels et du talkie de l'équipe marche sans Internet. L'appli restaurant vérifie l'empreinte (`BoxWebViewClient`) | Fait, testé |
 | `backend/src/box/backup.ts` | Sauvegarde de nuit (disque + clé USB), 14 dernières copies | Fait, testé |
 | `backend/src/box/config.ts` | Réglages `box.json` (nom, imprimantes, sauvegarde) et secret propre au serveur | Fait, testé |
 | `backend/src/box/migrate.ts`, `diskStore.ts` | Migrations au démarrage, photos sur le disque | Fait |

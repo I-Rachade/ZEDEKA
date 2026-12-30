@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import { computeKpis, dailySeries, kpiReport, quantile, type KpiOrder, type KpiRide, type KpiService } from "./kpi.js";
+import { computeKpis, dailySeries, isTestOrder, kpiReport, quantile, type KpiOrder, type KpiRide, type KpiService } from "./kpi.js";
 
 const T = (h: number, m = 0) => new Date(Date.UTC(2026, 10, 22, h, m));
 
@@ -62,6 +62,41 @@ describe("indicateurs clés (KPI)", () => {
     expect(k.revenueByService.food.zedeka).toBe(1600);
     expect(k.activeCustomers).toBe(4);
     expect(k.activeDrivers).toBe(3);
+    // Un seul restaurant vend (r1) ; 4 livraisons à domicile (3 repas et boutique livrés + 1 colis).
+    expect(k.sellingMerchants).toBe(1);
+    expect(k.homeDeliveries).toBe(4);
+  });
+
+  it("reconnaît les commandes d'essai de l'équipe", () => {
+    expect(isTestOrder({ cancellationReason: "test", customerName: "Fadila" })).toBe(true);
+    expect(isTestOrder({ cancellationReason: "TEST micro", customerName: null })).toBe(true);
+    expect(isTestOrder({ cancellationReason: null, customerName: "TEST Romeo" })).toBe(true);
+    expect(isTestOrder({ cancellationReason: "Essai caisse", customerName: null })).toBe(true);
+    expect(isTestOrder({ cancellationReason: "Le restaurant n'a pas répondu", customerName: "Testard" })).toBe(false);
+    expect(isTestOrder({ cancellationReason: null, customerName: "Delphine" })).toBe(false);
+  });
+
+  it("retire les essais des indicateurs, sauf si on les demande", async () => {
+    const now = new Date(Date.UTC(2026, 10, 22, 18));
+    const orders = [order({}), order({ status: "CANCELLED", cancellationReason: "test", deliveredAt: null }), order({ customerName: "TEST", restaurantId: "r2" })];
+    const prisma = {
+      order: { findMany: async ({ where }: { where: { createdAt: { lt: Date } } }) => (where.createdAt.lt.getTime() === now.getTime() ? orders : []) },
+      zedRide: { findMany: async () => [] },
+      serviceRequest: { findMany: async () => [] },
+      customer: { count: async () => 0 },
+      driver: { count: async () => 0 },
+      restaurant: { findMany: async () => [] },
+      merchant: { findMany: async () => [] },
+    } as unknown as PrismaClient;
+    const sans = await kpiReport(prisma, 7, now);
+    expect(sans.testsExcluded).toBe(2);
+    expect(sans.current.orders).toBe(1);
+    expect(sans.current.cancelled).toBe(0);
+    expect(sans.current.sellingMerchants).toBe(1);
+    const avec = await kpiReport(prisma, 7, now, true);
+    expect(avec.testsExcluded).toBe(0);
+    expect(avec.current.orders).toBe(3);
+    expect(avec.current.sellingMerchants).toBe(2);
   });
 
   it("répartit par jour", () => {

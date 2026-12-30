@@ -1362,6 +1362,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         handedOverAt: order.handedOverAt,
         deliveryCode: allowed && order.status === "PICKED_UP" ? order.deliveryCode : null,
         driverFirstName: order.driver?.name.split(" ")[0] ?? null,
+        hasDriver: !!order.driverId,
         restaurantName: order.type === "FOOD" ? (order.restaurant?.name ?? null) : null,
         driverRating: order.driverRating,
         restaurantRating: order.restaurantRating,
@@ -1374,7 +1375,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
   const rating = z.number().int().min(1, "Choisissez une note de 1 à 5").max(5);
   const receiptInput = z.discriminatedUnion("received", [
-    z.object({ received: z.literal(true), driverRating: rating, restaurantRating: rating.optional(), comment: z.string().trim().max(500).optional() }),
+    z.object({ received: z.literal(true), driverRating: rating.optional(), restaurantRating: rating.optional(), comment: z.string().trim().max(500).optional() }),
     z.object({ received: z.literal(false), note: z.string().trim().min(3, "Dites-nous ce qui s'est passé").max(500) }),
   ]);
 

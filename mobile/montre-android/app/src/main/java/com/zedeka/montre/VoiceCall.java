@@ -33,12 +33,16 @@ import java.util.concurrent.TimeUnit;
 final class VoiceCall {
     /** Appel en cours (un seul à la fois). */
     static volatile VoiceCall current = null;
-    /** "connecting", "active" ou "ended" ; l'écran se redessine à chaque changement. */
+    /** "connecting", "ringing" (appel sortant qui sonne), "active" ou "ended" ; l'écran se redessine à chaque changement. */
     volatile String phase = "connecting";
     volatile long startedAt = 0;
     volatile String error = null;
 
-    final String callId;
+    volatile String callId;
+    /** Appel lancé depuis la montre (page « Appeler »). */
+    final boolean outgoing;
+    volatile boolean muted = false;
+    private AudioTrack mic;
     final String peer;
     final String name;
     private final Context ctx;
@@ -52,6 +56,7 @@ final class VoiceCall {
     private VoiceCall(Context c, String callId, String peer, String name) {
         this.ctx = c.getApplicationContext();
         this.callId = callId;
+        this.outgoing = callId == null;
         this.peer = peer;
         this.name = name;
     }
@@ -71,11 +76,34 @@ final class VoiceCall {
         }, "zedeka-voix").start();
     }
 
+    /** Appelle un collègue (page « Appeler ») : à lancer depuis l'interface. */
+    static void call(Context c, String peer, String name) {
+        if (current != null && !"ended".equals(current.phase)) return;
+        VoiceCall v = new VoiceCall(c, null, peer, name);
+        current = v;
+        v.changed();
+        new Thread(() -> {
+            try {
+                v.runOutgoing();
+            } catch (Exception e) {
+                v.fail("L'appel n'est pas passé : " + e.getMessage());
+            }
+        }, "zedeka-voix").start();
+    }
+
+    /** Coupe ou rend le micro (bouton « Muet »). */
+    void toggleMute() {
+        muted = !muted;
+        AudioTrack t = mic;
+        if (t != null) t.setEnabled(!muted);
+        changed();
+    }
+
     /** Raccroche (bouton « Raccrocher »). */
     void hangUp() {
         new Thread(() -> {
             try {
-                Api.post(ctx, path("/" + callId + "/end"), new JSONObject().put("reason", "HANGUP"));
+                if (callId != null) Api.post(ctx, path("/" + callId + "/end"), new JSONObject().put("reason", "HANGUP"));
             } catch (Exception ignored) {
                 // L'autre verra l'appel se couper quand même.
             }
@@ -101,6 +129,41 @@ final class VoiceCall {
             return;
         }
 
+        CountDownLatch gathered = connect();
+
+        // 4. Offre de l'appelant, réponse de la montre, puis attente de toutes les adresses réseau.
+        Sdp set = new Sdp();
+        pc.setRemoteDescription(set, new SessionDescription(SessionDescription.Type.OFFER, offer));
+        set.await();
+        Sdp made = new Sdp();
+        pc.createAnswer(made, new MediaConstraints());
+        SessionDescription answer = made.await();
+        Sdp local = new Sdp();
+        pc.setLocalDescription(local, answer);
+        local.await();
+        gathered.await(6, TimeUnit.SECONDS);
+        if (closed) return;
+        SessionDescription done = pc.getLocalDescription();
+        Api.post(ctx, path("/" + callId + "/answer"), new JSONObject().put("answer", done != null ? done.description : answer.description));
+
+        // 5. Tant que l'appel dure : on regarde toutes les 2 s si l'autre a raccroché.
+        while (!closed) {
+            Thread.sleep(2000);
+            try {
+                JSONObject s = Api.get(ctx, path("")).optJSONObject("call");
+                if (s == null || !callId.equals(s.optString("id")) || "ENDED".equals(s.optString("status"))) {
+                    close();
+                }
+            } catch (Api.Failure f) {
+                if (f.status == 403 || f.status == 404) close();
+            } catch (Exception ignored) {
+                // Réseau coupé un instant : on réessaie.
+            }
+        }
+    }
+
+    /** Prépare la connexion (serveurs réseau, micro, haut-parleur). Rend le signal « adresses trouvées ». */
+    private CountDownLatch connect() throws Exception {
         // 2. Serveurs réseau (STUN, et relais TURN si configuré).
         JSONObject ice = Api.get(ctx, path("/ice"));
         List<PeerConnection.IceServer> servers = new ArrayList<>();
@@ -151,7 +214,7 @@ final class VoiceCall {
                     changed();
                 } else if (s == PeerConnection.PeerConnectionState.FAILED) {
                     try {
-                        Api.post(ctx, path("/" + callId + "/end"), new JSONObject().put("reason", "FAILED"));
+                        if (callId != null) Api.post(ctx, path("/" + callId + "/end"), new JSONObject().put("reason", "FAILED"));
                     } catch (Exception ignored) {
                         // rien
                     }
@@ -162,6 +225,7 @@ final class VoiceCall {
         if (pc == null) throw new IllegalStateException("WebRTC indisponible");
         source = factory.createAudioSource(new MediaConstraints());
         AudioTrack track = factory.createAudioTrack("micro", source);
+        mic = track;
         pc.addTrack(track, Collections.singletonList("montre"));
 
         AudioManager am = ctx.getSystemService(AudioManager.class);
@@ -170,33 +234,56 @@ final class VoiceCall {
             am.setSpeakerphoneOn(true);
         }
 
-        // 4. Offre de l'appelant, réponse de la montre, puis attente de toutes les adresses réseau.
-        Sdp set = new Sdp();
-        pc.setRemoteDescription(set, new SessionDescription(SessionDescription.Type.OFFER, offer));
-        set.await();
+        return gathered;
+    }
+
+    /** Appel sortant : offre de la montre, puis attente de la réponse du collègue. */
+    private void runOutgoing() throws Exception {
+        CountDownLatch gathered = connect();
         Sdp made = new Sdp();
-        pc.createAnswer(made, new MediaConstraints());
-        SessionDescription answer = made.await();
+        pc.createOffer(made, new MediaConstraints());
+        SessionDescription offer = made.await();
         Sdp local = new Sdp();
-        pc.setLocalDescription(local, answer);
+        pc.setLocalDescription(local, offer);
         local.await();
         gathered.await(6, TimeUnit.SECONDS);
         if (closed) return;
         SessionDescription done = pc.getLocalDescription();
-        Api.post(ctx, path("/" + callId + "/answer"), new JSONObject().put("answer", done != null ? done.description : answer.description));
-
-        // 5. Tant que l'appel dure : on regarde toutes les 2 s si l'autre a raccroché.
+        JSONObject started = Api.post(ctx, path(""), new JSONObject().put("offer", done != null ? done.description : offer.description));
+        JSONObject first = started.has("call") ? started.optJSONObject("call") : started;
+        callId = first != null ? first.optString("id", null) : null;
+        if (callId == null) {
+            fail("L'appel n'est pas passé.");
+            return;
+        }
+        phase = "ringing";
+        changed();
+        boolean answered = false;
         while (!closed) {
-            Thread.sleep(2000);
+            Thread.sleep(answered ? 2000 : 1000);
+            JSONObject s;
             try {
-                JSONObject s = Api.get(ctx, path("")).optJSONObject("call");
-                if (s == null || !callId.equals(s.optString("id")) || "ENDED".equals(s.optString("status"))) {
-                    close();
-                }
+                s = Api.get(ctx, path("")).optJSONObject("call");
             } catch (Api.Failure f) {
                 if (f.status == 403 || f.status == 404) close();
-            } catch (Exception ignored) {
-                // Réseau coupé un instant : on réessaie.
+                continue;
+            } catch (Exception e) {
+                continue;
+            }
+            if (s == null || !callId.equals(s.optString("id")) || "ENDED".equals(s.optString("status"))) {
+                if (!answered && s != null && "DECLINED".equals(s.optString("endReason"))) error = name + " ne peut pas répondre.";
+                else if (!answered) error = name + " n'a pas répondu.";
+                close();
+                return;
+            }
+            String answer = s.optString("answer", "");
+            if (!answered && "ACTIVE".equals(s.optString("status")) && !answer.isEmpty() && !"null".equals(answer)) {
+                answered = true;
+                Sdp set = new Sdp();
+                pc.setRemoteDescription(set, new SessionDescription(SessionDescription.Type.ANSWER, answer));
+                set.await();
+                phase = "connecting";
+                changed();
             }
         }
     }

@@ -103,7 +103,15 @@ export function watchPanelRouter(prisma: PrismaClient, restaurantOf: (res: Respo
       prisma.staffWatch.findMany({ where: { restaurantId }, orderBy: { createdAt: "asc" }, include }),
       prisma.restaurantStaff.findMany({ where: { restaurantId, role: "WAITER", active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     ]);
-    res.json({ watches: watches.map((w) => watchView(w, clock())), waiters });
+    res.json({ watches: watches.map((w) => watchView(w, clock())), waiters, exitCode: await exitCodeOf(prisma, restaurantId) });
+  });
+
+  // Code de sortie du mode kiosque : le gérant en tire un nouveau (ex. un serveur l'a vu).
+  router.post("/exit-code", async (_req, res) => {
+    const restaurantId = restaurantOf(res);
+    const exitCode = newExitCode();
+    await prisma.restaurant.update({ where: { id: restaurantId }, data: { watchExitCode: exitCode } });
+    res.json({ exitCode });
   });
 
   router.post("/", async (req, res) => {
@@ -173,6 +181,25 @@ export function watchPanelRouter(prisma: PrismaClient, restaurantOf: (res: Respo
   return router;
 }
 
+// --- Code de sortie du mode kiosque (30 déc. 2026) ---
+
+export const newExitCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
+
+// Code du restaurant, créé à la première lecture.
+export async function exitCodeOf(prisma: PrismaClient, restaurantId: string): Promise<string> {
+  const r = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { watchExitCode: true } });
+  if (r?.watchExitCode) return r.watchExitCode;
+  const code = newExitCode();
+  await prisma.restaurant.updateMany({ where: { id: restaurantId, watchExitCode: null }, data: { watchExitCode: code } });
+  const again = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { watchExitCode: true } });
+  return again?.watchExitCode ?? code;
+}
+
+// Essais ratés par montre : 5 erreurs, puis 5 min d'attente (contre les essais au hasard).
+const EXIT_TRIES = 5;
+const EXIT_LOCK_MS = 5 * 60_000;
+const exitFails = new Map<string, { n: number; until: number }>();
+
 // --- La montre elle-même : /api/montre ---
 
 const pairInput = z.object({
@@ -241,6 +268,26 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
     const locals: WatchLocals = { watchId: w.id, restaurantId: w.restaurantId, restaurantName: w.restaurant.name, watchName: w.name, waiterId: waiter?.id ?? null, waiterName: waiter?.name ?? null };
     res.locals.watch = locals;
     next();
+  });
+
+  // Sortie du mode kiosque : la montre envoie le code tapé par le gérant.
+  router.post("/kiosk/exit", async (req, res) => {
+    const w = watchOf(res);
+    const code = String((req.body as { code?: unknown } | undefined)?.code ?? "").trim();
+    const fails = exitFails.get(w.watchId);
+    if (fails && fails.until > clock()) {
+      res.status(429).json({ error: "Trop d'essais. Réessaie dans 5 minutes." });
+      return;
+    }
+    const expected = await exitCodeOf(prisma, w.restaurantId);
+    if (!/^\d{6}$/.test(code) || code !== expected) {
+      const n = (fails && fails.until <= clock() && fails.n >= EXIT_TRIES ? 0 : fails?.n ?? 0) + 1;
+      exitFails.set(w.watchId, { n, until: n >= EXIT_TRIES ? clock() + EXIT_LOCK_MS : 0 });
+      res.status(403).json({ error: "Code faux. Le code est sur la page Montres du backoffice." });
+      return;
+    }
+    exitFails.delete(w.watchId);
+    res.json({ ok: true });
   });
 
   // Qui porte la montre, pour l'écran d'accueil de la montre.

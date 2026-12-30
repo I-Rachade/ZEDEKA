@@ -36,6 +36,7 @@ model Restaurant {
   stockEnabled        Boolean                @default(false) // module « Stock des articles vendus » (page Stock)
   kitchenStockEnabled Boolean                @default(false) // module « Stock de cuisine » (huile, œufs, farine…)
   watchesEnabled      Boolean                @default(false) // module « Montres des serveurs » (src/watches.ts)
+  watchExitCode       String? // code du gérant pour sortir du mode kiosque des montres (6 chiffres, src/watches.ts)
   teamQuickMessages   String? // messages rapides du talkie choisis par le gérant, en JSON (src/teamVoice.ts)
   liveFeeMode         String                 @default("COMMISSION")
   liveCommissionRate  Int                    @default(10)

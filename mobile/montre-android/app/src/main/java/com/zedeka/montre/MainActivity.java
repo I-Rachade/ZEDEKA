@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean settings = false;
     private boolean busy = false;
+    /** Saisie du code de sortie du kiosque : l'écran ne se redessine pas (le code tapé resterait effacé). */
+    private boolean exitPrompt = false;
     private final Runnable clock = new Runnable() {
         @Override
         public void run() {
@@ -95,6 +97,12 @@ public class MainActivity extends Activity {
     /** Mode kiosque : le bouton retour ne ferme pas l'appli. */
     @Override
     public void onBackPressed() {
+        if (exitPrompt) {
+            exitPrompt = false;
+            settings = false;
+            render();
+            return;
+        }
         if (settings) {
             settings = false;
             render();
@@ -114,7 +122,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         // Pendant un enregistrement, l'écran ne bouge pas (le bouton « Parler » doit rester sous le doigt).
-        if (recorder != null) return;
+        if (recorder != null || exitPrompt) return;
         root.removeAllViews();
         if (settings) renderSettings();
         else if (!prefs.paired()) renderPairing();
@@ -218,8 +226,8 @@ public class MainActivity extends Activity {
             Button kiosk = button(prefs.kiosk() ? "Quitter le mode kiosque" : "Bloquer la montre (kiosque)", CARD);
             kiosk.setOnClickListener(v -> {
                 if (prefs.kiosk()) {
-                    Kiosk.leave(this, prefs);
-                    toast("Mode kiosque coupé");
+                    askExitCode();
+                    return;
                 } else {
                     prefs.kiosk(true);
                     Kiosk.enter(this, prefs);
@@ -229,6 +237,57 @@ public class MainActivity extends Activity {
             });
             root.addView(kiosk);
         }
+    }
+
+    /** Sortie du mode kiosque : code à 6 chiffres affiché au gérant sur la page Montres du backoffice. */
+    private void askExitCode() {
+        exitPrompt = true;
+        root.removeAllViews();
+        root.addView(title("Code du gérant"));
+        root.addView(muted("Le code est sur la page Montres des serveurs du backoffice."));
+        EditText code = new EditText(this);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        code.setTextColor(Color.WHITE);
+        code.setGravity(Gravity.CENTER);
+        code.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        root.addView(code, wide());
+        Button ok = button("Quitter le mode kiosque", RED);
+        ok.setOnClickListener(v -> {
+            String typed = code.getText().toString().trim();
+            if (busy) return;
+            busy = true;
+            new Thread(() -> {
+                String error = null;
+                try {
+                    Api.post(this, "/kiosk/exit", new JSONObject().put("code", typed));
+                } catch (Api.Failure f) {
+                    error = f.getMessage();
+                } catch (Exception e) {
+                    error = "Pas de connexion : réessayez";
+                }
+                final String err = error;
+                ui.post(() -> {
+                    busy = false;
+                    if (err != null) {
+                        toast(err);
+                        return;
+                    }
+                    Kiosk.leave(this, prefs);
+                    toast("Mode kiosque coupé");
+                    exitPrompt = false;
+                    settings = false;
+                    render();
+                });
+            }).start();
+        });
+        root.addView(ok);
+        Button cancel = button("Annuler", CARD);
+        cancel.setOnClickListener(v -> {
+            exitPrompt = false;
+            settings = false;
+            render();
+        });
+        root.addView(cancel);
     }
 
     // --- Appels des tables ---

@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Clôture de caisse du soir (30 décembre 2026, plan 2027 phase 1, module K)
+
+- Nouvel écran « Clôture de caisse » (menu « Plus » de la caisse, caissière comprise) : encaissé au comptoir du jour par personne, commandes du comptoir pas encore encaissées, fond de caisse et espèces comptées, écart affiché.
+- La clôture s'enregistre une fois par jour (heure de Lomé) et s'imprime ; elle peut être mise à jour le même jour.
+- Migration 0147, additive : table `CashClosing`.
+
 ### Kit « Commandez chez nous » (30 décembre 2026, plan 2027 phase 1, module F)
 
 - Nouvel écran « Commandez chez nous » dans l'espace restaurant et boutique : lien à partager (copier, WhatsApp), affiche QR à imprimer, QR code à télécharger.

@@ -111,6 +111,26 @@ model Restaurant {
   // Livreurs favoris (src/favorites.ts) : courses proposées d'abord à eux si favoriteFirst.
   favoriteDrivers     FavoriteDriver[]
   favoriteFirst       Boolean                @default(true)
+  cashClosings        CashClosing[]
+}
+
+// Clôture de caisse du soir (plan 2027, module K, src/cashClosing.ts) : une par restaurant et par jour (heure de Lomé).
+// Espèces attendues = fond de caisse + encaissements au comptoir du jour ; l'écart compare au comptage.
+model CashClosing {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  day          String // « 2026-12-30 »
+  openingFloat Int // fond de caisse du matin (FCFA)
+  cashSales    Int // encaissé en espèces au comptoir ce jour-là (FCFA), figé à la clôture
+  countedCash  Int // espèces comptées dans le tiroir le soir (FCFA)
+  gap          Int // countedCash - (openingFloat + cashSales)
+  note         String?
+  closedBy     String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([restaurantId, day])
 }
 
 // Équipe d'un restaurant : comptes créés par le gérant (propriétaire du compte) ou une manageuse.

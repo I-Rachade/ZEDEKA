@@ -522,7 +522,7 @@ public class MainActivity extends Activity {
         clock.setFormat12Hour("HH:mm");
         clock.setTextColor(Color.WHITE);
         clock.setTypeface(Typeface.DEFAULT_BOLD);
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 50 : 16);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 40 : 15);
         clock.setGravity(Gravity.CENTER);
         clock.setIncludeFontPadding(false);
         clock.setLayoutParams(wide());

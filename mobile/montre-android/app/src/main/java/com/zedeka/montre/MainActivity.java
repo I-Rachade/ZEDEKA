@@ -92,7 +92,8 @@ public class MainActivity extends Activity {
         super.onResume();
         WatchService.onChange = this::render;
         WatchService.start(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        applyScreen();
+        if (asleep) wakeUp(); // l'écran s'est rallumé : retour à l'écran normal
         ui.post(clock);
         if (prefs.paired()) Kiosk.enter(this, prefs);
     }
@@ -120,6 +121,7 @@ public class MainActivity extends Activity {
         WatchService.onChange = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ui.removeCallbacks(clock);
+        ui.removeCallbacks(idle);
         super.onPause();
     }
 
@@ -128,6 +130,16 @@ public class MainActivity extends Activity {
         if (recorder != null || exitPrompt) return;
         root.removeAllViews();
         root.setPadding(dp(18), dp(26), dp(18), dp(40));
+        if (asleep) {
+            boolean urgent = WatchService.ringId != null && !WatchService.ringId.equals(WatchService.ringSeen);
+            for (Calls.Call c : WatchService.latest.list) if ("OPEN".equals(c.status)) urgent = true;
+            if (urgent) {
+                wakeUp();
+                return;
+            }
+            renderAsleep();
+            return;
+        }
         if (settings) renderSettings();
         else if (!prefs.paired()) renderPairing();
         else renderCalls();
@@ -300,7 +312,118 @@ public class MainActivity extends Activity {
     // Trois pages qu'on fait glisser : Talkie (0) · Accueil (1) · Appeler (2). Page 3 : tous les appels.
     // Un appel d'un collègue ou une conversation prend tout l'écran, quelle que soit la page.
 
-    static final int PAGE_TALKIE = 0, PAGE_HOME = 1, PAGE_PHONE = 2, PAGE_LIST = 3;
+    static final int PAGE_TALKIE = 0, PAGE_HOME = 1, PAGE_PHONE = 2, PAGE_LIST = 3, PAGE_SETTINGS = 4;
+
+    /** Veille demandée par la pastille 🌙 : écran presque noir, l'heure en gris, jusqu'à une touche ou un appel. */
+    private boolean asleep = false;
+
+    private void sleepNow() {
+        android.app.admin.DevicePolicyManager dpm = getSystemService(android.app.admin.DevicePolicyManager.class);
+        if (dpm != null && dpm.isAdminActive(Kiosk.admin(this))) {
+            try {
+                dpm.lockNow(); // vraie veille : l'écran s'éteint tout de suite
+                return;
+            } catch (SecurityException ignored) {
+                // pas le droit : veille de l'appli ci-dessous
+            }
+        }
+        asleep = true;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = 0.01f;
+        getWindow().setAttributes(lp);
+        render();
+    }
+
+    private void wakeUp() {
+        asleep = false;
+        ui.removeCallbacks(idle);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(lp);
+        applyScreen();
+        render();
+    }
+
+    private void renderAsleep() {
+        root.setPadding(dp(18), dp(70), dp(18), dp(40));
+        android.widget.TextClock clock = new android.widget.TextClock(this);
+        clock.setFormat24Hour("HH:mm");
+        clock.setFormat12Hour("HH:mm");
+        clock.setTextColor(Color.parseColor("#7A7A7A"));
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 44);
+        clock.setGravity(Gravity.CENTER);
+        clock.setLayoutParams(wide());
+        root.addView(clock);
+        TextView t = muted("Zedeka · en service");
+        t.setTextColor(Color.parseColor("#6A6A6A"));
+        root.addView(t);
+    }
+
+    /** Réglage « Écran » : toujours allumé, ou veille (l'écran s'éteint comme d'habitude ; un appel le rallume). */
+    private void applyScreen() {
+        // L'appli garde l'écran allumé ; avec un délai, elle le met en veille elle-même (idle ci-dessous).
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        bumpIdle();
+    }
+
+    /** Veille après le délai choisi sans toucher l'écran (réglage « Écran s'éteint après »). */
+    private final Runnable idle = () -> {
+        if (asleep || prefs.screenDelay() <= 0) return;
+        boolean open = false;
+        for (Calls.Call c : WatchService.latest.list) if ("OPEN".equals(c.status)) open = true;
+        // Pas de veille pendant un appel de table en attente, un enregistrement ou un appel d'un collègue.
+        if (open || this.recorder != null || busyScreen()) bumpIdle();
+        else sleepNow();
+    };
+
+    private void bumpIdle() {
+        ui.removeCallbacks(idle);
+        int d = prefs.screenDelay();
+        if (d > 0 && !asleep) ui.postDelayed(idle, d * 1000L);
+    }
+
+    /** Réglages du serveur (30 déc. 2026, demande de Rachade : pouvoir mettre la montre en veille). */
+    private void renderSettingsPage() {
+        renderClock(false);
+        TextView head = text("Réglages", 16, true);
+        head.setGravity(Gravity.CENTER);
+        head.setLayoutParams(wide());
+        root.addView(head);
+        int delay = prefs.screenDelay();
+        root.addView(muted("Écran s'éteint après"));
+        Button always = button((delay == 0 ? "● " : "○ ") + "Jamais (toujours allumé)", delay == 0 ? GREEN : CARD);
+        always.setOnClickListener(v -> {
+            prefs.screenDelay(0);
+            applyScreen();
+            render();
+        });
+        root.addView(always);
+        LinearLayout delays = row();
+        for (int sec : new int[] {15, 30, 60}) {
+            Button b = button(sec == 60 ? "1 min" : sec + " s", delay == sec ? GREEN : CARD);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp.leftMargin = dp(2);
+            lp.rightMargin = dp(2);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                prefs.screenDelay(sec);
+                applyScreen();
+                render();
+            });
+            delays.addView(b);
+        }
+        root.addView(delays);
+        root.addView(muted(delay == 0
+                ? "L'écran reste allumé pendant le service. La batterie dure moins longtemps."
+                : "Sans toucher l'écran, il s'éteint. Un appel de table ou d'un collègue le rallume et fait vibrer la montre."));
+        Button back = button("Retour", CARD);
+        back.setOnClickListener(v -> go(PAGE_PHONE));
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) back.getLayoutParams();
+        lp.topMargin = dp(16);
+        root.addView(back);
+    }
     private int page = PAGE_HOME;
     private float downX, downY;
     /** Collègues à appeler (/voice/calls/contacts) : clé et nom. */
@@ -319,13 +442,18 @@ public class MainActivity extends Activity {
     /** Glisser à gauche ou à droite change de page (le défilement vertical reste libre). */
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
+        if (asleep) {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) wakeUp();
+            return true;
+        }
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
+            bumpIdle();
             downX = e.getX();
             downY = e.getY();
         } else if (e.getAction() == MotionEvent.ACTION_UP && recorder == null && !settings && !exitPrompt && prefs.paired()) {
             float dx = e.getX() - downX, dy = e.getY() - downY;
             if (Math.abs(dx) > dp(60) && Math.abs(dx) > 2 * Math.abs(dy) && !busyScreen()) {
-                if (page == PAGE_LIST) page = PAGE_HOME;
+                if (page == PAGE_LIST || page == PAGE_SETTINGS) page = PAGE_HOME;
                 else page = Math.max(PAGE_TALKIE, Math.min(PAGE_PHONE, page + (dx < 0 ? 1 : -1)));
                 MotionEvent cancel = MotionEvent.obtain(e);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -383,6 +511,7 @@ public class MainActivity extends Activity {
         if (page == PAGE_TALKIE) renderTalkiePage(waiter);
         else if (page == PAGE_PHONE) renderPhonePage();
         else if (page == PAGE_LIST) renderListPage(waiter);
+        else if (page == PAGE_SETTINGS) renderSettingsPage();
         else renderHome(waiter);
     }
 
@@ -393,7 +522,7 @@ public class MainActivity extends Activity {
         clock.setFormat12Hour("HH:mm");
         clock.setTextColor(Color.WHITE);
         clock.setTypeface(Typeface.DEFAULT_BOLD);
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 50 : 16);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 40 : 15);
         clock.setGravity(Gravity.CENTER);
         clock.setIncludeFontPadding(false);
         clock.setLayoutParams(wide());
@@ -451,6 +580,8 @@ public class MainActivity extends Activity {
         for (Talkie.Note n : Talkie.notes) if (!n.mine && n.at > since) unread++;
         pills.addView(pill(unread > 0 ? unread + " message" + (unread > 1 ? "s" : "") : "🎙 Talkie", unread > 0 ? Color.parseColor("#FFB020") : Color.WHITE, () -> go(PAGE_TALKIE)));
         if (calls.list.isEmpty()) pills.addView(pill("📞 Appeler", Color.WHITE, () -> go(PAGE_PHONE)));
+        // Veille tout de suite (30 déc. 2026, choix de Rachade).
+        pills.addView(pill(calls.list.isEmpty() ? "🌙 Veille" : "🌙", Color.parseColor("#FFB020"), this::sleepNow));
         root.addView(pills);
         root.addView(dots(PAGE_HOME));
         if (!ignoresBattery()) {
@@ -493,14 +624,17 @@ public class MainActivity extends Activity {
             b.setOnClickListener(v -> callColleague(c[0], c[1]));
             root.addView(b);
         }
+        Button prefsBtn = button("⚙ Réglages", CARD);
+        prefsBtn.setOnClickListener(v -> go(PAGE_SETTINGS));
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) prefsBtn.getLayoutParams();
+        lp.topMargin = dp(20);
+        root.addView(prefsBtn);
         Button off = button("Fin de service", CARD);
         off.setOnClickListener(v -> {
             prefs.onDuty(false);
             WatchService.stop(this);
             render();
         });
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) off.getLayoutParams();
-        lp.topMargin = dp(20);
         root.addView(off);
         root.addView(dots(PAGE_PHONE));
     }

@@ -32,6 +32,16 @@ final class Api {
         return call(c, "POST", path, body);
     }
 
+    /** Réponse en liste JSON (ex. /voice/calls/contacts). */
+    static org.json.JSONArray array(Context c, String path) throws IOException {
+        String text = new String(bytes(c, path), StandardCharsets.UTF_8).trim();
+        try {
+            return text.startsWith("[") ? new org.json.JSONArray(text) : new org.json.JSONArray();
+        } catch (Exception e) {
+            return new org.json.JSONArray();
+        }
+    }
+
     /** Son d'un message du talkie (WAV). */
     static byte[] bytes(Context c, String path) throws IOException {
         Prefs prefs = new Prefs(c);

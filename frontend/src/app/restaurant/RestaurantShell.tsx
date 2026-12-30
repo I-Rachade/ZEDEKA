@@ -153,8 +153,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   const waiter = role === "WAITER";
   const cashierBlocked =
     !login &&
-    ((role === "CASHIER" && !/^\/restaurant\/(commandes|caisse|compte|livraison|reservations|appels)(\/|$)/.test(pathname)) ||
-      (waiter && !/^\/restaurant\/(mes-tables|compte|appels)(\/|$)/.test(pathname)));
+    ((role === "CASHIER" && !/^\/restaurant\/(commandes|caisse|compte|livraison|reservations|appels|talkie)(\/|$)/.test(pathname)) ||
+      (waiter && !/^\/restaurant\/(mes-tables|compte|appels|talkie)(\/|$)/.test(pathname)));
   useEffect(() => {
     if (cashierBlocked) router.replace(waiter ? "/restaurant/mes-tables" : "/restaurant/commandes");
   }, [cashierBlocked, waiter, router]);
@@ -221,7 +221,9 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
   const account: NavGroup = {
     title: "Compte",
     items: [
-      { href: "/restaurant/appels", label: "Appeler Zedeka", icon: "phone" },
+      // Appels (src/directCall.ts) : Zedeka et les collègues du restaurant ; talkie entre équipiers (src/teamVoice.ts).
+      { href: "/restaurant/appels", label: "Appels", icon: "phone" },
+      { href: "/restaurant/talkie", label: "Talkie", icon: "mic" },
       { href: "/restaurant/compte", label: "Mon compte", icon: "user" },
       // Imprimantes de tickets de cette tablette (Wi-Fi, Ethernet, Bluetooth, USB) : la caissière aussi.
       { href: "/restaurant/imprimantes", label: "Imprimantes", icon: "print" },
@@ -267,7 +269,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     <Shell
       area={shop ? "Boutique" : "Restaurant"}
       nav={nav}
-      mobileNav={waiter ? ["/restaurant/mes-tables", "/restaurant/appels", "/restaurant/compte"] : cashier ? ["/restaurant/commandes", "/restaurant/commandes?statut=PREPARING", "/restaurant/commandes?statut=READY", "/restaurant/compte"] : ["/restaurant", "/restaurant/commandes", "/restaurant/carte", "/restaurant/reglages"]}
+      mobileNav={waiter ? ["/restaurant/mes-tables", "/restaurant/talkie", "/restaurant/appels", "/restaurant/compte"] : cashier ? ["/restaurant/commandes", "/restaurant/commandes?statut=PREPARING", "/restaurant/commandes?statut=READY", "/restaurant/compte"] : ["/restaurant", "/restaurant/commandes", "/restaurant/carte", "/restaurant/reglages"]}
       userName={memberName ? `${memberName} · ${name}` : name}
       userRole={ROLE_LABEL[role]}
       onLogout={logout}

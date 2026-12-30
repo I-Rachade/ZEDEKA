@@ -14,8 +14,17 @@ import type { z } from "zod";
 // - livreurs, restaurants, boutiques et marchands appellent l'équipe (« Appeler Zedeka »).
 // L'équipe et un restaurant sont des « lignes partagées » : l'appel sonne chez tous leurs comptes connectés, le premier
 // qui décroche le prend ; les autres ne le voient plus.
+//
+// Appels entre équipiers d'un même restaurant (30 décembre 2026, demande de Rachade) : le gérant (« owner:<restaurant> »),
+// chaque membre (« staff:<id> » : manageuse, caissière, serveur) et « la caisse » (« desk:<restaurant> », ligne partagée
+// de toutes les caissières). Seulement à l'intérieur du restaurant : ni l'équipe Zedeka ni un livreur n'appellent un
+// membre précis. Le même code tourne sur le serveur local : sans Internet, l'appel passe par le Wi-Fi du restaurant.
 
-export type Party = { kind: "TEAM" } | { kind: "DRIVER" | "RESTAURANT" | "MERCHANT"; id: string };
+export type Party = { kind: "TEAM" } | { kind: "DRIVER" | "RESTAURANT" | "MERCHANT" | "STAFF" | "OWNER" | "DESK"; id: string };
+// Parties internes à un restaurant (appels entre équipiers).
+export const INTERNAL_KINDS = ["STAFF", "OWNER", "DESK"] as const;
+export const isInternal = (p: Party) => (INTERNAL_KINDS as readonly string[]).includes(p.kind);
+const ROLE_LABEL: Record<string, string> = { MANAGER: "Manageuse", CASHIER: "Caissière", WAITER: "Serveur" };
 // Qui regarde : sa ligne et, sur une ligne partagée, son compte (membre de l'équipe, membre du restaurant).
 export type Viewer = { party: Party; user: string };
 
@@ -29,11 +38,11 @@ const PURGE = { offer: "", answer: null };
 export const partyKey = (p: Party) => (p.kind === "TEAM" ? "team" : `${p.kind.toLowerCase()}:${p.id}`);
 export function parseParty(key: string): Party | null {
   if (key === "team") return { kind: "TEAM" };
-  const m = /^(driver|restaurant|merchant):([A-Za-z0-9_-]{1,64})$/.exec(key);
-  return m ? { kind: m[1].toUpperCase() as "DRIVER" | "RESTAURANT" | "MERCHANT", id: m[2] } : null;
+  const m = /^(driver|restaurant|merchant|staff|owner|desk):([A-Za-z0-9_-]{1,64})$/.exec(key);
+  return m ? { kind: m[1].toUpperCase() as "DRIVER" | "RESTAURANT" | "MERCHANT" | "STAFF" | "OWNER" | "DESK", id: m[2] } : null;
 }
 export const lineOf = (a: Party, b: Party) => [partyKey(a), partyKey(b)].sort().join("|");
-const shared = (p: Party) => p.kind === "TEAM" || p.kind === "RESTAURANT";
+const shared = (p: Party) => p.kind === "TEAM" || p.kind === "RESTAURANT" || p.kind === "DESK";
 
 type Row = {
   id: string;
@@ -84,14 +93,25 @@ export function directUrl(callee: Party, caller: Party): string {
   const avec = encodeURIComponent(partyKey(caller));
   if (callee.kind === "TEAM") return `/admin/appels?avec=${avec}`;
   if (callee.kind === "DRIVER") return `/livreur/appels?avec=${avec}`;
-  if (callee.kind === "RESTAURANT") return `/restaurant/appels?avec=${avec}`;
+  if (callee.kind === "RESTAURANT" || isInternal(callee)) return `/restaurant/appels?avec=${avec}`;
   return `/marchand/appels?avec=${avec}`;
 }
 
 export function directService(prisma: PrismaClient, notifier: Notifier, config: CallConfig, clock: () => number = Date.now) {
   // Nom montré à l'autre (jamais de numéro) et état de la personne appelée.
-  async function describe(p: Party): Promise<{ name: string; detail: string | null; exists: boolean; online?: boolean; staff?: boolean; customerId?: string }> {
+  type Who = { name: string; detail: string | null; exists: boolean; online?: boolean; staff?: boolean; customerId?: string; restaurantId?: string; role?: string };
+  async function describe(p: Party): Promise<Who> {
     if (p.kind === "TEAM") return { name: TEAM_NAME, detail: "Répartition et service clients", exists: true };
+    if (p.kind === "STAFF") {
+      const m = await prisma.restaurantStaff.findUnique({ where: { id: p.id }, select: { name: true, role: true, active: true, restaurantId: true } });
+      if (!m || !m.active) return { name: "Membre de l'équipe", detail: null, exists: false };
+      return { name: m.name, detail: ROLE_LABEL[m.role] ?? null, exists: true, restaurantId: m.restaurantId, role: m.role };
+    }
+    if (p.kind === "OWNER" || p.kind === "DESK") {
+      const r = await prisma.restaurant.findUnique({ where: { id: p.id }, select: { id: true } });
+      if (!r) return { name: p.kind === "OWNER" ? "Gérant" : "Caisse", detail: null, exists: false };
+      return p.kind === "OWNER" ? { name: "Gérant", detail: "Gérant", exists: true, restaurantId: r.id } : { name: "Caisse", detail: "Sonne chez toutes les caissières", exists: true, restaurantId: r.id };
+    }
     if (p.kind === "DRIVER") {
       const d = await prisma.driver.findUnique({ where: { id: p.id }, select: { name: true, active: true, status: true, online: true, employment: true } });
       if (!d || !d.active || d.status !== "APPROVED") return { name: "Livreur", detail: null, exists: false };
@@ -110,6 +130,14 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
   // Qui peut lancer un appel vers qui (sens de la flèche du schéma). null : permis ; sinon la raison.
   async function mayCall(from: Party, to: Party): Promise<string | null> {
     if (partyKey(from) === partyKey(to)) return "Vous ne pouvez pas vous appeler vous-même";
+    // Entre équipiers : seulement dans le même restaurant ; « la caisse » reçoit, elle n'appelle pas.
+    if (isInternal(from) || isInternal(to)) {
+      if (!isInternal(from) || !isInternal(to) || from.kind === "DESK") return "Appel non permis";
+      const [me, them] = await Promise.all([describe(from), describe(to)]);
+      if (!them.exists) return "Personne introuvable";
+      if (!me.exists || me.restaurantId !== them.restaurantId) return "Appel non permis";
+      return null;
+    }
     const peer = await describe(to);
     if (!peer.exists) return "Personne introuvable";
     if (from.kind === "TEAM") return to.kind === "TEAM" ? "Appel non permis" : null;
@@ -147,10 +175,22 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
     };
   }
 
-  const wake = (...parties: Party[]) =>
-    config.publish?.(
-      parties.map((p) => (p.kind === "TEAM" ? "admin" : `${p.kind.toLowerCase()}:${p.id}`)),
-    );
+  // Écrans à réveiller : un équipier écoute le canal de son restaurant.
+  const channelOf = async (p: Party) => {
+    if (p.kind === "TEAM") return "admin";
+    if (p.kind === "STAFF") {
+      const r = await describe(p);
+      return r.restaurantId ? `restaurant:${r.restaurantId}` : null;
+    }
+    if (p.kind === "OWNER" || p.kind === "DESK") return `restaurant:${p.id}`;
+    return `${p.kind.toLowerCase()}:${p.id}`;
+  };
+  const wake = (...parties: Party[]) => {
+    if (!config.publish) return;
+    void Promise.all(parties.map(channelOf))
+      .then((channels) => config.publish?.([...new Set(channels.filter((c): c is string => !!c))]))
+      .catch(() => {});
+  };
 
   // Notification qui sonne comme un appel chez la personne appelée (toute la ligne pour l'équipe et un restaurant),
   // jusqu'à until, même appli ou site fermés.
@@ -184,6 +224,19 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
   async function notify(callee: Party, payload: PushPayload) {
     if (callee.kind === "DRIVER") return notifier.push("driver", callee.id, payload);
     if (callee.kind === "RESTAURANT") return notifier.push("restaurant", callee.id, payload);
+    if (callee.kind === "OWNER") return notifier.pushMember?.("restaurant", callee.id, "owner", payload) ?? 0;
+    if (callee.kind === "STAFF") {
+      const m = await describe(callee);
+      if (!m.exists || !m.restaurantId) return 0;
+      // Un serveur a ses appareils à lui (« restaurant-waiter ») ; les autres membres, sous le restaurant avec leur compte.
+      if (m.role === "WAITER") return notifier.push("restaurant-waiter", callee.id, payload);
+      return notifier.pushMember?.("restaurant", m.restaurantId, callee.id, payload) ?? 0;
+    }
+    if (callee.kind === "DESK") {
+      const cashiers = await prisma.restaurantStaff.findMany({ where: { restaurantId: callee.id, role: "CASHIER", active: true }, select: { id: true } });
+      const sent = await Promise.all(cashiers.map((c) => notifier.pushMember?.("restaurant", callee.id, c.id, payload).catch(() => 0) ?? 0));
+      return sent.reduce((a, b) => a + b, 0);
+    }
     if (callee.kind === "MERCHANT") {
       const m = await describe(callee);
       return m.customerId ? notifier.push("customer", m.customerId, payload) : 0;
@@ -272,6 +325,17 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
   // Personnes qu'on peut appeler d'ici : l'équipe, et pour un livreur salarié ses collègues salariés.
   async function contacts(v: Viewer) {
     const list: { key: string; name: string; detail: string | null; online: boolean | null }[] = [];
+    if (isInternal(v.party)) {
+      // Collègues du restaurant : le gérant, « la caisse », puis chaque membre actif (pas soi-même).
+      if (v.party.kind === "DESK") return list;
+      const me = await describe(v.party);
+      if (!me.restaurantId) return list;
+      if (v.party.kind !== "OWNER") list.push({ key: `owner:${me.restaurantId}`, name: "Gérant", detail: "Gérant", online: null });
+      const members = await prisma.restaurantStaff.findMany({ where: { restaurantId: me.restaurantId, active: true }, select: { id: true, name: true, role: true }, orderBy: [{ role: "asc" }, { name: "asc" }], take: 200 });
+      if (members.some((m) => m.role === "CASHIER")) list.push({ key: `desk:${me.restaurantId}`, name: "Caisse", detail: "Sonne chez toutes les caissières", online: null });
+      for (const m of members) if (!(v.party.kind === "STAFF" && m.id === v.party.id)) list.push({ key: `staff:${m.id}`, name: m.name, detail: ROLE_LABEL[m.role] ?? null, online: null });
+      return list;
+    }
     if (v.party.kind !== "TEAM") list.push({ key: "team", name: TEAM_NAME, detail: "Répartition et service clients", online: null });
     if (v.party.kind === "DRIVER") {
       const me = await describe(v.party);
@@ -316,15 +380,35 @@ export function directService(prisma: PrismaClient, notifier: Notifier, config: 
 
   const ice = () => (config.ice ? config.ice() : Promise.resolve(STUN_ONLY));
 
-  return { state, start, answer, end, incoming, contacts, recent, describe, mayCall, ice };
+  return { state, start, answer, end, incoming, contacts, recent, describe, mayCall, ice, latest };
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 // Routes d'un appli : contacts, appel en cours avec une personne, et bandeau d'appel entrant.
 // /calls/contacts · /calls/incoming · /calls/with/:peer (+ /ice, /:callId/answer, /:callId/end).
-export function mountDirectCallRoutes(router: Router, prisma: PrismaClient, notifier: Notifier, config: CallConfig, viewerOf: (res: Response) => Viewer, opts: { incomingPath?: string; clock?: () => number } = {}) {
+// viewersOf : toutes les lignes d'un compte (restaurant : la ligne du commerce pour Zedeka, la sienne pour ses
+// collègues, et « la caisse » pour une caissière). La ligne d'un appel est choisie selon la personne appelée.
+export function mountDirectCallRoutes(
+  router: Router,
+  prisma: PrismaClient,
+  notifier: Notifier,
+  config: CallConfig,
+  viewerOf: (res: Response) => Viewer,
+  opts: { incomingPath?: string; clock?: () => number; viewersOf?: (res: Response) => Viewer[] } = {},
+) {
   const calls = directService(prisma, notifier, config, opts.clock);
+  const viewersOf = (res: Response) => opts.viewersOf?.(res) ?? [viewerOf(res)];
+  // Ligne qui parle à cette personne : celle où un appel avec elle est en cours, sinon la première qui convient.
+  const pick = async (res: Response, peer: Party): Promise<Viewer> => {
+    const fits = viewersOf(res).filter((v) => isInternal(v.party) === isInternal(peer));
+    if (fits.length <= 1) return fits[0] ?? viewerOf(res);
+    for (const v of fits) {
+      const row = await calls.latest(v, peer);
+      if (row && row.status !== "ENDED" && takesPart(row, v)) return v;
+    }
+    return fits[0]!;
+  };
   const run = (handler: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response) => {
     try {
       const out = await handler(req, res);
@@ -343,25 +427,51 @@ export function mountDirectCallRoutes(router: Router, prisma: PrismaClient, noti
     if (!parsed.success) throw new ChatError(400, firstError(parsed.error));
     return parsed.data;
   };
-  router.get("/calls/contacts", run(async (_req, res) => calls.contacts(viewerOf(res))));
-  router.get("/calls/recent", run(async (_req, res) => calls.recent(viewerOf(res))));
-  router.get(opts.incomingPath ?? "/calls/incoming", run(async (_req, res) => calls.incoming(viewerOf(res))));
-  router.get("/calls/with/:peer", run(async (req, res) => calls.state(viewerOf(res), peerOf(req))));
+  router.get("/calls/contacts", run(async (_req, res) => {
+    const seen = new Set<string>();
+    return (await Promise.all(viewersOf(res).map((v) => calls.contacts(v)))).flat().filter((c) => !seen.has(c.key) && !!seen.add(c.key));
+  }));
+  router.get("/calls/recent", run(async (_req, res) => {
+    const all = (await Promise.all(viewersOf(res).map((v) => calls.recent(v)))).flat();
+    const seen = new Set<string>();
+    return all.sort((a, b) => b.at.getTime() - a.at.getTime()).filter((r) => !seen.has(r.id) && !!seen.add(r.id)).slice(0, 10);
+  }));
+  router.get(opts.incomingPath ?? "/calls/incoming", run(async (_req, res) => {
+    const rings = (await Promise.all(viewersOf(res).map((v) => calls.incoming(v)))).filter((r) => !!r);
+    return rings.sort((a, b) => b.ringsUntil.getTime() - a.ringsUntil.getTime())[0] ?? null;
+  }));
+  router.get("/calls/with/:peer", run(async (req, res) => {
+    const peer = peerOf(req);
+    return calls.state(await pick(res, peer), peer);
+  }));
   router.get("/calls/with/:peer/ice", run(async (req) => {
     peerOf(req);
     const iceServers = await calls.ice();
     return { iceServers, relayOnly: relayOnly(iceServers) };
   }));
-  router.post("/calls/with/:peer", run(async (req, res) => calls.start(viewerOf(res), peerOf(req), body(offerInput, req).offer)));
-  router.post("/calls/with/:peer/:callId/answer", run(async (req, res) => calls.answer(viewerOf(res), peerOf(req), String(req.params.callId), body(answerInput, req).answer)));
-  router.post("/calls/with/:peer/:callId/end", run(async (req, res) => calls.end(viewerOf(res), peerOf(req), String(req.params.callId), body(endInput, req).reason)));
+  // Un appel lancé part toujours de sa propre ligne (jamais de « la caisse »).
+  router.post("/calls/with/:peer", run(async (req, res) => {
+    const peer = peerOf(req);
+    const own = viewersOf(res).find((v) => isInternal(v.party) === isInternal(peer) && v.party.kind !== "DESK") ?? viewerOf(res);
+    return calls.start(own, peer, body(offerInput, req).offer);
+  }));
+  router.post("/calls/with/:peer/:callId/answer", run(async (req, res) => {
+    const peer = peerOf(req);
+    return calls.answer(await pick(res, peer), peer, String(req.params.callId), body(answerInput, req).answer);
+  }));
+  router.post("/calls/with/:peer/:callId/end", run(async (req, res) => {
+    const peer = peerOf(req);
+    return calls.end(await pick(res, peer), peer, String(req.params.callId), body(endInput, req).reason);
+  }));
 }
 
 // Journal des appels directs pour l'équipe : qui, quand, combien de temps, comment ça s'est terminé. Jamais la voix.
 // peer : seulement les appels avec cette personne (« driver:<id> »…), pour sa fiche.
 export async function directCallLog(prisma: PrismaClient, notifier: Notifier, take = 100, peer?: string | null) {
   const only = peer && parseParty(peer) ? { OR: [{ callerParty: peer }, { calleeParty: peer }] } : {};
-  const rows = (await prisma.directCall.findMany({ where: only, orderBy: { createdAt: "desc" }, take: Math.min(Math.max(take, 1), 300) })) as Row[];
+  // Les appels entre équipiers d'un restaurant restent au restaurant (journal du gérant) : pas dans celui de Zedeka.
+  const notInternal = { NOT: [{ callerParty: { startsWith: "staff:" } }, { callerParty: { startsWith: "owner:" } }] };
+  const rows = (await prisma.directCall.findMany({ where: { ...only, ...notInternal }, orderBy: { createdAt: "desc" }, take: Math.min(Math.max(take, 1), 300) })) as Row[];
   const svc = directService(prisma, notifier, {});
   const names = new Map<string, string>();
   const nameOf = async (key: string) => {
@@ -391,3 +501,29 @@ export async function directCallLog(prisma: PrismaClient, notifier: Notifier, ta
   return out;
 }
 
+
+// Journal des appels entre équipiers d'un restaurant, pour le gérant et la manageuse : qui, quand, durée. Jamais la voix.
+export async function teamCallLog(prisma: PrismaClient, restaurantId: string, take = 100) {
+  const members = await prisma.restaurantStaff.findMany({ where: { restaurantId }, select: { id: true, name: true, role: true } });
+  const names = new Map<string, string>([[`owner:${restaurantId}`, "Gérant"], [`desk:${restaurantId}`, "Caisse"]]);
+  for (const m of members) names.set(`staff:${m.id}`, m.name);
+  const keys = [...names.keys()];
+  const rows = (await prisma.directCall.findMany({
+    where: { callerParty: { in: keys }, calleeParty: { in: keys } },
+    orderBy: { createdAt: "desc" },
+    take: Math.min(Math.max(take, 1), 300),
+  })) as Row[];
+  const memberName = (id: string | null) => (id === "owner" ? "Gérant" : id ? (names.get(`staff:${id}`) ?? null) : null);
+  return rows.map((r) => {
+    const e = effective(r as never, Date.now());
+    return {
+      id: r.id,
+      at: r.createdAt,
+      from: { key: r.callerParty, name: names.get(r.callerParty) ?? "?" },
+      to: { key: r.calleeParty, name: names.get(r.calleeParty) ?? "?", member: r.calleeParty.startsWith("desk:") ? memberName(r.answeredBy) : null },
+      status: e.status,
+      endReason: e.status === "ENDED" ? e.endReason : null,
+      seconds: r.answeredAt && r.endedAt ? Math.max(0, Math.round((r.endedAt.getTime() - r.answeredAt.getTime()) / 1000)) : null,
+    };
+  });
+}

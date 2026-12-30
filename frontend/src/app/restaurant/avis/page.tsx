@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { buttonGhost, ErrorNote, Loading, PageHeader } from "@/components/panel/ui";
+import TabletApkDownload from "@/components/panel/TabletApkDownload";
 import { restaurantFetch } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
 import { useRestaurant, useRestaurantAction } from "../useRestaurant";
@@ -84,6 +85,8 @@ export default function FeedbackPage() {
             {t("Créer le lien de la tablette d'avis")}
           </button>
         )}
+        {/* Appli Android de la tablette d'avis : la page n'existe que si le module avis est allumé. */}
+        <TabletApkDownload app="avis" />
       </section>
 
       <section className="overflow-x-auto rounded-2xl border border-stone-200 bg-surface">

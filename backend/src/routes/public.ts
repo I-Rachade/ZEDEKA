@@ -33,7 +33,7 @@ import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
 import { applyZone, isTableToken, tableAddress, zoneAvailability, zoneRules, type ZoneRule } from "../tables.js";
-import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, nextKioskNumber, registerKioskDevice } from "../kiosk.js";
+import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, kioskDeviceLabel, nextKioskNumber, registerKioskDevice } from "../kiosk.js";
 import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
 
@@ -770,7 +770,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const kioskNumber = kiosk ? await nextKioskNumber(prisma, restaurant.id, now) : null;
     // Borne nommée : son nom est copié (il reste lisible si la borne est retirée ou renommée ensuite).
     const kioskDevice =
-      kiosk && input.kioskDeviceId ? await prisma.kioskDevice.findFirst({ where: { id: input.kioskDeviceId, restaurantId: restaurant.id }, select: { id: true, name: true } }) : null;
+      kiosk && input.kioskDeviceId
+        ? await prisma.kioskDevice
+            .findFirst({ where: { id: input.kioskDeviceId, restaurantId: restaurant.id }, select: { id: true, number: true, name: true } })
+            .then((d) => (d ? { id: d.id, name: kioskDeviceLabel(d) } : null))
+        : null;
     const order = await createOrderOnce(req, input.clientKey, {
       type: "FOOD",
       customerId: owner,

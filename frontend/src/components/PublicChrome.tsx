@@ -29,6 +29,8 @@ function Chrome({ children }: { children: React.ReactNode }) {
   // Colis et suivi vivent dans le cadre de l'application client (barre du haut et onglets), comme l'accueil.
   // Commande groupée et repas planifié aussi : on reste dans l'appli, avec la barre du bas (écran validé le 25/12).
   if (/^\/(colis|suivi|commande|groupe|hors-ligne)(\/|$)/.test(pathname) || /^\/r\/[^/]+\/(groupe|planifier)$/.test(pathname)) return <AppShell>{children}</AppShell>;
+  // Borne de commande ouverte (/borne/<lien>) : plein écran, sans logo ; la borne a ses propres écrans.
+  if (/^\/borne\/k[A-Za-z0-9]+(\/|$)/.test(pathname)) return <main id="contenu">{children}</main>;
   // Borne de commande, tablette d'avis et QR code d'une table : aucun lien vers le reste du site (le client ne doit pas
   // en sortir). À table, la carte reste en plein écran sur téléphone, comme dans l'application.
   if (/^\/(borne|avis|t)(\/|$)/.test(pathname)) {

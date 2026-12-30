@@ -40,6 +40,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Position pour placer la boutique et les points de livraison sur la carte -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Code promo scanné devant la caméra de la borne. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Imprimantes de tickets (PrinterPlugin) : Bluetooth (imprimantes appairées) et USB (câble OTG). Le réseau
          (Wi-Fi, Ethernet) n'a besoin que d'INTERNET. -->

@@ -166,8 +166,8 @@ describe("borne de commande", () => {
     const r1 = await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN, kioskDeviceId: a.body.id }).expect(201);
     const r2 = await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN, kioskDeviceId: b.body.id }).expect(201);
     expect([r1.body.kioskNumber, r2.body.kioskNumber]).toEqual([7, 8]);
-    expect(r1.body.kioskDeviceName).toBe("Entrée");
-    expect(state.orders[0]).toMatchObject({ kioskDeviceId: a.body.id, kioskDeviceName: "Entrée" });
+    expect(r1.body.kioskDeviceName).toBe("Borne 1 · Entrée");
+    expect(state.orders[0]).toMatchObject({ kioskDeviceId: a.body.id, kioskDeviceName: "Borne 1 · Entrée" });
     expect(state.orders[1]).toMatchObject({ kioskDeviceId: b.body.id, kioskDeviceName: "Borne 2" });
   });
 

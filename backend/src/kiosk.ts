@@ -52,6 +52,8 @@ export const kioskDeviceName = (raw: unknown, number: number) => {
   const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 40) : "";
   return name || `Borne ${number}`;
 };
+// Nom imprimé sur le bon et copié sur la commande : « Borne 2 · Entrée », ou « Borne 2 » sans nom choisi.
+export const kioskDeviceLabel = (d: { number: number; name: string }) => (d.name === `Borne ${d.number}` ? d.name : `Borne ${d.number} · ${d.name}`);
 // Une borne est « en ligne » si elle a donné signe de vie depuis moins de 5 minutes (elle le fait toutes les 2 min).
 export const KIOSK_ONLINE_MS = 5 * 60_000;
 

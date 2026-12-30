@@ -139,7 +139,16 @@ export function TableBellProvider({ children, ...props }: TableBellProps & { chi
               <div className="space-y-3">
                 <p role="status" className={`rounded-xl p-4 text-[15px] ${coming ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
                   {coming ? (
-                    <strong>{call.ackBy ? t("{name} a vu votre appel et arrive.", { name: call.ackBy }) : t("Le serveur a vu votre appel et arrive.")}</strong>
+                    <strong>
+                      {call.etaAt && new Date(call.etaAt).getTime() > Date.now()
+                        ? t("{name} a vu votre appel et arrive dans {n} min.", {
+                            name: call.ackBy || t("Le serveur"),
+                            n: Math.max(1, Math.ceil((new Date(call.etaAt).getTime() - Date.now()) / 60_000)),
+                          })
+                        : call.ackBy
+                          ? t("{name} a vu votre appel et arrive.", { name: call.ackBy })
+                          : t("Le serveur a vu votre appel et arrive.")}
+                    </strong>
                   ) : (
                     <>
                       <RelayNote call={call} waiter={waiter} />

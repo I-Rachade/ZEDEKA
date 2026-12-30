@@ -62,6 +62,8 @@ type WatchRow = {
   tokenHash: string | null;
   pairedAt: Date | null;
   lastSeenAt: Date | null;
+  battery?: number | null;
+  batteryAt?: Date | null;
   createdAt: Date;
   waiter?: { name: string } | null;
 };
@@ -78,6 +80,8 @@ export function watchView(w: WatchRow, now = Date.now()) {
     paired: !!w.tokenHash,
     pairedAt: w.pairedAt,
     lastSeenAt: w.lastSeenAt,
+    // Batterie dite par la montre (en %), seulement si récente (moins de 30 min).
+    battery: w.battery != null && w.batteryAt && now - w.batteryAt.getTime() < 30 * 60_000 ? w.battery : null,
     pairingCode: codeLive ? w.pairingCode : null,
     pairingExpiresAt: codeLive ? w.pairingExpiresAt : null,
     createdAt: w.createdAt,
@@ -260,8 +264,14 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
       return;
     }
     const now = clock();
-    if (!w.lastSeenAt || now - w.lastSeenAt.getTime() > SEEN_EVERY_MS) {
-      await prisma.staffWatch.update({ where: { id: w.id }, data: { lastSeenAt: new Date(now) } }).catch(() => {});
+    // Batterie de la montre (en-tête X-Watch-Battery, 0 à 100) : gardée quand elle change ou toutes les 5 min.
+    const level = Number(req.header("x-watch-battery"));
+    const battery = req.header("x-watch-battery") != null && Number.isInteger(level) && level >= 0 && level <= 100 ? level : null;
+    const batteryDue = battery != null && (battery !== w.battery || !w.batteryAt || now - w.batteryAt.getTime() > 5 * 60_000);
+    if (!w.lastSeenAt || now - w.lastSeenAt.getTime() > SEEN_EVERY_MS || batteryDue) {
+      await prisma.staffWatch
+        .update({ where: { id: w.id }, data: { lastSeenAt: new Date(now), ...(batteryDue ? { battery, batteryAt: new Date(now) } : {}) } })
+        .catch(() => {});
     }
     // Serveur désactivé ou devenu caissière : la montre attend une nouvelle attribution.
     const waiter = w.waiterId && w.waiter?.active && w.waiter.role === "WAITER" ? { id: w.waiterId, name: w.waiter.name } : null;
@@ -288,6 +298,25 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
     }
     exitFails.delete(w.watchId);
     res.json({ ok: true });
+  });
+
+  // Bilan du service (montre, « Fin de service ») : appels de ses tables auxquels le serveur a répondu aujourd'hui
+  // (heure de Lomé = UTC) et son temps moyen de réponse.
+  router.get("/summary", async (_req, res) => {
+    const w = watchOf(res);
+    if (!w.waiterId || !w.waiterName) {
+      res.json({ answered: 0, avgResponseSec: null });
+      return;
+    }
+    const now = new Date(clock());
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const rows = await prisma.tableCall.findMany({
+      where: { restaurantId: w.restaurantId, ackBy: w.waiterName, ackAt: { gte: day } },
+      select: { rungAt: true, ackAt: true },
+      take: 1000,
+    });
+    const waits = rows.map((c) => c.ackAt!.getTime() - c.rungAt.getTime()).filter((ms) => ms >= 0);
+    res.json({ answered: waits.length, avgResponseSec: waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length / 1000) : null });
   });
 
   // Qui porte la montre, pour l'écran d'accueil de la montre.

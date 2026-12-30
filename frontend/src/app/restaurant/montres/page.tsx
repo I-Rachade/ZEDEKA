@@ -20,6 +20,7 @@ type Watch = {
   platform: "WEAR_OS" | "WATCH_OS" | null;
   paired: boolean;
   lastSeenAt: string | null;
+  battery?: number | null;
   pairingCode: string | null;
   pairingExpiresAt: string | null;
 };
@@ -169,6 +170,11 @@ export default function WatchesPage() {
                     )}
                   </p>
                   {w.platform && <p className="text-xs text-stone-500">{PLATFORM[w.platform]}</p>}
+                  {w.battery != null && (
+                    <p className={`text-xs ${w.battery < 20 ? "font-semibold text-red-700" : "text-stone-500"}`}>
+                      {w.battery < 20 ? t("Batterie faible : {n} %", { n: w.battery }) : t("Batterie : {n} %", { n: w.battery })}
+                    </p>
+                  )}
                   {w.pairingCode && (
                     <p className="text-sm">
                       {t("Code à taper sur la montre :")} <span className="font-mono text-2xl font-bold tracking-widest">{w.pairingCode}</span>

@@ -312,7 +312,7 @@ public class MainActivity extends Activity {
     // Trois pages qu'on fait glisser : Talkie (0) · Accueil (1) · Appeler (2). Page 3 : tous les appels.
     // Un appel d'un collègue ou une conversation prend tout l'écran, quelle que soit la page.
 
-    static final int PAGE_TALKIE = 0, PAGE_HOME = 1, PAGE_PHONE = 2, PAGE_LIST = 3, PAGE_SETTINGS = 4;
+    static final int PAGE_TALKIE = 0, PAGE_HOME = 1, PAGE_PHONE = 2, PAGE_LIST = 3, PAGE_SETTINGS = 4, PAGE_SUMMARY = 5;
 
     /** Veille demandée par la pastille 🌙 : écran presque noir, l'heure en gris, jusqu'à une touche ou un appel. */
     private boolean asleep = false;
@@ -358,6 +358,60 @@ public class MainActivity extends Activity {
         TextView t = muted("Zedeka · en service");
         t.setTextColor(Color.parseColor("#6A6A6A"));
         root.addView(t);
+    }
+
+    /** Bilan du service (30 déc. 2026, choix de Rachade) : appels répondus aujourd'hui et temps moyen de réponse. */
+    private JSONObject summary = null;
+
+    private void endService() {
+        summary = null;
+        page = PAGE_SUMMARY;
+        render();
+        new Thread(() -> {
+            JSONObject s;
+            try {
+                s = Api.get(this, "/summary");
+            } catch (Exception e) {
+                s = new JSONObject();
+            }
+            final JSONObject got = s;
+            ui.post(() -> {
+                summary = got;
+                render();
+            });
+        }).start();
+    }
+
+    private void renderSummary() {
+        renderClock(false);
+        String waiter = prefs.waiter();
+        TextView head = text("Bravo" + (waiter != null ? " " + waiter.split(" ")[0] : "") + " !", 18, true);
+        head.setGravity(Gravity.CENTER);
+        head.setLayoutParams(wide());
+        root.addView(head);
+        if (summary == null) {
+            root.addView(muted("Calcul du bilan…"));
+        } else if (!summary.has("answered")) {
+            root.addView(muted("Bilan indisponible (pas de connexion)."));
+        } else {
+            int answered = summary.optInt("answered", 0);
+            root.addView(note(answered + (answered > 1 ? " appels répondus aujourd'hui" : " appel répondu aujourd'hui"), GREEN));
+            if (!summary.isNull("avgResponseSec")) {
+                int sec = summary.optInt("avgResponseSec");
+                root.addView(muted("Réponse moyenne : " + (sec < 60 ? sec + " s" : (sec / 60) + " min " + String.format(java.util.Locale.FRENCH, "%02d", sec % 60) + " s")));
+            }
+        }
+        Button done = button("Terminer le service", GREEN);
+        done.setOnClickListener(v -> {
+            prefs.onDuty(false);
+            WatchService.stop(this);
+            page = PAGE_HOME;
+            render();
+        });
+        root.addView(done);
+        Button back = button("Continuer le service", CARD);
+        back.setOnClickListener(v -> go(PAGE_HOME));
+        root.addView(back);
     }
 
     /** Réglage « Écran » : toujours allumé, ou veille (l'écran s'éteint comme d'habitude ; un appel le rallume). */
@@ -453,7 +507,7 @@ public class MainActivity extends Activity {
         } else if (e.getAction() == MotionEvent.ACTION_UP && recorder == null && !settings && !exitPrompt && prefs.paired()) {
             float dx = e.getX() - downX, dy = e.getY() - downY;
             if (Math.abs(dx) > dp(60) && Math.abs(dx) > 2 * Math.abs(dy) && !busyScreen()) {
-                if (page == PAGE_LIST || page == PAGE_SETTINGS) page = PAGE_HOME;
+                if (page >= PAGE_LIST) page = PAGE_HOME;
                 else page = Math.max(PAGE_TALKIE, Math.min(PAGE_PHONE, page + (dx < 0 ? 1 : -1)));
                 MotionEvent cancel = MotionEvent.obtain(e);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -512,6 +566,7 @@ public class MainActivity extends Activity {
         else if (page == PAGE_PHONE) renderPhonePage();
         else if (page == PAGE_LIST) renderListPage(waiter);
         else if (page == PAGE_SETTINGS) renderSettingsPage();
+        else if (page == PAGE_SUMMARY) renderSummary();
         else renderHome(waiter);
     }
 
@@ -553,6 +608,9 @@ public class MainActivity extends Activity {
         renderClock(true);
         renderWho(waiter, null);
         if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
+        // Batterie faible (sous 20 %, pas en charge) : le serveur est prévenu, le gérant la voit sur la page Montres.
+        int level = Api.battery(this);
+        if (level >= 0 && level < 20 && !Api.charging(this)) root.addView(note("🔋 Batterie faible (" + level + " %) : mets la montre en charge à la pause", AMBER));
         if (waiter == null || !calls.assigned) {
             root.addView(muted("Le gérant doit attribuer cette montre à un serveur (page Montres des serveurs)."));
         } else if (!open.isEmpty()) {
@@ -567,6 +625,7 @@ public class MainActivity extends Activity {
             String id = first.id;
             big.setOnClickListener(v -> answer(id, "ack"));
             root.addView(big);
+            root.addView(quickReplies(first));
         } else if (calls.list.isEmpty()) {
             root.addView(note("✓ Aucun appel", GREEN));
         } else {
@@ -630,11 +689,7 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(20);
         root.addView(prefsBtn);
         Button off = button("Fin de service", CARD);
-        off.setOnClickListener(v -> {
-            prefs.onDuty(false);
-            WatchService.stop(this);
-            render();
-        });
+        off.setOnClickListener(v -> endService());
         root.addView(off);
         root.addView(dots(PAGE_PHONE));
     }
@@ -766,6 +821,19 @@ public class MainActivity extends Activity {
         t.setLayoutParams(lp);
         t.setOnClickListener(v -> onTap.run());
         return t;
+    }
+
+    private LinearLayout quickReplies(Calls.Call c) {
+        LinearLayout r = row();
+        TextView later = pill("Dans 2 min", Color.WHITE, () -> ackIn(c.id, 2));
+        later.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        r.addView(later);
+        if (!c.help) {
+            TextView mate = pill("Un collègue", Color.WHITE, () -> answer(c.id, "help"));
+            mate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            r.addView(mate);
+        }
+        return r;
     }
 
     /** Points en bas : quelle page parmi Talkie · Accueil · Appeler. */
@@ -992,6 +1060,8 @@ public class MainActivity extends Activity {
         if (open) action.setTextColor(RED);
         action.setOnClickListener(v -> answer(c.id, open ? "ack" : "done"));
         box.addView(action);
+        // Réponses rapides (30 déc. 2026, choix de Rachade) : « Dans 2 min » ou « Un collègue » (renfort tout de suite).
+        if (open) box.addView(quickReplies(c));
         return box;
     }
 
@@ -1010,12 +1080,25 @@ public class MainActivity extends Activity {
     }
 
     private void answer(String id, String what) {
+        answer(id, what, new JSONObject());
+    }
+
+    /** « Dans 2 min » : J'arrive avec un délai que le client voit. */
+    private void ackIn(String id, int minutes) {
+        try {
+            answer(id, "ack", new JSONObject().put("etaMin", minutes));
+        } catch (Exception ignored) {
+            answer(id, "ack");
+        }
+    }
+
+    private void answer(String id, String what, JSONObject body) {
         if (busy) return;
         busy = true;
         new Thread(() -> {
             String error = null;
             try {
-                Api.post(this, "/calls/" + id + "/" + what, new JSONObject());
+                Api.post(this, "/calls/" + id + "/" + what, body);
             } catch (Api.Failure f) {
                 error = f.getMessage();
             } catch (Exception e) {
@@ -1024,7 +1107,7 @@ public class MainActivity extends Activity {
             final String err = error;
             ui.post(() -> {
                 busy = false;
-                toast(err != null ? err : "ack".equals(what) ? "Le client voit que vous arrivez" : "Appel terminé");
+                toast(err != null ? err : "ack".equals(what) ? "Le client voit que vous arrivez" : "help".equals(what) ? "Tes collègues sont prévenus" : "Appel terminé");
                 WatchService.start(this); // relecture immédiate
             });
         }).start();

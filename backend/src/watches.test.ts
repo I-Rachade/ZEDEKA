@@ -89,6 +89,36 @@ describe("montres des serveurs", () => {
     await request(app).post("/api/montre/kiosk/exit").send({ code }).expect(401);
   });
 
+  it("« Dans 2 min » : le client voit l'heure d'arrivée ; « Un collègue » : Ama voit le renfort ; bilan du jour ; batterie", async () => {
+    const { token } = await pairedWatch();
+    const ama = await pairedWatch("ama");
+    // Batterie dite par l'en-tête : le gérant la voit.
+    await request(app).get("/api/montre/me").set(watch(token)).set("x-watch-battery", "17").expect(200);
+    const list = await request(app).get("/api/restaurant/watches").set(auth()).expect(200);
+    expect(list.body.watches.find((w: { waiterId: string }) => w.waiterId === "kossi").battery).toBe(17);
+
+    await request(app).post(`/api/tables/${PISCINE}/call`).send({ kind: "WAITER" }).expect(201);
+    const first = (await request(app).get("/api/montre/calls").set(watch(token)).expect(200)).body.calls[0];
+    // Ama ne voit pas l'appel de Kossi... jusqu'au « Un collègue ».
+    expect((await request(app).get("/api/montre/calls").set(watch(ama.token)).expect(200)).body.calls).toHaveLength(0);
+    const help = await request(app).post(`/api/montre/calls/${first.id}/help`).set(watch(token)).expect(200);
+    expect(help.body.helpers).toBe(1);
+    const amaCalls = (await request(app).get("/api/montre/calls").set(watch(ama.token)).expect(200)).body.calls;
+    expect(amaCalls).toHaveLength(1);
+    expect(amaCalls[0]).toMatchObject({ tableNumber: 7, help: true });
+
+    await request(app).post(`/api/montre/calls/${first.id}/ack`).set(watch(token)).send({ etaMin: 2 }).expect(204);
+    const guest = await request(app).get(`/api/tables/${PISCINE}/call`).expect(200);
+    const call = guest.body.call ?? guest.body;
+    expect(call.ackBy).toBe("Kossi");
+    expect(new Date(call.etaAt).getTime() - new Date(call.ackAt).getTime()).toBe(120_000);
+
+    const summary = await request(app).get("/api/montre/summary").set(watch(token)).expect(200);
+    expect(summary.body.answered).toBe(1);
+    expect(summary.body.avgResponseSec).toEqual(expect.any(Number));
+    expect((await request(app).get("/api/montre/summary").set(watch(ama.token)).expect(200)).body.answered).toBe(0);
+  });
+
   it("code expiré ou faux : refusé", async () => {
     const created = await request(app).post("/api/restaurant/watches").set(auth()).send({ name: "M" }).expect(201);
     await request(app).post("/api/montre/pair").send({ code: "12a456" }).expect(400);

@@ -383,6 +383,7 @@ const en: Record<string, string> = {
   "Sonner": "Call",
   "Besoin du serveur ?": "Need the waiter?",
   "{name} a vu votre appel et arrive.": "{name} saw your call and is on the way.",
+  "{name} a vu votre appel et arrive dans {n} min.": "{name} has seen your call and will be there in {n} min.",
   "Le serveur a vu votre appel et arrive.": "The waiter saw your call and is on the way.",
   "Le restaurant est prévenu.": "The restaurant has been alerted.",
   "Un serveur va répondre dans un instant.": "A waiter will answer in a moment.",

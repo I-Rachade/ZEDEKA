@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### APK 2.4.0 sur la page Découvrir (30 décembre 2026)
+
+- Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.4.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.4.0)), plus la borne dans la release. Ils s'installent par-dessus la 2.3.0.
+- Les applis 2.3.0 proposent la mise à jour : appels entre équipiers et talkie (Restaurant), connexion https au serveur local pour le micro.
+- La montre Wear OS reste hors de la page Découvrir (APK de test, brouillon de release « montre-test »).
+
 ### Serveur local sur un Mac
 
 - Le serveur local s'installe aussi sur un **Mac à puce Apple** (M1 ou plus récent) : double-clic sur `INSTALLER.command`, puis le mot de passe du Mac. Il démarre avec le Mac, même sans session ouverte, et le Mac ne se met plus en veille sur secteur.

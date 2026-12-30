@@ -44,6 +44,9 @@ public class MainActivity extends Activity {
 
     private Prefs prefs;
     private LinearLayout root;
+    private ScrollView scroll;
+    /** Dernier message du talkie déjà montré : un nouveau message fait remonter l'écran jusqu'à lui. */
+    private String lastNoteShown = null;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean settings = false;
     private boolean busy = false;
@@ -64,7 +67,7 @@ public class MainActivity extends Activity {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.BLACK);
         scroll.setFillViewport(true);
         root = new LinearLayout(this);
@@ -270,6 +273,26 @@ public class MainActivity extends Activity {
             root.addView(muted("Chargement des collègues…"));
             return;
         }
+        // Messages reçus juste sous le titre « Talkie » (30 déc. 2026, retour de Rachade : il fallait défiler
+        // jusqu'en bas pour les lire). Un nouveau message reçu fait défiler l'écran jusqu'à lui.
+        View firstNote = null;
+        int shown = 0;
+        for (Talkie.Note n : Talkie.notes) {
+            if (shown++ >= 3) break;
+            View row = noteRow(n);
+            if (firstNote == null) firstNote = row;
+            root.addView(row);
+        }
+        Talkie.Note newest = Talkie.notes.isEmpty() ? null : Talkie.notes.get(0);
+        if (newest != null && !newest.id.equals(lastNoteShown)) {
+            boolean fresh = lastNoteShown != null || System.currentTimeMillis() - newest.at < 60_000;
+            lastNoteShown = newest.id;
+            if (fresh && !newest.mine && firstNote != null) {
+                final View target0 = head;
+                scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, target0.getTop() - dp(8))));
+            }
+        }
+
         Button target = button("Pour : " + Talkie.toName() + " ▸", CARD);
         target.setOnClickListener(v -> {
             Talkie.nextTarget();
@@ -299,11 +322,6 @@ public class MainActivity extends Activity {
             root.addView(b);
         }
 
-        int shown = 0;
-        for (Talkie.Note n : Talkie.notes) {
-            if (shown++ >= 4) break;
-            root.addView(noteRow(n));
-        }
     }
 
     private View noteRow(Talkie.Note n) {

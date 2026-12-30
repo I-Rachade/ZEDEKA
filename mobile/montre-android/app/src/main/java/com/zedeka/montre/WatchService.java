@@ -45,6 +45,8 @@ public class WatchService extends Service {
     /** Appel d'un collègue qui sonne pour le serveur (ex. le gérant depuis « Appels ») : id et nom de l'appelant. */
     static volatile String ringId = null;
     static volatile String ringName = null;
+    /** Qui appelle (ex. "owner:<restaurant>"), pour décrocher par /voice/calls/with/:peer. */
+    static volatile String ringPeer = null;
     /** Appel marqué « Vu » sur la montre : elle arrête de vibrer pour lui. */
     static volatile String ringSeen = null;
     static final int RING_ID = 2;
@@ -235,6 +237,7 @@ public class WatchService extends Service {
             if (ringId != null) nm.cancel(RING_ID);
             ringId = null;
             ringName = null;
+            ringPeer = null;
             return;
         }
         String id = call.optString("id");
@@ -242,6 +245,7 @@ public class WatchService extends Service {
         boolean fresh = !id.equals(ringId);
         ringId = id;
         ringName = name;
+        ringPeer = call.optString("peer", null);
         if (id.equals(ringSeen)) return;
         if (fresh) {
             PendingIntent open = PendingIntent.getActivity(this, RING_ID, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -249,7 +253,7 @@ public class WatchService extends Service {
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL_CALLS) : new Notification.Builder(this);
             nm.notify(RING_ID, b.setSmallIcon(R.drawable.ic_notif)
                     .setContentTitle(name + " t'appelle")
-                    .setContentText("Réponds sur l'appli ou va le voir.")
+                    .setContentText("Ouvre la montre pour décrocher.")
                     .setCategory(Notification.CATEGORY_CALL)
                     .setPriority(Notification.PRIORITY_MAX)
                     .setVibrate(PATTERN)

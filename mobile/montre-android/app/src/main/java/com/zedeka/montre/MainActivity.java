@@ -223,18 +223,40 @@ public class MainActivity extends Activity {
         Calls calls = WatchService.latest;
         if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
         // Appel d'un collègue qui sonne (ex. le gérant) : tout en haut, en rouge, avec « Vu » pour arrêter la vibration.
-        String ringId = WatchService.ringId;
-        if (ringId != null) {
-            root.addView(note("📞 " + WatchService.ringName + " t'appelle", RED));
-            root.addView(muted("Réponds sur l'appli Zedeka ou va le voir."));
-            if (!ringId.equals(WatchService.ringSeen)) {
-                Button seen = button("Vu", CARD);
-                seen.setOnClickListener(v -> {
-                    WatchService.ringSeen = ringId;
-                    getSystemService(android.app.NotificationManager.class).cancel(WatchService.RING_ID);
-                    render();
-                });
-                root.addView(seen);
+        VoiceCall voice = VoiceCall.current;
+        if (voice != null && !"ended".equals(voice.phase)) {
+            String status = "active".equals(voice.phase)
+                    ? "En ligne · " + ((System.currentTimeMillis() - voice.startedAt) / 1000 / 60) + " min"
+                    : "Connexion…";
+            root.addView(note("📞 " + voice.name + " · " + status, GREEN));
+            Button hang = button("Raccrocher", RED);
+            hang.setOnClickListener(v -> voice.hangUp());
+            root.addView(hang);
+        } else {
+            if (voice != null && voice.error != null) {
+                root.addView(note(voice.error, AMBER));
+                VoiceCall.current = null;
+            }
+            String ringId = WatchService.ringId;
+            String ringPeer = WatchService.ringPeer;
+            if (ringId != null) {
+                root.addView(note("📞 " + WatchService.ringName + " t'appelle", RED));
+                if (ringPeer != null && !ringPeer.isEmpty()) {
+                    Button pick = button("Décrocher", GREEN);
+                    pick.setOnClickListener(v -> pickUp(ringId, ringPeer, WatchService.ringName));
+                    root.addView(pick);
+                } else {
+                    root.addView(muted("Réponds sur l'appli Zedeka ou va le voir."));
+                }
+                if (!ringId.equals(WatchService.ringSeen)) {
+                    Button seen = button("Vu", CARD);
+                    seen.setOnClickListener(v -> {
+                        WatchService.ringSeen = ringId;
+                        getSystemService(android.app.NotificationManager.class).cancel(WatchService.RING_ID);
+                        render();
+                    });
+                    root.addView(seen);
+                }
             }
         }
         if (waiter == null || !calls.assigned) {
@@ -465,6 +487,19 @@ public class MainActivity extends Activity {
         action.setOnClickListener(v -> answer(c.id, open ? "ack" : "done"));
         box.addView(action);
         return box;
+    }
+
+    /** Décroche l'appel d'un collègue : vraie conversation à la voix (VoiceCall). */
+    private void pickUp(String callId, String peer, String name) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 3);
+            toast("Autorise le micro, puis décroche encore.");
+            return;
+        }
+        WatchService.ringSeen = callId;
+        getSystemService(android.app.NotificationManager.class).cancel(WatchService.RING_ID);
+        VoiceCall.answer(this, callId, peer, name);
+        render();
     }
 
     private void answer(String id, String what) {

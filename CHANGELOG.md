@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Appli Restaurant et Marchand : modules natifs sur les pages du site
+
+- Capacitor 8 n'ajoutait son pont (window.Capacitor, liste des modules) qu'à la page de départ locale. Les pages du site en ligne et du serveur local ne voyaient donc ni l'imprimante, ni la sonnerie, ni la version. Le pont est maintenant ajouté au début de chaque page (fenêtre principale, site Zedeka ou réseau local seulement).
+- Notification d'appel touchée : plus de plantage (ces applis n'ont pas d'adresse de serveur fixe).
+
 ## 2.0.0 (en cours)
 
 ### APK 2.4.0 sur la page Découvrir (30 décembre 2026)

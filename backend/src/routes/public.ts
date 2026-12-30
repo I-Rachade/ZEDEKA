@@ -9,6 +9,7 @@ import { driverPhotoFor } from "../driverDocuments.js";
 import { type NextFunction, type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { DIRECT_VIA } from "../directOrders.js";
 import { foodDeliveryFee, PARCEL_ZONE_ID, priceGrid, timeSurcharge, pricingMode, zoneForPoint } from "../delivery.js";
 import { foodRoadKm, roadKmFrom } from "../roadDistance.js";
 import { availability, parseHours } from "../openingHours.js";
@@ -76,6 +77,8 @@ export const orderInput = z.object({
   // Borne de commande du restaurant (src/kiosk.ts) : lien de la borne, sur place ou à emporter. Prénom facultatif.
   kioskToken: z.string().optional(),
   kioskMode: z.enum(KIOSK_MODES).default("A_EMPORTER"),
+  // Venue du kit « Commandez chez nous » du commerce (affiche QR ou lien partagé) : plan 2027, module F.
+  via: z.enum(DIRECT_VIA).optional(),
   customerName: z.string().trim().max(80),
   customerPhone: z.union([phone, z.literal("")]).optional(),
   // Panier d'une vente en live (src/liveSale.ts), repris par le robot WhatsApp : commission du module, panier commandé.
@@ -762,6 +765,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       termsAcceptedAt: now,
       tableNumber: table?.number ?? null,
       kioskNumber,
+      via: table || kiosk ? null : (input.via ?? null),
       address: table
         ? tableAddress(table.number, restaurant.name, table.zone?.name)
         : kiosk

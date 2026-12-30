@@ -5,6 +5,7 @@ import TableBellButton, { TableBellProvider, TableServiceHero } from "./TableBel
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { rememberVia } from "@/lib/directVia";
 import { Icon } from "@/components/panel/icons";
 import { daySummary, WEEK } from "@/components/panel/OpeningHoursEditor";
 import { DAYS } from "@/lib/restaurant";
@@ -90,6 +91,10 @@ export default function RestaurantView({
   useEffect(() => {
     if (!table) void restorePosition();
   }, [table]);
+  // Arrivé par l'affiche QR ou le lien du commerce (kit « Commandez chez nous ») : l'origine suit la commande.
+  useEffect(() => {
+    if (!table) rememberVia(restaurant.slug, window.location.search);
+  }, [table, restaurant.slug]);
   const distance = position ? distanceKm(position, restaurant) : null;
   // Prix de la livraison : les frais exacts pour la distance entre la position du client et le restaurant, comme à la
   // caisse (pas de zone). Sans position : « dès » la 1re tranche.

@@ -686,6 +686,19 @@ const en: Record<string, string> = {
   "Sur place seulement": "On-site only",
   "Sur place seulement.": "On-site only.",
   "Ce restaurant ne livre pas. Pour commander, scannez le QR code de votre table.": "This restaurant does not deliver. To order, scan the QR code on your table.",
+  "Commandez chez {name} directement ici : {url}": "Order from {name} directly here: {url}",
+  "Imprimer l'affiche": "Print the poster",
+  "Commandes venues du kit, {days} derniers jours": "Orders from the kit, last {days} days",
+  "Par le QR code": "Via the QR code",
+  "Par votre lien": "Via your link",
+  "Ventes directes": "Direct sales",
+  "Commandes non annulées des {days} derniers jours.": "Orders not cancelled in the last {days} days.",
+  "Votre lien à partager": "Your link to share",
+  "Mettez-le dans votre statut WhatsApp, votre bio Facebook ou Instagram, et dans vos réponses aux clients.": "Put it in your WhatsApp status, your Facebook or Instagram bio, and in your replies to customers.",
+  "Commandez chez nous": "Order from us",
+  "Scannez, choisissez, on vous prépare tout.": "Scan, choose, we prepare everything.",
+  "Livraison ou à emporter, avec Zedeka.": "Delivery or takeaway, with Zedeka.",
+  "Votre lien et votre QR code mènent vos clients droit à votre page. Affichez le QR au comptoir, partagez le lien sur WhatsApp : les commandes arrivent ici comme les autres.": "Your link and QR code take your customers straight to your page. Display the QR at the counter, share the link on WhatsApp: orders arrive here like the others.",
 };
 
 export default en;

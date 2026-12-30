@@ -181,6 +181,8 @@ export type NewOrder = Omit<Contact, "zoneId"> & {
   companyId?: string;
   // Clé anti-doublon tirée pour cet envoi : un second envoi (réponse perdue, double appui) renvoie la même commande.
   clientKey?: string;
+  // Venue de l'affiche QR ou du lien du commerce (kit « Commandez chez nous »).
+  via?: "QR" | "LIEN";
 };
 
 // Codes promo : offres de l'accueil, aperçu de la remise à la caisse (la commande la recalcule côté serveur).

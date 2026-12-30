@@ -637,6 +637,8 @@ model Order {
   // PHONE, WHATSAPP, WALK_IN (au bureau) ou OTHER : saisie au back-office par l'équipe (src/routes/adminManual.ts).
   // WHATSAPP sans createdBy : commande de repas passée au robot WhatsApp (src/whatsappCatalog.ts).
   source              String                @default("APP")
+  // Kit « Commandez chez nous » (plan 2027, module F) : QR (affiche scannée) ou LIEN (lien partagé par le commerce).
+  via                 String?
   createdBy           String? // membre de l'équipe qui a saisi la commande au back-office
   // Ancienne vente d'une boutique en ligne de l'appli marchand (retirée : les boutiques sont des commerces).
   // Toujours faux pour les nouvelles commandes ; gardé pour l'historique.

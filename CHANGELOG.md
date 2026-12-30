@@ -2,6 +2,11 @@
 
 ## 2.0.0 (en cours)
 
+### Kit « Commandez chez nous » (30 décembre 2026, plan 2027 phase 1, module F)
+
+- Nouvel écran « Commandez chez nous » dans l'espace restaurant et boutique : lien à partager (copier, WhatsApp), affiche QR à imprimer, QR code à télécharger.
+- Les commandes venues de l'affiche (`?via=qr`) ou du lien (`?via=lien`) sont marquées (`Order.via`) et comptées sur l'écran, sur 30 jours, avec les ventes directes.
+- Migration 0146, additive : colonne `Order.via`.
 ### Avis clients après un repas sans livreur (plan 2027, module E)
 
 - Un repas servi à table, à emporter ou au comptoir peut maintenant être noté : le suivi de la commande affiche « Notez votre repas » (note du restaurant obligatoire, commentaire facultatif) pendant 7 jours. Avant, seules les livraisons avec un livreur pouvaient recevoir un avis (0 avis reçu au 30 décembre 2026).

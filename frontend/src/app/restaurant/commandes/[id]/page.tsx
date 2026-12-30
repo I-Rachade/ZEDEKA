@@ -24,7 +24,9 @@ import OrderEditor from "./OrderEditor";
 import DriverMessage from "./DriverMessage";
 import { useRestaurantRole } from "../../RestaurantRole";
 import { useT } from "@/lib/i18n/client";
-import { hasPrinterFor, printOrBrowser, printRole } from "@/lib/printing/printers";
+import { PrintPreview } from "@/components/printing/PrintPreview";
+import type { PaperWidth } from "@/lib/printing/escpos";
+import { hasPrinterFor, type Role } from "@/lib/printing/printers";
 import { kitchenTicket, orderSlip } from "@/lib/printing/tickets";
 
 const REASONS = [
@@ -234,6 +236,7 @@ export default function RestaurantOrderPage({
   const action = useRestaurantAction();
   const [minutes, setMinutes] = useState(String(DEFAULT_PREP_MINUTES));
   const [refusing, setRefusing] = useState(false);
+  const [preview, setPreview] = useState<Role | null>(null);
   const role = useRestaurantRole();
   const t = useT();
 
@@ -300,16 +303,23 @@ export default function RestaurantOrderPage({
 
   // Imprimante de tickets de cette tablette (appli Android 2.3.0 et plus), sinon impression du navigateur.
   const kitchenPrinter = hasPrinterFor("cuisine");
-  const printSlip = () =>
-    action.run(() =>
-      printOrBrowser("recu", (p) =>
-        orderSlip({ ...o, restaurantName: o.restaurant?.name, legal: o.restaurant, total: o.subtotal - o.discount }, p.width),
-      ),
-    );
-  const printKitchen = () => action.run(async () => void (await printRole("cuisine", (p) => kitchenTicket(o, p.width))));
+  // Aperçu du ticket avant l'impression (choix de l'imprimante et des copies).
+  const printSlip = () => setPreview("recu");
+  const printKitchen = () => setPreview("cuisine");
+  const makeSlip = (width: PaperWidth) =>
+    orderSlip({ ...o, restaurantName: o.restaurant?.name, legal: o.restaurant, total: o.subtotal - o.discount }, width);
+  const makeKitchen = (width: PaperWidth) => kitchenTicket(o, width);
 
   return (
     <div>
+      {preview && (
+        <PrintPreview
+          title={preview === "recu" ? "Bon de commande" : "Ticket cuisine"}
+          role={preview}
+          make={preview === "recu" ? makeSlip : makeKitchen}
+          onClose={() => setPreview(null)}
+        />
+      )}
       <PageHeader
         icon="orders"
         title={t("Commande {code}", { code: o.code })}

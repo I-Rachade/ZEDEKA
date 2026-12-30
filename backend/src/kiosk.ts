@@ -22,15 +22,47 @@ export const kioskAddress = (mode: KioskMode, restaurantName: string) =>
 // Nom affiché quand le client ne donne pas de prénom.
 export const kioskCustomerName = (n: number) => `Borne n° ${n}`;
 
-// Numéro d'appel suivant du jour (Lomé vit à l'heure UTC : la journée commence à minuit UTC).
+// Jour d'une commande de borne (AAAA-MM-JJ) : Lomé vit à l'heure UTC, la journée commence à minuit UTC.
+export const kioskDay = (now: Date) => now.toISOString().slice(0, 10);
+
+// Numéro d'appel suivant du jour, commun à toutes les bornes du restaurant. Le compteur du jour (KioskCounter) est
+// augmenté en une seule écriture : deux bornes qui valident en même temps reçoivent deux numéros différents. Le premier
+// numéro du jour repart après les commandes déjà passées (journée commencée avant la mise en place du compteur).
 export async function nextKioskNumber(prisma: PrismaClient, restaurantId: string, now = new Date()) {
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const day = kioskDay(now);
+  const start = new Date(`${day}T00:00:00.000Z`);
   const last = await prisma.order.findFirst({
     where: { restaurantId, kioskNumber: { not: null }, createdAt: { gte: start } },
     orderBy: { kioskNumber: "desc" },
     select: { kioskNumber: true },
   });
-  return (last?.kioskNumber ?? 0) + 1;
+  const counter = await prisma.kioskCounter.upsert({
+    where: { restaurantId_day: { restaurantId, day } },
+    create: { restaurantId, day, last: (last?.kioskNumber ?? 0) + 1 },
+    update: { last: { increment: 1 } },
+    select: { last: true },
+  });
+  return counter.last;
+}
+
+// Bornes d'un restaurant : chaque tablette ouverte sur le lien de borne reçoit un numéro et un nom au premier
+// lancement (« Borne 2 », ou un nom choisi : « Borne 2 · Entrée »). Le nom est copié sur chaque commande.
+export const MAX_KIOSK_DEVICES = 30;
+export const kioskDeviceName = (raw: unknown, number: number) => {
+  const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  return name || `Borne ${number}`;
+};
+// Une borne est « en ligne » si elle a donné signe de vie depuis moins de 5 minutes (elle le fait toutes les 2 min).
+export const KIOSK_ONLINE_MS = 5 * 60_000;
+
+export async function registerKioskDevice(prisma: PrismaClient, restaurantId: string, rawName: unknown) {
+  const devices = await prisma.kioskDevice.findMany({ where: { restaurantId }, select: { number: true } });
+  if (devices.length >= MAX_KIOSK_DEVICES) return null;
+  const number = devices.reduce((m, d) => Math.max(m, d.number), 0) + 1;
+  return prisma.kioskDevice.create({
+    data: { restaurantId, number, name: kioskDeviceName(rawName, number), lastSeenAt: new Date() },
+    select: { id: true, number: true, name: true },
+  });
 }
 
 // Routes de l'espace restaurant (gérant et manageuse) : voir, créer ou changer le lien de la borne, ou l'arrêter.
@@ -50,6 +82,62 @@ export function kioskPanelRouter(prisma: PrismaClient, me: (res: Response) => st
     const id = me(res);
     await prisma.restaurant.update({ where: { id }, data: { kioskToken: newKioskToken() } });
     res.status(201).json(await show(id));
+  });
+
+  // Bornes reliées : nom, en ligne ou non, commandes du jour.
+  router.get("/devices", async (_req, res) => {
+    const restaurantId = me(res);
+    const now = new Date();
+    const start = new Date(`${kioskDay(now)}T00:00:00.000Z`);
+    const [devices, orders] = await Promise.all([
+      prisma.kioskDevice.findMany({ where: { restaurantId }, orderBy: { number: "asc" }, select: { id: true, number: true, name: true, lastSeenAt: true, createdAt: true } }),
+      prisma.order.findMany({ where: { restaurantId, kioskNumber: { not: null }, createdAt: { gte: start } }, select: { kioskDeviceId: true } }),
+    ]);
+    const today = new Map<string, number>();
+    for (const o of orders) if (o.kioskDeviceId) today.set(o.kioskDeviceId, (today.get(o.kioskDeviceId) ?? 0) + 1);
+    res.json(
+      devices.map((d) => ({
+        ...d,
+        online: !!d.lastSeenAt && now.getTime() - d.lastSeenAt.getTime() < KIOSK_ONLINE_MS,
+        ordersToday: today.get(d.id) ?? 0,
+      })),
+    );
+  });
+
+  // Dernières commandes des bornes du jour, toutes ou d'une seule borne (?device=<id>).
+  router.get("/orders", async (req, res) => {
+    const restaurantId = me(res);
+    const device = typeof req.query.device === "string" && req.query.device ? req.query.device : undefined;
+    const start = new Date(`${kioskDay(new Date())}T00:00:00.000Z`);
+    const orders = await prisma.order.findMany({
+      where: { restaurantId, kioskNumber: { not: null }, createdAt: { gte: start }, ...(device ? { kioskDeviceId: device } : {}) },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: { id: true, code: true, kioskNumber: true, kioskDeviceId: true, kioskDeviceName: true, total: true, status: true, createdAt: true },
+    });
+    res.json(orders);
+  });
+
+  router.patch("/devices/:id", async (req, res) => {
+    const restaurantId = me(res);
+    const device = await prisma.kioskDevice.findFirst({ where: { id: req.params.id, restaurantId }, select: { id: true, number: true } });
+    if (!device) {
+      res.status(404).json({ error: "Borne introuvable" });
+      return;
+    }
+    const updated = await prisma.kioskDevice.update({ where: { id: device.id }, data: { name: kioskDeviceName((req.body as { name?: unknown })?.name, device.number) }, select: { id: true, number: true, name: true } });
+    res.json(updated);
+  });
+
+  // Retirer une borne : la tablette redemande son nom au prochain signe de vie. Ses commandes gardent son nom.
+  router.delete("/devices/:id", async (req, res) => {
+    const restaurantId = me(res);
+    const { count } = await prisma.kioskDevice.deleteMany({ where: { id: req.params.id, restaurantId } });
+    if (!count) {
+      res.status(404).json({ error: "Borne introuvable" });
+      return;
+    }
+    res.status(204).end();
   });
 
   router.delete("/", async (_req, res) => {

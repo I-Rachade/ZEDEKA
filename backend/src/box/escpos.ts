@@ -10,6 +10,7 @@ export type TicketOrder = {
   fulfillment: string; // DELIVERY ou PICKUP
   tableNumber: number | null;
   kioskNumber: number | null;
+  kioskDeviceName?: string | null; // borne qui a passé la commande (Borne 2 · Entrée)
   customerName: string;
   note: string | null;
   prepMinutes: number | null;
@@ -69,6 +70,7 @@ export function kitchenTicket(o: TicketOrder, width: PrinterWidth = 32): Uint8Ar
   cmd(GS, 0x21, 0x11); // double hauteur et largeur
   line(ticketTitle(o));
   cmd(GS, 0x21, 0x00);
+  if (o.kioskNumber != null && o.kioskDeviceName) line(ascii(o.kioskDeviceName).slice(0, width));
   line(`${o.code}  ${o.createdAt.toISOString().slice(11, 16)}`);
   if (o.prepMinutes) line(`Pret dans ${o.prepMinutes} min`);
   cmd(ESC, 0x61, 0); // à gauche

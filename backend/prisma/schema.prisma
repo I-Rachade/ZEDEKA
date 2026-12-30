@@ -98,6 +98,7 @@ model Restaurant {
   callManagerMin      Int?                   @default(4)
   callHelpScope       String                 @default("ZONE")
   kioskToken          String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
+  kioskDevices        KioskDevice[]
   feedbackToken       String?                @unique // lien secret de la tablette d'avis (feedback.ts), null : pas de tablette
   tableCalls          TableCall[]
   reservations        TableReservation[]
@@ -669,6 +670,9 @@ model Order {
   tableNumber         Int?
   // Commande passée à la borne du restaurant (fulfillment PICKUP, payée au comptoir) : numéro d'appel du jour.
   kioskNumber         Int?
+  // Borne qui a passé la commande (migrations/0156) : son nom est copié, il reste lisible si la borne est oubliée.
+  kioskDeviceId       String?
+  kioskDeviceName     String?
   items               OrderItem[]
   customer            Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
   customerId          String?
@@ -3577,4 +3581,27 @@ model SyncReceipt {
   receivedAt DateTime @default(now())
 
   @@index([receivedAt])
+}
+
+// Tablette de borne de commande d'un restaurant (src/kiosk.ts) : toutes utilisent le lien de borne du restaurant,
+// chacune a un numéro et un nom (Borne 1, Borne 2 · Entrée…) donnés au premier lancement.
+model KioskDevice {
+  id           String     @id @default(cuid())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  number       Int
+  name         String
+  lastSeenAt   DateTime?
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId])
+}
+
+// Dernier numéro d'appel de borne donné dans la journée (day : AAAA-MM-JJ, heure de Lomé = UTC), commun aux bornes.
+model KioskCounter {
+  restaurantId String
+  day          String
+  last         Int
+
+  @@id([restaurantId, day])
 }

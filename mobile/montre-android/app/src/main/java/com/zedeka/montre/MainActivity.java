@@ -222,6 +222,21 @@ public class MainActivity extends Activity {
         }
         Calls calls = WatchService.latest;
         if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
+        // Appel d'un collègue qui sonne (ex. le gérant) : tout en haut, en rouge, avec « Vu » pour arrêter la vibration.
+        String ringId = WatchService.ringId;
+        if (ringId != null) {
+            root.addView(note("📞 " + WatchService.ringName + " t'appelle", RED));
+            root.addView(muted("Réponds sur l'appli Zedeka ou va le voir."));
+            if (!ringId.equals(WatchService.ringSeen)) {
+                Button seen = button("Vu", CARD);
+                seen.setOnClickListener(v -> {
+                    WatchService.ringSeen = ringId;
+                    getSystemService(android.app.NotificationManager.class).cancel(WatchService.RING_ID);
+                    render();
+                });
+                root.addView(seen);
+            }
+        }
         if (waiter == null || !calls.assigned) {
             root.addView(muted("Le gérant doit attribuer cette montre à un serveur (page Montres des serveurs)."));
         } else if (calls.list.isEmpty()) {

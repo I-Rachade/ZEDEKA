@@ -7,6 +7,7 @@ import type { Notifier } from "./notify.js";
 import type { LivePublisher } from "./live.js";
 import { tableCallPanelRouter } from "./tableCalls.js";
 import { teamVoiceRouter } from "./teamVoice.js";
+import { directService } from "./directCall.js";
 import { firstError } from "./util.js";
 
 // Montres connectées des serveurs (module watchesEnabled, 29 décembre 2026, demande de Rachade).
@@ -269,6 +270,15 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
       notifier,
     ),
   );
+
+  // Appel d'un collègue qui sonne pour le serveur (src/directCall.ts), par ex. le gérant depuis « Appels » (30 déc. 2026,
+  // essai de Rachade : la montre ne sonnait pas). La montre vibre et l'affiche ; on décroche sur l'appli ou on y va.
+  const direct = directService(prisma, notifier ?? ({} as Notifier), {}, clock);
+  router.get("/ringing", async (_req, res) => {
+    const w = watchOf(res);
+    const call = w.waiterId ? await direct.incoming({ party: { kind: "STAFF", id: w.waiterId }, user: `watch:${w.watchId}` }) : null;
+    res.json({ call: call ? { id: call.callId, name: call.name, ringsUntil: call.ringsUntil } : null });
+  });
 
   // Talkie de l'équipe (src/teamVoice.ts) : la montre parle au nom du serveur attribué. Montre sans serveur : refusé.
   router.use(

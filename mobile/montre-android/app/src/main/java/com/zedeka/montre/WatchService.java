@@ -42,6 +42,12 @@ public class WatchService extends Service {
     static volatile Calls latest = new Calls();
     static volatile String lastError = null;
     static volatile Runnable onChange = null;
+    /** Appel d'un collègue qui sonne pour le serveur (ex. le gérant depuis « Appels ») : id et nom de l'appelant. */
+    static volatile String ringId = null;
+    static volatile String ringName = null;
+    /** Appel marqué « Vu » sur la montre : elle arrête de vibrer pour lui. */
+    static volatile String ringSeen = null;
+    static final int RING_ID = 2;
 
     private HandlerThread thread;
     private Handler handler;
@@ -136,6 +142,11 @@ public class WatchService extends Service {
                 } catch (Exception ignored) {
                     // Talkie indisponible (ancien serveur) : les appels des tables continuent.
                 }
+                try {
+                    ringing(Api.get(this, "/ringing").optJSONObject("call"));
+                } catch (Exception ignored) {
+                    // Ancien serveur sans /ringing : rien ne change.
+                }
             }
         } catch (Api.Failure f) {
             lastError = f.getMessage();
@@ -215,6 +226,40 @@ public class WatchService extends Service {
                 break;
             }
         }
+    }
+
+    /** Appel d'un collègue : vibre à chaque lecture (toutes les 5 s) tant qu'il sonne et n'est pas marqué « Vu ». */
+    private void ringing(JSONObject call) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (call == null) {
+            if (ringId != null) nm.cancel(RING_ID);
+            ringId = null;
+            ringName = null;
+            return;
+        }
+        String id = call.optString("id");
+        String name = call.optString("name", "Un collègue");
+        boolean fresh = !id.equals(ringId);
+        ringId = id;
+        ringName = name;
+        if (id.equals(ringSeen)) return;
+        if (fresh) {
+            PendingIntent open = PendingIntent.getActivity(this, RING_ID, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL_CALLS) : new Notification.Builder(this);
+            nm.notify(RING_ID, b.setSmallIcon(R.drawable.ic_notif)
+                    .setContentTitle(name + " t'appelle")
+                    .setContentText("Réponds sur l'appli ou va le voir.")
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .setPriority(Notification.PRIORITY_MAX)
+                    .setVibrate(PATTERN)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .setFullScreenIntent(open, true)
+                    .setTimeoutAfter(60_000)
+                    .build());
+        }
+        vibrate(this);
     }
 
     static void vibrate(Context c) {

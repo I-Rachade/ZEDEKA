@@ -19,6 +19,7 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>) {
       if (c.lt && !(v instanceof Date && v < c.lt)) return false;
       if (c.gte && !(v instanceof Date && v >= c.gte)) return false;
       if ("not" in c && c.not === null && (v === null || v === undefined)) return false;
+      if ("not" in c && c.not !== null && v === c.not) return false;
       return true;
     }
     return (v ?? null) === (cond ?? null);
@@ -28,13 +29,23 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>) {
 function setup(opts: { enabled?: boolean } = {}) {
   let now = Date.parse("2026-11-07T12:00:00Z");
   const calls: Row[] = [];
+  const orders = [
+    { id: "o1", code: "ZD-AAAA-1111", status: "READY", tableNumber: 7 },
+    { id: "o2", code: "ZD-BBBB-2222", status: "PREPARING", tableNumber: 7 },
+    { id: "o3", code: "ZD-CCCC-3333", status: "READY", tableNumber: null },
+  ];
   const pushes: { subject: string; payload: PushPayload }[] = [];
   const restaurant = { active: true, deletedAt: null, tableCallsEnabled: opts.enabled ?? true };
   const prisma = {
+    order: {
+      findFirst: async ({ where }: { where: { id: string } }) => orders.find((o) => o.id === where.id) ?? null,
+    },
     restaurantTable: {
+      findFirst: async ({ where }: { where: { number: number } }) => (where.number === 7 ? { id: "t7", number: 7, waiterId: "w1", zone: null } : null),
       findUnique: async ({ where }: { where: { token: string } }) => (where.token === TOKEN ? { id: "t7", number: 7, restaurantId: "r1", waiterId: null, zone: null, restaurant } : null),
     },
-    restaurantStaff: { findMany: async () => [] },
+    tableZone: { findMany: async () => [] },
+    restaurantStaff: { findMany: async () => [], findUnique: async () => ({ name: "Kossi Agbo" }) },
     tableCall: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) => [...calls].reverse().find((c) => matches(c, where)) ?? null,
       findMany: async ({ where }: { where: Record<string, unknown> }) => calls.filter((c) => matches(c, where)),
@@ -63,7 +74,15 @@ function setup(opts: { enabled?: boolean } = {}) {
       res.locals.restaurantId = "r1";
       next();
     },
-    tableCallPanelRouter(prisma, (res) => String(res.locals.restaurantId), () => actor, clock),
+    tableCallPanelRouter(prisma, (res) => String(res.locals.restaurantId), () => actor, clock, () => null, notifier),
+  );
+  app.use(
+    "/waiter",
+    (_req, res, next) => {
+      res.locals.restaurantId = "r1";
+      next();
+    },
+    tableCallPanelRouter(prisma, (res) => String(res.locals.restaurantId), () => "Kossi Agbo", clock, () => "w1", notifier),
   );
   return { app, calls, pushes, prisma, notifier, tick: (ms: number) => (now += ms), at: () => new Date(now), setActor: (a: string) => (actor = a) };
 }
@@ -152,5 +171,39 @@ describe("sonnerie de table", () => {
   it("libellés", () => {
     expect(callLabel({ kind: "BILL", payment: "CASH", note: null })).toBe("Addition (espèces)");
     expect(callLabel({ kind: "WAITER", payment: null, note: null })).toBe("Appel serveur");
+  });
+});
+
+describe("plat prêt : la cuisine prévient le serveur de la table", () => {
+  it("le serveur de la table est prévenu, le client ne voit rien", async () => {
+    const { app, pushes } = setup();
+    const r = await request(app).post("/panel/serve").send({ orderId: "o1" });
+    expect(r.status).toBe(201);
+    expect(r.body.call.waiterName).toBe("Kossi Agbo");
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0].subject).toBe("w1");
+    expect(pushes[0].payload.title).toBe("Table 7");
+    expect(pushes[0].payload.body).toBe("Plat prêt à servir (ZD-AAAA-1111)");
+    // Côté client (QR de la table) : aucun appel en cours.
+    expect((await request(app).get(`/api/tables/${TOKEN}/call`)).body.call).toBeNull();
+  });
+
+  it("un nouvel appui ne resonne qu'après 30 s ; le serveur répond « J'arrive »", async () => {
+    const { app, pushes, tick } = setup();
+    const first = await request(app).post("/panel/serve").send({ orderId: "o1" });
+    expect((await request(app).post("/panel/serve").send({ orderId: "o1" })).body.rang).toBe(false);
+    tick(CALL_COOLDOWN_MS + 1000);
+    expect((await request(app).post("/panel/serve").send({ orderId: "o1" })).body.rang).toBe(true);
+    expect(pushes).toHaveLength(2);
+    expect((await request(app).post(`/waiter/${first.body.call.id}/ack`)).status).toBe(204);
+    const list = (await request(app).get("/panel")).body.calls;
+    expect(list[0]).toMatchObject({ kind: "SERVE", status: "ACK", ackBy: "Kossi Agbo", ring: false });
+  });
+
+  it("refusé si la commande n'est pas prête, pas à table, ou si c'est un serveur qui le demande", async () => {
+    const { app } = setup();
+    expect((await request(app).post("/panel/serve").send({ orderId: "o2" })).status).toBe(409);
+    expect((await request(app).post("/panel/serve").send({ orderId: "o3" })).status).toBe(404);
+    expect((await request(app).post("/waiter/serve").send({ orderId: "o1" })).status).toBe(403);
   });
 });

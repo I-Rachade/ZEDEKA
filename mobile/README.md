@@ -52,6 +52,19 @@ contre-remboursement, ramassage). Position demandée pour placer la boutique et 
 Pas encore de `google-services.json` : les alertes natives viendront quand `com.zedeka.marchand` sera ajoutée au
 projet Firebase (même étape 2 que l'admin).
 
+## Imprimantes de tickets (Restaurant, Marchand, Borne)
+
+Plugin natif `ZedekaPrinter` (`PrinterPlugin.java`, même fichier dans les trois applications, seul le paquet change) :
+le site prépare le ticket ESC/POS (`frontend/src/lib/printing/`) et l'application l'envoie.
+
+- **Wi-Fi ou Ethernet** : connexion TCP au port 9100 de l'imprimante (adresses du réseau local seulement :
+  10.x, 172.16-31.x, 192.168.x).
+- **Bluetooth** : imprimante appairée dans les réglages du téléphone, profil série (SPP). Android 12 et plus demande
+  « Appareils à proximité » (`BLUETOOTH_CONNECT`) la première fois.
+- **USB** : imprimante branchée avec un câble OTG (mode hôte USB) ; Android demande l'accès la première fois.
+- Réglage par appareil (localStorage) : pages `/restaurant/imprimantes`, `/marchand/imprimantes`, `/borne/imprimante`.
+- iPhone et iPad : pas encore (Bluetooth classique impossible sur iOS, voir l'étude dans le fil du projet).
+
 ## Alertes natives (livreur, restaurant, client et admin)
 
 Même principe que l'application client, avec en plus les notifications Firebase (plugin

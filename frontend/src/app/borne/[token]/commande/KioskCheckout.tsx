@@ -11,6 +11,8 @@ import { clearCart } from "@/lib/cart";
 import { useHydrated } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import { newClientKey } from "@/lib/outbox";
+import { hasPrinterFor, printRole } from "@/lib/printing/printers";
+import { kioskTicket } from "@/lib/printing/tickets";
 import { describe, unitPrice, useRestaurantCart } from "@/app/r/[slug]/useRestaurantCart";
 
 // Temps d'affichage du numéro d'appel avant que la borne revienne seule à la carte pour le client suivant.
@@ -97,6 +99,18 @@ export default function KioskCheckout({ restaurant, token }: { restaurant: Resta
         paymentMethod: "CASH",
         items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note, units: l.units })),
       });
+      // Ticket du client sur l'imprimante de la borne, s'il y en a une (le numéro reste aussi à l'écran).
+      if (hasPrinterFor("recu")) {
+        const ticket = {
+          restaurantName: restaurant.name,
+          number: order.kioskNumber ?? null,
+          mode,
+          lines: cart.lines.map((l) => ({ label: describe(l), quantity: l.quantity, amount: unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity })),
+          total: order.total,
+          at: new Date(),
+        };
+        printRole("recu", (p) => kioskTicket(ticket, p.width)).catch(() => {});
+      }
       clearCart();
       submission.current = null;
       setLeft(KIOSK_RESET_SECONDS);

@@ -134,3 +134,43 @@ export function toBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+
+// Aperçu à l'écran : relit les octets d'un ticket (seules les commandes de Receipt) et rend ses lignes.
+export type PreviewLine = { text: string; center: boolean; bold: boolean; big: boolean } | { cut: true };
+export function previewLines(bytes: Uint8Array): PreviewLine[] {
+  const out: PreviewLine[] = [];
+  let center = false;
+  let bold = false;
+  let big = false;
+  let text = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === ESC) {
+      const c = bytes[i + 1];
+      if (c === 0x40) {
+        center = bold = big = false;
+        i += 1;
+      } else if (c === 0x61) {
+        center = bytes[i + 2] === 1;
+        i += 2;
+      } else if (c === 0x45) {
+        bold = bytes[i + 2] === 1;
+        i += 2;
+      } else i += c === 0x70 ? 4 : 1;
+    } else if (b === GS) {
+      const c = bytes[i + 1];
+      if (c === 0x21) {
+        big = bytes[i + 2] !== 0;
+        i += 2;
+      } else if (c === 0x56) {
+        out.push({ cut: true });
+        i += 3;
+      } else i += 1;
+    } else if (b === 0x0a) {
+      out.push({ text, center, bold, big });
+      text = "";
+    } else text += String.fromCharCode(b);
+  }
+  if (text) out.push({ text, center, bold, big });
+  return out;
+}

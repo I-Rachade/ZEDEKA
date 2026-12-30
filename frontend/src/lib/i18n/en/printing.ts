@@ -54,5 +54,9 @@ const en: Record<string, string> = {
   "La page ne trouve pas le module d'impression de l'appli. Fermez l'appli complètement et rouvrez-la. Si rien ne change, installez la version {needed} ou plus.": "The page cannot find the app's printing module. Close the app completely and reopen it. If nothing changes, install version {needed} or later.",
   "Télécharger la version {needed}": "Download version {needed}",
   "Installez-la par-dessus l'ancienne (rien n'est perdu), rouvrez l'appli, puis revenez sur cette page.": "Install it over the old one (nothing is lost), reopen the app, then come back to this page.",
+  "Imprimante : {names}": "Printer: {names}",
+  "Aucune imprimante de tickets sur cet appareil : le bouton utilise l'imprimante du système.":
+    "No ticket printer on this device: the button uses the system printer.",
+  "Impression…": "Printing…",
 };
 export default en;

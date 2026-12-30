@@ -2959,6 +2959,7 @@ model OrderTrack {
   alertedPrepAt        DateTime? // préparation en retard : équipe prévenue
   alertedNoDriverAt    DateTime? // prête sans livreur : équipe prévenue
   alertedHandoverAt    DateTime? // récupérée et pas remise : équipe prévenue
+  recalledAt           DateTime? // toujours sans réponse à 6 min : 2e appel au restaurant, équipe prévenue
 }
 
 // Une commande échangée avec un partenaire (src/partnerApi.ts).

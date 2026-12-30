@@ -1,5 +1,5 @@
 // Migrations livrées avec ce code (dossier migrations/), comparées au bilan quotidien à celles appliquées dans la base
 // en ligne (table d1_migrations). Un test vérifie que ces deux valeurs suivent le dossier : à mettre à jour avec
 // chaque nouvelle migration.
-export const MIGRATION_COUNT = 143;
-export const LATEST_MIGRATION = "0151_montres_serveurs.sql";
+export const MIGRATION_COUNT = 144;
+export const LATEST_MIGRATION = "0152_rappel_commande_sans_reponse.sql";

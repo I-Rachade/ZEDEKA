@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import type { Notifier } from "./notify.js";
+import type { Notifier, PushPayload } from "./notify.js";
 import { formatFcfa } from "./pricing.js";
 import { notifyCustomer } from "./customerNotify.js";
 import { afterCancelled, statusUpdate } from "./orderFlow.js";
@@ -9,35 +9,111 @@ import { canSignIn, openSpaceSms } from "./restaurantReach.js";
 
 // Commandes restées sans réponse : l'admin est prévenu (push) et le partenaire relancé par SMS. Une commande déjà
 // signalée à son arrivée (commerce non joignable, src/restaurantReach.ts) a déjà alertedAdminAt : pas de 2e alarme.
+// Alarme renforcée (30 décembre 2026, étude « plan 2027 » partie 3.2, une commande perdue faute de réponse) : à 3 min,
+// l'appli du restaurant sonne comme un appel entrant (sonnerie du téléphone en boucle, écran d'appel même verrouillé),
+// sans service payant ; à 6 min, elle sonne une 2e fois et l'équipe reçoit le numéro du gérant à appeler.
 export const RESTAURANT_ALERT_MS = 3 * 60_000;
+export const RESTAURANT_RECALL_MS = 6 * 60_000;
+// Une commande plus vieille ne sonne plus : elle sera annulée (pendingAutoCancelMinutes) ou traitée par l'équipe.
+const RECALL_WINDOW_MS = 15 * 60_000;
+// Durée de la sonnerie chez le restaurant (l'appli Android s'arrête au plus tard à 60 s).
+export const LATE_RING_MS = 45_000;
+
+type LateOrder = { id: string; code: string };
+const lateCallTag = (o: Pick<LateOrder, "id">) => `late-call-${o.id}`;
+
+// Appel « commande sans réponse » vers les appareils du restaurant. Touché : ouvre la commande à accepter.
+export function lateCallPayload(o: LateOrder & { total: number }, minutes: number, now = new Date()): PushPayload {
+  return {
+    title: `Commande ${o.code} sans réponse`,
+    body: `Elle attend depuis ${minutes} min (${formatFcfa(o.total)}). Touchez pour l'accepter.`,
+    url: `/restaurant/commandes/${o.id}`,
+    tag: lateCallTag(o),
+    alarm: true,
+    expiresIn: LATE_RING_MS / 1000,
+    call: "ring",
+    until: now.getTime() + LATE_RING_MS,
+  };
+}
+
+// Le restaurant a répondu (ou la commande est annulée) : la sonnerie s'arrête sur ses autres appareils. Seulement
+// pour une commande qui a pu sonner (alertedAdminAt noté).
+export function endLateCall(notifier: Notifier, restaurantId: string | null, o: LateOrder & { alertedAdminAt: Date | null }, accepted: boolean) {
+  if (!restaurantId || !o.alertedAdminAt) return;
+  void notifier
+    .push("restaurant", restaurantId, {
+      title: accepted ? `Commande ${o.code} acceptée` : `Commande ${o.code} annulée`,
+      body: accepted ? "Réponse reçue." : "Plus besoin de répondre.",
+      url: `/restaurant/commandes/${o.id}`,
+      tag: lateCallTag(o),
+      expiresIn: 120,
+      call: "end",
+    })
+    .catch(() => 0);
+}
+
+const lateSelect = {
+  id: true,
+  code: true,
+  total: true,
+  restaurantId: true,
+  restaurant: { select: { name: true, phone: true, ownerEmail: true, ownerPasswordHash: true, pinHash: true, staff: { where: { active: true }, select: { id: true } } } },
+} as const;
 
 export async function escalateUnanswered(prisma: PrismaClient, notifier: Notifier, now = new Date()) {
   const orders = await prisma.order.findMany({
     where: { type: "FOOD", status: "PENDING", alertedAdminAt: null, createdAt: { lt: new Date(now.getTime() - RESTAURANT_ALERT_MS) } },
-    select: {
-      id: true,
-      code: true,
-      total: true,
-      restaurant: { select: { name: true, phone: true, ownerEmail: true, ownerPasswordHash: true, pinHash: true, staff: { where: { active: true }, select: { id: true } } } },
-    },
+    select: lateSelect,
   });
   for (const o of orders) {
     // Marquée d'abord : une seule alerte même si deux boucles tournent en même temps.
     const { count } = await prisma.order.updateMany({ where: { id: o.id, alertedAdminAt: null }, data: { alertedAdminAt: now } });
     if (!count) continue;
-    // Sans accès (retiré depuis la commande) : pas de SMS « ouvrez votre espace », l'équipe doit appeler.
+    // Sans accès (retiré depuis la commande) : pas de SMS « ouvrez votre espace » ni d'appel, l'équipe doit appeler.
     const access = !!o.restaurant && canSignIn(o.restaurant);
+    if (o.restaurantId && access) void notifier.push("restaurant", o.restaurantId, lateCallPayload(o, 3, now)).catch(() => 0);
     await notifier.staff("ORDERS", {
       title: `Sans réponse : ${o.code}`,
-      body: `${o.restaurant?.name ?? "Restaurant"} n'a pas accepté depuis 3 min${o.restaurant && !access ? ` (pas d'accès à l'appli : appelez le ${o.restaurant.phone})` : ""} · ${formatFcfa(o.total)}`,
+      body: `${o.restaurant?.name ?? "Restaurant"} n'a pas accepté depuis 3 min${o.restaurant && !access ? ` (pas d'accès à l'appli : appelez le ${o.restaurant.phone})` : access ? " (son appli sonne comme un appel)" : ""} · ${formatFcfa(o.total)}`,
       url: `/admin/commandes/${o.id}`,
       tag: `late-${o.id}`,
       alarm: true,
     });
     if (o.restaurant && access) await notifier.sms(o.restaurant.phone, openSpaceSms(o.code, true));
   }
+  const recalled = await recallUnanswered(prisma, notifier, now);
+  return { orders: orders.length, recalled };
+}
 
-  return { orders: orders.length };
+// Toujours sans réponse à 6 min : 2e appel vers l'appli du restaurant, et l'équipe reçoit le numéro du gérant pour
+// l'appeler elle-même. Une seule fois par commande (recalledAt).
+export async function recallUnanswered(prisma: PrismaClient, notifier: Notifier, now = new Date()) {
+  const orders = await prisma.order.findMany({
+    where: {
+      type: "FOOD",
+      status: "PENDING",
+      restaurantId: { not: null },
+      createdAt: { lt: new Date(now.getTime() - RESTAURANT_RECALL_MS), gte: new Date(now.getTime() - RECALL_WINDOW_MS) },
+      ...notStamped("recalledAt"),
+    },
+    select: lateSelect,
+    take: 50,
+  });
+  let recalled = 0;
+  for (const o of orders) {
+    if (!(await stampOnce(prisma, o.id, "recalledAt", now))) continue;
+    recalled++;
+    const access = !!o.restaurant && canSignIn(o.restaurant);
+    if (o.restaurantId && access) void notifier.push("restaurant", o.restaurantId, lateCallPayload(o, 6, now)).catch(() => 0);
+    await notifier.staff("ORDERS", {
+      title: `Toujours sans réponse : ${o.code}`,
+      body: `${o.restaurant?.name ?? "Restaurant"} n'a pas accepté depuis 6 min${access ? " malgré 2 appels dans l'appli" : ""}. Appelez le gérant au ${o.restaurant?.phone ?? "numéro non renseigné"} · ${formatFcfa(o.total)}`,
+      url: `/admin/commandes/${o.id}`,
+      tag: `late-${o.id}`,
+      alarm: true,
+    });
+  }
+  return recalled;
 }
 
 // --- Commandes bloquées (audit du 15 décembre 2026) ---

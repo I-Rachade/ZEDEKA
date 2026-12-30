@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Dépenses du commerce et bénéfice du jour (30 décembre 2026, plan 2027 phase 1, module R)
+
+- Nouvel écran « Dépenses et bénéfice » (gérant et manageuse) : le commerce note ses dépenses du jour (marché, gaz, salaires, loyer, transport, autre) et voit ventes nettes, dépenses et reste. Chiffres privés au commerce.
+- Ventes nettes = plats vendus moins la commission Zedeka et les codes promo payés par le commerce (même calcul que le tableau de bord).
+- Migration 0149, additive : table `ShopExpense`.
+
 ### Menu du jour et plats par horaire (30 décembre 2026, plan 2027 phase 1, module L)
 
 - Fiche d'un plat : jours où il est servi, heures de service (heure de Lomé) et case « Plat du jour ».

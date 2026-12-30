@@ -17,6 +17,7 @@ import { versionHandler } from "../appVersion.js";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { directStats } from "../directOrders.js";
 import { cashClosingRouter } from "../cashClosing.js";
+import { shopExpensesRouter } from "../shopExpenses.js";
 import { bearer, issueToken, renewToken, requireRestaurant, sessionEndsAt, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { markSeen } from "../restaurantReach.js";
@@ -1290,6 +1291,9 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       { partial: true },
     ),
   );
+
+  // Dépenses du commerce et reste de la journée (module R) : gérant et manageuse seulement (pas dans CASHIER_ROUTES).
+  router.use("/expenses", shopExpensesRouter(prisma, me, (res) => actorOf(res).name));
 
   // Clôture de caisse du soir (module K) : la caissière aussi (voir CASHIER_ROUTES).
   router.use("/cash-closing", cashClosingRouter(prisma, me, (res) => actorOf(res).name));

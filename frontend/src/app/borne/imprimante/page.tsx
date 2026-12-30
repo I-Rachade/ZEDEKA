@@ -12,7 +12,7 @@ export default function KioskPrinterPage() {
     <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
       <h1 className="text-2xl font-bold">{t("Imprimante de la borne")}</h1>
       <p className="text-stone-600">{t("Chaque client repart avec un ticket : son numéro d'appel, sa commande et le montant à payer au comptoir.")}</p>
-      <PrinterSettings roles={["recu"]} />
+      <PrinterSettings app="borne" roles={["recu"]} />
       <Link href="/borne" className="inline-block rounded-2xl bg-emerald-600 px-6 py-4 text-lg font-semibold text-white">
         {t("Retour à la borne")}
       </Link>

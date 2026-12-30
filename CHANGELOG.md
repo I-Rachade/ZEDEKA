@@ -2,6 +2,12 @@
 
 ## 2.0.0 (en cours)
 
+### Menu du jour et plats par horaire (30 décembre 2026, plan 2027 phase 1, module L)
+
+- Fiche d'un plat : jours où il est servi, heures de service (heure de Lomé) et case « Plat du jour ».
+- Carte du client : rubrique « Plat du jour » tout en haut les jours où il est servi ; un plat hors de ses jours ou heures est grisé (« Pas servi maintenant ») et l'API refuse la commande.
+- Migration 0148, additive : 4 colonnes sur `MenuItem`.
+
 ### Clôture de caisse du soir (30 décembre 2026, plan 2027 phase 1, module K)
 
 - Nouvel écran « Clôture de caisse » (menu « Plus » de la caisse, caissière comprise) : encaissé au comptoir du jour par personne, commandes du comptoir pas encore encaissées, fond de caisse et espèces comptées, écart affiché.

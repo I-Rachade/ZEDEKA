@@ -322,6 +322,11 @@ model MenuItem {
   stockAlertAt   Int? // alerte quand le stock passe à ce seuil ou en dessous
   available      Boolean            @default(true)
   onSiteOnly     Boolean            @default(false) // sur place uniquement (vin, etc.) : commandé seulement à table (QR code)
+  // Menu du jour et horaires du plat (plan 2027, module L, src/menuHours.ts), à l'heure de Lomé (UTC).
+  serveDays      String             @default("") // jours où le plat est servi : « 1,3,5 » (0 = dimanche) ; vide = tous
+  serveFrom      String? // « 11:30 » : servi à partir de
+  serveUntil     String? // « 15:00 » : servi jusqu'à
+  dishOfDay      Boolean            @default(false) // « Plat du jour » : mis en tête de la carte les jours où il est servi
   sortOrder      Int                @default(0)
   variants       MenuVariant[]
   addons         Addon[]

@@ -722,6 +722,21 @@ const en: Record<string, string> = {
   "Écart": "Difference",
   "Remarque (facultatif)": "Note (optional)",
   "Imprimer": "Print",
+  "Servi {when}": "Served {when}",
+  "Plat du jour": "Dish of the day",
+  "Pas servi maintenant": "Not served now",
+  "Menu du jour": "Daily menu",
+  "Aucun jour coché : servi tous les jours. Heures vides : toute la journée.": "No day ticked: served every day. Empty hours: all day.",
+  "Servi de": "Served from",
+  "à": "to",
+  "Mis en tête de la carte les jours où il est servi.": "Shown at the top of the menu on the days it is served.",
+  "Lun": "Mon",
+  "Mar": "Tue",
+  "Mer": "Wed",
+  "Jeu": "Thu",
+  "Ven": "Fri",
+  "Sam": "Sat",
+  "Dim": "Sun",
 };
 
 export default en;

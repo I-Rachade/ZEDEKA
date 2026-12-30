@@ -10,6 +10,7 @@ import { type NextFunction, type Request, type Response, Router } from "express"
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { DIRECT_VIA } from "../directOrders.js";
+import { serveLabel, servedAt } from "../menuHours.js";
 import { foodDeliveryFee, PARCEL_ZONE_ID, priceGrid, timeSurcharge, pricingMode, zoneForPoint } from "../delivery.js";
 import { foodRoadKm, roadKmFrom } from "../roadDistance.js";
 import { availability, parseHours } from "../openingHours.js";
@@ -401,6 +402,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
             requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
             stock: true,
             onSiteOnly: true,
+            serveDays: true,
+            serveFrom: true,
+            serveUntil: true,
+            dishOfDay: true,
           },
         },
       },
@@ -598,8 +603,17 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         requiredGroups: true, choiceLimits: true, unitName: true, minUnits: true,
         stock: true,
         onSiteOnly: true,
+        serveDays: true,
+        serveFrom: true,
+        serveUntil: true,
       },
     });
+    // Plat servi seulement certains jours ou à certaines heures (menu du jour) : refusé en dehors.
+    const offHours = found.find((m) => !servedAt(m, new Date()));
+    if (offHours) {
+      res.status(400).json({ error: `« ${offHours.name} » n'est pas servi maintenant (${serveLabel(offHours)}) : retirez-le du panier.` });
+      return;
+    }
     // Table rangée dans une zone : plats retirés de cette zone refusés, prix de la zone (plat et variantes).
     const rules = await zoneRules(prisma, table?.zoneId);
     const notInZone = found.find((m) => rules.get(m.id)?.hidden);

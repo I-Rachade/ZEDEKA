@@ -196,6 +196,10 @@ export type Me = {
   phone: string;
   address: string;
   logoUrl: string | null;
+  // Mentions légales imprimées sur les tickets (module B étape 1), saisies par le gérant.
+  legalName?: string | null;
+  nif?: string | null;
+  rccm?: string | null;
   kind?: "RESTAURANT" | "SHOP"; // type de commerce : caisse et tables pour un restaurant, bannières pour une boutique
   hasPin?: boolean; // gérant seulement : connexion par numéro et PIN possible
   payoutPhone?: string | null; // mobile money pour les reversements (gérant)
@@ -263,7 +267,9 @@ export type OrderEdit = { id: string; reason: string; changes: { name: string; f
 
 // Livreur vu par le restaurant : minutes avant d'arriver (dernière position) ou déjà au restaurant.
 export type PanelDriver = { id: string; name: string; phone: string; plate: string | null; atRestaurant: boolean; etaMin: number | null; rating?: number | null };
-export type RestaurantOrder = Omit<AdminOrder, "driverEarning" | "items" | "driver"> & {
+export type RestaurantOrder = Omit<AdminOrder, "driverEarning" | "items" | "driver" | "restaurant"> & {
+  // Mentions légales du commerce (module B étape 1), imprimées sur le bon.
+  restaurant: { name: string; phone: string; legalName?: string | null; nif?: string | null; rccm?: string | null } | null;
   driver: PanelDriver | null;
   items: (AdminOrder["items"][number] & { id: string; menuItemId: string })[];
   edits: OrderEdit[];

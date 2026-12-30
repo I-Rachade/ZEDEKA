@@ -15,6 +15,9 @@ import { z } from "zod";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 import { versionHandler } from "../appVersion.js";
 import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
+import { directStats } from "../directOrders.js";
+import { cashClosingRouter } from "../cashClosing.js";
+import { shopExpensesRouter } from "../shopExpenses.js";
 import { bearer, issueToken, renewToken, requireRestaurant, sessionEndsAt, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { markSeen } from "../restaurantReach.js";
@@ -72,6 +75,10 @@ const settingsInput = z.object({
   logoUrl: webUrl.nullable(),
   // Numéro mobile money où Zedeka verse les relevés (réservé au gérant).
   payoutPhone: payoutPhoneInput,
+  // Mentions légales imprimées sur les tickets (réservées au gérant) ; vides : rien n'est imprimé.
+  legalName: z.string().trim().max(120).nullable().transform((v) => v || null),
+  nif: z.string().trim().max(30).nullable().transform((v) => v || null),
+  rccm: z.string().trim().max(40).nullable().transform((v) => v || null),
 });
 
 const actionInput = z.object({
@@ -552,7 +559,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       where: { id: req.params.id, restaurantId: me(res) },
       include: {
         ...panelInclude,
-        restaurant: { select: { name: true, phone: true, latitude: true, longitude: true } },
+        restaurant: { select: { name: true, phone: true, latitude: true, longitude: true, legalName: true, nif: true, rccm: true } },
         items: { select: { id: true, menuItemId: true, name: true, variantName: true, addons: true, quantity: true, unitPrice: true } },
         edits: { orderBy: { createdAt: "asc" } },
       },
@@ -1283,7 +1290,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
           if (help != null && manager != null && manager <= help) throw new HttpError(400, "Le gérant est prévenu après les serveurs : choisissez un délai plus long");
         }
         if (actorOf(res).role !== "OWNER" && OWNER_SETTINGS_FIELDS.some((f) => data[f] !== undefined)) {
-          throw new HttpError(403, "Le numéro, l'adresse, le logo et le numéro de reversement sont réservés au gérant");
+          throw new HttpError(403, "Le numéro, l'adresse, le logo, le numéro de reversement et les mentions légales sont réservés au gérant");
         }
         const r = await prisma.restaurant.update({ where: { id: me(res) }, data: { ...data, ...(data.temporarilyClosed === false ? { closedUntil: null } : {}) }, omit: RESTAURANT_SECRETS });
         return { ...r, openingHours: parseHours(r.openingHours), availability: availability(r) };
@@ -1291,6 +1298,30 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       { partial: true },
     ),
   );
+
+  // Ventes du mois pour le comptable (module B étape 1) : une ligne par commande, export CSV fait par le site.
+  router.get("/sales-export", async (req, res) => {
+    const month = typeof req.query.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month) ? req.query.month : new Date().toISOString().slice(0, 7);
+    const start = new Date(`${month}-01T00:00:00.000Z`);
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+    const rows = await prisma.order.findMany({
+      where: { restaurantId: me(res), createdAt: { gte: start, lt: end } },
+      orderBy: { createdAt: "asc" },
+      select: { code: true, createdAt: true, status: true, fulfillment: true, tableNumber: true, customerName: true, subtotal: true, discount: true, commission: true, paymentMethod: true, paymentStatus: true },
+    });
+    res.json({ month, rows });
+  });
+
+  // Dépenses du commerce et reste de la journée (module R) : gérant et manageuse seulement (pas dans CASHIER_ROUTES).
+  router.use("/expenses", shopExpensesRouter(prisma, me, (res) => actorOf(res).name));
+
+  // Clôture de caisse du soir (module K) : la caissière aussi (voir CASHIER_ROUTES).
+  router.use("/cash-closing", cashClosingRouter(prisma, me, (res) => actorOf(res).name));
+
+  // Kit « Commandez chez nous » : ce que l'affiche QR et le lien partagé ont rapporté ces 30 derniers jours.
+  router.get("/direct-orders", async (_req, res) => {
+    res.json(await directStats(prisma, me(res)));
+  });
 
   router.get("/settlements", async (_req, res) => {
     const [settlements, pending] = await Promise.all([

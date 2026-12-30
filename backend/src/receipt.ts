@@ -104,12 +104,17 @@ export async function tryDeliveryCode(
   return { ok: false, left };
 }
 
-type Receipt = Pick<Order, "status" | "handedOverAt" | "receiptDisputedAt" | "deliveredAt" | "driverId" | "ratedAt" | "fulfillment">;
+type Receipt = Pick<Order, "status" | "handedOverAt" | "receiptDisputedAt" | "deliveredAt" | "driverId" | "ratedAt" | "fulfillment"> &
+  Partial<Pick<Order, "type" | "restaurantId">>;
+
+// Ce qu'on peut noter : le livreur s'il y en a un, sinon le restaurant (repas à table, à emporter ou servi sur
+// place). Plan 2027 : ces commandes sans livreur ne pouvaient pas recevoir d'avis.
+export const canRate = (o: Receipt) => !!o.driverId || (o.type === "FOOD" && !!o.restaurantId);
 
 // Ce que le client peut faire depuis son suivi.
 export function receiptState(o: Receipt, now = new Date()): "CONFIRM" | "DISPUTED" | "RATE" | null {
   if (o.status === "PICKED_UP" && o.handedOverAt) return o.receiptDisputedAt ? "DISPUTED" : "CONFIRM";
-  if (o.status === "DELIVERED" && o.driverId && !o.ratedAt && o.deliveredAt && now.getTime() - o.deliveredAt.getTime() < RATING_WINDOW_MS) return "RATE";
+  if (o.status === "DELIVERED" && canRate(o) && !o.ratedAt && o.deliveredAt && now.getTime() - o.deliveredAt.getTime() < RATING_WINDOW_MS) return "RATE";
   return null;
 }
 
@@ -171,7 +176,7 @@ export async function autoCloseDeliveries(prisma: PrismaClient, notifier: Notifi
 }
 
 export type ReceiptInput =
-  | { received: true; driverRating: number; restaurantRating?: number; comment?: string }
+  | { received: true; driverRating?: number; restaurantRating?: number; comment?: string }
   | { received: false; note: string };
 
 // Réponse du client depuis son suivi : confirmation et notes, notes seules après une clôture par code
@@ -191,8 +196,11 @@ export async function answerReceipt(prisma: PrismaClient, notifier: Notifier, cu
     return;
   }
   if (state !== "CONFIRM" && state !== "RATE") throw new HttpError(409, state === "DISPUTED" ? "Votre signalement est en cours de traitement par Zedeka" : "Rien à confirmer pour cette commande");
+  // Avec un livreur, sa note est obligatoire ; sans livreur, c'est celle du restaurant.
+  if (current.driverId && !input.driverRating) throw new HttpError(400, "Choisissez une note pour le livreur");
+  if (!current.driverId && !input.restaurantRating) throw new HttpError(400, "Choisissez une note pour le restaurant");
   const rating = {
-    driverRating: input.driverRating,
+    driverRating: current.driverId ? (input.driverRating ?? null) : null,
     restaurantRating: current.type === "FOOD" && current.restaurantId ? (input.restaurantRating ?? null) : null,
     ratingComment: input.comment?.trim() || null,
     ratedAt: now,

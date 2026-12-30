@@ -1,5 +1,6 @@
 "use client";
 
+import { hasServeRule, serveLabel } from "@/lib/menuHours";
 import { useEffect, useRef, useState } from "react";
 import { fcfa } from "@/lib/api";
 import type { AdminMenuItem, AdminOption } from "@/lib/admin";
@@ -533,6 +534,62 @@ function OnSiteField({ defaultChecked = false }: { defaultChecked?: boolean }) {
   );
 }
 
+// Menu du jour : jours et heures où le plat est servi (heure de Lomé), et « Plat du jour » en tête de la carte.
+const WEEK = [
+  { day: 1, label: "Lun" },
+  { day: 2, label: "Mar" },
+  { day: 3, label: "Mer" },
+  { day: 4, label: "Jeu" },
+  { day: 5, label: "Ven" },
+  { day: 6, label: "Sam" },
+  { day: 0, label: "Dim" },
+];
+function ServeField({ item }: { item: AdminMenuItem }) {
+  const t = useT();
+  const days = (item.serveDays ?? "").split(",").filter(Boolean).map(Number);
+  return (
+    <fieldset className="space-y-2 rounded-lg border border-stone-200 p-3 text-sm sm:col-span-4">
+      <legend className="px-1 font-medium">{t("Menu du jour")}</legend>
+      <p className="text-stone-500">{t("Aucun jour coché : servi tous les jours. Heures vides : toute la journée.")}</p>
+      <div className="flex flex-wrap gap-2">
+        {WEEK.map((d) => (
+          <label key={d.day} className="flex items-center gap-1 rounded-full border border-stone-200 px-2.5 py-1">
+            <input type="checkbox" name="serveDays" value={d.day} defaultChecked={days.includes(d.day)} className="h-4 w-4" />
+            {t(d.label)}
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <label className="flex items-center gap-2">
+          {t("Servi de")}
+          <input type="time" name="serveFrom" defaultValue={item.serveFrom ?? ""} className={input} />
+        </label>
+        <label className="flex items-center gap-2">
+          {t("à")}
+          <input type="time" name="serveUntil" defaultValue={item.serveUntil ?? ""} className={input} />
+        </label>
+      </div>
+      <label className="flex items-start gap-2">
+        <input name="dishOfDay" type="checkbox" defaultChecked={!!item.dishOfDay} className="mt-0.5 h-4 w-4" />
+        <span>
+          <strong>{t("Plat du jour")}</strong>
+          <span className="block text-stone-500">{t("Mis en tête de la carte les jours où il est servi.")}</span>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+const serveBody = (f: FormData) => ({
+  serveDays: f
+    .getAll("serveDays")
+    .map(String)
+    .sort()
+    .join(","),
+  serveFrom: text(f.get("serveFrom")) || null,
+  serveUntil: text(f.get("serveUntil")) || null,
+  dishOfDay: f.get("dishOfDay") === "on",
+});
+
 function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMenuItem; addons: AdminOption[]; run: Run; reload: () => Promise<void>; fetcher: Fetcher; upload: Upload }) {
   const [mode, setMode] = useState<"view" | "edit" | "options">("view");
   const [uploading, setUploading] = useState(false);
@@ -571,6 +628,7 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
               imageUrls: f.getAll("imageUrls").map(text).filter(Boolean),
               stock: stock === "" ? null : Number(stock),
               onSiteOnly: f.get("onSiteOnly") === "on",
+              ...serveBody(f),
               unitName: text(f.get("unitName")) || null,
               minUnits: Math.max(1, Number(f.get("minUnits")) || 1),
             });
@@ -594,6 +652,7 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
             <input name="stock" type="number" min={0} step={1} defaultValue={item.stock ?? ""} placeholder={t("Illimité")} className={`${input} mt-1 w-full`} />
           </label>
           <OnSiteField defaultChecked={!!item.onSiteOnly} />
+          <ServeField item={item} />
           {/* Plat à composer (ex. khom) : le client choisit le nombre de pièces ; le prix ci-dessus est celui d'une pièce. */}
           <label className="text-sm sm:col-span-2">
             {t("Pièce choisie en nombre (ex. boule ; vide : plat normal)")}
@@ -643,6 +702,12 @@ function ItemRow({ item, addons, run, reload, fetcher, upload }: { item: AdminMe
             {item.stock != null && ` · ${item.stock === 0 ? t("stock épuisé") : t("stock : {n}", { n: item.stock })}`}
           </p>
           {item.onSiteOnly && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">{t("Sur place uniquement")}</span>}
+          {item.dishOfDay && <span className="ml-1 mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{t("Plat du jour")}</span>}
+          {hasServeRule(item) && (
+            <span className="ml-1 mt-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
+              {t("Servi {when}", { when: serveLabel({ serveDays: item.serveDays ?? "", serveFrom: item.serveFrom ?? null, serveUntil: item.serveUntil ?? null }) })}
+            </span>
+          )}
         </div>
       </div>
       <div className="flex items-center gap-2 border-t border-stone-100 px-3 py-2">

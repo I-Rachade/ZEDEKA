@@ -30,12 +30,16 @@ type Kpis = {
   revenuePerDay: number;
   revenueByService: Record<Service, { gmv: number; zedeka: number | null }>;
   activeCustomers: number;
+  sellingMerchants: number;
+  homeDeliveries: number;
   activeDrivers: number;
   deliveriesPerDriverPerDay: number | null;
   newCustomers: number;
 };
 type Report = {
   days: number;
+  withTests: boolean;
+  testsExcluded: number;
   from: string;
   to: string;
   previousFrom: string;
@@ -90,8 +94,9 @@ const pct = (v: number | null) => (v === null ? "–" : `${v.toLocaleString()} %
 // précédente de même durée.
 export default function KpiPage() {
   const [days, setDays] = useState(7);
+  const [withTests, setWithTests] = useState(false);
   const { t, locale } = useI18n();
-  const { data, error } = useAdmin<Report>(`/kpi?days=${days}`);
+  const { data, error } = useAdmin<Report>(`/kpi?days=${days}${withTests ? "&tests=1" : ""}`);
   const c = data?.current;
   const p = data?.previous;
   const day = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "2-digit", month: "2-digit" });
@@ -114,6 +119,10 @@ export default function KpiPage() {
             {t(x.label)}
           </button>
         ))}
+        <label className="ml-auto flex items-center gap-2 text-stone-600">
+          <input type="checkbox" checked={withTests} onChange={(e) => setWithTests(e.target.checked)} />
+          {t("Compter les essais de l'équipe")}
+        </label>
       </div>
       <ErrorNote message={data ? null : error} />
       {!data || !c || !p ? (
@@ -122,12 +131,13 @@ export default function KpiPage() {
         <>
           <p className="text-xs text-stone-500">
             {t("Comparé au {from} → {to}.", { from: day(data.previousFrom), to: day(data.from) })}
+            {!data.withTests && data.testsExcluded > 0 && <> {t("{n} commande(s) d'essai retirée(s) (motif d'annulation ou nom qui commence par « test »).", { n: data.testsExcluded })}</>}
           </p>
 
           <h2 className="pt-1 text-sm font-semibold uppercase tracking-wide text-stone-500">{t("Activité")}</h2>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KpiTile label="Commandes et courses" value={c.orders.toLocaleString(locale)} now={c.orders} before={p.orders} hint={t("{n} par jour", { n: c.ordersPerDay.toLocaleString(locale) })} />
-            <KpiTile label="Terminées" value={c.completed.toLocaleString(locale)} now={c.completed} before={p.completed} />
+            <KpiTile label="Terminées" value={c.completed.toLocaleString(locale)} now={c.completed} before={p.completed} hint={t("dont {n} livrée(s) à domicile", { n: c.homeDeliveries })} />
             <KpiTile label="Taux d'annulation" value={pct(c.cancellationRate)} now={c.cancellationRate} before={p.cancellationRate} better="down" unit="pts" hint={t("{n} annulée(s)", { n: c.cancelled })} />
             <KpiTile label="Acceptation par les commerces" value={pct(c.acceptanceRate)} now={c.acceptanceRate} before={p.acceptanceRate} unit="pts" />
           </div>
@@ -236,8 +246,9 @@ export default function KpiPage() {
             <KpiTile label="Livreurs en ligne" value={data.now.driversOnline} hint={t("en ce moment, sur {n} validés", { n: data.now.driversApproved })} />
             <KpiTile label="Livreurs actifs" value={c.activeDrivers} now={c.activeDrivers} before={p.activeDrivers} hint="au moins une course terminée" />
             <KpiTile label="Courses par livreur et par jour" value={c.deliveriesPerDriverPerDay === null ? "–" : c.deliveriesPerDriverPerDay.toLocaleString(locale)} now={c.deliveriesPerDriverPerDay} before={p.deliveriesPerDriverPerDay} />
+            <KpiTile label="Commerces qui vendent" value={c.sellingMerchants} now={c.sellingMerchants} before={p.sellingMerchants} hint="au moins une commande non annulée" />
             <KpiTile
-              label="Commerces actifs"
+              label="Commerces en ligne"
               value={data.now.restaurants}
               hint={t("{s} abonnés (dont {p} Pro), {c} à la commission, {b} boutiques en ligne", { s: data.now.subscribedRestaurants, p: data.now.proRestaurants, c: data.now.commissionRestaurants, b: data.now.onlineShops })}
             />

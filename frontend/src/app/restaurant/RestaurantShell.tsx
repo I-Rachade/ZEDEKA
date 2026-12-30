@@ -18,6 +18,7 @@ import { PulseLostAlarm, SessionEnding } from "./SessionWatch";
 import TableCallsAlarm from "./TableCallsAlarm";
 import { useAlarmAccept } from "./AlarmAccept";
 import { tr } from "@/lib/i18n";
+import KitchenAutoPrint from "./KitchenAutoPrint";
 import { useT } from "@/lib/i18n/client";
 import { isPosMode } from "./caisse/mode";
 import { onPulseRefresh, pendingIds, publishPulse, type Pulse, type PulseCounts } from "./pulse";
@@ -190,6 +191,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
           </div>
         )}
         {ready && <TableCallsAlarm />}
+        {ready && !waiter && <KitchenAutoPrint />}
         {ready && <IncomingCallBanner read={readRestaurantIncoming} />}
         {ready && <AppUpdate report={reportVersion} />}
         <RestaurantRoleContext.Provider value={role}>{ready && !cashierBlocked ? children : null}</RestaurantRoleContext.Provider>
@@ -221,6 +223,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     items: [
       { href: "/restaurant/appels", label: "Appeler Zedeka", icon: "phone" },
       { href: "/restaurant/compte", label: "Mon compte", icon: "user" },
+      // Imprimantes de tickets de cette tablette (Wi-Fi, Ethernet, Bluetooth, USB) : la caissière aussi.
+      { href: "/restaurant/imprimantes", label: "Imprimantes", icon: "print" },
     ],
   };
   // Caissière : commandes seulement. Serveur : ses tables. Gérant et manageuse : tout l'espace, avec l'équipe.
@@ -242,8 +246,10 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
               ? [{ href: "/restaurant/bannieres", label: "Bannières", icon: "grid" as const }]
               : [{ href: "/restaurant/tables", label: "Tables et QR codes", icon: "qr" as const }]),
             ...(reels ? [{ href: "/restaurant/videos", label: "Vidéos Nouveautés", icon: "reel" as const }] : []),
+            { href: "/restaurant/partager", label: "Commandez chez nous", icon: "share" },
             { href: "/restaurant/reglages", label: "Horaires et réglages", icon: "settings" },
             { href: "/restaurant/releves", label: "Relevés", icon: "wallet" },
+            { href: "/restaurant/depenses", label: "Dépenses et bénéfice", icon: "wallet" },
             ...(mods.feedback ? [{ href: "/restaurant/avis", label: "Avis clients", icon: "comment" as const }] : []),
             { href: "/restaurant/livreurs", label: "Mes livreurs", icon: "heart" },
             { href: "/restaurant/equipe", label: "Équipe", icon: "team" },
@@ -278,6 +284,7 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
       {watch}
       {ready && <PushBanner api={restaurantClient} what="nouvelle commande" />}
       {ready && <TableCallsAlarm />}
+      {ready && !waiter && <KitchenAutoPrint />}
       {ready && <IncomingCallBanner read={readRestaurantIncoming} />}
         {ready && <AppUpdate report={reportVersion} />}
       {ready && !cashierBlocked ? children : null}

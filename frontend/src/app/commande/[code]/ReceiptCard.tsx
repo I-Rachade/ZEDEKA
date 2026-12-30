@@ -66,7 +66,7 @@ export default function ReceiptCard({ code, stamp, parcel = false }: { code: str
   if (sent)
     return (
       <section className="rounded-[12px] bg-emerald-50 p-5 text-emerald-950">
-        <p className="font-semibold">{sent === "thanks" ? t("Merci, livraison clôturée.") : t("Signalement transmis")}</p>
+        <p className="font-semibold">{sent === "thanks" ? (receipt?.hasDriver === false ? t("Merci pour votre avis.") : t("Merci, livraison clôturée.")) : t("Signalement transmis")}</p>
         <p className="text-sm">{sent === "thanks" ? t("Votre note aide Zedeka à garder les meilleurs livreurs et restaurants.") : t("Zedeka vérifie avec le livreur et vous rappelle.")}</p>
       </section>
     );
@@ -94,6 +94,8 @@ export default function ReceiptCard({ code, stamp, parcel = false }: { code: str
       </section>
     );
 
+  // Repas sans livreur ouvert sur un autre téléphone : rien à confirmer, l'avis se donne depuis celui qui a commandé.
+  if (!receipt.allowed && receipt.hasDriver === false) return null;
   if (!receipt.allowed)
     return (
       <section className="rounded-[12px] bg-surface p-5 text-sm text-stone-600">
@@ -105,12 +107,19 @@ export default function ReceiptCard({ code, stamp, parcel = false }: { code: str
 
   const confirming = receipt.state === "CONFIRM";
   const driver = receipt.driverFirstName ?? t("le livreur");
+  // Repas à table, à emporter ou servi sur place : pas de livreur, on note le restaurant.
+  const noDriver = receipt.hasDriver === false;
+  const ready = noDriver ? !!restaurantRating : !!driverRating;
   return (
     <section className="space-y-4 rounded-[12px] bg-surface p-5 ring-2 ring-emerald-600">
       <div>
-        <h2 className="text-[19px] font-bold">{confirming ? t("Avez-vous reçu votre commande ?") : t("Notez votre livraison")}</h2>
+        <h2 className="text-[19px] font-bold">{confirming ? t("Avez-vous reçu votre commande ?") : noDriver ? t("Notez votre repas") : t("Notez votre livraison")}</h2>
         <p className="text-sm text-stone-500">
-          {confirming ? t("{name} indique vous l'avoir remise. Confirmez pour clôturer la livraison.", { name: driver }) : t("Votre avis sur {name} et la livraison.", { name: driver })}
+          {confirming
+            ? t("{name} indique vous l'avoir remise. Confirmez pour clôturer la livraison.", { name: driver })
+            : noDriver
+              ? t("Votre avis aide {name} et les autres clients.", { name: receipt.restaurantName ?? t("le restaurant") })
+              : t("Votre avis sur {name} et la livraison.", { name: driver })}
         </p>
       </div>
       {confirming && receipt.deliveryCode && (
@@ -134,18 +143,20 @@ export default function ReceiptCard({ code, stamp, parcel = false }: { code: str
         </>
       ) : (
         <>
-          <Stars label={t("Note du livreur")} value={driverRating} onChange={setDriverRating} />
-          {receipt.restaurantName && <Stars label={t("Note de {name} (facultatif)", { name: receipt.restaurantName })} value={restaurantRating} onChange={setRestaurantRating} />}
+          {!noDriver && <Stars label={t("Note du livreur")} value={driverRating} onChange={setDriverRating} />}
+          {receipt.restaurantName && (
+            <Stars label={noDriver ? t("Note de {name}", { name: receipt.restaurantName }) : t("Note de {name} (facultatif)", { name: receipt.restaurantName })} value={restaurantRating} onChange={setRestaurantRating} />
+          )}
           <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} placeholder={t("Un commentaire ? (facultatif)")} aria-label={t("Commentaire")} className={input} />
           {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
           <button
-            disabled={busy || !driverRating}
-            onClick={() => send({ received: true, driverRating, ...(restaurantRating ? { restaurantRating } : {}), ...(comment.trim() ? { comment } : {}) })}
+            disabled={busy || !ready}
+            onClick={() => send({ received: true, ...(driverRating ? { driverRating } : {}), ...(restaurantRating ? { restaurantRating } : {}), ...(comment.trim() ? { comment } : {}) })}
             className={primary}
           >
             {confirming ? t("J'ai bien reçu ma commande") : t("Envoyer ma note")}
           </button>
-          {!driverRating && <p className="text-center text-xs text-stone-500">{t("Choisissez une note pour le livreur.")}</p>}
+          {!ready && <p className="text-center text-xs text-stone-500">{noDriver ? t("Choisissez une note pour le restaurant.") : t("Choisissez une note pour le livreur.")}</p>}
           {confirming && (
             <button onClick={() => setDisputing(true)} className="w-full py-1 text-center text-sm font-medium text-red-700">
               {t("Je n'ai rien reçu")}

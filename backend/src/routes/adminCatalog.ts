@@ -7,6 +7,7 @@ import { hashPin, newPinInput, PIN_CLEAR, RESTAURANT_SECRETS, withoutPin } from 
 import { pushByRestaurant, REACH_SELECT, reachOf } from "../restaurantReach.js";
 import { DEPUTY_LOCKED_DRIVER_FIELDS, DIRECTOR_DRIVER_FIELDS, DIRECTOR_RESTAURANT_MONEY_FIELDS, isDeputy, isDirector, lockedFieldsChanged, staffName } from "../team.js";
 import { z } from "zod";
+import { HHMM, SERVE_DAYS } from "../menuHours.js";
 import { parseSignupRules, signupRulesInput } from "../driverSignup.js";
 import type { FileStore } from "../storage.js";
 import { rawImage, storeMenuImage } from "./menuImages.js";
@@ -161,6 +162,11 @@ export const menuItemInput = z.object({
   available: z.boolean().default(true),
   // Sur place uniquement (vin, etc.) : seul un client assis à table (QR code) peut le commander.
   onSiteOnly: z.boolean().default(false),
+  // Menu du jour (src/menuHours.ts) : jours « 1,3,5 » (vide : tous), heures « 11:30 » (vides : toute la journée).
+  serveDays: z.string().regex(SERVE_DAYS, "Jours invalides").default(""),
+  serveFrom: z.string().regex(HHMM, "Heure invalide").nullable().default(null),
+  serveUntil: z.string().regex(HHMM, "Heure invalide").nullable().default(null),
+  dishOfDay: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
 });
 

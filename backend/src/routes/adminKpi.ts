@@ -12,7 +12,7 @@ export function adminKpiRouter(prisma: PrismaClient) {
   router.get("/kpi", async (req, res) => {
     const asked = Number(req.query.days);
     const days = (KPI_DAYS as readonly number[]).includes(asked) ? asked : 7;
-    res.json(await kpiReport(prisma, days));
+    res.json(await kpiReport(prisma, days, new Date(), req.query.tests === "1"));
   });
 
   router.get("/perf", async (req, res) => {

@@ -1,3 +1,4 @@
+import { notServedNow } from "./menuHours";
 import { tr } from "@/lib/i18n";
 import type { CallApi, CallInfo, CallState } from "./voiceCall";
 
@@ -30,6 +31,11 @@ export type MenuItem = {
   minUnits?: number; // nombre minimum de pièces par plat
   stock?: number | null; // vide : illimité ; 0 : épuisé
   onSiteOnly?: boolean; // sur place uniquement (vin, etc.) : visible et commandable seulement à table
+  // Menu du jour (lib/menuHours.ts) : jours « 1,3,5 » et heures où le plat est servi ; « Plat du jour » en tête.
+  serveDays?: string;
+  serveFrom?: string | null;
+  serveUntil?: string | null;
+  dishOfDay?: boolean;
   variants: Option[];
   addons: Option[];
 };
@@ -44,7 +50,10 @@ export const splitChoice = (raw: string | undefined | null) => [...new Set((raw 
 // Réponse attendue mais absente (question obligatoire sans réponse).
 export const choiceMissing = (g: OptionGroup, raw: string | undefined | null) => !g.optional && splitChoice(raw).length === 0;
 
-export const soldOut = (item: Pick<MenuItem, "stock">) => item.stock === 0;
+// Épuisé, ou pas servi à cette heure ni ce jour (menu du jour) : le plat ne s'ajoute pas au panier.
+export const soldOut = (item: Pick<MenuItem, "stock"> & Partial<Pick<MenuItem, "serveDays" | "serveFrom" | "serveUntil">>) => item.stock === 0 || notServedNow(item);
+// Libellé du badge d'un plat qu'on ne peut pas commander.
+export const offLabel = (item: Pick<MenuItem, "stock">) => (item.stock === 0 ? "Épuisé" : "Pas servi maintenant");
 
 export type Restaurant = {
   slug: string;
@@ -181,6 +190,8 @@ export type NewOrder = Omit<Contact, "zoneId"> & {
   companyId?: string;
   // Clé anti-doublon tirée pour cet envoi : un second envoi (réponse perdue, double appui) renvoie la même commande.
   clientKey?: string;
+  // Venue de l'affiche QR ou du lien du commerce (kit « Commandez chez nous »).
+  via?: "QR" | "LIEN";
 };
 
 // Codes promo : offres de l'accueil, aperçu de la remise à la caisse (la commande la recalcule côté serveur).
@@ -226,7 +237,8 @@ export type TableInfo = {
 // Sonnerie de table : appel en cours vu par le client (prénom du serveur une fois « J'arrive » touché).
 export type TableCallKind = "WAITER" | "BILL" | "OTHER" | "SERVICE";
 export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; reminded?: boolean; escalated?: boolean; canRingAgainAt: string };
-export const createTableOrder = (order: NewTableOrder) => apiPost<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
+// Commande à table : le téléphone du client garde la clé, pour noter son repas une fois servi.
+export const createTableOrder = (order: NewTableOrder) => created<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
 // Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.
 export type KioskMode = "SUR_PLACE" | "A_EMPORTER";
 export type NewKioskOrder = Omit<NewOrder, "customerPhone" | "fulfillment" | "address" | "paymentMethod"> & { kioskToken: string; kioskMode: KioskMode; paymentMethod: "CASH" };
@@ -331,11 +343,12 @@ export type Receipt = {
   handedOverAt: string | null;
   deliveryCode: string | null;
   driverFirstName: string | null;
+  hasDriver?: boolean;
   restaurantName: string | null;
   driverRating: number | null;
   restaurantRating: number | null;
 };
-export type ReceiptAnswer = { received: true; driverRating: number; restaurantRating?: number; comment?: string } | { received: false; note: string };
+export type ReceiptAnswer = { received: true; driverRating?: number; restaurantRating?: number; comment?: string } | { received: false; note: string };
 
 // Commande sans compte : clé de suivi remise par l'API à la commande, gardée seulement sur cet appareil.
 // Elle permet de voir le code de livraison et de confirmer la réception (le livreur connaît le code de la commande).
@@ -475,8 +488,8 @@ export const sendChat = (code: string, body: string) => apiPost<ChatMessage>(`/a
 export const answerReceipt = (code: string, answer: ReceiptAnswer) => apiPost<{ ok: true }>(`/api/orders/${encodeURIComponent(code)}/receipt`, answer, receiptKeyHeader(code));
 
 // La clé de suivi d'une commande sans compte est gardée dès la réponse, quel que soit l'écran qui suit.
-async function created(path: string, payload: unknown): Promise<CreatedOrder> {
-  const order = await apiPost<CreatedOrder>(path, payload);
+async function created<T extends CreatedOrder = CreatedOrder>(path: string, payload: unknown): Promise<T> {
+  const order = await apiPost<T>(path, payload);
   rememberReceiptKey(order.code, order.receiptKey);
   return order;
 }

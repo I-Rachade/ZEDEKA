@@ -41,7 +41,8 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
     await owner.getByLabel("Nom de la montre").fill("Montre terrasse");
     await owner.getByRole("combobox").first().selectOption({ label: "Kossi Agbeko" });
     await owner.getByRole("button", { name: "Ajouter", exact: true }).click();
-    const codeText = owner.locator("span.font-mono");
+    // Code d'appairage de la montre (pas le code de sortie du kiosque, aussi en chiffres sur la page).
+    const codeText = owner.getByText("Code à taper sur la montre :").locator("span.font-mono");
     await expect(codeText).toHaveText(/^\d{6}$/);
     code = (await codeText.textContent())!;
     await shot(owner, "1-gerant-code-montre");
@@ -56,6 +57,16 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
     await expect(owner.getByText("Connectée")).toBeVisible();
     await expect(owner.getByText("Android (Wear OS)")).toBeVisible();
     await shot(owner, "2-gerant-montre-attribuee");
+  });
+
+  await test.step("mode kiosque : la montre sort seulement avec le code affiché au gérant", async () => {
+    const exitCode = (await owner.getByText("Code de sortie :").locator("span.font-mono").textContent())!;
+    expect(exitCode).toMatch(/^\d{6}$/);
+    const auth = { authorization: `Bearer ${token}` };
+    const wrong = await request.post(`${API}/api/montre/kiosk/exit`, { headers: auth, data: { code: exitCode === "000000" ? "111111" : "000000" } });
+    expect(wrong.status()).toBe(403);
+    const ok = await request.post(`${API}/api/montre/kiosk/exit`, { headers: auth, data: { code: exitCode } });
+    expect(ok.ok()).toBeTruthy();
   });
 
   await test.step("le client de la table 2 appelle : la montre de Kossi le voit et répond « J'arrive »", async () => {

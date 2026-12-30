@@ -2,6 +2,11 @@
 
 ## 2.0.0 (en cours)
 
+### APK 2.3.0 sur la page Découvrir (30 décembre 2026)
+
+- Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.3.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.3.0)), plus la borne dans la release. Ils s'installent par-dessus la 2.2.0.
+- Les applis 2.2.0 proposent la mise à jour : impression des tickets (Restaurant, Marchand, Borne).
+
 ### Imprimantes de tickets : Wi-Fi, Ethernet, Bluetooth et USB (Restaurant, Marchand, Borne)
 
 - Nouvelle page **Imprimantes** (Restaurant : menu Compte ; Marchand : Plus ; Borne : écran de réglage de la borne). On ajoute une imprimante par appareil : **Wi-Fi ou Ethernet** (adresse IP, port 9100), **Bluetooth** (imprimante appairée au téléphone) ou **USB** (câble OTG). Papier 58 ou 80 mm, nombre d'exemplaires, bouton **Page de test**.

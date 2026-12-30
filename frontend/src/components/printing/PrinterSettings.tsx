@@ -88,7 +88,7 @@ export default function PrinterSettings({ app, roles, auto = false, drawer = fal
             <p>{t("Installez-la par-dessus l'ancienne (rien n'est perdu), rouvrez l'appli, puis revenez sur cette page.")}</p>
             {/* Pour l'équipe : ce que la page voit de l'appli (photo d'écran utile en cas de souci). */}
             <p className="text-xs text-amber-800/80" translate="no">
-              {`Diagnostic : ${location.host} · ${installed ? `v${installed.version}` : "version ?"} · ${plugins.length ? plugins.join(", ") : "aucun module natif"}`}
+              {`Diagnostic : ${location.host} · ${installed ? `v${installed.version}` : "version ?"} · androidBridge ${"androidBridge" in window ? "oui" : "non"} · ${plugins.length ? plugins.join(", ") : "aucun module natif"}`}
             </p>
           </div>
         ) : (

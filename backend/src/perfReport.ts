@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { BUCKET_SECONDS, HIST_COLUMNS, LATENCY_BOUNDS, bucketOf, percentileFromHist } from "./apiMetrics.js";
+import { BUCKET_SECONDS, COLD_PREFIX, HIST_COLUMNS, LATENCY_BOUNDS, bucketOf, percentileFromHist } from "./apiMetrics.js";
 import type { Notifier } from "./notify.js";
 
 // Lecture des mesures de l'API (table ApiMetric) pour la page « Performance » de l'admin, et alertes simples
@@ -8,6 +8,10 @@ import type { Notifier } from "./notify.js";
 type Sums = { count: number; errors: number; clientErrors: number; totalMs: number; hist: number[]; maxMs: number };
 
 const SUM_FIELDS = { count: true, errors: true, clientErrors: true, totalMs: true, ...Object.fromEntries(HIST_COLUMNS.map((c) => [c, true])) } as const;
+
+// Réponses de l'API sans le battement du cron ni les doubles « démarrage <route> » (comptées déjà sous leur route) :
+// totaux, courbe et alertes. Les lignes « démarrage » restent dans la liste par route, pour la comparaison.
+const API_ONLY = { route: { not: "cron" }, NOT: { route: { startsWith: COLD_PREFIX } } };
 
 type Grouped = { _sum: Record<string, number | null>; _max?: Record<string, number | null> };
 
@@ -66,15 +70,17 @@ export async function perfReport(prisma: PrismaClient, hours: number, now = new 
   const toSec = Math.floor(now.getTime() / 1000);
   const span = hours * 3600;
   const fromSec = toSec - span;
-  const current = { route: { not: "cron" }, bucket: { gte: bucketOf(fromSec * 1000), lt: toSec + BUCKET_SECONDS } };
-  const previous = { route: { not: "cron" }, bucket: { gte: bucketOf((fromSec - span) * 1000), lt: bucketOf(fromSec * 1000) } };
+  const window = { gte: bucketOf(fromSec * 1000), lt: toSec + BUCKET_SECONDS };
+  const current = { ...API_ONLY, bucket: window };
+  const withCold = { route: { not: "cron" }, bucket: window };
+  const previous = { ...API_ONLY, bucket: { gte: bucketOf((fromSec - span) * 1000), lt: bucketOf(fromSec * 1000) } };
   // Pas du graphique : 5 min sur une heure, 1 h sur un jour, 6 h sur une semaine.
   const step = hours <= 1 ? BUCKET_SECONDS : hours <= 24 ? 3600 : 6 * 3600;
 
   const [cur, prev, byRoute, byBucket, uptime, uptimePrev] = await Promise.all([
     prisma.apiMetric.aggregate({ where: current, _sum: SUM_FIELDS, _max: { maxMs: true } }),
     prisma.apiMetric.aggregate({ where: previous, _sum: SUM_FIELDS, _max: { maxMs: true } }),
-    prisma.apiMetric.groupBy({ by: ["route"], where: current, _sum: SUM_FIELDS, _max: { maxMs: true } }),
+    prisma.apiMetric.groupBy({ by: ["route"], where: withCold, _sum: SUM_FIELDS, _max: { maxMs: true } }),
     prisma.apiMetric.groupBy({ by: ["bucket"], where: current, _sum: SUM_FIELDS }),
     availability(prisma, fromSec, toSec),
     availability(prisma, fromSec - span, fromSec),
@@ -124,7 +130,7 @@ export const ALERTS = {
 export async function checkPerfAlerts(prisma: PrismaClient, notifier: Notifier, now = new Date()): Promise<string[]> {
   const since = bucketOf(now.getTime() - ALERT_WINDOW_MIN * 60_000);
   const [api, db] = await Promise.all([
-    prisma.apiMetric.aggregate({ where: { route: { not: "cron" }, bucket: { gte: since } }, _sum: SUM_FIELDS, _max: { maxMs: true } }),
+    prisma.apiMetric.aggregate({ where: { ...API_ONLY, bucket: { gte: since } }, _sum: SUM_FIELDS, _max: { maxMs: true } }),
     prisma.apiMetric.aggregate({ where: { route: "cron", bucket: { gte: since } }, _sum: { count: true, errors: true, totalMs: true } }),
   ]);
   const s = sumsOf(api as Grouped);

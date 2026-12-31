@@ -8,6 +8,7 @@ import { onRealtime, useRealtime } from "@/lib/realtime";
 import { checkPairing, crossedMilestone, milestoneStep, readScreenKey, saveScreenKey, ScreenAuthError, screenFetch, startPairing, type ScreenKind, type ScreenMap, type ScreenSummary } from "@/lib/screen";
 import CounterView, { CATEGORY } from "./CounterView";
 import { chimeOrder, chimeParty, confetti } from "./effects";
+import { useKioskLock } from "./wallScreen";
 
 // La carte (Leaflet) ne se charge que dans le navigateur.
 const MapView = dynamic(() => import("./MapView"), { ssr: false });
@@ -48,8 +49,8 @@ export function Clock() {
   if (!now) return null;
   return (
     <div className="text-right leading-tight">
-      <p className="font-display text-[2.4vw] font-extrabold tabular-nums">{now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}</p>
-      <p className="text-[1vw] capitalize text-stone-400">{now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</p>
+      <p className="font-display text-[length:calc(var(--vw,1vw)*2.4)] font-extrabold tabular-nums">{now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}</p>
+      <p className="text-[length:calc(var(--vw,1vw)*1)] capitalize text-stone-400">{now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</p>
     </div>
   );
 }
@@ -118,7 +119,7 @@ export function Pairing({
 
   const origin = typeof window === "undefined" ? "" : window.location.host;
   return (
-    <main className="grid min-h-screen place-items-center bg-stone-950 p-[4vw] text-center text-white">
+    <main className="wall-screen grid min-h-screen select-none place-items-center bg-stone-950 p-[4vw] text-center text-white">
       <div className="max-w-5xl space-y-[3vh]">
         <LogoMark className="mx-auto h-[10vh] w-[10vh]" />
         <h1 className="font-display text-[3.4vw] font-extrabold leading-tight">{revoked ? t("Cet écran a été déconnecté") : t(title)}</h1>
@@ -148,6 +149,7 @@ export default function ScreenApp() {
   const [lastOk, setLastOk] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
   const [view, setView] = useState<View>(options.mode === "carte" ? "carte" : "compteur");
+  useKioskLock();
   const [paused, setPaused] = useState(false);
   const [party, setParty] = useState<Party | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -285,12 +287,11 @@ export default function ScreenApp() {
     return () => clearInterval(id);
   }, [options.mode, options.seconds, paused]);
 
-  // Clavier (facultatif) : ← → changer, P pause, F plein écran.
+  // Clavier (facultatif) : ← → changer, P pause. Plein écran : useKioskLock, au premier toucher ou à la première touche.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") setView((v) => (v === "compteur" ? "carte" : "compteur"));
       else if (e.key.toLowerCase() === "p") setPaused((p) => !p);
-      else if (e.key.toLowerCase() === "f") void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -334,12 +335,12 @@ export default function ScreenApp() {
     return () => clearTimeout(id);
   }, [toasts]);
 
-  if (key === undefined) return <main className="min-h-screen bg-stone-950" />;
+  if (key === undefined) return <main className="wall-screen min-h-screen bg-stone-950" />;
   if (!key) return <Pairing revoked={revoked} onPaired={paired} />;
 
   const stale = offline && lastOk != null;
   return (
-    <main className="screen-root flex h-screen flex-col gap-[1.2vw] overflow-hidden bg-stone-950 p-[1.2vw] text-white">
+    <main className="screen-root wall-screen flex h-screen select-none flex-col gap-[1.2vw] overflow-hidden bg-stone-950 p-[1.2vw] text-white">
       <style>{SCREEN_CSS}</style>
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-[1vw]">

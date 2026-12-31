@@ -17,6 +17,9 @@ adb shell "run-as $PKG sh -c 'mkdir -p files/serveur/programme shared_prefs && c
 adb logcat -c
 # Mise à jour de l'appli : Android prévient l'appli (MY_PACKAGE_REPLACED), qui relance son serveur local activé.
 adb install -r "$APK"
+sleep 5
+# Ouverture de l'appli : relance aussi le serveur local activé.
+adb shell am start -W -n $PKG/.MainActivity
 adb forward tcp:18080 tcp:8080
 ok=""
 for i in $(seq 1 90); do
@@ -24,7 +27,8 @@ for i in $(seq 1 90); do
   sleep 2
 done
 echo
-adb logcat -d -s ZedekaServeur:* AndroidRuntime:E | tail -80
+adb logcat -d | grep -iE "zedeka|serveur|nodejs|libnode|FATAL|AndroidRuntime|ForegroundService|DEBUG  :" | tail -150
+adb shell dumpsys activity services $PKG | head -40
 [ -n "$ok" ] || { echo "Le serveur local ne répond pas dans l'émulateur"; exit 1; }
 for page in /restaurant/connexion /marchand/connexion /serveur-local; do
   code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 "http://127.0.0.1:18080$page")

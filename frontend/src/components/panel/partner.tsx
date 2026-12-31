@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { createAlertChannel, FirebaseMessaging, hasCallRinger, isNativeApp, nativePlatform } from "@/lib/native";
+import { createAlertChannel, FirebaseMessaging, hasCallRinger, isNativeApp, nativeAlertsMissing, nativePlatform } from "@/lib/native";
 import { Icon } from "./icons";
 import { serviceWorkers } from "@/lib/sw";
 
@@ -373,6 +373,15 @@ export function PushBanner({ api, what }: { api: PartnerClient; what: string }) 
     }
     setDismissed(true);
   };
+  // Appli sans le module des notifications : le dire à chaque ouverture (pas de « Plus tard »), sinon personne ne
+  // s'aperçoit que l'appareil ne sonnera jamais.
+  if (push.state === "unsupported" && nativeAlertsMissing())
+    return (
+      <div role="alert" className="mb-4 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+        <Icon name="bell" className="h-5 w-5 shrink-0 text-amber-700" />
+        <p className="flex-1">{t("Cette version de l'appli ne reçoit pas les alertes. Installez la dernière version de l'appli Zedeka sur cet appareil.")}</p>
+      </div>
+    );
   if (dismissed || push.state !== "off") return null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">

@@ -9,6 +9,7 @@ import { API_URL } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "./icons";
 import { usePush, type PartnerClient } from "./partner";
+import { nativeAlertsMissing } from "@/lib/native";
 import { button, buttonGhost, Card, ErrorNote, input, PageHeader } from "./ui";
 
 // « Mon compte » d'un partenaire : identité, mot de passe, alertes, application, sessions.
@@ -79,7 +80,12 @@ export function AccountPage({ api, name, email, phone, what }: { api: PartnerCli
             {push.devices !== null && <span className="text-stone-500"> · {t("{n} appareil(s) abonné(s)", { n: push.devices })}</span>}
           </p>
           {push.state === "denied" && <p className="mt-2 text-xs text-stone-500">{t("Autorisez les notifications pour ce site dans les réglages du navigateur, puis revenez ici.")}</p>}
-          {push.state === "unsupported" && <p className="mt-2 text-xs text-stone-500">{t("Sur iPhone, ajoutez d'abord l'espace à l'écran d'accueil, puis ouvrez-le depuis l'icône.")}</p>}
+          {push.state === "unsupported" &&
+            (nativeAlertsMissing() ? (
+              <p className="mt-2 text-xs font-medium text-amber-800">{t("Cette version de l'appli ne reçoit pas les alertes. Installez la dernière version de l'appli Zedeka sur cet appareil.")}</p>
+            ) : (
+              <p className="mt-2 text-xs text-stone-500">{t("Sur iPhone, ajoutez d'abord l'espace à l'écran d'accueil, puis ouvrez-le depuis l'icône.")}</p>
+            ))}
           <div className="mt-3 flex flex-wrap gap-2">
             {push.state === "off" && (
               <button onClick={push.enable} className={button}>

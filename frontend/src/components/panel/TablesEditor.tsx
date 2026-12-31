@@ -353,21 +353,16 @@ function ZonesCard({
             const open = settings === zone.id || editing === zone.id;
             return (
               <li key={zone.id} className={`flex flex-col gap-2 rounded-xl border p-3 ${open ? "border-emerald-400 ring-1 ring-emerald-200" : "border-stone-200"}`}>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="min-w-0 flex-1 truncate font-semibold">{zone.name}</p>
                   <ZoneStatus zone={zone} />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const next = window.prompt(t("Nouveau nom de la zone"), zone.name)?.trim();
-                      if (next && next !== zone.name) await call(`/${zone.id}`, "PATCH", { name: next });
-                    }}
+                  <InlineRename
+                    value={zone.name}
+                    label={t("Nouveau nom de la zone")}
+                    buttonLabel={t("Renommer")}
                     className={`${buttonGhost} !px-2 !py-1`}
-                    title={t("Renommer")}
-                  >
-                    <Icon name="edit" className="h-4 w-4" />
-                    <span className="sr-only">{t("Renommer")}</span>
-                  </button>
+                    onSave={(next) => call(`/${zone.id}`, "PATCH", { name: next })}
+                  />
                   <button
                     type="button"
                     onClick={async () =>
@@ -469,6 +464,37 @@ function ZonesCard({
 }
 
 // Ranger d'un coup des tables dans la zone, par numéros (ex. 6 à 10).
+// Renommer sur place : le bouton crayon ouvre un champ sous la ligne. Pas de window.prompt, que l'appli Android
+// (WebView Capacitor) refuse (« prompt() is not supported », journal des erreurs du 30 décembre 2026).
+function InlineRename({ value, label, buttonLabel, className, onSave }: { value: string; label: string; buttonLabel: string; className: string; onSave: (next: string) => Promise<boolean> }) {
+  const t = useT();
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null)
+    return (
+      <button type="button" onClick={() => setDraft(value)} className={className} title={buttonLabel} aria-label={buttonLabel}>
+        <Icon name="edit" className="h-4 w-4" />
+      </button>
+    );
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const next = draft.trim();
+        if (!next || next === value || (await onSave(next))) setDraft(null);
+      }}
+      className="flex basis-full flex-wrap items-center gap-2"
+    >
+      <input autoFocus required maxLength={40} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={label} placeholder={label} className={`${input} !w-48 py-1`} />
+      <button type="submit" className={`${button} py-1`}>
+        {t("Enregistrer")}
+      </button>
+      <button type="button" onClick={() => setDraft(null)} className={`${buttonGhost} py-1`}>
+        {t("Annuler")}
+      </button>
+    </form>
+  );
+}
+
 function AddRange({ onAdd, onCancel }: { onAdd: (from: string, to: string) => Promise<boolean>; onCancel: () => void }) {
   const t = useT();
   const [from, setFrom] = useState("");
@@ -726,17 +752,13 @@ function ZoneSettings({ zone, staff, upload, call }: { zone: Zone; staff: StaffM
                 <button type="button" onClick={() => move(i, 1)} disabled={i === services.length - 1} className={`${buttonGhost} px-2 py-1`} aria-label={t("Descendre {name}", { name: sv.name })}>
                   ↓
                 </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const next = window.prompt(t("Nouveau nom du service"), sv.name)?.trim();
-                    if (next && next !== sv.name) await call(`/services/${sv.id}`, "PATCH", { name: next });
-                  }}
+                <InlineRename
+                  value={sv.name}
+                  label={t("Nouveau nom du service")}
+                  buttonLabel={t("Renommer {name}", { name: sv.name })}
                   className={`${buttonGhost} px-2 py-1`}
-                  aria-label={t("Renommer {name}", { name: sv.name })}
-                >
-                  <Icon name="edit" className="h-4 w-4" />
-                </button>
+                  onSave={(next) => call(`/services/${sv.id}`, "PATCH", { name: next })}
+                />
                 <button
                   type="button"
                   onClick={async () => (await askConfirm(t("Retirer le service {name} ?", { name: sv.name }), t("Retirer"), { destructive: true })) && call(`/services/${sv.id}`, "DELETE")}

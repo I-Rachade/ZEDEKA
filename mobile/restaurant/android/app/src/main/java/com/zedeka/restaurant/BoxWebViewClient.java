@@ -72,7 +72,7 @@ public class BoxWebViewClient extends BridgeWebViewClient {
         try {
             int a = Integer.parseInt(p[0]);
             int b = Integer.parseInt(p[1]);
-            return a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31);
+            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31);
         } catch (NumberFormatException e) {
             return false;
         }

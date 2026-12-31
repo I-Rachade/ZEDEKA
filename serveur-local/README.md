@@ -95,6 +95,34 @@ exécuté sous l'utilisateur du Mac), autorise Node.js dans le pare-feu du Mac e
 Données et journal dans `/Users/Shared/ZedekaServeur/donnees`. Pas de version pour les Mac Intel ni pour l'iPad :
 iPadOS ne laisse pas une appli tourner en continu comme serveur (l'iPad reste un très bon appareil client).
 
+### Tablette Android serveur (dans l'appli Restaurant, sans autre installation)
+
+Pas d'ordinateur : une tablette ou une caisse Android devient le serveur du restaurant depuis l'appli Zedeka
+Restaurant elle-même. **Mon compte > Serveur local > « Faire de cet appareil le serveur local »** : l'appli télécharge
+une fois le programme du serveur (~27 Mo, Internet nécessaire comme pour le jumelage), le démarre, puis la page du
+serveur (`/serveur-local`) permet de le relier au commerce. Ensuite, il tourne en continu (notification « Serveur
+local actif »), repart tout seul au redémarrage de la tablette et après une mise à jour de l'appli. Les autres
+appareils saisissent l'adresse affichée (ex. `192.168.1.20:8080`). Garder la tablette branchée ; le bouton
+« Empêcher la mise en veille de l'appli » ouvre le réglage de batterie d'Android.
+
+Code :
+- `ServeurLocalService` (service en continu, type `specialUse`, processus `:serveur`, verrous de veille et de Wi-Fi)
+  lance Node.js pour Android ([nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile) 18.20.4, `libnode.so`)
+  par `src/main/cpp/serveurlocal.cpp`, avec le même `box.mjs` que sur PC. Le site Next.js tourne dans le même Node
+  (`ZEDEKA_SITE_INPROCESS=1`, `node.ts`) : Android ne permet pas de lancer un second programme. Un seul Node par
+  processus : à l'arrêt, le processus `:serveur` s'arrête et Android le relance.
+- `ServeurLocalPlugin` (télécharge et décompresse le programme, active ou arrête le service) et la page de démarrage
+  `www/index.html` (bloc « Cet appareil est le serveur local », visible seulement si l'APK contient le code natif).
+- Code natif dans l'APK (règles de Google Play : pas de code natif téléchargé) : `serveur-local/android/preparer.sh`
+  télécharge nodejs-mobile dans `app/libnode` et compile SQLite (better-sqlite3, même version que le serveur) avec le
+  NDK dans `app/natif` (`sqlite.sh`, sans node-gyp). APK : arm64-v8a et armeabi-v7a (+ x86_64 pour l'émulateur de test),
+  environ +30 Mo. Sans ces dossiers, l'appli se construit comme avant, sans le bloc serveur.
+- Programme téléchargé : `node serveur-local/construire.mjs && node serveur-local/construire-android.mjs` (paquet PC
+  allégé : sans code natif, sans vidéos ni tutoriels), publié après chaque fusion dans la version GitHub
+  `serveur-android`, sous le nom `zedeka-serveur-android-sqlite-<version>.zip` (un par version de SQLite de l'appli).
+- Workflow « Serveur local Android » : construit le programme et l'APK, puis essaie le serveur dans un émulateur
+  Android 14 (`essai-emulateur.sh` : API, `/restaurant/connexion`, `/marchand/connexion`, `/serveur-local`).
+
 ### Brancher les appareils
 
 - Appli Zedeka Restaurant : **Mon compte > Serveur local**, saisir ou scanner l'adresse (ex. `192.168.1.10:8080`).

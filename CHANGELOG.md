@@ -2,6 +2,13 @@
 
 ## 2.0.0 (en cours)
 
+### Serveur local dans l'appli Restaurant Android (31 décembre 2026)
+
+- Une tablette ou une caisse Android peut être le serveur local du restaurant, **sans autre installation** : Mon compte > Serveur local > « Faire de cet appareil le serveur local ». L'appli télécharge une fois le programme du serveur (environ 27 Mo), le démarre et le garde en marche (notification « Serveur local actif », redémarrage automatique).
+- Les autres tablettes, caisses et écrans s'y connectent comme à un PC serveur, avec l'adresse affichée.
+- L'APK Restaurant grossit d'environ 30 Mo (moteur Node.js et SQLite pour Android). Rien ne change pour les restaurants qui n'activent pas le serveur.
+- Essayé à chaque changement dans un émulateur Android (workflow « Serveur local Android »).
+
 ### Serveur local sur un Mac
 
 - Le serveur local s'installe aussi sur un **Mac à puce Apple** (M1 ou plus récent) : double-clic sur `INSTALLER.command`, puis le mot de passe du Mac. Il démarre avec le Mac, même sans session ouverte, et le Mac ne se met plus en veille sur secteur.

@@ -73,6 +73,10 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npx cap sync android
+      # Appli Restaurant : serveur local intégré (Node.js pour Android et SQLite, serveur-local/android/preparer.sh).
+      - if: matrix.app == 'restaurant'
+        run: sh serveur-local/android/preparer.sh arm64-v8a armeabi-v7a
+        working-directory: .
       - run: ./gradlew assembleRelease --no-daemon
         working-directory: mobile/${{ matrix.app }}/android
         env:

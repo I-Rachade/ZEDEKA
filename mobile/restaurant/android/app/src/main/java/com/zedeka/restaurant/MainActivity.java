@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RingerPlugin.class);
         registerPlugin(PrinterPlugin.class);
+        registerPlugin(ServeurLocalPlugin.class);
         super.onCreate(savedInstanceState);
         // Serveur local en https (certificat propre au serveur, vérifié par son empreinte) : micro des appels et du talkie.
         if (getBridge() != null) getBridge().setWebViewClient(new BoxWebViewClient(getBridge()));

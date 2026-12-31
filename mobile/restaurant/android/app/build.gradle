@@ -11,6 +11,9 @@ android {
         versionCode((System.getenv("ZEDEKA_VERSION_CODE") ?: "1") as Integer)
         versionName(System.getenv("ZEDEKA_VERSION_NAME") ?: "1.0.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Serveur local dans l'appli (ServeurLocalService) : Node.js pour Android et SQLite, en code natif.
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+        externalNativeBuild { cmake { arguments "-DANDROID_STL=c++_shared" } }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -29,7 +32,20 @@ android {
             }
         }
     }
+    // Serveur local : lanceur de Node.js (src/main/cpp), Node.js (libnode/bin) et SQLite (natif), seulement s'ils ont
+    // été préparés (serveur-local/android/preparer.sh).
+    if (file("libnode/include/node/node.h").exists()) {
+        externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
+        sourceSets { main { jniLibs.srcDirs += ["libnode/bin", "natif"] } }
+    }
+    // Bibliothèques compressées dans l'APK et extraites à l'installation : APK plus léger, et SQLite a un vrai
+    // chemin de fichier pour Node (process.dlopen).
+    packaging { jniLibs { useLegacyPackaging = true } }
     buildTypes {
+        debug {
+            // Émulateur x86_64 de l'action GitHub : essai du serveur local.
+            ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
+        }
         release {
             if (System.getenv("ZEDEKA_KEYSTORE_FILE")) {
                 signingConfig signingConfigs.release
@@ -61,6 +77,11 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Code natif du serveur local (Node.js pour Android, SQLite) : préparé par serveur-local/android/preparer.sh (actions
+// GitHub). Sans lui, l'appli se construit quand même : elle ne propose alors pas d'être le serveur local.
+def natif = file("natif/version.txt")
+android.defaultConfig.resValue "string", "serveur_sqlite", natif.exists() ? natif.text.trim() : ""
 
 try {
     def servicesJSON = file('google-services.json')

@@ -1,5 +1,6 @@
-import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
+import etag from "etag";
+import fresh from "fresh";
 import { Hono, type Context } from "hono";
 import { COLD_PREFIX, firstRequestFlag, type FirstRequest, type Metrics } from "./apiMetrics.js";
 import type { ErrorLog } from "./errorLog.js";
@@ -30,22 +31,15 @@ export type FrontConfig = {
 
 const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" } as const;
 
-// ETag faible calculé comme Express (paquet « etag ») : un téléphone qui a gardé l'ETag d'une réponse Express reçoit
-// toujours un 304 après le passage à Hono.
+// ETag faible et fraîcheur (If-None-Match, Cache-Control: no-cache) calculés par les mêmes paquets qu'Express
+// (« etag » et « fresh ») : un téléphone qui a gardé l'ETag d'une réponse Express reçoit toujours un 304 après le
+// passage à Hono. Cet ETag sert au cache, pas à la sécurité.
 export function weakEtag(body: string): string {
-  const hash = createHash("sha1").update(body, "utf8").digest("base64").substring(0, 27);
-  return `W/"${Buffer.byteLength(body, "utf8").toString(16)}-${hash}"`;
+  return etag(body, { weak: true });
 }
 
-// Même règle que le paquet « fresh » utilisé par Express : If-None-Match correspond (avec ou sans « W/ »), sauf
-// si le client force la relecture (Cache-Control: no-cache).
-function isFresh(request: Request, etag: string): boolean {
-  const noneMatch = request.headers.get("if-none-match");
-  if (!noneMatch) return false;
-  if (/(?:^|,)\s*no-cache\s*(?:,|$)/.test(request.headers.get("cache-control") ?? "")) return false;
-  if (noneMatch.trim() === "*") return true;
-  const strip = (tag: string) => tag.trim().replace(/^W\//, "");
-  return noneMatch.split(",").some((tag) => strip(tag) === strip(etag));
+function isFresh(request: Request, tag: string): boolean {
+  return fresh({ "if-none-match": request.headers.get("if-none-match") ?? undefined, "cache-control": request.headers.get("cache-control") ?? undefined }, { etag: tag });
 }
 
 type Handler = (c: Context) => Promise<unknown>;
@@ -59,10 +53,10 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   const sendJson = (c: Context, status: number, body: unknown, extra: Record<string, string>): Response => {
     const lang = langOf({ get: (name: string) => c.req.header(name) } as never);
     const text = JSON.stringify(lang === "fr" ? body : translateDeep(body, lang)) ?? "";
-    const etag = weakEtag(text);
+    const tag = weakEtag(text);
     const headers: Record<string, string> = { ...SECURITY_HEADERS, "Access-Control-Allow-Origin": config.frontendOrigin, Vary: "Origin", ...extra };
-    if (status >= 200 && status < 300 && isFresh(c.req.raw, etag)) return new Response(null, { status: 304, headers: { ...headers, ETag: etag } });
-    return new Response(text, { status, headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "Content-Length": String(Buffer.byteLength(text, "utf8")), ETag: etag } });
+    if (status >= 200 && status < 300 && isFresh(c.req.raw, tag)) return new Response(null, { status: 304, headers: { ...headers, ETag: tag } });
+    return new Response(text, { status, headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "Content-Length": String(Buffer.byteLength(text, "utf8")), ETag: tag } });
   };
 
   // Enregistre une lecture publique : mesure (même nom de route qu'Express), journal des erreurs, réponse JSON.

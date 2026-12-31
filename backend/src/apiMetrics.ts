@@ -134,14 +134,24 @@ export function createMetrics(prisma: PrismaClient, opts: { background?: (p: Pro
 export const COLD_PREFIX = "démarrage ";
 
 // Middleware Express : compte chaque réponse de l'API à la fin de son envoi.
-export function metricsMiddleware(metrics: Metrics | undefined) {
-  // Une application par instance du Worker : la première requête reçue est celle du démarrage.
+// Drapeau « première réponse de l'instance » : vrai une seule fois. Le Worker en crée un seul, partagé par Hono
+// (src/front.ts) et Express, pour qu'une requête Express qui suit une requête Hono ne passe pas pour un démarrage.
+export type FirstRequest = () => boolean;
+export function firstRequestFlag(): FirstRequest {
   let cold = true;
+  return () => {
+    const first = cold;
+    cold = false;
+    return first;
+  };
+}
+
+export function metricsMiddleware(metrics: Metrics | undefined, firstRequest: FirstRequest = firstRequestFlag()) {
+  // Une application par instance du Worker : la première requête reçue est celle du démarrage.
   return (req: Request, res: Response, next: NextFunction) => {
     if (!metrics) return next();
     const start = Date.now();
-    const first = cold;
-    cold = false;
+    const first = firstRequest();
     res.on("finish", () => {
       try {
         const route = routeName(req);

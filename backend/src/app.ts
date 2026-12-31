@@ -4,7 +4,7 @@ import { configureRoadDistance } from "./roadDistance.js";
 import { catalogCache, invalidateCatalog } from "./catalogCache.js";
 import { screenRouter } from "./routes/screen.js";
 import { vitalsRouter } from "./routes/vitals.js";
-import { metricsMiddleware, type Metrics } from "./apiMetrics.js";
+import { metricsMiddleware, type FirstRequest, type Metrics } from "./apiMetrics.js";
 import { getSettings } from "./util.js";
 import "./zodFr.js";
 import cors from "cors";
@@ -85,6 +85,8 @@ type Config = {
   mdm?: MdmConfig;
   // Mesure de la performance de l'API (src/apiMetrics.ts). Absente dans les tests.
   metrics?: Metrics;
+  // Drapeau « première réponse de l'instance », partagé avec la porte d'entrée Hono (src/front.ts).
+  firstRequest?: FirstRequest;
   // Journal des erreurs de l'écran technique (src/errorLog.ts) et compte des utilisateurs en ligne. Absents dans les tests.
   errorLog?: ErrorLog;
   online?: OnlineCounter;
@@ -106,13 +108,20 @@ type Config = {
   calls?: CallConfig;
 };
 
-export function createApp(prisma: PrismaClient, config: Config) {
-  // Prix des livraisons à la distance par la route (src/roadDistance.ts) quand un serveur d'itinéraires est configuré.
+// Prix des livraisons à la distance par la route (src/roadDistance.ts) quand un serveur d'itinéraires est configuré.
+// Appelé aussi par le Worker dès son démarrage : le cron en a besoin même quand Express n'est pas encore construit.
+export function configureRoadPricing(config: Pick<Config, "roadPricing" | "routingUrl" | "routeFetcher" | "routeTimeoutMs">) {
   configureRoadDistance(config.roadPricing !== false && (config.routingUrl || config.routeFetcher) ? { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, timeoutMs: config.routeTimeoutMs } : null);
+}
+
+export type AppConfig = Config;
+
+export function createApp(prisma: PrismaClient, config: Config) {
+  configureRoadPricing(config);
   const app = express();
   app.disable("x-powered-by");
   // Temps de réponse et erreurs de chaque route, pour la page « Performance » de l'admin.
-  app.use("/api", metricsMiddleware(config.metrics));
+  app.use("/api", metricsMiddleware(config.metrics, config.firstRequest));
   app.use("/api", errorCapture(config.errorLog));
   app.use((_req, res, next) => {
     res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" });

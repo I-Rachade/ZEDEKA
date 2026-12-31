@@ -148,46 +148,76 @@ const PARCEL_SIZE = { SMALL: "petit", MEDIUM: "moyen", LARGE: "grand" } as const
 // point de présence Cloudflare (worker du site), puis resservies pendant 5 min le temps d'aller chercher la nouvelle version.
 const PUBLIC_SHORT = "public, max-age=60, stale-while-revalidate=300";
 
+// Lectures publiques sans paramètre de l'accueil, partagées par Express (ce fichier) et Hono (src/front.ts) : les deux
+// renvoient exactement les mêmes données tant que la migration vers Hono n'est pas finie.
+export type PublicReadsConfig = { zedekaWhatsapp: string; mobileMoneyReady?: boolean };
+export const PUBLIC_SHORT_CACHE = PUBLIC_SHORT;
+
+export function publicReads(prisma: PrismaClient, config: PublicReadsConfig) {
+  const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
+  return {
+    async zones() {
+      const zones = await prisma.zone.findMany({
+        where: { active: true },
+        orderBy: { name: "asc" },
+        // deliveryFee : prix de la zone, appliqué quand les réglages facturent la livraison par zone.
+        select: { id: true, name: true, latitude: true, longitude: true, deliveryFee: true },
+      });
+      return zones.filter((z) => z.id !== PARCEL_ZONE_ID);
+    },
+    // Règles d'annulation affichées aux clients.
+    async policies() {
+      const settings = await getSettings(prisma);
+      return {
+        freeCancellationMinutes: settings.freeCancellationMinutes,
+        cancellationFeePercent: settings.cancellationFeePercent,
+        mobileMoneyEnabled: mobileMoneyOn(settings),
+        // Repas : tarif au km entre le restaurant et le client (centre de sa zone si sa position est inconnue),
+        // ou prix de la zone de livraison (mode ZONE).
+        foodPricing: { mode: pricingMode(settings.foodPricingMode), minFee: settings.foodMinFee, perKmFee: settings.foodPerKmFee, maxFee: settings.foodMaxFee || null, grid: { ...priceGrid(settings), surcharge: timeSurcharge(settings, new Date()) } },
+        whatsapp: settings.zedekaWhatsapp.replace(/\D/g, "") || config.zedekaWhatsapp,
+      };
+    },
+    parcelCategories() {
+      return prisma.parcelCategory.findMany({
+        where: { active: true },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, surcharge: true, perKgFee: true },
+      });
+    },
+    // Offres de l'accueil (« Offres pour vous ») : codes actifs marqués « afficher sur l'accueil ».
+    async homePromos() {
+      const promos = await prisma.promo.findMany({
+        where: { ...livePromoWhere(new Date()), showOnHome: true },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: { code: true, title: true, kind: true, value: true, maxDiscount: true, minSubtotal: true, endsAt: true, restaurant: { select: { slug: true, name: true } } },
+      });
+      return promos.map((p) => ({ ...p, label: promoLabel(p) }));
+    },
+  };
+}
+
 export function publicRouter(prisma: PrismaClient, config: Config) {
   const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
   const router = Router();
   const cached: CatalogCache = config.catalog ?? ((_key, load) => load());
 
+  const reads = publicReads(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, mobileMoneyReady: config.mobileMoneyReady });
+
   router.get("/zones", async (_req, res) => {
-    const zones = await prisma.zone.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      // deliveryFee : prix de la zone, appliqué quand les réglages facturent la livraison par zone.
-      select: { id: true, name: true, latitude: true, longitude: true, deliveryFee: true },
-    });
     res.set("Cache-Control", PUBLIC_SHORT);
-    res.json(zones.filter((z) => z.id !== PARCEL_ZONE_ID));
+    res.json(await reads.zones());
   });
 
-  // Règles d'annulation affichées aux clients.
   router.get("/policies", async (_req, res) => {
-    const settings = await getSettings(prisma);
     res.set("Cache-Control", PUBLIC_SHORT);
-    res.json({
-      freeCancellationMinutes: settings.freeCancellationMinutes,
-      cancellationFeePercent: settings.cancellationFeePercent,
-      mobileMoneyEnabled: mobileMoneyOn(settings),
-      // Repas : tarif au km entre le restaurant et le client (centre de sa zone si sa position est inconnue),
-      // ou prix de la zone de livraison (mode ZONE).
-      foodPricing: { mode: pricingMode(settings.foodPricingMode), minFee: settings.foodMinFee, perKmFee: settings.foodPerKmFee, maxFee: settings.foodMaxFee || null, grid: { ...priceGrid(settings), surcharge: timeSurcharge(settings, new Date()) } },
-      whatsapp: settings.zedekaWhatsapp.replace(/\D/g, "") || config.zedekaWhatsapp,
-    });
+    res.json(await reads.policies());
   });
 
   router.get("/parcel-categories", async (_req, res) => {
     res.set("Cache-Control", PUBLIC_SHORT);
-    res.json(
-      await prisma.parcelCategory.findMany({
-        where: { active: true },
-        orderBy: { name: "asc" },
-        select: { id: true, name: true, surcharge: true, perKgFee: true },
-      }),
-    );
+    res.json(await reads.parcelCategories());
   });
 
   const customerId = (req: Request) => linkedCustomerId(prisma, req, config.secret);
@@ -850,13 +880,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
   // Offres de l'accueil (« Offres pour vous ») : codes actifs marqués « afficher sur l'accueil ».
   router.get("/promos", async (_req, res) => {
-    const promos = await prisma.promo.findMany({
-      where: { ...livePromoWhere(new Date()), showOnHome: true },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      select: { code: true, title: true, kind: true, value: true, maxDiscount: true, minSubtotal: true, endsAt: true, restaurant: { select: { slug: true, name: true } } },
-    });
-    res.json(promos.map((p) => ({ ...p, label: promoLabel(p) })));
+    res.json(await reads.homePromos());
   });
 
   // Aperçu d'un code à la caisse : remise sur le panier en cours (la commande la recalcule).

@@ -37,6 +37,7 @@ import { levelInput, setUpdateLevel, versionHandler, versionReport } from "../ap
 import { configProblems } from "../config.js";
 import { getSettings } from "../util.js";
 import { MASTER, seesMoney, staffMay, type Staff } from "../team.js";
+import { teamBoardAdminRoutes } from "../teamPresence.js";
 import { adminTeamRouter } from "./adminTeam.js";
 import { adminHealthRouter } from "./adminHealth.js";
 import { adminKpiRouter } from "./adminKpi.js";
@@ -156,6 +157,8 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.get("/me", (_req, res) => {
     res.json(res.locals.staff);
   });
+  // Appli d'équipe : tableau « Qui fait quoi » et statuts (src/teamPresence.ts).
+  teamBoardAdminRoutes(router, prisma);
   // « Déconnecter le directeur partout » : tous les jetons du mot de passe directeur émis avant maintenant sont
   // refusés (appareil perdu, mot de passe ADMIN_PASSWORD changé). Le directeur connecté par ce mot de passe reçoit un
   // jeton neuf et garde la main sur cet appareil.

@@ -11,6 +11,7 @@ import { RECEIPT_KEY_HEADER } from "./receipt.js";
 import type { Limiter, Limiters } from "./rateLimit.js";
 import { silentNotifier, type Notifier } from "./notify.js";
 import { customerAccountReads } from "./routes/customer.js";
+import { driverAccountReads } from "./routes/driverApp.js";
 import { orderCreation, orderTrackReads, PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
 
 // Porte d'entrée Hono de l'API (migration d'Express vers Hono, route par route).
@@ -258,6 +259,32 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   customerGet("/recipients/:phone", (id, c) => account.recipient(id, c.req.param("phone") ?? ""));
   customerGet("/messages", (id) => account.messages(id));
   customerGet("/orders", (id) => account.orders(id));
+
+  // Groupe 6 : lectures de l'appli livreur. Même contrôle que le routeur Express (jeton livreur, compte validé et
+  // actif, session non révoquée, signe de vie) : son 401 sinon, compté comme Express hors de la route.
+  const driver = driverAccountReads(prisma, { secret: config.secret, notifier: config.notifier ?? silentNotifier, dispatchPhone: config.zedekaWhatsapp });
+  const driverGet = (path: string, load: (driverId: string) => Promise<Reply>) =>
+    get(`/api/livreur${path}`, async (c) => {
+      let gate: Awaited<ReturnType<typeof driver.gate>>;
+      try {
+        gate = await driver.gate({ headers: { authorization: c.req.header("authorization") } });
+      } catch (err) {
+        unrouted.add(c.req.raw);
+        throw err;
+      }
+      if ("status" in gate) {
+        unrouted.add(c.req.raw);
+        return gate;
+      }
+      return load(gate.driverId);
+    });
+  driverGet("/me", (id) => driver.me(id));
+  driverGet("/interests", (id) => driver.interests(id));
+  driverGet("/current", (id) => driver.current(id));
+  driverGet("/today", (id) => driver.today(id));
+  driverGet("/cash", (id) => driver.cash(id));
+  driverGet("/earnings", (id) => driver.earnings(id));
+  driverGet("/history", (id) => driver.history(id));
 
   // Tout le reste : Express, sans rien changer à la requête.
   app.notFound((c) => config.fallback(c.req.raw, executionCtxOf(c)));

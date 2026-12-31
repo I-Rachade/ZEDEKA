@@ -312,7 +312,7 @@ function NameDevice({ restaurantName, onSave }: { restaurantName: string; onSave
 }
 
 // Écran d'attraction : photos des plats, bandeau de la promotion du restaurant, « Touchez pour commander ». Un appui
-// long (3 s) dans le coin en haut à gauche ouvre le réglage de la tablette, pour l'équipe.
+// long (3 s) dans le coin en haut à gauche ouvre le réglage de l'imprimante, pour l'équipe.
 function Attract({ restaurant, low, onLow, onStart }: { restaurant: Restaurant; low: boolean; onLow: () => void; onStart: () => void }) {
   const t = useT();
   const open = restaurant.availability.open;
@@ -333,7 +333,7 @@ function Attract({ restaurant, low, onLow, onStart }: { restaurant: Restaurant; 
         aria-hidden
         className="absolute left-0 top-0 z-20 h-20 w-20"
         onClick={(e) => e.stopPropagation()}
-        onPointerDown={() => (hold.current = setTimeout(() => location.assign("/borne?changer"), 3000))}
+        onPointerDown={() => (hold.current = setTimeout(() => location.assign("/borne/imprimante"), 3000))}
         onPointerUp={() => clearTimeout(hold.current)}
         onPointerLeave={() => clearTimeout(hold.current)}
       />
@@ -423,7 +423,7 @@ function Done({ created, print, onRetry, left, onFinish }: { created: { number: 
       {print === "none" && (
         <p className="max-w-lg text-xs text-stone-400">
           {canPrintDirect()
-            ? t("Aucune imprimante de bons réglée sur cette borne. Équipe : appui long en haut à gauche de l'accueil, puis « Régler l'imprimante de tickets ».")
+            ? t("Aucune imprimante de bons réglée sur cette borne. Équipe : appui long de 3 s en haut à gauche de l'accueil pour la régler.")
             : t("Impression impossible ici : ouvrez la borne dans l'appli Zedeka Borne (Android, version 2.3.0 ou plus).")}
         </p>
       )}

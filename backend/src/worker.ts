@@ -180,9 +180,11 @@ const notifier: typeof baseNotifier = {
     if (channel) publish([channel]);
     return keepAlive(baseNotifier.push(role, subject, payload));
   },
+  // Deux signaux : tout de suite (écrans de commande, de liste), puis une fois la notification écrite en base, pour que
+  // la cloche de l'admin, qui ne se relit plus qu'une fois par minute quand le temps réel est ouvert, la voie aussitôt.
   staff: (category, payload) => {
     publish(["admin"]);
-    return keepAlive(baseNotifier.staff(category, payload));
+    return keepAlive(baseNotifier.staff(category, payload).finally(() => publish(["admin"])));
   },
   sms: (phone, text) => keepAlive(baseNotifier.sms(phone, text)),
 };

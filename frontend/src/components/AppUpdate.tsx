@@ -14,7 +14,7 @@ import { APP_NAME, apkUrl, deviceId, isOutdated, LATEST_APK, needsReinstall, rea
 // notée au passage. « Mettre à jour » montre les étapes : par-dessus pour une 2.x, ou désinstaller d'abord pour une
 // 1.x (autre signature).
 
-const DEFAULT_LEVEL: Record<ApkApp, UpdateLevel> = { client: "DISCRET", livreur: "IMPORTANT", restaurant: "IMPORTANT", marchand: "IMPORTANT", admin: "IMPORTANT" };
+const DEFAULT_LEVEL: Record<ApkApp, UpdateLevel> = { client: "DISCRET", livreur: "IMPORTANT", equipe: "IMPORTANT", restaurant: "IMPORTANT", marchand: "IMPORTANT", admin: "IMPORTANT" };
 const CLOSED_KEY = "zedeka-maj-fermee"; // bandeau fermé : "build:jusqu'à (ms)"
 const LATER_KEY = "zedeka-maj-plus-tard"; // fenêtre remise à plus tard pendant cette ouverture de l'appli
 const CLOSED_MS = 3 * 86_400_000;
@@ -22,6 +22,7 @@ const CLOSED_MS = 3 * 86_400_000;
 const KEEP: Record<ApkApp, string> = {
   client: "Vos commandes et votre solde ne bougent pas.",
   livreur: "Vos courses et vos gains ne bougent pas.",
+  equipe: "Vos courses et vos messages ne bougent pas.",
   restaurant: "Vos commandes et votre carte ne bougent pas.",
   marchand: "Vos colis et votre argent ne bougent pas.",
   admin: "Rien ne change dans le back-office.",

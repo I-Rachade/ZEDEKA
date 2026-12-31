@@ -1007,6 +1007,9 @@ enum TeamRole {
   DISPATCHER
   HR // ressources humaines : employés, contrats, congés, documents et paie (préparation) ; rien d'autre
   ACCOUNTANT // comptable : journal, comptes, paie (paiement), finances, rapport et leasing ; ni opérations ni réglages
+  SECRETARY // secrétariat : clients (demandes, appels), suivi CRM et prospects, commandes en lecture, équipe
+  FIELD // terrain : prospects, visites et missions, équipe
+  VIDEO // vidéaste : équipe (contenus plus tard, voir l'appli d'équipe)
 }
 
 // Valeurs par défaut (@default) = celles des colonnes en base (migrations SQL), pas les tarifs en vigueur : la ligne
@@ -3608,4 +3611,32 @@ model KioskCounter {
   last         Int
 
   @@id([restaurantId, day])
+}
+
+// --- Appli d'équipe : statuts (src/teamPresence.ts, migration 0158) ---
+// Statut choisi à la main par un membre (ou corrigé par le dispatch), avec son heure de fin. Le statut automatique
+// (courses, position) n'est pas gardé ici : il est calculé à la lecture. subject : « driver:<id> » ou « staff:<id> ».
+model TeamPresence {
+  subject   String    @id
+  status    String
+  note      String?
+  until     DateTime?
+  setBy     String?
+  updatedAt DateTime  @default(now())
+}
+
+// Historique des statuts choisis à la main ou corrigés. source : MANUAL (la personne), DISPATCH (correction de
+// l'équipe, byName = qui), CLEAR (retour à l'automatique).
+model TeamPresenceEvent {
+  id        String    @id @default(cuid())
+  subject   String
+  status    String
+  source    String
+  note      String?
+  until     DateTime?
+  byName    String?
+  createdAt DateTime  @default(now())
+
+  @@index([subject, createdAt])
+  @@index([createdAt])
 }

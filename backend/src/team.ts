@@ -2,7 +2,8 @@
 // Le mot de passe ADMIN_PASSWORD ouvre l'admin en directeur des opérations (sujet « admin » du jeton) ;
 // chaque membre a sinon son propre compte (sujet = id du membre).
 
-export type TeamRole = "DIRECTOR" | "DEPUTY" | "MANAGER" | "DISPATCHER" | "HR" | "ACCOUNTANT";
+export type TeamRole = "DIRECTOR" | "DEPUTY" | "MANAGER" | "DISPATCHER" | "HR" | "ACCOUNTANT" | "SECRETARY" | "FIELD" | "VIDEO";
+export const TEAM_ROLES = ["DIRECTOR", "DEPUTY", "MANAGER", "DISPATCHER", "HR", "ACCOUNTANT", "SECRETARY", "FIELD", "VIDEO"] as const satisfies readonly TeamRole[];
 export type Staff = { id: string | null; name: string; role: TeamRole };
 
 export const MASTER: Staff = { id: null, name: "Directeur des opérations", role: "DIRECTOR" };
@@ -26,6 +27,8 @@ const DISPATCHER_ROUTES: [method: "GET" | "POST" | "ANY", path: RegExp][] = [
   ["ANY", /^\/app-version$/],
   // Appels dans l'appli (src/directCall.ts) : livreurs, restaurants, boutiques, marchands, et journal des appels.
   ["ANY", /^\/calls(\/|$)/],
+  // Appli d'équipe (src/teamPresence.ts) : tableau, statuts, et correction du statut d'un livreur.
+  ["ANY", /^\/equipe(\/|$)/],
 ];
 
 export function dispatcherMay(method: string, path: string): boolean {
@@ -82,8 +85,31 @@ const COMMON_ROUTES: [method: "GET" | "ANY", path: RegExp][] = [
   ["ANY", /^\/notifications(\/|$)/],
   // Version de l'appli Android, dite à chaque ouverture (écrans de mise à jour du 28 décembre 2026).
   ["ANY", /^\/app-version$/],
+  // Appli d'équipe (src/teamPresence.ts) : tableau « Qui fait quoi » et son propre statut, pour tous les rôles.
+  // La correction du statut d'un livreur est gardée dans sa route (répartition et direction).
+  ["ANY", /^\/equipe(\/|$)/],
 ];
 const common = (method: string, path: string) => COMMON_ROUTES.some(([m, re]) => (m === "ANY" || m === method) && re.test(path));
+
+// Secrétariat (31 décembre 2026, appli d'équipe) : demandes des clients (appels, WhatsApp), suivi CRM, commandes
+// en lecture, et l'équipe. Ni répartition, ni finances, ni réglages.
+export function secretaryMay(method: string, path: string): boolean {
+  if (/^\/(requests|crm)(\/|$)/.test(path)) return true;
+  if (method === "GET" && /^\/(orders|zones|restaurants)(\/|$)/.test(path)) return true;
+  return common(method, path);
+}
+
+// Terrain (prospection, visites) : suivi CRM et l'équipe.
+export function fieldMay(method: string, path: string): boolean {
+  if (/^\/crm(\/|$)/.test(path)) return true;
+  if (method === "GET" && /^\/(zones|restaurants)$/.test(path)) return true;
+  return common(method, path);
+}
+
+// Vidéaste : l'équipe seulement pour l'instant (contenus plus tard).
+export function videoMay(method: string, path: string): boolean {
+  return common(method, path);
+}
 
 // Ressources humaines : employés (fiches, contrats, postes, salaires), congés et absences, documents, et la paie
 // jusqu'à sa validation. Rien d'autre : ni commandes, ni livreurs, ni finances, ni réglages, ni équipe.
@@ -130,6 +156,9 @@ export function staffMay(role: TeamRole, method: string, rawPath: string): boole
   if (role === "HR") return hrMay(method, path);
   if (role === "ACCOUNTANT") return accountantMay(method, path);
   if (role === "DISPATCHER") return dispatcherMay(method, path);
+  if (role === "SECRETARY") return secretaryMay(method, path);
+  if (role === "FIELD") return fieldMay(method, path);
+  if (role === "VIDEO") return videoMay(method, path);
   // Rôle inconnu (base plus récente que ce code) : rien d'ouvert.
   return false;
 }
@@ -160,6 +189,9 @@ export const ROLE_LABEL: Record<TeamRole, string> = {
   DISPATCHER: "Dispatcheur",
   HR: "Ressources humaines",
   ACCOUNTANT: "Comptable",
+  SECRETARY: "Secrétariat",
+  FIELD: "Terrain",
+  VIDEO: "Vidéaste",
 };
 
 // Notifications de l'équipe : catégories d'événements que chaque rôle reçoit. Un nouveau rôle (ex. une
@@ -180,5 +212,9 @@ const CATEGORIES_BY_ROLE: Partial<Record<TeamRole, NotificationCategory[]>> = {
   HR: [],
   // Comptable : l'argent seulement (espèces à récupérer, paiements).
   ACCOUNTANT: ["FINANCE"],
+  // Secrétariat : les commandes (clients au téléphone).
+  SECRETARY: ["ORDERS"],
+  FIELD: [],
+  VIDEO: [],
 };
 export const notificationCategoriesFor = (role: string): NotificationCategory[] => CATEGORIES_BY_ROLE[role as TeamRole] ?? DEFAULT_CATEGORIES;

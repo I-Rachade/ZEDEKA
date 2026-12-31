@@ -11,6 +11,7 @@ import { OPEN } from "./orderFlow.js";
 import { assignDriver } from "./routes/driverApp.js";
 import { busyOrderWhere, isSlotOffer, PICKUP_LEAD_MS, slotClash } from "./scheduledPickup.js";
 import { notBusyWithZed } from "./zed.js";
+import { blockedDriverIds } from "./teamPresence.js";
 
 export const AUTO_DISPATCH_NAME = "Attribution automatique";
 // Position du livreur plus ancienne : on ne s'y fie plus pour la distance.
@@ -115,6 +116,10 @@ export async function autoDispatch(prisma: PrismaClient, notifier: Notifier, now
       orders: { where: { status: { in: OPEN }, handedOverAt: null, pickupAt: { not: null } }, select: { pickupAt: true } },
     },
   });
+  // Appli d'équipe : un livreur en pause, en recharge ou en panne (statut choisi à la main, src/teamPresence.ts) ne
+  // reçoit pas d'offre automatique tant que son statut tient.
+  const blocked = await blockedDriverIds(prisma, now);
+  if (blocked.size) free = free.filter((d) => !blocked.has(d.id));
 
   let sent = 0;
   for (const order of orders) {

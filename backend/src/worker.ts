@@ -415,6 +415,7 @@ const front = createFront(prisma, {
   secret: appConfig.adminSecret ?? "",
   catalogCacheMs: appConfig.catalogCacheMs,
   limiters: appConfig.limiters,
+  notifier,
   mobileMoneyReady: appConfig.payments === undefined ? undefined : !!appConfig.payments,
   metrics,
   errorLog,

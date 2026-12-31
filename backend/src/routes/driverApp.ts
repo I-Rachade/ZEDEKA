@@ -2,7 +2,7 @@ import { type Response, Router } from "express";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { fetchRoute, kmBetween, MAX_ROUTE_KM, parsePoint, type RouteFetcher } from "../routing.js";
-import { CUSTOMER_TOKEN_TTL_MS, issueToken, requireDriver, revokedLongToken } from "../auth.js";
+import { bearer, CUSTOMER_TOKEN_TTL_MS, type HeadersOnly, issueToken, readToken, revokedLongToken } from "../auth.js";
 import { normalizePhone, phoneTail } from "../customer.js";
 import { ASSIGNMENT_TIMEOUT_MS, canDriverMove, cashDue, checkCash, earningsSummary, eventTime, ISSUE_KINDS, OFFLINE_AFTER_MS, shouldRestoreOnline, silenceLimitMs } from "../driver.js";
 import type { Notifier } from "../notify.js";
@@ -361,9 +361,218 @@ const issueInput = z.object({
   longitude: z.number().min(-180).max(180).optional(),
 });
 
+type Reply = { status: number; body: unknown; headers?: Record<string, string> };
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const send = (res: Response, reply: Reply) => {
+  if (reply.headers) res.set(reply.headers);
+  res.status(reply.status).json(reply.body);
+};
+
+// Lectures de l'appli livreur (/api/livreur/…), servies par Express (driverAppRouter) et par Hono (src/front.ts) avec le
+// même code. gate : contrôle commun des routes connectées (jeton livreur, compte validé et actif, session non
+// révoquée) et signe de vie (driverLifeSign) ; sinon le 401 à renvoyer.
+export function driverAccountReads(prisma: PrismaClient, config: { secret: string; notifier: Notifier; dispatchPhone: string }) {
+  const { notifier } = config;
+  return {
+    async gate(req: HeadersOnly): Promise<{ driverId: string } | Reply> {
+      const claims = readToken(bearer(req), config.secret);
+      if (claims?.r !== "driver") return { status: 401, body: { error: "Connexion requise" } };
+      const driverId = claims.s;
+      const driver = await prisma.driver.findUnique({ where: { id: driverId }, select: { status: true, active: true, sessionsValidFrom: true, autoOfflineAt: true } });
+      if (!driver || driver.status !== "APPROVED" || !driver.active) return { status: 401, body: { error: "Compte livreur suspendu. Appelez la répartition." } };
+      if (revokedLongToken(req, config.secret, driver.sessionsValidFrom)) return { status: 401, body: { error: "Session expirée, reconnectez-vous" } };
+      await driverLifeSign(prisma, driverId, driver.autoOfflineAt);
+      return { driverId };
+    },
+
+    async interests(driverId: string): Promise<Reply> {
+      return ok({ tools: await interestsOf(prisma, "DRIVER", driverId) });
+    },
+
+    async me(driverId: string): Promise<Reply> {
+      const driver = await prisma.driver.findUniqueOrThrow({
+        where: { id: driverId },
+        select: { name: true, phone: true, email: true, vehicle: true, employment: true, monthlySalary: true, online: true, createdAt: true, pinHash: true, deliveryRadiusKm: true, zone: { select: { name: true } }, _count: { select: { orders: { where: { status: "DELIVERED" } } } } },
+      });
+      const { _count, pinHash, ...rest } = driver;
+      return ok({ ...rest, hasPin: !!pinHash, delivered: _count.orders, dispatchPhone: await zedekaWhatsapp(prisma, config.dispatchPhone) });
+    },
+
+    async current(driverId: string): Promise<Reply> {
+      const now = new Date();
+      // Interrogé toutes les 10 s depuis la moto : les lectures sont lancées en parallèle au lieu de l'une après
+      // l'autre (chacune reste une requête à la base ; les missions attendent la fiche du livreur). Le retrait des
+      // propositions expirées tourne en même temps ; une proposition déjà hors délai est écartée ci-dessous, même si
+      // ce retrait n'a pas encore écrit.
+      const driverRow = prisma.driver.findUniqueOrThrow({
+        where: { id: driverId },
+        select: { online: true, deliveries: true, zedStatus: true, zedAvailable: true, employment: true, serviceCodes: true, lastLatitude: true, lastLongitude: true },
+      });
+      const [driver, sentOffers, mine, awaiting, zed, docs, bike, slotSeconds, lease, missions, favoriteInvites] = await Promise.all([
+        driverRow,
+        // Propositions : vue réduite, sans numéros ni adresse exacte (src/driverOffer.ts).
+        prisma.driverAssignment.findMany({ where: { driverId, status: "SENT" }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true, assignedBy: true, order: { select: offerSelect } } }),
+        prisma.order.findMany({
+          // Remise déclarée : la course attend le client, le livreur est libre pour la suivante.
+          where: { driverId, status: { in: OPEN }, handedOverAt: null, assignments: { some: { driverId, status: "ACCEPTED" } } },
+          orderBy: { createdAt: "asc" },
+          select: {
+            ...orderSelect,
+            slotReminderAt: true,
+            slotConfirmedAt: true,
+            // Dernière affectation acceptée par ce livreur : dit si la course lui a été attribuée d'office.
+            assignments: { where: { driverId, status: "ACCEPTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, respondedAt: true } },
+          },
+        }),
+        // Remises déclarées, en attente de la confirmation du client.
+        prisma.order.findMany({ where: { driverId, status: "PICKED_UP", handedOverAt: { not: null } }, orderBy: { handedOverAt: "asc" }, select: orderSelect }),
+        zedCurrent(prisma, notifier, driverId),
+        // Pièces manquantes (bandeau de l'accueil) et moto du parc prise par un salarié.
+        Promise.resolve()
+          .then(() => prisma.zedDocument.findMany({ where: { driverId }, select: { kind: true, expiresAt: true } }))
+          .catch(() => null),
+        Promise.resolve()
+          .then(() => prisma.motorbike.findUnique({ where: { driverId }, select: { plate: true, label: true } }))
+          .catch(() => null),
+        slotOfferSeconds(prisma),
+        // Moto en leasing : état du compte pour l'accueil.
+        Promise.resolve()
+          .then(() => leaseSummary(prisma, driverId, now))
+          .catch(() => null),
+        // Missions de service (courses, gaz, lessive…) : seulement pour qui a un service dans son profil.
+        driverRow.then((d) => missionsSummary(prisma, driverId, d.serviceCodes)),
+        prisma.favoriteDriver.count({ where: { driverId, status: "INVITED" } }),
+        expireAssignments(prisma, notifier, now),
+      ]);
+      const emp = driver.employment === "STAFF" ? ("STAFF" as const) : ("FREELANCE" as const);
+      const offerEnds = (a: (typeof sentOffers)[number]) => a.createdAt.getTime() + offerTimeoutMs(a.order.pickupAt, a.createdAt, slotSeconds);
+      const offers = sentOffers.filter((a) => offerEnds(a) >= now.getTime());
+      // Retraits réservés dont l'heure est encore loin (plus de 30 min) : à part, ils n'occupent pas le livreur.
+      // forced : attribuée d'office, le téléphone l'annonce (bandeau et sonnerie) au lieu de le deviner.
+      const view = ({ assignments, ...o }: (typeof mine)[number]) => ({ ...withCash(o, emp), forced: forcedAssignment(assignments[0], o.pickupAt) });
+      const later = (o: (typeof mine)[number]) => o.status !== "PICKED_UP" && !!o.pickupAt && o.pickupAt.getTime() - now.getTime() > PICKUP_LEAD_MS;
+      const active = mine.filter((o) => !later(o));
+      const scheduled = mine.filter(later).sort((a, b) => a.pickupAt!.getTime() - b.pickupAt!.getTime());
+      return ok({
+        deliveries: driver.deliveries,
+        // Salarié : onglet « Équipe » (src/teamPresence.ts) ; indépendant : pas de tableau de l'équipe.
+        employment: driver.employment,
+        missions,
+        zed: { status: driver.zedStatus, canApply: !driver.zedStatus && driver.employment === "FREELANCE", available: driver.zedAvailable, offer: zed.offer, ride: zed.ride, planEndsAt: zed.planEndsAt, today: zed.today },
+        awaiting: awaiting.map((o) => withCash(o, emp)),
+        online: driver.online,
+        missingDocuments: docs ? missingDocuments(docs) : [],
+        motorbike: bike,
+        lease,
+        serverTime: new Date().toISOString(),
+        offers: offers.map((a) => ({
+          id: a.id,
+          expiresAt: new Date(offerEnds(a)).toISOString(),
+          // Réservation d'un retrait programmé : le livreur reste libre jusqu'à l'heure.
+          slot: isSlotOffer(a.order.pickupAt, a.createdAt),
+          // Proposée parce que le livreur est le favori de ce restaurant ou de ce marchand.
+          favorite: a.assignedBy === FAVORITE_NAME,
+          order: offerView(a.order, emp, driver.lastLatitude != null && driver.lastLongitude != null ? { latitude: driver.lastLatitude, longitude: driver.lastLongitude } : null),
+        })),
+        active: active.map(view),
+        favoriteInvites,
+        scheduled: scheduled.map((o) => ({ ...view(o), releasableUntil: new Date(o.pickupAt!.getTime() - 60 * 60_000).toISOString() })),
+      });
+    },
+
+    async cash(driverId: string): Promise<Reply> {
+      const [orders, handovers] = await Promise.all([
+        prisma.order.findMany({
+          where: { driverId, ...TO_REMIT },
+          orderBy: { deliveredAt: "desc" },
+          select: { id: true, code: true, total: true, cashCollected: true, cashNote: true, deliveredAt: true, paymentMethod: true, paidByDriver: true, ...COST_SELECT },
+        }),
+        prisma.cashCollection.findMany({ where: { driverId }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, amount: true, createdAt: true, _count: { select: { orders: true } } } }),
+      ]);
+      const list = orders.map(({ paymentMethod, paidByDriver, subtotal, commission, discount, promoPayer, ...o }) => {
+        const row = { paymentMethod, paidByDriver, subtotal, commission, discount, promoPayer, total: o.total, cashCollected: o.cashCollected };
+        return { ...o, received: paymentMethod === "CASH" ? (o.cashCollected ?? o.total) : 0, advance: driverAdvance(row), amount: cashToRemit(row) };
+      });
+      return ok({
+        total: list.reduce((s, o) => s + o.amount, 0),
+        advances: list.reduce((s, o) => s + o.advance, 0),
+        orders: list,
+        handovers: handovers.map(({ _count, ...h }) => ({ ...h, orders: _count.orders })),
+      });
+    },
+
+    async earnings(driverId: string): Promise<Reply> {
+      const since = new Date(Date.now() - 62 * 24 * 60 * 60_000);
+      const orders = await prisma.order.findMany({
+        where: { driverId: driverId, status: "DELIVERED", deliveredAt: { gte: since } },
+        orderBy: { deliveredAt: "desc" },
+        select: { id: true, code: true, type: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, deliveredAt: true, zone: { select: { name: true } } },
+      });
+      const [{ feeMode, zedekaShare, ...driver }, subs, settings] = await Promise.all([
+        prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { employment: true, monthlySalary: true, feeMode: true, zedekaShare: true } }),
+        prisma.driverSubscription.findMany({ where: { driverId: driverId }, select: { endsAt: true } }),
+        getSettings(prisma),
+      ]);
+      // Part de Zedeka (indépendants) : pourcentage ou abonnement, montrée au livreur.
+      const fee = driver.employment === "FREELANCE" ? feeSummary({ feeMode, zedekaShare }, settings, subs) : null;
+      return ok({ ...earningsSummary(orders), ...driver, fee, recent: orders.slice(0, 30) });
+    },
+
+    async today(driverId: string): Promise<Reply> {
+      const start = startOfLomeDay(new Date());
+      const [rated, done, cash, rides, settings] = await Promise.all([
+        prisma.order.aggregate({ where: { driverId, driverRating: { not: null } }, _avg: { driverRating: true } }),
+        prisma.order.findMany({
+          where: { driverId, status: "DELIVERED", deliveredAt: { gte: start } },
+          orderBy: { deliveredAt: "desc" },
+          select: { id: true, code: true, type: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, deliveredAt: true, address: true, restaurant: { select: { name: true } } },
+        }),
+        prisma.order.findMany({ where: { driverId, ...TO_REMIT }, select: { total: true, cashCollected: true, paymentMethod: true, paidByDriver: true, ...COST_SELECT } }),
+        // Courses Zed terminées : celles du jour pour les compteurs, les dernières pour la liste.
+        prisma.zedRide.findMany({
+          where: { driverId, status: "COMPLETED" },
+          orderBy: { completedAt: "desc" },
+          take: 30,
+          select: { id: true, code: true, landmark: true, destination: true, completedAt: true, price: true, rating: true },
+        }),
+        getSettings(prisma),
+      ]);
+      const zedToday = rides.filter((r) => r.completedAt && r.completedAt >= start);
+      const zedRated = rides.filter((r) => r.rating !== null);
+      return ok({
+        rating: rated._avg.driverRating ? Math.round(rated._avg.driverRating * 10) / 10 : null,
+        count: done.length,
+        earnings: done.reduce((s, o) => s + o.driverEarning, 0),
+        cash: cash.reduce((s, o) => s + cashToRemit(o), 0),
+        // Heure limite de remise des espèces (contrat), null s'il n'y en a pas.
+        cashRemitHour: settings.cashRemitHour >= 1 && settings.cashRemitHour <= 23 ? settings.cashRemitHour : null,
+        done,
+        zed: {
+          count: zedToday.length,
+          prices: zedToday.reduce((s, r) => s + (r.price ?? 0), 0),
+          rating: zedRated.length ? Math.round((zedRated.reduce((s, r) => s + (r.rating ?? 0), 0) / zedRated.length) * 10) / 10 : null,
+          recent: rides.slice(0, 5),
+        },
+      });
+    },
+
+    async history(driverId: string): Promise<Reply> {
+      return ok(
+        await prisma.order.findMany({
+          where: { driverId, status: { in: ["DELIVERED", "CANCELLED"] } },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: { id: true, code: true, type: true, status: true, total: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, address: true, deliveredAt: true, cancelledAt: true, restaurant: { select: { name: true } } },
+        }),
+      );
+    },
+  };
+}
+
 export function driverAppRouter(prisma: PrismaClient, config: Config) {
   const router = Router();
   const { notifier } = config;
+  const account = driverAccountReads(prisma, { secret: config.secret, notifier, dispatchPhone: config.dispatchPhone });
 
   // Identité vérifiée (PIN ou code SMS). Candidature pas encore validée, refusée ou compte suspendu :
   // on montre où elle en est, sans ouvrir l'application.
@@ -518,17 +727,13 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   driverSignupRoutes(router, prisma, config);
 
   // Toutes les routes suivantes exigent un livreur validé et actif ; chaque appel vaut signe de vie.
-  router.use(requireDriver(config.secret), async (req, res, next) => {
-    const driver = await prisma.driver.findUnique({ where: { id: res.locals.driverId }, select: { status: true, active: true, sessionsValidFrom: true, autoOfflineAt: true } });
-    if (!driver || driver.status !== "APPROVED" || !driver.active) {
-      res.status(401).json({ error: "Compte livreur suspendu. Appelez la répartition." });
+  router.use(async (req, res, next) => {
+    const gate = await account.gate(req);
+    if ("status" in gate) {
+      send(res, gate);
       return;
     }
-    if (revokedLongToken(req, config.secret, driver.sessionsValidFrom)) {
-      res.status(401).json({ error: "Session expirée, reconnectez-vous" });
-      return;
-    }
-    await driverLifeSign(prisma, res.locals.driverId, driver.autoOfflineAt);
+    res.locals.driverId = gate.driverId;
     next();
   });
   // Solde des gains et bouton « Retirer » (PORTEFEUILLE.md §10) : refusé tant que des espèces ne sont pas remises.
@@ -660,7 +865,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
 
   // « Me prévenir » des outils pas encore ouverts (page Plus du livreur, écran validé le 25/12).
   router.get("/interests", async (_req, res) => {
-    res.json({ tools: await interestsOf(prisma, "DRIVER", res.locals.driverId as string) });
+    send(res, await account.interests(res.locals.driverId as string));
   });
   router.post("/interests", async (req, res) => {
     const parsed = toolInput.safeParse(req.body);
@@ -670,12 +875,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   });
 
   router.get("/me", async (_req, res) => {
-    const driver = await prisma.driver.findUniqueOrThrow({
-      where: { id: res.locals.driverId },
-      select: { name: true, phone: true, email: true, vehicle: true, employment: true, monthlySalary: true, online: true, createdAt: true, pinHash: true, deliveryRadiusKm: true, zone: { select: { name: true } }, _count: { select: { orders: { where: { status: "DELIVERED" } } } } },
-    });
-    const { _count, pinHash, ...rest } = driver;
-    res.json({ ...rest, hasPin: !!pinHash, delivered: _count.orders, dispatchPhone: await zedekaWhatsapp(prisma, config.dispatchPhone) });
+    send(res, await account.me(res.locals.driverId as string));
   });
 
   // Rayon de livraison (src/deliveryRadius.ts) : l'indépendant le choisit ; celui d'un salarié est réglé par l'équipe.
@@ -776,86 +976,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
 
   // État courant : courses proposées (à accepter) et courses acceptées en cours. Interrogé toutes les 10 s.
   router.get("/current", async (_req, res) => {
-    const driverId: string = res.locals.driverId;
-    const now = new Date();
-    // Interrogé toutes les 10 s depuis la moto : les lectures sont lancées en parallèle au lieu de l'une après
-    // l'autre (chacune reste une requête à la base ; les missions attendent la fiche du livreur). Le retrait des
-    // propositions expirées tourne en même temps ; une proposition déjà hors délai est écartée ci-dessous, même si
-    // ce retrait n'a pas encore écrit.
-    const driverRow = prisma.driver.findUniqueOrThrow({
-      where: { id: driverId },
-      select: { online: true, deliveries: true, zedStatus: true, zedAvailable: true, employment: true, serviceCodes: true, lastLatitude: true, lastLongitude: true },
-    });
-    const [driver, sentOffers, mine, awaiting, zed, docs, bike, slotSeconds, lease, missions, favoriteInvites] = await Promise.all([
-      driverRow,
-      // Propositions : vue réduite, sans numéros ni adresse exacte (src/driverOffer.ts).
-      prisma.driverAssignment.findMany({ where: { driverId, status: "SENT" }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true, assignedBy: true, order: { select: offerSelect } } }),
-      prisma.order.findMany({
-        // Remise déclarée : la course attend le client, le livreur est libre pour la suivante.
-        where: { driverId, status: { in: OPEN }, handedOverAt: null, assignments: { some: { driverId, status: "ACCEPTED" } } },
-        orderBy: { createdAt: "asc" },
-        select: {
-          ...orderSelect,
-          slotReminderAt: true,
-          slotConfirmedAt: true,
-          // Dernière affectation acceptée par ce livreur : dit si la course lui a été attribuée d'office.
-          assignments: { where: { driverId, status: "ACCEPTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, respondedAt: true } },
-        },
-      }),
-      // Remises déclarées, en attente de la confirmation du client.
-      prisma.order.findMany({ where: { driverId, status: "PICKED_UP", handedOverAt: { not: null } }, orderBy: { handedOverAt: "asc" }, select: orderSelect }),
-      zedCurrent(prisma, notifier, driverId),
-      // Pièces manquantes (bandeau de l'accueil) et moto du parc prise par un salarié.
-      Promise.resolve()
-        .then(() => prisma.zedDocument.findMany({ where: { driverId }, select: { kind: true, expiresAt: true } }))
-        .catch(() => null),
-      Promise.resolve()
-        .then(() => prisma.motorbike.findUnique({ where: { driverId }, select: { plate: true, label: true } }))
-        .catch(() => null),
-      slotOfferSeconds(prisma),
-      // Moto en leasing : état du compte pour l'accueil.
-      Promise.resolve()
-        .then(() => leaseSummary(prisma, driverId, now))
-        .catch(() => null),
-      // Missions de service (courses, gaz, lessive…) : seulement pour qui a un service dans son profil.
-      driverRow.then((d) => missionsSummary(prisma, driverId, d.serviceCodes)),
-      prisma.favoriteDriver.count({ where: { driverId, status: "INVITED" } }),
-      expireAssignments(prisma, notifier, now),
-    ]);
-    const emp = driver.employment === "STAFF" ? ("STAFF" as const) : ("FREELANCE" as const);
-    const offerEnds = (a: (typeof sentOffers)[number]) => a.createdAt.getTime() + offerTimeoutMs(a.order.pickupAt, a.createdAt, slotSeconds);
-    const offers = sentOffers.filter((a) => offerEnds(a) >= now.getTime());
-    // Retraits réservés dont l'heure est encore loin (plus de 30 min) : à part, ils n'occupent pas le livreur.
-    // forced : attribuée d'office, le téléphone l'annonce (bandeau et sonnerie) au lieu de le deviner.
-    const view = ({ assignments, ...o }: (typeof mine)[number]) => ({ ...withCash(o, emp), forced: forcedAssignment(assignments[0], o.pickupAt) });
-    const later = (o: (typeof mine)[number]) => o.status !== "PICKED_UP" && !!o.pickupAt && o.pickupAt.getTime() - now.getTime() > PICKUP_LEAD_MS;
-    const active = mine.filter((o) => !later(o));
-    const scheduled = mine.filter(later).sort((a, b) => a.pickupAt!.getTime() - b.pickupAt!.getTime());
-    res.json({
-      deliveries: driver.deliveries,
-      // Salarié : onglet « Équipe » (src/teamPresence.ts) ; indépendant : pas de tableau de l'équipe.
-      employment: driver.employment,
-      missions,
-      zed: { status: driver.zedStatus, canApply: !driver.zedStatus && driver.employment === "FREELANCE", available: driver.zedAvailable, offer: zed.offer, ride: zed.ride, planEndsAt: zed.planEndsAt, today: zed.today },
-      awaiting: awaiting.map((o) => withCash(o, emp)),
-      online: driver.online,
-      missingDocuments: docs ? missingDocuments(docs) : [],
-      motorbike: bike,
-      lease,
-      serverTime: new Date().toISOString(),
-      offers: offers.map((a) => ({
-        id: a.id,
-        expiresAt: new Date(offerEnds(a)).toISOString(),
-        // Réservation d'un retrait programmé : le livreur reste libre jusqu'à l'heure.
-        slot: isSlotOffer(a.order.pickupAt, a.createdAt),
-        // Proposée parce que le livreur est le favori de ce restaurant ou de ce marchand.
-        favorite: a.assignedBy === FAVORITE_NAME,
-        order: offerView(a.order, emp, driver.lastLatitude != null && driver.lastLongitude != null ? { latitude: driver.lastLatitude, longitude: driver.lastLongitude } : null),
-      })),
-      active: active.map(view),
-      favoriteInvites,
-      scheduled: scheduled.map((o) => ({ ...view(o), releasableUntil: new Date(o.pickupAt!.getTime() - 60 * 60_000).toISOString() })),
-    });
+    send(res, await account.current(res.locals.driverId as string));
   });
 
   // Livreur favori : invitations des restaurants et marchands, et ceux dont il est le favori (src/favorites.ts).
@@ -1178,94 +1299,20 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   // Espèces encaissées et pas encore remises à Zedeka : même calcul que l'écran Finances de l'admin (espèces reçues,
   // moins ce que le livreur indépendant a payé aux restaurants sur place ; négatif : Zedeka lui doit l'avance).
   router.get("/cash", async (_req, res) => {
-    const driverId: string = res.locals.driverId;
-    const [orders, handovers] = await Promise.all([
-      prisma.order.findMany({
-        where: { driverId, ...TO_REMIT },
-        orderBy: { deliveredAt: "desc" },
-        select: { id: true, code: true, total: true, cashCollected: true, cashNote: true, deliveredAt: true, paymentMethod: true, paidByDriver: true, ...COST_SELECT },
-      }),
-      prisma.cashCollection.findMany({ where: { driverId }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, amount: true, createdAt: true, _count: { select: { orders: true } } } }),
-    ]);
-    const list = orders.map(({ paymentMethod, paidByDriver, subtotal, commission, discount, promoPayer, ...o }) => {
-      const row = { paymentMethod, paidByDriver, subtotal, commission, discount, promoPayer, total: o.total, cashCollected: o.cashCollected };
-      return { ...o, received: paymentMethod === "CASH" ? (o.cashCollected ?? o.total) : 0, advance: driverAdvance(row), amount: cashToRemit(row) };
-    });
-    res.json({
-      total: list.reduce((s, o) => s + o.amount, 0),
-      advances: list.reduce((s, o) => s + o.advance, 0),
-      orders: list,
-      handovers: handovers.map(({ _count, ...h }) => ({ ...h, orders: _count.orders })),
-    });
+    send(res, await account.cash(res.locals.driverId as string));
   });
 
   router.get("/earnings", async (_req, res) => {
-    const since = new Date(Date.now() - 62 * 24 * 60 * 60_000);
-    const orders = await prisma.order.findMany({
-      where: { driverId: res.locals.driverId, status: "DELIVERED", deliveredAt: { gte: since } },
-      orderBy: { deliveredAt: "desc" },
-      select: { id: true, code: true, type: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, deliveredAt: true, zone: { select: { name: true } } },
-    });
-    const [{ feeMode, zedekaShare, ...driver }, subs, settings] = await Promise.all([
-      prisma.driver.findUniqueOrThrow({ where: { id: res.locals.driverId }, select: { employment: true, monthlySalary: true, feeMode: true, zedekaShare: true } }),
-      prisma.driverSubscription.findMany({ where: { driverId: res.locals.driverId }, select: { endsAt: true } }),
-      getSettings(prisma),
-    ]);
-    // Part de Zedeka (indépendants) : pourcentage ou abonnement, montrée au livreur.
-    const fee = driver.employment === "FREELANCE" ? feeSummary({ feeMode, zedekaShare }, settings, subs) : null;
-    res.json({ ...earningsSummary(orders), ...driver, fee, recent: orders.slice(0, 30) });
+    send(res, await account.earnings(res.locals.driverId as string));
   });
 
   // Accueil du livreur : note, compteurs du jour (courses, gains, espèces en main) et courses terminées aujourd'hui.
   router.get("/today", async (_req, res) => {
-    const driverId: string = res.locals.driverId;
-    const start = startOfLomeDay(new Date());
-    const [rated, done, cash, rides, settings] = await Promise.all([
-      prisma.order.aggregate({ where: { driverId, driverRating: { not: null } }, _avg: { driverRating: true } }),
-      prisma.order.findMany({
-        where: { driverId, status: "DELIVERED", deliveredAt: { gte: start } },
-        orderBy: { deliveredAt: "desc" },
-        select: { id: true, code: true, type: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, deliveredAt: true, address: true, restaurant: { select: { name: true } } },
-      }),
-      prisma.order.findMany({ where: { driverId, ...TO_REMIT }, select: { total: true, cashCollected: true, paymentMethod: true, paidByDriver: true, ...COST_SELECT } }),
-      // Courses Zed terminées : celles du jour pour les compteurs, les dernières pour la liste.
-      prisma.zedRide.findMany({
-        where: { driverId, status: "COMPLETED" },
-        orderBy: { completedAt: "desc" },
-        take: 30,
-        select: { id: true, code: true, landmark: true, destination: true, completedAt: true, price: true, rating: true },
-      }),
-      getSettings(prisma),
-    ]);
-    const zedToday = rides.filter((r) => r.completedAt && r.completedAt >= start);
-    const zedRated = rides.filter((r) => r.rating !== null);
-    res.json({
-      rating: rated._avg.driverRating ? Math.round(rated._avg.driverRating * 10) / 10 : null,
-      count: done.length,
-      earnings: done.reduce((s, o) => s + o.driverEarning, 0),
-      cash: cash.reduce((s, o) => s + cashToRemit(o), 0),
-      // Heure limite de remise des espèces (contrat), null s'il n'y en a pas.
-      cashRemitHour: settings.cashRemitHour >= 1 && settings.cashRemitHour <= 23 ? settings.cashRemitHour : null,
-      done,
-      zed: {
-        count: zedToday.length,
-        prices: zedToday.reduce((s, r) => s + (r.price ?? 0), 0),
-        rating: zedRated.length ? Math.round((zedRated.reduce((s, r) => s + (r.rating ?? 0), 0) / zedRated.length) * 10) / 10 : null,
-        recent: rides.slice(0, 5),
-      },
-    });
+    send(res, await account.today(res.locals.driverId as string));
   });
 
   router.get("/history", async (_req, res) => {
-    const driverId: string = res.locals.driverId;
-    res.json(
-      await prisma.order.findMany({
-        where: { driverId, status: { in: ["DELIVERED", "CANCELLED"] } },
-        orderBy: { createdAt: "desc" },
-        take: 50,
-        select: { id: true, code: true, type: true, status: true, total: true, driverEarning: true, driverBonus: true, driverBonusKinds: true, address: true, deliveredAt: true, cancelledAt: true, restaurant: { select: { name: true } } },
-      }),
-    );
+    send(res, await account.history(res.locals.driverId as string));
   });
 
   return router;

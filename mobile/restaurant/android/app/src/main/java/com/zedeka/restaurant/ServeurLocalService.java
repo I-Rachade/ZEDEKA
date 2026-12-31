@@ -105,9 +105,11 @@ public class ServeurLocalService extends Service {
             };
             // sans-icu.cjs : Node.js pour Android n'a pas ICU (accents de normalize(), serveur-local/android/sans-icu.mjs).
             File sansIcu = new File(prog, "app/sans-icu.cjs");
+            // --preserve-symlinks : better_sqlite3.node est un lien vers lib…/libbetter_sqlite3.so ; sans cette option,
+            // Node suit le lien, voit « .so » et lit le fichier comme du JavaScript.
             String[] args = sansIcu.isFile()
-                ? new String[] { "node", "--require", sansIcu.getAbsolutePath(), new File(prog, "app/box.mjs").getAbsolutePath() }
-                : new String[] { "node", new File(prog, "app/box.mjs").getAbsolutePath() };
+                ? new String[] { "node", "--preserve-symlinks", "--require", sansIcu.getAbsolutePath(), new File(prog, "app/box.mjs").getAbsolutePath() }
+                : new String[] { "node", "--preserve-symlinks", new File(prog, "app/box.mjs").getAbsolutePath() };
             code = startNode(args, env);
             Log.w(TAG, "Node.js s'est arrêté (code " + code + ")");
         } catch (Throwable e) {

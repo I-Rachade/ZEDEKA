@@ -92,6 +92,7 @@ const en: Record<string, string> = {
   "{n} appareil(s) abonné(s)": "{n} device(s) subscribed",
   "Autorisez les notifications pour ce site dans les réglages du navigateur, puis revenez ici.": "Allow notifications for this site in the browser settings, then come back here.",
   "Sur iPhone, ajoutez d'abord l'espace à l'écran d'accueil, puis ouvrez-le depuis l'icône.": "On iPhone, first add this space to the home screen, then open it from the icon.",
+  "Cette version de l'appli ne reçoit pas les alertes. Installez la dernière version de l'appli Zedeka sur cet appareil.": "This version of the app can't receive alerts. Install the latest version of the Zedeka app on this device.",
   "Activer sur cet appareil": "Turn on for this device",
   "Notification envoyée.": "Notification sent.",
   "Aucun appareil n'a reçu la notification.": "No device received the notification.",

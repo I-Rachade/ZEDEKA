@@ -162,7 +162,7 @@ export default function NewDriverParcel() {
 
   return (
     <div>
-      <TopBar title={t("Livraison par appel")} back="/livreur" />
+      <TopBar title={t("Saisir une livraison")} back="/livreur" />
       {picking && (
         <MapPicker
           title={picking === "pickup" ? t("Départ (retrait)") : t("Arrivée (livraison)")}

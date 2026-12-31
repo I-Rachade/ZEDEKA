@@ -383,7 +383,6 @@ const en: Record<string, string> = {
   "Envoyer le suivi au client par WhatsApp": "Send the tracking link to the customer on WhatsApp",
   "Voir mes courses": "See my jobs",
   "Point placé ✓": "Point placed ✓",
-  "Livraison par appel": "Delivery by phone call",
   "Départ (retrait)": "Pickup",
   "Arrivée (livraison)": "Drop-off",
   "Un client vous appelle pour une livraison : saisissez-la ici pour qu'elle soit dans Zedeka.": "A customer calls you for a delivery: enter it here so it is in Zedeka.",
@@ -399,7 +398,7 @@ const en: Record<string, string> = {
   "Autre prix convenu avec le client": "Other price agreed with the customer",
   "Un prix différent de la grille est signalé à l'équipe Zedeka.": "A price different from the grid is flagged to the Zedeka team.",
   "Enregistrer la livraison · {price}": "Save the delivery · {price}",
-  "Saisir une livraison (appel)": "Enter a delivery (phone call)",
+  "Saisir une livraison": "Enter a delivery",
   "Un client vous appelle pour livrer un colis": "A customer calls you to deliver a parcel",
 };
 

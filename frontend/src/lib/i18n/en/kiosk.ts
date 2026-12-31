@@ -205,6 +205,10 @@ const en: Record<string, string> = {
   "Aucune commande à la borne aujourd'hui.": "No kiosk orders today.",
   "N° {n}": "No. {n}",
   "Borne sans nom": "Unnamed kiosk",
+  "Le bon n'a pas pu être imprimé : {reason}": "The ticket could not be printed: {reason}",
+  "Réessayer l'impression": "Retry printing",
+  "Aucune imprimante de bons réglée sur cette borne. Équipe : appui long en haut à gauche de l'accueil, puis « Régler l'imprimante de tickets ».": "No ticket printer set on this kiosk. Staff: long press at the top left of the welcome screen, then “Set up the ticket printer”.",
+  "Impression impossible ici : ouvrez la borne dans l'appli Zedeka Borne (Android, version 2.3.0 ou plus).": "Printing is not possible here: open the kiosk in the Zedeka Borne app (Android, version 2.3.0 or later).",
 };
 
 export default en;

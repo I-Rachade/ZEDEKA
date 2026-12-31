@@ -10,7 +10,7 @@ export default function WhoDoesWhatPage() {
   return (
     <div className="space-y-4">
       <PageHeader icon="team" title="Qui fait quoi" description="Livreurs et bureau en direct : statut, course en cours et livraisons du jour." />
-      <TeamBoard fetcher={adminFetch} wide />
+      <TeamBoard fetcher={adminFetch} wide messagesHref="/admin/messages-equipe" />
     </div>
   );
 }

@@ -60,11 +60,11 @@ export const BACK_OFFICE_HOME: Partial<Record<TeamRole, string>> = {
   VIDEO: "/admin/qui-fait-quoi",
 };
 const BACK_OFFICE_PAGES: Partial<Record<TeamRole, RegExp>> = {
-  HR: /^\/admin\/(rh|qui-fait-quoi)(\/|$)/,
-  ACCOUNTANT: /^\/admin\/(comptabilite|finances|portefeuilles|rapport|indicateurs|leasing|qui-fait-quoi)(\/|$)/,
-  SECRETARY: /^\/admin\/(demandes|crm|commandes|qui-fait-quoi)(\/|$)/,
-  FIELD: /^\/admin\/(crm|qui-fait-quoi)(\/|$)/,
-  VIDEO: /^\/admin\/(qui-fait-quoi)(\/|$)/,
+  HR: /^\/admin\/(rh|qui-fait-quoi|messages-equipe)(\/|$)/,
+  ACCOUNTANT: /^\/admin\/(comptabilite|finances|portefeuilles|rapport|indicateurs|leasing|qui-fait-quoi|messages-equipe)(\/|$)/,
+  SECRETARY: /^\/admin\/(demandes|crm|commandes|qui-fait-quoi|messages-equipe)(\/|$)/,
+  FIELD: /^\/admin\/(crm|qui-fait-quoi|messages-equipe)(\/|$)/,
+  VIDEO: /^\/admin\/(qui-fait-quoi|messages-equipe)(\/|$)/,
 };
 export const backOfficeMayOpen = (role: TeamRole, pathname: string) => BACK_OFFICE_PAGES[role]?.test(pathname) ?? true;
 // Modifie les RH ou la comptabilité (l'administrateur adjoint les consulte seulement).

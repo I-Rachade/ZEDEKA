@@ -150,9 +150,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   // Ressources humaines : l'outil RH. Comptable : comptabilité, finances, rapport et leasing.
   // Appli d'équipe : « Qui fait quoi » pour tous les rôles (statuts en direct des livreurs et du bureau).
   const whoDoesWhat: NavItem = { href: "/admin/qui-fait-quoi", label: "Qui fait quoi", icon: "team" };
+  const teamMessages: NavItem = { href: "/admin/messages-equipe", label: "Messages de l'équipe", icon: "chat" };
   const backOfficeNav: NavGroup[] | null =
     role === "HR"
-      ? [{ title: "Ressources humaines", items: [{ href: "/admin/rh", label: "Employés et paie", icon: "team", count: counts?.hrLeaves, badges: badges.hr }, whoDoesWhat] }]
+      ? [{ title: "Ressources humaines", items: [{ href: "/admin/rh", label: "Employés et paie", icon: "team", count: counts?.hrLeaves, badges: badges.hr }, whoDoesWhat, teamMessages] }]
       : role === "SECRETARY"
         ? [
             {
@@ -162,6 +163,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 { href: "/admin/commandes", label: "Commandes", icon: "orders", count: counts?.newOrders, badges: badges.orders },
                 { href: "/admin/crm", label: "Suivi CRM", icon: "team", count: counts?.crmDue, badges: badges.crm },
                 whoDoesWhat,
+        teamMessages,
               ],
             },
           ]
@@ -173,11 +175,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   { href: "/admin/crm/prospects", label: "Prospects et visites", icon: "pin" },
                   { href: "/admin/crm", label: "Suivi CRM", icon: "team", count: counts?.crmDue, badges: badges.crm, exact: true },
                   whoDoesWhat,
+        teamMessages,
                 ],
               },
             ]
           : role === "VIDEO"
-            ? [{ title: "Vidéo", items: [whoDoesWhat] }]
+            ? [{ title: "Vidéo", items: [whoDoesWhat, teamMessages] }]
             : role === "ACCOUNTANT"
         ? [
             {
@@ -190,6 +193,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 { href: "/admin/indicateurs", label: "Indicateurs (KPI)", icon: "chart" },
                 { href: "/admin/leasing", label: "Leasing motos", icon: "rider", count: counts?.leasePayments, badges: badges.lease },
                 whoDoesWhat,
+        teamMessages,
               ],
             },
           ]
@@ -247,6 +251,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       ]),
       group("Équipe et flotte", [
         whoDoesWhat,
+        teamMessages,
         { href: "/admin/livreurs", label: "Livreurs", icon: "rider", count: counts?.pendingDrivers, badges: badges.drivers },
         { href: "/admin/motos", label: "Parc motos", icon: "rider" },
         { href: "/admin/leasing", label: "Leasing motos", icon: "wallet", count: counts?.leasePayments, badges: badges.lease, show: director },
@@ -285,7 +290,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               : role === "FIELD"
                 ? ["/admin/crm/prospects", "/admin/crm", "/admin/qui-fait-quoi"]
                 : role === "VIDEO"
-                  ? ["/admin/qui-fait-quoi"]
+                  ? ["/admin/qui-fait-quoi", "/admin/messages-equipe"]
             : ["/admin", "/admin/dispatch", "/admin/commandes", director ? "/admin/restaurants" : manager ? "/admin/demandes" : "/admin/livreurs"]
       }
       userName={staff?.id ? staff.name : "Direction"}

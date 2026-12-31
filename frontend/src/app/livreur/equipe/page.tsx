@@ -10,7 +10,7 @@ export default function TeamPage() {
     <div>
       <TopBar title="Équipe" />
       <div className="px-4 py-4">
-        <TeamBoard fetcher={driverFetch} />
+        <TeamBoard fetcher={driverFetch} messagesHref="/livreur/messages" />
       </div>
     </div>
   );

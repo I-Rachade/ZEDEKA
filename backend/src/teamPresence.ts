@@ -5,6 +5,7 @@ import { distanceKm, type Point } from "./delivery.js";
 import { releaseAtEndOfShift } from "./fleet.js";
 import { busyOrderWhere } from "./scheduledPickup.js";
 import { type Staff, type TeamRole } from "./team.js";
+import { postBot } from "./teamChat.js";
 import { firstError } from "./util.js";
 
 // Appli d'équipe, étape 1 (31 décembre 2026, plan validé par Rachade) : statut de chaque membre de l'équipe et
@@ -355,10 +356,20 @@ export async function setDriverStatus(prisma: PrismaClient, driverId: string, bo
     if (driver.employment === "STAFF") await releaseAtEndOfShift(prisma, driverId, now).catch(() => false);
     await savePresence(prisma, subject, null, { source: by.source, byName: by.byName }, now);
     await prisma.teamPresenceEvent.create({ data: { subject, status: "END_OF_SHIFT", source: by.source, byName: by.byName, createdAt: now } });
+    await postBot(prisma, botLine(driver.name, "END_OF_SHIFT", null, null, by), TEAM_BOT, now);
     return;
   }
   if (status && !driver.online) throw new PresenceError(400, "Passez d'abord en ligne");
   await savePresence(prisma, subject, status, { minutes, note, source: by.source, byName: by.byName }, now);
+  await postBot(prisma, botLine(driver.name, status, minutes ? new Date(now.getTime() + minutes * 60_000) : null, note ?? null, by), TEAM_BOT, now);
+}
+
+const TEAM_BOT = "team";
+// Message automatique du fil « Équipe » : « Kofi : En pause jusqu'à 12 h 30 », « Emefa a mis Kofi : Panne ».
+function botLine(name: string, status: string | null, until: Date | null, note: string | null, by: { source: "MANUAL" | "DISPATCH"; byName: string | null }) {
+  const label = status ? ((DRIVER_MANUAL as Record<string, StatusDef>)[status]?.label ?? (STAFF_STATUSES as Record<string, StatusDef>)[status]?.label ?? status) : "Retour au statut automatique";
+  const who = by.source === "DISPATCH" && by.byName ? `${by.byName} a mis ${name}` : name;
+  return `${who} : ${label}${until ? ` jusqu'à ${hhmm(until)}` : ""}${note ? ` (${note})` : ""}`;
 }
 
 // Statut d'un membre du bureau (le sien).
@@ -366,6 +377,10 @@ export async function setStaffStatus(prisma: PrismaClient, subject: string, body
   const parsed = staffInput.safeParse(body);
   if (!parsed.success) throw new PresenceError(400, firstError(parsed.error));
   await savePresence(prisma, subject, parsed.data.status, { minutes: parsed.data.minutes, note: parsed.data.note, source: "MANUAL", byName }, now);
+  if (byName && parsed.data.status) {
+    const until = parsed.data.minutes ? new Date(now.getTime() + parsed.data.minutes * 60_000) : null;
+    await postBot(prisma, botLine(byName, parsed.data.status, until, parsed.data.note ?? null, { source: "MANUAL", byName }), TEAM_BOT, now);
+  }
 }
 
 // Historique du jour d'un sujet : statuts choisis ou corrigés, et pour un livreur ses courses récupérées et livrées.

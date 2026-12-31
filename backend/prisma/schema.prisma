@@ -3640,3 +3640,19 @@ model TeamPresenceEvent {
   @@index([subject, createdAt])
   @@index([createdAt])
 }
+
+// --- Appli d'équipe : conversation (src/teamChat.ts, migration 0159) ---
+// channel : « team » (fil général) ou « order:<code> » (fil d'une course). author : « driver:<id> », « staff:<id> »
+// ou « bot » (message automatique). kind : TEXT, QUICK (réponse rapide) ou BOT.
+model TeamMessage {
+  id         String   @id @default(cuid())
+  channel    String
+  author     String
+  authorName String
+  kind       String   @default("TEXT")
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([channel, createdAt])
+  @@index([createdAt])
+}

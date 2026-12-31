@@ -184,7 +184,7 @@ function StatusPicker({ fetcher, options, current, onSaved, office }: { fetcher:
   );
 }
 
-function HistorySheet({ fetcher, member, canCorrect, onClose, onChanged }: { fetcher: Fetcher; member: Member; canCorrect: boolean; onClose: () => void; onChanged: () => void }) {
+function HistorySheet({ fetcher, member, canCorrect, onClose, onChanged, messagesHref }: { fetcher: Fetcher; member: Member; canCorrect: boolean; onClose: () => void; onChanged: () => void; messagesHref?: string }) {
   const t = useT();
   const [events, setEvents] = useState<HistoryEvent[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -216,6 +216,11 @@ function HistorySheet({ fetcher, member, canCorrect, onClose, onChanged }: { fet
         <div className="mt-1">
           <StatusPill s={member.status} />
         </div>
+        {member.order && messagesHref && (
+          <a href={`${messagesHref}?fil=${encodeURIComponent(`order:${member.order.code}`)}`} className="mt-3 flex items-center justify-center rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white">
+            {t("Écrire à l'équipe sur la course {code}", { code: member.order.code })}
+          </a>
+        )}
         {correctable && (
           <div className="mt-3 rounded-xl bg-stone-50 p-3">
             <p className="text-[13px] font-medium">{t("Corriger le statut")}</p>
@@ -267,7 +272,7 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number]["key"];
 const ON_COURSE = ["TO_PICKUP", "AT_PICKUP", "DELIVERING", "TRAFFIC"];
 
-export function TeamBoard({ fetcher, wide = false }: { fetcher: Fetcher; wide?: boolean }) {
+export function TeamBoard({ fetcher, wide = false, messagesHref }: { fetcher: Fetcher; wide?: boolean; messagesHref?: string }) {
   const t = useT();
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -343,7 +348,7 @@ export function TeamBoard({ fetcher, wide = false }: { fetcher: Fetcher; wide?: 
           </>
         )}
       </div>
-      {open && <HistorySheet fetcher={fetcher} member={open} canCorrect={Boolean(board?.me.canCorrect)} onClose={() => setOpen(null)} onChanged={load} />}
+      {open && <HistorySheet fetcher={fetcher} member={open} canCorrect={Boolean(board?.me.canCorrect)} onClose={() => setOpen(null)} onChanged={load} messagesHref={messagesHref} />}
     </div>
   );
 }

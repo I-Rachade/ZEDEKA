@@ -98,6 +98,8 @@ export default function DriverProfilePage() {
           <ul className={`${card} divide-y divide-stone-100`}>
             {(
               [
+                ["/livreur/especes", "wallet", t("Espèces à remettre")],
+                ["/livreur/gains", "chart", t("Gains")],
                 ["/livreur/zed", "rider", t("Mode Zed (moto-taxi)")],
                 ["/livreur/plus", "shield", t("Assurance, moto, défis…")],
               ] as [string, IconName, string][]

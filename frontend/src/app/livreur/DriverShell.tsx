@@ -28,7 +28,14 @@ const TABS: { href: string; label: string; icon: IconName }[] = [
 ];
 // Livreur salarié : « Équipe » (qui fait quoi, statut) à la place de « Gains » (salaire fixe), plan des 3 applis du
 // 31 décembre 2026. Les indépendants gardent leurs onglets et ne voient pas l'équipe.
-const STAFF_TABS = TABS.map((tab) => (tab.href === "/livreur/gains" ? { href: "/livreur/equipe", label: "Équipe", icon: "team" as IconName } : tab));
+// Étape 4 : « Messages » (conversation de l'équipe) à la place de « Espèces », gardé dans Profil > Plus.
+const STAFF_TABS: typeof TABS = [
+  { href: "/livreur", label: "Courses", icon: "rider" },
+  { href: "/livreur/equipe", label: "Équipe", icon: "team" },
+  { href: "/livreur/messages", label: "Messages", icon: "chat" },
+  { href: "/livreur/appels", label: "Appels", icon: "phone" },
+  { href: "/livreur/profil", label: "Profil", icon: "user" },
+];
 
 const PUBLIC = ["/livreur/connexion", "/livreur/candidature", "/livreur/inscription", "/livreur/zed/inscription"];
 const POLL_MS = 10_000;
@@ -213,7 +220,7 @@ export default function DriverShell({ children }: { children: React.ReactNode })
         {current?.zed?.offer && !current.offers[0] && <ZedOfferAlarm key={current.zed.offer.id} offer={current.zed.offer} serverTime={current.serverTime} onDone={reload} />}
         {current?.offers[0] && <OfferAlarm key={current.offers[0].id} offer={current.offers[0]} serverTime={current.serverTime} onDone={reload} />}
         <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-surface pb-[env(safe-area-inset-bottom)]">
-          <ul className={`mx-auto grid max-w-md ${current?.deliveries === false ? "grid-cols-4" : "grid-cols-5"}`}>
+          <ul className={`mx-auto grid max-w-md ${current?.deliveries === false && current?.employment !== "STAFF" ? "grid-cols-4" : "grid-cols-5"}`}>
             {(current?.employment === "STAFF" ? STAFF_TABS : TABS).filter((tab) => current?.deliveries !== false || tab.href !== "/livreur/especes").map((tab) => (
               <li key={tab.href}>
                 <Link

@@ -30,7 +30,7 @@ export function setToken(token: string | null) {
 // les restaurants (lecture) et les demandes ; le dispatcheur, les commandes, la répartition et les livreurs.
 // L'administrateur adjoint voit tout et gère le travail courant, sans comptes, réglages, zones ni finances.
 // Ressources humaines : l'outil RH seulement. Comptable : comptabilité, finances, rapport et leasing.
-export type TeamRole = "DIRECTOR" | "DEPUTY" | "MANAGER" | "DISPATCHER" | "HR" | "ACCOUNTANT";
+export type TeamRole = "DIRECTOR" | "DEPUTY" | "MANAGER" | "DISPATCHER" | "HR" | "ACCOUNTANT" | "SECRETARY" | "FIELD" | "VIDEO";
 export type Staff = { id: string | null; name: string; role: TeamRole };
 export const ROLE_LABEL: Record<TeamRole, string> = {
   DIRECTOR: "Directeur",
@@ -39,6 +39,9 @@ export const ROLE_LABEL: Record<TeamRole, string> = {
   DISPATCHER: "Dispatcheur",
   HR: "Ressources humaines",
   ACCOUNTANT: "Comptable",
+  SECRETARY: "Secrétariat",
+  FIELD: "Terrain",
+  VIDEO: "Vidéaste",
 };
 // Sans membre enregistré (ancienne session au mot de passe ADMIN_PASSWORD) : directeur.
 export const roleOf = (staff: Staff | null | undefined): TeamRole => staff?.role ?? "DIRECTOR";
@@ -47,10 +50,21 @@ export const roleOf = (staff: Staff | null | undefined): TeamRole => staff?.role
 export const seesEverything = (role: TeamRole) => role === "DIRECTOR" || role === "DEPUTY";
 // Rôles de bureau sans accès aux opérations (commandes, répartition, livreurs) : leur page d'accueil, et les écrans
 // qu'ils peuvent ouvrir (le reste les renvoie à leur accueil).
-export const BACK_OFFICE_HOME: Partial<Record<TeamRole, string>> = { HR: "/admin/rh", ACCOUNTANT: "/admin/comptabilite" };
+// Appli d'équipe (31 décembre 2026) : premier menu selon le métier. Secrétariat : les demandes des clients ;
+// terrain : les prospects et visites ; vidéaste : l'équipe. « Qui fait quoi » est ouvert à tous les rôles.
+export const BACK_OFFICE_HOME: Partial<Record<TeamRole, string>> = {
+  HR: "/admin/rh",
+  ACCOUNTANT: "/admin/comptabilite",
+  SECRETARY: "/admin/demandes",
+  FIELD: "/admin/crm/prospects",
+  VIDEO: "/admin/qui-fait-quoi",
+};
 const BACK_OFFICE_PAGES: Partial<Record<TeamRole, RegExp>> = {
-  HR: /^\/admin\/(rh)(\/|$)/,
-  ACCOUNTANT: /^\/admin\/(comptabilite|finances|portefeuilles|rapport|indicateurs|leasing)(\/|$)/,
+  HR: /^\/admin\/(rh|qui-fait-quoi)(\/|$)/,
+  ACCOUNTANT: /^\/admin\/(comptabilite|finances|portefeuilles|rapport|indicateurs|leasing|qui-fait-quoi)(\/|$)/,
+  SECRETARY: /^\/admin\/(demandes|crm|commandes|qui-fait-quoi)(\/|$)/,
+  FIELD: /^\/admin\/(crm|qui-fait-quoi)(\/|$)/,
+  VIDEO: /^\/admin\/(qui-fait-quoi)(\/|$)/,
 };
 export const backOfficeMayOpen = (role: TeamRole, pathname: string) => BACK_OFFICE_PAGES[role]?.test(pathname) ?? true;
 // Modifie les RH ou la comptabilité (l'administrateur adjoint les consulte seulement).

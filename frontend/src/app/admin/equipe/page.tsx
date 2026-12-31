@@ -14,6 +14,9 @@ const ROLE_HINT: Record<TeamRole, string> = {
   MANAGER: "Commandes, répartition, attribution automatique, demandes des clients et partenaires, appels et WhatsApp. Annule et accorde des remises, sans changer les frais de livraison. Ni finances, ni réglages, ni candidatures.",
   DISPATCHER: "Commandes, répartition et disponibilité des livreurs. Ni montants, ni salaires, ni réglages.",
   HR: "Ressources humaines seulement : fiches des employés, contrats, postes, salaires, congés et absences, documents, et préparation de la paie. Ni commandes, ni finances, ni réglages.",
+  SECRETARY: "Secrétariat : demandes des clients (appels, WhatsApp), suivi CRM, commandes en lecture, et l'équipe (qui fait quoi). Ni répartition, ni finances, ni réglages.",
+  FIELD: "Terrain : prospects, visites et suivi CRM, et l'équipe (qui fait quoi). Ni commandes, ni finances, ni réglages.",
+  VIDEO: "Vidéaste : l'équipe (qui fait quoi) pour l'instant. Les contenus viendront dans l'appli d'équipe.",
   ACCOUNTANT: "Comptabilité seulement : journal des recettes et dépenses, comptes, paiement des salaires validés par les RH, exports ; finances, rapport et leasing des motos. Ni commandes, ni fiches des employés, ni réglages.",
 };
 

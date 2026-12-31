@@ -60,4 +60,6 @@ android {
 dependencies {
     // WebRTC pour décrocher un appel à la voix (VoiceCall.java). Maven Central.
     implementation "io.getstream:stream-webrtc-android:1.3.10"
+    // Temps réel (LiveSocket.java) : connexion WebSocket à /api/live. Maven Central.
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
 }

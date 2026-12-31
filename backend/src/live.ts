@@ -20,7 +20,8 @@ export const noLive: LivePublisher = () => {};
 const TICKET_TTL_MS = 5 * 60_000;
 // Un ticket ne sert qu'au temps réel : signature distincte des jetons de connexion, même avec le même secret.
 const DOMAIN = "zedeka-live:";
-const KINDS = new Set(["order", "restaurant", "driver", "customer", "merchant", "admin", "presence", "tech"]);
+// « restaurant-waiter » : un serveur (ses appels de table, sa montre), réveillé par ses notifications (src/notify.ts).
+const KINDS = new Set(["order", "restaurant", "restaurant-waiter", "driver", "customer", "merchant", "admin", "presence", "tech"]);
 // Applis comptées par l'écran technique (canal « presence:<appli> »).
 export const PRESENCE_APPS = ["client", "livreur", "restaurant", "marchand", "admin"] as const;
 export type PresenceApp = (typeof PRESENCE_APPS)[number];

@@ -7,6 +7,11 @@
 
 ## 2.0.0 (en cours)
 
+### APK 2.5.0 sur la page Découvrir (31 décembre 2026)
+
+- Nouveaux APK signés ([release v2.5.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.5.0)). L'appli Restaurant peut être le serveur local du restaurant sur une tablette Android.
+- Les applis 2.4.x proposent la mise à jour.
+
 ### Serveur local dans l'appli Restaurant Android (31 décembre 2026)
 
 - Une tablette ou une caisse Android peut être le serveur local du restaurant, **sans autre installation** : Mon compte > Serveur local > « Faire de cet appareil le serveur local ». L'appli télécharge une fois le programme du serveur (environ 27 Mo), le démarre et le garde en marche (notification « Serveur local actif », redémarrage automatique).

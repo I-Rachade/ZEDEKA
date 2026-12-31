@@ -161,7 +161,7 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   // Appli d'équipe : tableau « Qui fait quoi » et statuts (src/teamPresence.ts).
   teamBoardAdminRoutes(router, prisma);
   // Conversation de l'équipe (src/teamChat.ts).
-  teamChatAdminRoutes(router, prisma);
+  teamChatAdminRoutes(router, prisma, { files: config.files, notifier: config.notifier });
   // « Déconnecter le directeur partout » : tous les jetons du mot de passe directeur émis avant maintenant sont
   // refusés (appareil perdu, mot de passe ADMIN_PASSWORD changé). Le directeur connecté par ce mot de passe reçoit un
   // jeton neuf et garde la main sur cet appareil.

@@ -3642,8 +3642,8 @@ model TeamPresenceEvent {
 }
 
 // --- Appli d'équipe : conversation (src/teamChat.ts, migration 0159) ---
-// channel : « team » (fil général) ou « order:<code> » (fil d'une course). author : « driver:<id> », « staff:<id> »
-// ou « bot » (message automatique). kind : TEXT, QUICK (réponse rapide) ou BOT.
+// channel : « team » (fil général), « order:<code> » (fil d'une course) ou « dm:<sujet>~<sujet> » (message privé).
+// author : « driver:<id> », « staff:<id> » ou « bot ». kind : TEXT, QUICK, BOT, PHOTO, VOICE ou LOCATION.
 model TeamMessage {
   id         String   @id @default(cuid())
   channel    String
@@ -3651,6 +3651,12 @@ model TeamMessage {
   authorName String
   kind       String   @default("TEXT")
   body       String
+  // Photo ou message vocal (stockage R2) et position partagée (étape 4 bis, migration 0160).
+  fileKey    String?
+  fileType   String?
+  durationMs Int?
+  latitude   Float?
+  longitude  Float?
   createdAt  DateTime @default(now())
 
   @@index([channel, createdAt])

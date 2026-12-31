@@ -2,7 +2,7 @@
 
 import { TopBar } from "@/app/app/ui";
 import { TeamChat } from "@/components/team/TeamChat";
-import { driverFetch } from "@/lib/driver";
+import { driverFetch, driverImage } from "@/lib/driver";
 
 // Appli d'équipe, étape 4 : messages de l'équipe pour les livreurs salariés (conversation partagée avec l'admin).
 export default function MessagesPage() {
@@ -10,7 +10,7 @@ export default function MessagesPage() {
     <div>
       <TopBar title="Messages" />
       <div className="px-4 py-4">
-        <TeamChat fetcher={driverFetch} />
+        <TeamChat fetcher={driverFetch} fileUrl={driverImage} />
       </div>
     </div>
   );

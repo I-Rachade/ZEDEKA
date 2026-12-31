@@ -41,6 +41,7 @@ import { type CallConfig, driverCallRoutes } from "../voiceCall.js";
 import { mountDirectCallRoutes } from "../directCall.js";
 import { teamBoardDriverRoutes } from "../teamPresence.js";
 import { teamChatDriverRoutes } from "../teamChat.js";
+import { memoryStore } from "../storage.js";
 import { radiusInput } from "../deliveryRadius.js";
 import { breakStreak, deliveredCounts } from "../driverBonus.js";
 import { foodDeliveryFee, parcelDeliveryFee } from "../delivery.js";
@@ -539,7 +540,7 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
   // Appli d'équipe : statut à la main (tous), tableau de l'équipe (salariés seulement), src/teamPresence.ts.
   teamBoardDriverRoutes(router, prisma);
   // Conversation de l'équipe (salariés seulement), src/teamChat.ts.
-  teamChatDriverRoutes(router, prisma);
+  teamChatDriverRoutes(router, prisma, { files: config.files ?? memoryStore(), notifier });
   // Appel dans l'appli avec le client, par Internet (src/voiceCall.ts).
   driverCallRoutes(router, prisma, notifier, config.calls ?? {});
   // Appels directs (src/directCall.ts) : « Appeler Zedeka », collègues salariés, appels de l'équipe.

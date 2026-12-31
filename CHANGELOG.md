@@ -7,6 +7,13 @@
 
 ## 2.0.0 (en cours)
 
+### APK 2.5.1 : appli Zedeka Équipe (31 décembre 2026)
+
+- Nouveaux APK signés ([release v2.5.1](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.5.1)), avec la nouvelle appli **Zedeka Équipe** (`com.zedeka.equipe`) pour les livreurs salariés : courses, tableau « Qui fait quoi », messages de l'équipe et appels.
+- Applis Équipe, Admin et Marchand branchées sur Firebase : alertes téléphone verrouillé.
+- APK Équipe à télécharger sur le site : `/telecharger/zedeka-equipe.apk` (pas affiché sur la page Découvrir, appli interne).
+- Les applis 2.5.0 proposent la mise à jour.
+
 ### APK 2.5.0 sur la page Découvrir (31 décembre 2026)
 
 - Nouveaux APK signés ([release v2.5.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.5.0)). L'appli Restaurant peut être le serveur local du restaurant sur une tablette Android.

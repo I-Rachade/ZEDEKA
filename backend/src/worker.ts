@@ -412,6 +412,8 @@ function connectLive(request: Request, url: URL): Promise<Response> | Response {
 const front = createFront(prisma, {
   frontendOrigin: appConfig.frontendOrigin,
   zedekaWhatsapp: appConfig.zedekaWhatsapp,
+  secret: appConfig.adminSecret ?? "",
+  catalogCacheMs: appConfig.catalogCacheMs,
   mobileMoneyReady: appConfig.payments === undefined ? undefined : !!appConfig.payments,
   metrics,
   errorLog,

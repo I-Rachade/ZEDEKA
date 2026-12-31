@@ -84,7 +84,7 @@ export function renewToken(token: string, secret: string, now = Date.now()): str
 }
 
 // Jeton de client ou de livreur (durée longue) émis avant `validFrom` : refusé.
-export function revokedLongToken(req: Request, secret: string, validFrom: Date | null): boolean {
+export function revokedLongToken(req: HeadersOnly, secret: string, validFrom: Date | null): boolean {
   if (!validFrom) return false;
   const claims = readToken(bearer(req), secret);
   return !claims || claims.e - CUSTOMER_TOKEN_TTL_MS < validFrom.getTime();
@@ -94,7 +94,10 @@ export function verifyToken(token: string, secret: string, now = Date.now()): bo
   return readToken(token, secret, now)?.r === "admin";
 }
 
-export function bearer(req: Request): string {
+// Seuls les en-têtes sont lus : marche avec une requête Express comme avec un simple objet (Hono, src/front.ts).
+export type HeadersOnly = { headers: { authorization?: string } };
+
+export function bearer(req: HeadersOnly): string {
   const header = req.headers.authorization ?? "";
   return header.startsWith("Bearer ") ? header.slice(7) : "";
 }
@@ -128,7 +131,7 @@ export const requireCustomer = (secret: string) => requireRole("customer", "cust
 export const requireDriver = (secret: string) => requireRole("driver", "driverId", secret);
 
 // Client connecté facultatif (commande possible sans compte) : id du client ou null.
-export function customerFromRequest(req: Request, secret: string): string | null {
+export function customerFromRequest(req: HeadersOnly, secret: string): string | null {
   const claims = readToken(bearer(req), secret);
   return claims?.r === "customer" ? claims.s : null;
 }

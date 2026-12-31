@@ -1,7 +1,7 @@
 import { type Request, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { CUSTOMER_TOKEN_TTL_MS, customerFromRequest, issueToken, requireCustomer, revokedLongToken } from "../auth.js";
+import { CUSTOMER_TOKEN_TTL_MS, customerFromRequest, issueToken, requireCustomer, revokedLongToken, type HeadersOnly } from "../auth.js";
 import { normalizePhone, phoneTail } from "../customer.js";
 import { ADDRESS_FROM_RECIPIENT } from "../locationRequest.js";
 import type { EmailSender } from "../email.js";
@@ -83,7 +83,7 @@ const addressInput = z.object({
 const MAX_ADDRESSES = 10;
 
 // Client connecté (facultatif, on peut commander sans compte) : la commande est rattachée à son compte s'il existe encore.
-export async function linkedCustomerId(prisma: PrismaClient, req: Request, secret: string): Promise<string | null> {
+export async function linkedCustomerId(prisma: PrismaClient, req: HeadersOnly, secret: string): Promise<string | null> {
   const id = customerFromRequest(req, secret);
   if (!id) return null;
   const customer = await prisma.customer.findUnique({ where: { id }, select: { deletedAt: true, sessionsValidFrom: true } });

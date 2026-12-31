@@ -5,7 +5,9 @@ import { Hono, type Context } from "hono";
 import { COLD_PREFIX, firstRequestFlag, type FirstRequest, type Metrics } from "./apiMetrics.js";
 import type { ErrorLog } from "./errorLog.js";
 import { langOf, translateDeep } from "./i18n.js";
-import { PUBLIC_SHORT_CACHE, publicReads } from "./routes/public.js";
+import { parse as parseQuery } from "node:querystring";
+import { catalogCache } from "./catalogCache.js";
+import { PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
 
 // Porte d'entrée Hono de l'API (migration d'Express vers Hono, route par route).
 // Hono répond lui-même aux routes déjà migrées ; toute autre requête (autres routes, autres méthodes, OPTIONS) est
@@ -19,6 +21,10 @@ import { PUBLIC_SHORT_CACHE, publicReads } from "./routes/public.js";
 export type FrontConfig = {
   frontendOrigin: string;
   zedekaWhatsapp: string;
+  // Clé des jetons (client connecté sur la carte d'un restaurant).
+  secret: string;
+  // Durée du cache des lectures publiques, comme catalogCacheMs de src/app.ts. 0 ou absent : pas de cache.
+  catalogCacheMs?: number;
   // Paiement mobile money branché (FedaPay) ; undefined : non précisé, comme dans src/app.ts.
   mobileMoneyReady?: boolean;
   metrics?: Metrics;
@@ -42,12 +48,22 @@ function isFresh(request: Request, tag: string): boolean {
   return fresh({ "if-none-match": request.headers.get("if-none-match") ?? undefined, "cache-control": request.headers.get("cache-control") ?? undefined }, { etag: tag });
 }
 
-type Handler = (c: Context) => Promise<unknown>;
+type Handler = (c: Context) => Promise<Reply>;
+
+// Paramètres d'adresse lus comme Express 5 (analyseur « simple » : querystring de Node, clé répétée = tableau).
+function queryOf(c: Context): Record<string, unknown> {
+  const search = new URL(c.req.url).search;
+  return { ...parseQuery(search.startsWith("?") ? search.slice(1) : search) };
+}
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
 
 export function createFront(prisma: PrismaClient, config: FrontConfig) {
   const app = new Hono();
   const firstRequest = config.firstRequest ?? firstRequestFlag();
   const reads = publicReads(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, mobileMoneyReady: config.mobileMoneyReady });
+  // Même cache qu'Express : rangé par objet prisma, vidé par toute écriture de l'admin ou d'un restaurant.
+  const restaurants = restaurantReads(prisma, { secret: config.secret, catalog: catalogCache(prisma, config.catalogCacheMs ?? 0) });
 
   // Réponse JSON comme `res.json` d'Express : traduction, en-têtes, ETag, 304 et corps vide pour HEAD (géré par Hono).
   const sendJson = (c: Context, status: number, body: unknown, extra: Record<string, string>): Response => {
@@ -68,7 +84,8 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
       let res: Response;
       let errorMessage: string | null = null;
       try {
-        res = sendJson(c, 200, await load(c), headers);
+        const reply = await load(c);
+        res = sendJson(c, reply.status, reply.body, headers);
       } catch (err) {
         console.error(err);
         errorMessage = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
@@ -88,11 +105,16 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   };
 
   // Routes migrées (groupe 1 : accueil de l'appli client, sans paramètre).
-  get("/api/health", async () => ({ ok: true }));
-  get("/api/zones", () => reads.zones(), { "Cache-Control": PUBLIC_SHORT_CACHE });
-  get("/api/policies", () => reads.policies(), { "Cache-Control": PUBLIC_SHORT_CACHE });
-  get("/api/parcel-categories", () => reads.parcelCategories(), { "Cache-Control": PUBLIC_SHORT_CACHE });
-  get("/api/promos", () => reads.homePromos());
+  get("/api/health", async () => ok({ ok: true }));
+  get("/api/zones", async () => ok(await reads.zones()), { "Cache-Control": PUBLIC_SHORT_CACHE });
+  get("/api/policies", async () => ok(await reads.policies()), { "Cache-Control": PUBLIC_SHORT_CACHE });
+  get("/api/parcel-categories", async () => ok(await reads.parcelCategories()), { "Cache-Control": PUBLIC_SHORT_CACHE });
+  get("/api/promos", async () => ok(await reads.homePromos()));
+
+  // Groupe 2 : liste des restaurants, frais de livraison jusqu'au client, carte d'un restaurant.
+  get("/api/restaurants", async (c) => ok(await restaurants.list(queryOf(c))));
+  get("/api/restaurants/:slug/delivery-fee", (c) => restaurants.deliveryFee(c.req.param("slug") ?? "", queryOf(c)));
+  get("/api/restaurants/:slug", (c) => restaurants.page(c.req.param("slug") ?? "", queryOf(c), { authorization: c.req.header("authorization") }));
 
   // Tout le reste : Express, sans rien changer à la requête.
   app.notFound((c) => {

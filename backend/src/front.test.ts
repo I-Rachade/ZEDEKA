@@ -5,17 +5,40 @@ import { COLD_PREFIX, firstRequestFlag, type Metrics } from "./apiMetrics.js";
 import { createApp } from "./app.js";
 import { createFront, weakEtag } from "./front.js";
 import { realDb } from "./testing/realDb.js";
+import { issueToken } from "./auth.js";
 
 // Migration d'Express vers Hono (src/front.ts) : chaque route servie par Hono doit répondre comme Express.
 // Ce test pose la même requête aux deux et compare statut, en-têtes utiles et corps.
 
 const ORIGIN = "https://zedeka.test";
-const ROUTES = ["/api/health", "/api/zones", "/api/policies", "/api/parcel-categories", "/api/promos"];
+const SECRET = "secret-de-test-assez-long-pour-les-jetons";
+const ROUTES = [
+  "/api/health",
+  "/api/zones",
+  "/api/policies",
+  "/api/parcel-categories",
+  "/api/promos",
+  // Groupe 2 : restaurants.
+  "/api/restaurants",
+  "/api/restaurants?zoneId=z-be",
+  "/api/restaurants?q=chawarma",
+  "/api/restaurants?q=AKIF&zoneId=z-ago",
+  "/api/restaurants?latitude=6.14&longitude=1.25",
+  "/api/restaurants?latitude=abc&longitude=1.25",
+  "/api/restaurants?q=a&q=b",
+  "/api/restaurants/akif",
+  "/api/restaurants/akif?surPlace=1",
+  "/api/restaurants/inconnu",
+  "/api/restaurants/akif/delivery-fee?latitude=6.14&longitude=1.25",
+  "/api/restaurants/akif/delivery-fee",
+  "/api/restaurants/inconnu/delivery-fee?latitude=6.14&longitude=1.25",
+];
 // En-têtes dont un client dépend (cache, CORS, sécurité, type) ; Date, Connection, etc. varient forcément.
 const HEADERS = ["content-type", "content-length", "cache-control", "etag", "vary", "access-control-allow-origin", "x-content-type-options", "x-frame-options", "referrer-policy"];
 
 let prisma: PrismaClient;
 let expressApp: ReturnType<typeof createApp>;
+let customerToken = "";
 
 function recorder() {
   const rows: { route: string; status: number }[] = [];
@@ -50,10 +73,19 @@ beforeAll(async () => {
       { id: "z-off", name: "Fermée", deliveryFee: 500, active: false },
     ],
   });
-  const r = await prisma.restaurant.create({ data: { slug: "akif", name: "Akif", phone: "+22890000000", address: "Bè", zoneId: "z-be" } as never });
+  const r = await prisma.restaurant.create({ data: { slug: "akif", name: "Akif", phone: "+22890000000", address: "Bè", zoneId: "z-be", latitude: 6.135, longitude: 1.245 } as never });
+  await prisma.menuItem.createMany({
+    data: [
+      { restaurantId: r.id, category: "Chawarmas", name: "Chawarma poulet", price: 2500 },
+      { restaurantId: r.id, category: "Burgers", name: "Hamburger", price: 3000, imageUrl: "/media/burger.jpg" },
+      { restaurantId: r.id, category: "Boissons", name: "Vin rouge", price: 6000, onSiteOnly: true },
+    ] as never,
+  });
+  const customer = await prisma.customer.create({ data: { phone: "+22890111111", name: "Ama" } as never });
+  customerToken = issueToken(SECRET, Date.now(), "customer", customer.id, 3_600_000);
   await prisma.promo.create({ data: { code: "BIENVENUE", title: "Bienvenue", kind: "PERCENT", value: 10, showOnHome: true, active: true } as never });
-  await prisma.promo.create({ data: { code: "AKIF15", title: "Akif", kind: "PERCENT", value: 15, showOnHome: true, active: true, restaurantId: r.id } as never });
-  expressApp = createApp(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "22878278744" });
+  await prisma.promo.create({ data: { code: "AKIF15", title: "Akif", kind: "PERCENT", value: 15, showOnHome: true, active: true, restaurantId: r.id, perCustomer: 1 } as never });
+  expressApp = createApp(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "22878278744", adminSecret: SECRET });
 });
 
 afterAll(async () => {
@@ -61,7 +93,7 @@ afterAll(async () => {
 });
 
 describe("porte d'entrée Hono", () => {
-  const front = () => createFront(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "22878278744", fallback: (req) => new Response(`express ${req.method} ${new URL(req.url).pathname}`, { status: 299 }) });
+  const front = () => createFront(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "22878278744", secret: SECRET, fallback: (req) => new Response(`express ${req.method} ${new URL(req.url).pathname}`, { status: 299 }) });
 
   it.each(ROUTES)("%s : même réponse qu'Express", async (path) => {
     const [e, h] = await Promise.all([viaExpress(path), viaHono(front(), path)]);
@@ -85,7 +117,30 @@ describe("porte d'entrée Hono", () => {
     expect(pick(h.headers)).toEqual(pick(e.headers));
   });
 
-  it.each(ROUTES)("%s : 304 avec l'ETag d'Express, comme Express", async (path) => {
+  it("carte d'un restaurant : même réponse pour un client connecté", async () => {
+    const headers = { authorization: `Bearer ${customerToken}` };
+    const [e, h] = await Promise.all([viaExpress("/api/restaurants/akif", { headers }), viaHono(front(), "/api/restaurants/akif", { headers })]);
+    expect(h.status).toBe(200);
+    expect(h.text).toBe(e.text);
+    // Promo réservée aux comptes : le client connecté y a droit, le visiteur non.
+    expect(JSON.parse(h.text).promo.eligible).toBe(true);
+    expect(JSON.parse((await viaHono(front(), "/api/restaurants/akif")).text).promo.eligible).toBe(false);
+    // Jeton faux : traité comme un visiteur, comme Express.
+    const bad = { authorization: "Bearer faux.jeton" };
+    expect((await viaHono(front(), "/api/restaurants/akif", { headers: bad })).text).toBe((await viaExpress("/api/restaurants/akif", { headers: bad })).text);
+  });
+
+  it("liste et carte des restaurants : réponses vraiment remplies", async () => {
+    const list = JSON.parse((await viaHono(front(), "/api/restaurants?q=chawarma")).text);
+    expect(list.map((r: { slug: string }) => r.slug)).toEqual(["akif"]);
+    expect(list[0].dishes.map((d: { name: string }) => d.name)).toEqual(["Chawarma poulet"]);
+    const page = JSON.parse((await viaHono(front(), "/api/restaurants/akif?surPlace=1")).text);
+    expect(page.menuItems.map((m: { name: string }) => m.name)).toContain("Vin rouge");
+    expect((await viaHono(front(), "/api/restaurants/akif/delivery-fee")).status).toBe(400);
+    expect((await viaHono(front(), "/api/restaurants/inconnu")).status).toBe(404);
+  });
+
+  it.each(ROUTES.filter((p) => !/inconnu|delivery-fee$|latitude=abc/.test(p)))("%s : 304 avec l'ETag d'Express, comme Express", async (path) => {
     const first = await viaExpress(path);
     const headers = { "if-none-match": first.headers.etag };
     const [e, h] = await Promise.all([viaExpress(path, { headers }), viaHono(front(), path, { headers })]);
@@ -106,7 +161,8 @@ describe("porte d'entrée Hono", () => {
 
   it("passe tout le reste à Express, sans le modifier", async () => {
     const f = front();
-    expect((await viaHono(f, "/api/restaurants")).text).toBe("express GET /api/restaurants");
+    expect((await viaHono(f, "/api/restaurants/akif/menu")).text).toBe("express GET /api/restaurants/akif/menu");
+    expect((await viaHono(f, "/api/restaurants/akif", { method: "PATCH" })).text).toBe("express PATCH /api/restaurants/akif");
     expect((await viaHono(f, "/api/zones", { method: "POST" })).text).toBe("express POST /api/zones");
     expect((await viaHono(f, "/api/zones", { method: "OPTIONS" })).text).toBe("express OPTIONS /api/zones");
     expect((await viaHono(f, "/api/promos/check", { method: "POST" })).text).toBe("express POST /api/promos/check");
@@ -121,7 +177,7 @@ describe("porte d'entrée Hono", () => {
     const broken = { zone: { findMany: async () => Promise.reject(new Error("D1 indisponible")) } } as unknown as PrismaClient;
     const errors: { route: string; status: number; message: string }[] = [];
     const { rows, metrics } = recorder();
-    const f = createFront(broken, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", metrics, errorLog: { record: (e: never) => errors.push(e) } as never, fallback: () => new Response(null, { status: 404 }) });
+    const f = createFront(broken, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", secret: SECRET, metrics, errorLog: { record: (e: never) => errors.push(e) } as never, fallback: () => new Response(null, { status: 404 }) });
     const res = await viaHono(f, "/api/zones");
     expect(res.status).toBe(500);
     expect(JSON.parse(res.text)).toEqual({ error: "Erreur interne" });
@@ -135,8 +191,8 @@ describe("mesures partagées entre Hono et Express", () => {
   it("compte les routes Hono sous le même nom qu'Express", async () => {
     const e = recorder();
     const h = recorder();
-    const app = createApp(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", metrics: e.metrics });
-    const f = createFront(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", metrics: h.metrics, fallback: () => new Response(null, { status: 404 }) });
+    const app = createApp(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", secret: SECRET, metrics: e.metrics });
+    const f = createFront(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", secret: SECRET, metrics: h.metrics, fallback: () => new Response(null, { status: 404 }) });
     for (const path of ROUTES) {
       await request(app).get(path);
       await f.request(`http://api.test${path}`);
@@ -149,8 +205,8 @@ describe("mesures partagées entre Hono et Express", () => {
   it("ne marque qu'une seule première réponse pour tout le Worker", async () => {
     const { rows, metrics } = recorder();
     const firstRequest = firstRequestFlag();
-    const app = createApp(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", metrics, firstRequest });
-    const f = createFront(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", metrics, firstRequest, fallback: () => new Response(null, { status: 404 }) });
+    const app = createApp(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", secret: SECRET, metrics, firstRequest });
+    const f = createFront(prisma, { frontendOrigin: ORIGIN, zedekaWhatsapp: "", secret: SECRET, metrics, firstRequest, fallback: () => new Response(null, { status: 404 }) });
     await f.request("http://api.test/api/zones");
     await request(app).get("/api/health");
     await f.request("http://api.test/api/promos");

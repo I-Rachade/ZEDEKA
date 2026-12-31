@@ -414,6 +414,7 @@ const front = createFront(prisma, {
   zedekaWhatsapp: appConfig.zedekaWhatsapp,
   secret: appConfig.adminSecret ?? "",
   catalogCacheMs: appConfig.catalogCacheMs,
+  limiters: appConfig.limiters,
   mobileMoneyReady: appConfig.payments === undefined ? undefined : !!appConfig.payments,
   metrics,
   errorLog,

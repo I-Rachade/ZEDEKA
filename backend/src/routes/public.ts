@@ -201,7 +201,7 @@ export function publicReads(prisma: PrismaClient, config: PublicReadsConfig) {
 // Liste des restaurants, frais de livraison et carte d'un restaurant, partagés par Express (publicRouter) et Hono
 // (src/front.ts). Chaque fonction rend le statut et le corps JSON ; le cadre web ne fait que les envoyer.
 export type Query = Record<string, unknown>;
-export type Reply = { status: number; body: unknown };
+export type Reply = { status: number; body: unknown; headers?: Record<string, string> };
 export type CustomerHeaders = { authorization?: string };
 export type RestaurantReadsConfig = { secret: string; catalog?: CatalogCache };
 
@@ -445,6 +445,278 @@ export function restaurantReads(prisma: PrismaClient, config: RestaurantReadsCon
   return { list, deliveryFee, page };
 }
 
+// Suivi d'une commande (page de suivi, historique de l'appareil, lien partagé, clôture), partagé par Express
+// (publicRouter) et Hono (src/front.ts). Lecture seule : les réponses du client (réception, annulation) restent dans
+// publicRouter.
+// headers : Authorization (client connecté) et la clé du reçu (X-Receipt-Key) de l'appareil qui a commandé.
+export type OrderHeaders = { authorization?: string; receiptKey?: string };
+
+export function orderTrackReads(prisma: PrismaClient, config: { secret: string }) {
+  const customerId = (headers: OrderHeaders) => linkedCustomerId(prisma, { headers: { authorization: headers.authorization } }, config.secret);
+
+  // Commandes passées sans compte depuis cet appareil (historique de l'appli) : un seul appel pour toutes, au lieu
+  // d'un par commande. Mêmes informations que le suivi public par code, réduites au résumé de la liste.
+  async function summaries(query: Query): Promise<Reply> {
+    const codes = [...new Set(String(query.codes ?? "").split(",").map((c) => normalizeCode(c)).filter(Boolean))].slice(0, 10);
+    if (!codes.length) return { status: 200, body: [] };
+    const orders = await prisma.order.findMany({
+      where: { code: { in: codes } },
+      select: {
+        code: true,
+        type: true,
+        status: true,
+        total: true,
+        createdAt: true,
+        restaurant: { select: { name: true } },
+        zone: { select: { name: true } },
+        items: { select: { name: true, quantity: true } },
+      },
+    });
+    return { status: 200, body: orders };
+  }
+
+  async function track(code: string): Promise<Reply> {
+    const order = await prisma.order.findUnique({
+      where: { code: normalizeCode(code) },
+      select: {
+        code: true,
+        type: true,
+        fulfillment: true,
+        tableNumber: true,
+        status: true,
+        subtotal: true,
+        discount: true,
+        deliveryFee: true,
+        extraFee: true,
+        total: true,
+        paymentMethod: true,
+        paymentStatus: true,
+        // Facturée à l'entreprise : rien à payer à la livraison (audit du 15 décembre 2026).
+        companyId: true,
+        createdAt: true,
+        // Heures des étapes et livreur, pour la page de suivi (frise et heure d'arrivée estimée).
+        confirmedAt: true,
+        preparingAt: true,
+        prepMinutes: true,
+        readyAt: true,
+        pickedUpAt: true,
+        deliveredAt: true,
+        handedOverAt: true,
+        cancelledAt: true,
+        // Retrait programmé (colis) et livreur réservé (proposition acceptée) pour « Livreur réservé : … à 16:30 ».
+        pickupAt: true,
+        assignments: { where: { status: "ACCEPTED" }, take: 1, select: { id: true } },
+        driver: { select: { name: true, vehicle: true } },
+        // Livreur d'un partenaire (Asigame Live) qui a pris la course : prénom seulement, comme pour nos livreurs.
+        partnerLink: { select: { courierName: true } },
+        restaurant: { select: { name: true, kind: true, deliveryTimeMin: true, deliveryTimeMax: true } },
+        zone: { select: { name: true } },
+        // Récapitulatif : code promo, distance du trajet, qui paie et type du colis (rien de personnel).
+        promoCode: true,
+        distanceKm: true,
+        payer: true,
+        parcelCategory: { select: { name: true } },
+        items: { select: { name: true, variantName: true, addons: true, unitPrice: true, quantity: true } },
+        refundDue: true,
+        edits: { orderBy: { createdAt: "asc" }, select: { reason: true, changes: true, oldTotal: true, newTotal: true, refund: true, createdAt: true } },
+        locationRequest: { select: { status: true, expiresAt: true } },
+      },
+    });
+    if (!order) return { status: 404, body: { error: "Commande introuvable" } };
+    // Seul le prénom du livreur est montré : la page est accessible avec le seul code.
+    // État de la demande de position au destinataire, sans les coordonnées.
+    const { locationRequest, parcelCategory, assignments, partnerLink, companyId, ...rest } = order;
+    const externalCourierName = partnerLink?.courierName;
+    const position = locationStatus(locationRequest, order.status, new Date());
+    return { status: 200, body: { ...rest, billedToCompany: !!companyId, driverReserved: !!order.driver && assignments.length > 0, category: parcelCategory?.name ?? null, locationStatus: position, awaitingPosition: (position === "PENDING" || position === "DECLINED") && order.status === "PENDING", driver: order.driver ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle } : externalCourierName ? { firstName: externalCourierName.split(" ")[0], vehicle: null } : null } };
+  }
+
+  // Clôture par le client : état, code à donner au livreur, confirmation de réception et notes.
+  // Commande rattachée à un compte : seul ce compte voit le code et répond (le livreur connaît le code de la commande).
+  async function receiptOrder(code: string, headers: OrderHeaders) {
+    const order = await prisma.order.findUnique({ where: { code: normalizeCode(String(code)) }, include: { driver: { select: { name: true } }, restaurant: { select: { name: true } } } });
+    if (!order) throw new HttpError(404, "Commande introuvable");
+    const key = headers.receiptKey;
+    // Ancienne commande sans compte ni clé : le code seul ne donne plus le détail (audit du 15 décembre 2026).
+    const allowed = ownsOrder(order, order.customerId ? await customerId(headers) : null, key);
+    return { order, allowed };
+  }
+
+  // Détail de la livraison pour la page de suivi : adresses, destinataire, colis, qui paie, plaque du livreur.
+  // Réservé à qui a passé la commande (même règle que la clôture) : la page de suivi s'ouvre avec le seul code.
+  // Ticket temps réel de la page de suivi (src/live.ts) : connaître le code suffit, comme pour lire le suivi.
+  async function realtime(code: string): Promise<Reply> {
+    const order = await prisma.order.findUnique({ where: { code: normalizeCode(code) }, select: { code: true } });
+    if (!order) return { status: 404, body: { error: "Commande introuvable" } };
+    return { status: 200, body: { ticket: issueLiveTicket(config.secret, [`order:${order.code}`]) }, headers: { "Cache-Control": "no-store" } };
+  }
+
+  async function details(code: string, headers: OrderHeaders): Promise<Reply> {
+    const order = await prisma.order.findUnique({
+      where: { code: normalizeCode(code) },
+      select: {
+        type: true,
+        customerId: true,
+        receiptKeyHash: true,
+        customerName: true,
+        customerPhone: true,
+        address: true,
+        note: true,
+        distanceKm: true,
+        pickupAddress: true,
+        payer: true,
+        locationSource: true,
+        recipientName: true,
+        recipientPhone: true,
+        weightKg: true,
+        parcelSize: true,
+        parcelCategory: { select: { name: true } },
+        status: true,
+        latitude: true,
+        longitude: true,
+        pickupLatitude: true,
+        pickupAt: true,
+        pickupLongitude: true,
+        restaurant: { select: { name: true, address: true, latitude: true, longitude: true } },
+        driver: { select: { id: true, name: true, plate: true, vehicle: true, lastLatitude: true, lastLongitude: true, lastLocationAt: true } },
+        partnerLink: { select: { courierName: true, latitude: true, longitude: true, locationAt: true } },
+        storeSale: true,
+      },
+    });
+    if (!order) return { status: 404, body: { error: "Commande introuvable" } };
+    if (!ownsOrder(order, order.customerId ? await customerId(headers) : null, headers.receiptKey)) {
+      return { status: 403, body: { error: "Détail visible depuis le compte qui a commandé" } };
+    }
+    const parcel = order.type === "PARCEL";
+    return { status: 200, body: {
+      sender: { name: order.customerName, phone: maskPhone(order.customerPhone) },
+      pickupAddress: parcel && !order.storeSale ? order.pickupAddress : null,
+      // Repas : le départ est le restaurant (« Depuis » du suivi) ; vente d'une boutique : la boutique.
+      from: order.storeSale ? { name: order.customerName, address: order.pickupAddress ?? "" } : !parcel && order.restaurant ? { name: order.restaurant.name, address: order.restaurant.address } : null,
+      address: order.address === ADDRESS_FROM_RECIPIENT ? null : order.address,
+      note: order.note,
+      distanceKm: order.distanceKm,
+      recipient: parcel && !order.storeSale && order.recipientName ? { name: order.recipientName, phone: order.recipientPhone ? maskPhone(order.recipientPhone) : null } : null,
+      locationSource: order.locationSource,
+      payer: parcel && !order.storeSale ? order.payer : null,
+      category: order.parcelCategory?.name ?? null,
+      weightKg: order.weightKg,
+      parcelSize: order.parcelSize,
+      driverPlate: order.driver?.plate ?? null,
+      // Carte du suivi : départ (restaurant ou retrait du colis), arrivée, et le livreur seulement pendant le trajet.
+      map: {
+        from: point(parcel ? order.pickupLatitude : order.restaurant?.latitude, parcel ? order.pickupLongitude : order.restaurant?.longitude),
+        to: point(roughly(order.latitude), roughly(order.longitude)),
+        driver:
+          order.status === "PICKED_UP" && order.driver?.lastLocationAt && Date.now() - order.driver.lastLocationAt.getTime() < LIVE_MS
+            ? { ...point(order.driver.lastLatitude, order.driver.lastLongitude)!, at: order.driver.lastLocationAt }
+            : // Livreur du partenaire : dernière position envoyée par son application.
+              order.status === "PICKED_UP" && !order.driver && order.partnerLink?.courierName && order.partnerLink.locationAt && Date.now() - order.partnerLink.locationAt.getTime() < LIVE_MS
+              ? { ...point(order.partnerLink.latitude, order.partnerLink.longitude)!, at: order.partnerLink.locationAt }
+              : null,
+      },
+      // Carte du livreur : prénom, véhicule, plaque, note moyenne et nombre de livraisons faites.
+      // Photo de profil : lien signé, seulement tant que la livraison n'est pas finie.
+      driver: order.driver
+        ? {
+            firstName: order.driver.name.split(" ")[0],
+            vehicle: order.driver.vehicle,
+            plate: order.driver.plate,
+            photoUrl: OPEN.includes(order.status) ? await driverPhotoFor(prisma, config.secret, order.driver.id) : null,
+            ...(await driverStats(order.driver.id)),
+          }
+        : order.partnerLink?.courierName
+          ? { firstName: order.partnerLink.courierName.split(" ")[0], vehicle: null, plate: null, photoUrl: null }
+          : null,
+    } };
+  }
+
+  // Lien de suivi partagé (page ouverte avec le seul code, sans compte ni appli) : la carte du trajet et le livreur.
+  // Pas de téléphone (ni du livreur ni du client), pas de messages, pas d'adresse écrite, pas de photo. Le point de
+  // livraison est arrondi à environ 100 m : il situe le quartier, pas la porte. Seulement avec un code long
+  // (ZD-XXXX-XXXX, impossible à deviner) : les anciens codes courts ne donnent rien ici. Seulement tant que la
+  // livraison est en cours : une fois livrée ou annulée, plus de position.
+  async function live(rawCode: string): Promise<Reply> {
+    const code = normalizeCode(rawCode);
+    if (!/^Z[A-Z]-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) return { status: 404, body: { error: "Commande introuvable" } };
+    const order = await prisma.order.findUnique({
+      where: { code },
+      select: {
+        type: true,
+        status: true,
+        fulfillment: true,
+        tableNumber: true,
+        latitude: true,
+        longitude: true,
+        pickupLatitude: true,
+        pickupLongitude: true,
+        restaurant: { select: { latitude: true, longitude: true } },
+        driver: { select: { id: true, name: true, plate: true, vehicle: true, lastLatitude: true, lastLongitude: true, lastLocationAt: true } },
+        partnerLink: { select: { courierName: true, latitude: true, longitude: true, locationAt: true } },
+      },
+    });
+    if (!order) return { status: 404, body: { error: "Commande introuvable" } };
+    if (!OPEN.includes(order.status) || order.fulfillment === "PICKUP" || order.tableNumber != null) return { status: 200, body: { map: null, driver: null } };
+    const parcel = order.type === "PARCEL";
+    return { status: 200, body: {
+      map: {
+        from: point(parcel ? order.pickupLatitude : order.restaurant?.latitude, parcel ? order.pickupLongitude : order.restaurant?.longitude),
+        to: point(roughly(order.latitude), roughly(order.longitude)),
+        driver:
+          order.status === "PICKED_UP" && order.driver?.lastLocationAt && Date.now() - order.driver.lastLocationAt.getTime() < LIVE_MS
+            ? { ...point(order.driver.lastLatitude, order.driver.lastLongitude)!, at: order.driver.lastLocationAt }
+            : // Livreur du partenaire : dernière position envoyée par son application.
+              order.status === "PICKED_UP" && !order.driver && order.partnerLink?.courierName && order.partnerLink.locationAt && Date.now() - order.partnerLink.locationAt.getTime() < LIVE_MS
+              ? { ...point(order.partnerLink.latitude, order.partnerLink.longitude)!, at: order.partnerLink.locationAt }
+              : null,
+      },
+      driver: order.driver
+        ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle, plate: order.driver.plate, photoUrl: null, ...(await driverStats(order.driver.id)) }
+        : order.partnerLink?.courierName
+          ? { firstName: order.partnerLink.courierName.split(" ")[0], vehicle: null, plate: null, photoUrl: null }
+          : null,
+    } };
+  }
+
+  async function driverStats(driverId: string) {
+    const [rated, deliveries] = await Promise.all([
+      Promise.resolve()
+        .then(() => prisma.order.aggregate({ where: { driverId, driverRating: { not: null } }, _avg: { driverRating: true }, _count: { driverRating: true } }))
+        .catch(() => null),
+      Promise.resolve()
+        .then(() => prisma.order.count({ where: { driverId, status: "DELIVERED" } }))
+        .catch(() => 0),
+    ]);
+    const rating = rated?._count.driverRating ? Math.round((rated._avg.driverRating ?? 0) * 10) / 10 : null;
+    return { rating, deliveries };
+  }
+
+  async function receipt(code: string, headers: OrderHeaders): Promise<Reply> {
+    try {
+      const { order, allowed } = await receiptOrder(code, headers);
+      const state = receiptState(order);
+      return { status: 200, body: {
+        state,
+        allowed,
+        // Sans compte : la réponse se fait depuis l'appareil qui a commandé.
+        guest: !order.customerId,
+        handedOverAt: order.handedOverAt,
+        deliveryCode: allowed && order.status === "PICKED_UP" ? order.deliveryCode : null,
+        driverFirstName: order.driver?.name.split(" ")[0] ?? null,
+        hasDriver: !!order.driverId,
+        restaurantName: order.type === "FOOD" ? (order.restaurant?.name ?? null) : null,
+        driverRating: order.driverRating,
+        restaurantRating: order.restaurantRating,
+      } };
+    } catch (e) {
+      if (e instanceof HttpError) return { status: e.status, body: { error: e.message } };
+      throw e;
+    }
+  }
+
+  return { summaries, track, realtime, details, live, receipt, receiptOrder };
+}
+
 export function publicRouter(prisma: PrismaClient, config: Config) {
   const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
   const router = Router();
@@ -469,7 +741,10 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
   const customerId = (req: Request) => linkedCustomerId(prisma, req, config.secret);
   const restaurants = restaurantReads(prisma, { secret: config.secret, catalog: config.catalog });
-  const send = (res: Response, reply: Reply) => res.status(reply.status).json(reply.body);
+  const send = (res: Response, reply: Reply) => {
+    if (reply.headers) res.set(reply.headers);
+    res.status(reply.status).json(reply.body);
+  };
 
   router.get("/restaurants", async (req, res) => {
     res.json(await restaurants.list(req.query));
@@ -1195,286 +1470,26 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     res.json({ zoneId });
   });
 
-  // Commandes passées sans compte depuis cet appareil (historique de l'appli) : un seul appel pour toutes, au lieu
-  // d'un par commande. Mêmes informations que le suivi public par code, réduites au résumé de la liste.
+  const orders = orderTrackReads(prisma, { secret: config.secret });
+  const orderHeaders = (req: Request): OrderHeaders => ({ authorization: req.headers.authorization, receiptKey: req.get(RECEIPT_KEY_HEADER) });
+  const receiptOrder = (req: Request) => orders.receiptOrder(String(req.params.code), orderHeaders(req));
   router.get("/orders/summaries", async (req, res) => {
-    const codes = [...new Set(String(req.query.codes ?? "").split(",").map((c) => normalizeCode(c)).filter(Boolean))].slice(0, 10);
-    if (!codes.length) {
-      res.json([]);
-      return;
-    }
-    const orders = await prisma.order.findMany({
-      where: { code: { in: codes } },
-      select: {
-        code: true,
-        type: true,
-        status: true,
-        total: true,
-        createdAt: true,
-        restaurant: { select: { name: true } },
-        zone: { select: { name: true } },
-        items: { select: { name: true, quantity: true } },
-      },
-    });
-    res.json(orders);
+    send(res, await orders.summaries(req.query));
   });
-
   router.get("/orders/:code", async (req, res) => {
-    const order = await prisma.order.findUnique({
-      where: { code: normalizeCode(req.params.code) },
-      select: {
-        code: true,
-        type: true,
-        fulfillment: true,
-        tableNumber: true,
-        status: true,
-        subtotal: true,
-        discount: true,
-        deliveryFee: true,
-        extraFee: true,
-        total: true,
-        paymentMethod: true,
-        paymentStatus: true,
-        // Facturée à l'entreprise : rien à payer à la livraison (audit du 15 décembre 2026).
-        companyId: true,
-        createdAt: true,
-        // Heures des étapes et livreur, pour la page de suivi (frise et heure d'arrivée estimée).
-        confirmedAt: true,
-        preparingAt: true,
-        prepMinutes: true,
-        readyAt: true,
-        pickedUpAt: true,
-        deliveredAt: true,
-        handedOverAt: true,
-        cancelledAt: true,
-        // Retrait programmé (colis) et livreur réservé (proposition acceptée) pour « Livreur réservé : … à 16:30 ».
-        pickupAt: true,
-        assignments: { where: { status: "ACCEPTED" }, take: 1, select: { id: true } },
-        driver: { select: { name: true, vehicle: true } },
-        // Livreur d'un partenaire (Asigame Live) qui a pris la course : prénom seulement, comme pour nos livreurs.
-        partnerLink: { select: { courierName: true } },
-        restaurant: { select: { name: true, kind: true, deliveryTimeMin: true, deliveryTimeMax: true } },
-        zone: { select: { name: true } },
-        // Récapitulatif : code promo, distance du trajet, qui paie et type du colis (rien de personnel).
-        promoCode: true,
-        distanceKm: true,
-        payer: true,
-        parcelCategory: { select: { name: true } },
-        items: { select: { name: true, variantName: true, addons: true, unitPrice: true, quantity: true } },
-        refundDue: true,
-        edits: { orderBy: { createdAt: "asc" }, select: { reason: true, changes: true, oldTotal: true, newTotal: true, refund: true, createdAt: true } },
-        locationRequest: { select: { status: true, expiresAt: true } },
-      },
-    });
-    if (!order) {
-      res.status(404).json({ error: "Commande introuvable" });
-      return;
-    }
-    // Seul le prénom du livreur est montré : la page est accessible avec le seul code.
-    // État de la demande de position au destinataire, sans les coordonnées.
-    const { locationRequest, parcelCategory, assignments, partnerLink, companyId, ...rest } = order;
-    const externalCourierName = partnerLink?.courierName;
-    const position = locationStatus(locationRequest, order.status, new Date());
-    res.json({ ...rest, billedToCompany: !!companyId, driverReserved: !!order.driver && assignments.length > 0, category: parcelCategory?.name ?? null, locationStatus: position, awaitingPosition: (position === "PENDING" || position === "DECLINED") && order.status === "PENDING", driver: order.driver ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle } : externalCourierName ? { firstName: externalCourierName.split(" ")[0], vehicle: null } : null });
+    send(res, await orders.track(req.params.code));
   });
-
-  // Clôture par le client : état, code à donner au livreur, confirmation de réception et notes.
-  // Commande rattachée à un compte : seul ce compte voit le code et répond (le livreur connaît le code de la commande).
-  async function receiptOrder(req: Request) {
-    const order = await prisma.order.findUnique({ where: { code: normalizeCode(String(req.params.code)) }, include: { driver: { select: { name: true } }, restaurant: { select: { name: true } } } });
-    if (!order) throw new HttpError(404, "Commande introuvable");
-    const key = req.get(RECEIPT_KEY_HEADER);
-    // Ancienne commande sans compte ni clé : le code seul ne donne plus le détail (audit du 15 décembre 2026).
-    const allowed = ownsOrder(order, order.customerId ? await customerId(req) : null, key);
-    return { order, allowed };
-  }
-
-  // Détail de la livraison pour la page de suivi : adresses, destinataire, colis, qui paie, plaque du livreur.
-  // Réservé à qui a passé la commande (même règle que la clôture) : la page de suivi s'ouvre avec le seul code.
-  // Ticket temps réel de la page de suivi (src/live.ts) : connaître le code suffit, comme pour lire le suivi.
   router.get("/orders/:code/realtime", async (req, res) => {
-    const order = await prisma.order.findUnique({ where: { code: normalizeCode(req.params.code) }, select: { code: true } });
-    if (!order) {
-      res.status(404).json({ error: "Commande introuvable" });
-      return;
-    }
-    res.set("Cache-Control", "no-store").json({ ticket: issueLiveTicket(config.secret, [`order:${order.code}`]) });
+    send(res, await orders.realtime(req.params.code));
   });
-
   router.get("/orders/:code/details", async (req, res) => {
-    const order = await prisma.order.findUnique({
-      where: { code: normalizeCode(req.params.code) },
-      select: {
-        type: true,
-        customerId: true,
-        receiptKeyHash: true,
-        customerName: true,
-        customerPhone: true,
-        address: true,
-        note: true,
-        distanceKm: true,
-        pickupAddress: true,
-        payer: true,
-        locationSource: true,
-        recipientName: true,
-        recipientPhone: true,
-        weightKg: true,
-        parcelSize: true,
-        parcelCategory: { select: { name: true } },
-        status: true,
-        latitude: true,
-        longitude: true,
-        pickupLatitude: true,
-        pickupAt: true,
-        pickupLongitude: true,
-        restaurant: { select: { name: true, address: true, latitude: true, longitude: true } },
-        driver: { select: { id: true, name: true, plate: true, vehicle: true, lastLatitude: true, lastLongitude: true, lastLocationAt: true } },
-        partnerLink: { select: { courierName: true, latitude: true, longitude: true, locationAt: true } },
-        storeSale: true,
-      },
-    });
-    if (!order) {
-      res.status(404).json({ error: "Commande introuvable" });
-      return;
-    }
-    if (!ownsOrder(order, order.customerId ? await customerId(req) : null, req.get(RECEIPT_KEY_HEADER))) {
-      res.status(403).json({ error: "Détail visible depuis le compte qui a commandé" });
-      return;
-    }
-    const parcel = order.type === "PARCEL";
-    res.json({
-      sender: { name: order.customerName, phone: maskPhone(order.customerPhone) },
-      pickupAddress: parcel && !order.storeSale ? order.pickupAddress : null,
-      // Repas : le départ est le restaurant (« Depuis » du suivi) ; vente d'une boutique : la boutique.
-      from: order.storeSale ? { name: order.customerName, address: order.pickupAddress ?? "" } : !parcel && order.restaurant ? { name: order.restaurant.name, address: order.restaurant.address } : null,
-      address: order.address === ADDRESS_FROM_RECIPIENT ? null : order.address,
-      note: order.note,
-      distanceKm: order.distanceKm,
-      recipient: parcel && !order.storeSale && order.recipientName ? { name: order.recipientName, phone: order.recipientPhone ? maskPhone(order.recipientPhone) : null } : null,
-      locationSource: order.locationSource,
-      payer: parcel && !order.storeSale ? order.payer : null,
-      category: order.parcelCategory?.name ?? null,
-      weightKg: order.weightKg,
-      parcelSize: order.parcelSize,
-      driverPlate: order.driver?.plate ?? null,
-      // Carte du suivi : départ (restaurant ou retrait du colis), arrivée, et le livreur seulement pendant le trajet.
-      map: {
-        from: point(parcel ? order.pickupLatitude : order.restaurant?.latitude, parcel ? order.pickupLongitude : order.restaurant?.longitude),
-        to: point(roughly(order.latitude), roughly(order.longitude)),
-        driver:
-          order.status === "PICKED_UP" && order.driver?.lastLocationAt && Date.now() - order.driver.lastLocationAt.getTime() < LIVE_MS
-            ? { ...point(order.driver.lastLatitude, order.driver.lastLongitude)!, at: order.driver.lastLocationAt }
-            : // Livreur du partenaire : dernière position envoyée par son application.
-              order.status === "PICKED_UP" && !order.driver && order.partnerLink?.courierName && order.partnerLink.locationAt && Date.now() - order.partnerLink.locationAt.getTime() < LIVE_MS
-              ? { ...point(order.partnerLink.latitude, order.partnerLink.longitude)!, at: order.partnerLink.locationAt }
-              : null,
-      },
-      // Carte du livreur : prénom, véhicule, plaque, note moyenne et nombre de livraisons faites.
-      // Photo de profil : lien signé, seulement tant que la livraison n'est pas finie.
-      driver: order.driver
-        ? {
-            firstName: order.driver.name.split(" ")[0],
-            vehicle: order.driver.vehicle,
-            plate: order.driver.plate,
-            photoUrl: OPEN.includes(order.status) ? await driverPhotoFor(prisma, config.secret, order.driver.id) : null,
-            ...(await driverStats(order.driver.id)),
-          }
-        : order.partnerLink?.courierName
-          ? { firstName: order.partnerLink.courierName.split(" ")[0], vehicle: null, plate: null, photoUrl: null }
-          : null,
-    });
+    send(res, await orders.details(req.params.code, orderHeaders(req)));
   });
-
-  // Lien de suivi partagé (page ouverte avec le seul code, sans compte ni appli) : la carte du trajet et le livreur.
-  // Pas de téléphone (ni du livreur ni du client), pas de messages, pas d'adresse écrite, pas de photo. Le point de
-  // livraison est arrondi à environ 100 m : il situe le quartier, pas la porte. Seulement avec un code long
-  // (ZD-XXXX-XXXX, impossible à deviner) : les anciens codes courts ne donnent rien ici. Seulement tant que la
-  // livraison est en cours : une fois livrée ou annulée, plus de position.
   router.get("/orders/:code/live", async (req, res) => {
-    const code = normalizeCode(req.params.code);
-    if (!/^Z[A-Z]-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) {
-      res.status(404).json({ error: "Commande introuvable" });
-      return;
-    }
-    const order = await prisma.order.findUnique({
-      where: { code },
-      select: {
-        type: true,
-        status: true,
-        fulfillment: true,
-        tableNumber: true,
-        latitude: true,
-        longitude: true,
-        pickupLatitude: true,
-        pickupLongitude: true,
-        restaurant: { select: { latitude: true, longitude: true } },
-        driver: { select: { id: true, name: true, plate: true, vehicle: true, lastLatitude: true, lastLongitude: true, lastLocationAt: true } },
-        partnerLink: { select: { courierName: true, latitude: true, longitude: true, locationAt: true } },
-      },
-    });
-    if (!order) {
-      res.status(404).json({ error: "Commande introuvable" });
-      return;
-    }
-    if (!OPEN.includes(order.status) || order.fulfillment === "PICKUP" || order.tableNumber != null) {
-      res.json({ map: null, driver: null });
-      return;
-    }
-    const parcel = order.type === "PARCEL";
-    res.json({
-      map: {
-        from: point(parcel ? order.pickupLatitude : order.restaurant?.latitude, parcel ? order.pickupLongitude : order.restaurant?.longitude),
-        to: point(roughly(order.latitude), roughly(order.longitude)),
-        driver:
-          order.status === "PICKED_UP" && order.driver?.lastLocationAt && Date.now() - order.driver.lastLocationAt.getTime() < LIVE_MS
-            ? { ...point(order.driver.lastLatitude, order.driver.lastLongitude)!, at: order.driver.lastLocationAt }
-            : // Livreur du partenaire : dernière position envoyée par son application.
-              order.status === "PICKED_UP" && !order.driver && order.partnerLink?.courierName && order.partnerLink.locationAt && Date.now() - order.partnerLink.locationAt.getTime() < LIVE_MS
-              ? { ...point(order.partnerLink.latitude, order.partnerLink.longitude)!, at: order.partnerLink.locationAt }
-              : null,
-      },
-      driver: order.driver
-        ? { firstName: order.driver.name.split(" ")[0], vehicle: order.driver.vehicle, plate: order.driver.plate, photoUrl: null, ...(await driverStats(order.driver.id)) }
-        : order.partnerLink?.courierName
-          ? { firstName: order.partnerLink.courierName.split(" ")[0], vehicle: null, plate: null, photoUrl: null }
-          : null,
-    });
+    send(res, await orders.live(req.params.code));
   });
-
-  async function driverStats(driverId: string) {
-    const [rated, deliveries] = await Promise.all([
-      Promise.resolve()
-        .then(() => prisma.order.aggregate({ where: { driverId, driverRating: { not: null } }, _avg: { driverRating: true }, _count: { driverRating: true } }))
-        .catch(() => null),
-      Promise.resolve()
-        .then(() => prisma.order.count({ where: { driverId, status: "DELIVERED" } }))
-        .catch(() => 0),
-    ]);
-    const rating = rated?._count.driverRating ? Math.round((rated._avg.driverRating ?? 0) * 10) / 10 : null;
-    return { rating, deliveries };
-  }
-
   router.get("/orders/:code/receipt", async (req, res) => {
-    try {
-      const { order, allowed } = await receiptOrder(req);
-      const state = receiptState(order);
-      res.json({
-        state,
-        allowed,
-        // Sans compte : la réponse se fait depuis l'appareil qui a commandé.
-        guest: !order.customerId,
-        handedOverAt: order.handedOverAt,
-        deliveryCode: allowed && order.status === "PICKED_UP" ? order.deliveryCode : null,
-        driverFirstName: order.driver?.name.split(" ")[0] ?? null,
-        hasDriver: !!order.driverId,
-        restaurantName: order.type === "FOOD" ? (order.restaurant?.name ?? null) : null,
-        driverRating: order.driverRating,
-        restaurantRating: order.restaurantRating,
-      });
-    } catch (e) {
-      if (e instanceof HttpError) res.status(e.status).json({ error: e.message });
-      else throw e;
-    }
+    send(res, await orders.receipt(req.params.code, orderHeaders(req)));
   });
 
   const rating = z.number().int().min(1, "Choisissez une note de 1 à 5").max(5);

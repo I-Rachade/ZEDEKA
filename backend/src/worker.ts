@@ -17,6 +17,7 @@ import { autoCloseDeliveries } from "./receipt.js";
 import { autoDispatch } from "./autoDispatch.js";
 import { favoriteDispatch } from "./favorites.js";
 import { runScheduledPickups } from "./scheduledPickup.js";
+import { backupDatabase, isBackupTime } from "./backup.js";
 import { pruneSyncLog } from "./routes/localServer.js";
 import { runPlannedMeals } from "./plannedMeals.js";
 import { closeExpiredGroups } from "./routes/companyRoutes.js";
@@ -476,6 +477,12 @@ export default {
       // Le 1er du mois, une fois par heure (sans double facture) : frais de stockage du mois écoulé à l'entrepôt.
       new Date(controller.scheduledTime).getUTCMinutes() === 20 ? chargeStorage(prisma, new Date(controller.scheduledTime)).catch(cronFailed("stockage")) : null,
       new Date(controller.scheduledTime).getUTCMinutes() === 0 ? purgeExpiredData(prisma, files).catch(cronFailed("conservation")) : null,
+      // Dimanche 2 h 40 : toute la base en SQL dans R2 (dossier sauvegardes/), 8 semaines gardées (src/backup.ts).
+      isBackupTime(new Date(controller.scheduledTime))
+        ? backupDatabase((sql, params = []) => config.DB.prepare(sql).bind(...params).all().then((r) => r.results as Record<string, unknown>[]), config.MEDIA)
+            .then((r) => console.log("sauvegarde de la base", r))
+            .catch(cronFailed("sauvegarde de la base"))
+        : null,
       // Fond de carte : nouvelle version publiée par le workflow « Carte du Togo » recopiée dans R2.
       new Date(controller.scheduledTime).getUTCMinutes() === 30
         ? syncMap(config.MEDIA).then((r) => r === "copiée" && console.log("carte du Togo copiée dans R2")).catch(cronFailed("carte"))

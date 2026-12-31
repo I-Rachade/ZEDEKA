@@ -148,58 +148,74 @@ const PARCEL_SIZE = { SMALL: "petit", MEDIUM: "moyen", LARGE: "grand" } as const
 // point de présence Cloudflare (worker du site), puis resservies pendant 5 min le temps d'aller chercher la nouvelle version.
 const PUBLIC_SHORT = "public, max-age=60, stale-while-revalidate=300";
 
-export function publicRouter(prisma: PrismaClient, config: Config) {
+// Lectures publiques sans paramètre de l'accueil, partagées par Express (ce fichier) et Hono (src/front.ts) : les deux
+// renvoient exactement les mêmes données tant que la migration vers Hono n'est pas finie.
+export type PublicReadsConfig = { zedekaWhatsapp: string; mobileMoneyReady?: boolean };
+export const PUBLIC_SHORT_CACHE = PUBLIC_SHORT;
+
+export function publicReads(prisma: PrismaClient, config: PublicReadsConfig) {
   const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
-  const router = Router();
-  const cached: CatalogCache = config.catalog ?? ((_key, load) => load());
-
-  router.get("/zones", async (_req, res) => {
-    const zones = await prisma.zone.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      // deliveryFee : prix de la zone, appliqué quand les réglages facturent la livraison par zone.
-      select: { id: true, name: true, latitude: true, longitude: true, deliveryFee: true },
-    });
-    res.set("Cache-Control", PUBLIC_SHORT);
-    res.json(zones.filter((z) => z.id !== PARCEL_ZONE_ID));
-  });
-
-  // Règles d'annulation affichées aux clients.
-  router.get("/policies", async (_req, res) => {
-    const settings = await getSettings(prisma);
-    res.set("Cache-Control", PUBLIC_SHORT);
-    res.json({
-      freeCancellationMinutes: settings.freeCancellationMinutes,
-      cancellationFeePercent: settings.cancellationFeePercent,
-      mobileMoneyEnabled: mobileMoneyOn(settings),
-      // Repas : tarif au km entre le restaurant et le client (centre de sa zone si sa position est inconnue),
-      // ou prix de la zone de livraison (mode ZONE).
-      foodPricing: { mode: pricingMode(settings.foodPricingMode), minFee: settings.foodMinFee, perKmFee: settings.foodPerKmFee, maxFee: settings.foodMaxFee || null, grid: { ...priceGrid(settings), surcharge: timeSurcharge(settings, new Date()) } },
-      whatsapp: settings.zedekaWhatsapp.replace(/\D/g, "") || config.zedekaWhatsapp,
-    });
-  });
-
-  router.get("/parcel-categories", async (_req, res) => {
-    res.set("Cache-Control", PUBLIC_SHORT);
-    res.json(
-      await prisma.parcelCategory.findMany({
+  return {
+    async zones() {
+      const zones = await prisma.zone.findMany({
+        where: { active: true },
+        orderBy: { name: "asc" },
+        // deliveryFee : prix de la zone, appliqué quand les réglages facturent la livraison par zone.
+        select: { id: true, name: true, latitude: true, longitude: true, deliveryFee: true },
+      });
+      return zones.filter((z) => z.id !== PARCEL_ZONE_ID);
+    },
+    // Règles d'annulation affichées aux clients.
+    async policies() {
+      const settings = await getSettings(prisma);
+      return {
+        freeCancellationMinutes: settings.freeCancellationMinutes,
+        cancellationFeePercent: settings.cancellationFeePercent,
+        mobileMoneyEnabled: mobileMoneyOn(settings),
+        // Repas : tarif au km entre le restaurant et le client (centre de sa zone si sa position est inconnue),
+        // ou prix de la zone de livraison (mode ZONE).
+        foodPricing: { mode: pricingMode(settings.foodPricingMode), minFee: settings.foodMinFee, perKmFee: settings.foodPerKmFee, maxFee: settings.foodMaxFee || null, grid: { ...priceGrid(settings), surcharge: timeSurcharge(settings, new Date()) } },
+        whatsapp: settings.zedekaWhatsapp.replace(/\D/g, "") || config.zedekaWhatsapp,
+      };
+    },
+    parcelCategories() {
+      return prisma.parcelCategory.findMany({
         where: { active: true },
         orderBy: { name: "asc" },
         select: { id: true, name: true, surcharge: true, perKgFee: true },
-      }),
-    );
-  });
+      });
+    },
+    // Offres de l'accueil (« Offres pour vous ») : codes actifs marqués « afficher sur l'accueil ».
+    async homePromos() {
+      const promos = await prisma.promo.findMany({
+        where: { ...livePromoWhere(new Date()), showOnHome: true },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: { code: true, title: true, kind: true, value: true, maxDiscount: true, minSubtotal: true, endsAt: true, restaurant: { select: { slug: true, name: true } } },
+      });
+      return promos.map((p) => ({ ...p, label: promoLabel(p) }));
+    },
+  };
+}
 
-  const customerId = (req: Request) => linkedCustomerId(prisma, req, config.secret);
+// Liste des restaurants, frais de livraison et carte d'un restaurant, partagés par Express (publicRouter) et Hono
+// (src/front.ts). Chaque fonction rend le statut et le corps JSON ; le cadre web ne fait que les envoyer.
+export type Query = Record<string, unknown>;
+export type Reply = { status: number; body: unknown };
+export type CustomerHeaders = { authorization?: string };
+export type RestaurantReadsConfig = { secret: string; catalog?: CatalogCache };
+
+export function restaurantReads(prisma: PrismaClient, config: RestaurantReadsConfig) {
+  const cached: CatalogCache = config.catalog ?? ((_key, load) => load());
 
   // Liste des restaurants pour l'application : ouverture, délai, frais (au km depuis la position du client, sinon
   // depuis le centre de sa zone), minimum,
   // et recherche sur le nom du restaurant et des plats. Filtrage en mémoire (quelques dizaines de restaurants),
   // ce qui permet d'ignorer accents et casse.
-  router.get("/restaurants", async (req, res) => {
-    const zoneId = typeof req.query.zoneId === "string" ? req.query.zoneId : "";
-    const q = fold(typeof req.query.q === "string" ? req.query.q : "");
-    const at = z.object({ latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180) }).safeParse(req.query);
+  async function list(query: Query) {
+    const zoneId = typeof query.zoneId === "string" ? query.zoneId : "";
+    const q = fold(typeof query.q === "string" ? query.q : "");
+    const at = z.object({ latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180) }).safeParse(query);
     const client = at.success ? at.data : null;
     // Lectures de la base communes à tous les clients : gardées en mémoire quelques secondes (catalogCache.ts).
     // Frais, distances, ouverture et recherche sont calculés ensuite pour chaque visite.
@@ -291,41 +307,33 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       .filter((r) => r !== null)
       // Ouverts d'abord, les mis en avant en tête, puis ceux de la zone du client.
       .sort((a, b) => Number(b.availability.open) - Number(a.availability.open) || Number(b.sponsored) - Number(a.sponsored) || Number(b.sameZone) - Number(a.sameZone));
-    res.json(list);
-  });
+    return list;
+  }
 
   // Frais exacts de livraison d'un restaurant jusqu'à la position du client (page du restaurant, caisse) : même
   // calcul que la commande, distance par la route, sans facteur de zone.
-  router.get("/restaurants/:slug/delivery-fee", async (req, res) => {
-    const at = z.object({ latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180) }).safeParse(req.query);
-    if (!at.success) {
-      res.status(400).json({ error: "Position du client attendue" });
-      return;
-    }
+  async function deliveryFee(slug: string, query: Query): Promise<Reply> {
+    const at = z.object({ latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180) }).safeParse(query);
+    if (!at.success) return { status: 400, body: { error: "Position du client attendue" } };
     const [restaurant, settings] = await Promise.all([
-      prisma.restaurant.findFirst({ where: { slug: req.params.slug, active: true }, select: { latitude: true, longitude: true, zone: { select: { latitude: true, longitude: true } } } }),
+      prisma.restaurant.findFirst({ where: { slug, active: true }, select: { latitude: true, longitude: true, zone: { select: { latitude: true, longitude: true } } } }),
       getSettings(prisma),
     ]);
-    if (!restaurant) {
-      res.status(404).json({ error: "Restaurant introuvable" });
-      return;
-    }
+    if (!restaurant) return { status: 404, body: { error: "Restaurant introuvable" } };
     const km = await foodRoadKm({ point: at.data }, { point: restaurant, zone: restaurant.zone });
-    res.json({ distanceKm: km, deliveryFee: foodDeliveryFee(settings, km), tooFar: tooFarForFood(settings, km), maxKm: settings.foodMaxKm || null });
-  });
+    return { status: 200, body: { distanceKm: km, deliveryFee: foodDeliveryFee(settings, km), tooFar: tooFarForFood(settings, km), maxKm: settings.foodMaxKm || null } };
+  }
 
-  router.get("/restaurants/:slug", async (req, res) => {
-    const found = await cached(`restaurant:${req.params.slug}`, () => restaurantPage(req.params.slug));
-    if (!found) {
-      res.status(404).json({ error: "Restaurant introuvable" });
-      return;
-    }
+  // headers : en-têtes de la requête, pour reconnaître un client connecté (Authorization).
+  async function page(slug: string, query: Query, headers: CustomerHeaders): Promise<Reply> {
+    const found = await cached(`restaurant:${slug}`, () => restaurantPage(slug));
+    if (!found) return { status: 404, body: { error: "Restaurant introuvable" } };
     const { restaurant, stats, shopPromo } = found;
     const { id: _id, active: _a, temporarilyClosed: _t, closedUntil: _c, menuItems: allItems, ...rest } = restaurant;
     // Plats « sur place uniquement » (vin, etc.) : montrés seulement sur la carte ouverte depuis le QR code d'une table.
-    const onSite = req.query.surPlace === "1";
+    const onSite = query.surPlace === "1";
     // Carte ouverte depuis une table rangée dans une zone (ex. Rooftop) : plats et prix de la zone, lus à chaque visite.
-    const tableToken = onSite && isTableToken(req.query.table) ? req.query.table : null;
+    const tableToken = onSite && isTableToken(query.table) ? query.table : null;
     const seat = tableToken
       ? await prisma.restaurantTable.findUnique({ where: { token: tableToken }, select: { restaurantId: true, zoneId: true, zone: { select: { name: true, openMode: true, openUntil: true, openingHours: true } } } }).catch(() => null)
       : null;
@@ -335,8 +343,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const rating = stats?._count.restaurantRating ? { avg: Math.round((stats._avg.restaurantRating ?? 0) * 10) / 10, count: stats._count.restaurantRating } : null;
     // Prix barrés seulement pour qui peut avoir la remise (audit du 15 décembre 2026) : code épuisé, ou réservé aux
     // comptes (perCustomer) pour un visiteur sans compte. Lu à chaque visite, hors du cache de la carte.
-    const eligibility = shopPromo ? await promoEligibility(shopPromo, await customerId(req)) : null;
-    res.json({
+    const eligibility = shopPromo ? await promoEligibility(shopPromo, await linkedCustomerId(prisma, { headers }, config.secret)) : null;
+    return { status: 200, body: {
       ...rest,
       menuItems,
       promo: shopPromo
@@ -349,8 +357,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       // Ouvert ou fermé : recalculé à chaque visite (l'heure change, pas la carte). Depuis une table : l'ouverture de
       // sa zone (hors service, ou ouverte restaurant fermé).
       availability: seat?.restaurantId === _id ? zoneAvailability(restaurant, seat.zone) : availability(restaurant),
-    });
-  });
+    } };
+  }
 
   // La remise du restaurant vaut-elle pour ce visiteur ? maxUsesReached : plus aucune utilisation possible ;
   // eligible : ni épuisée, ni réservée à un compte que le visiteur n'a pas, ni déjà utilisée par lui.
@@ -433,6 +441,46 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const popularIds = await popularItemIds(prisma, restaurant.id, orderable).catch(() => [] as string[]);
     return { restaurant: { ...restaurant, menuItems, popularIds }, stats, shopPromo };
   }
+
+  return { list, deliveryFee, page };
+}
+
+export function publicRouter(prisma: PrismaClient, config: Config) {
+  const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
+  const router = Router();
+  const cached: CatalogCache = config.catalog ?? ((_key, load) => load());
+
+  const reads = publicReads(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, mobileMoneyReady: config.mobileMoneyReady });
+
+  router.get("/zones", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_SHORT);
+    res.json(await reads.zones());
+  });
+
+  router.get("/policies", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_SHORT);
+    res.json(await reads.policies());
+  });
+
+  router.get("/parcel-categories", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_SHORT);
+    res.json(await reads.parcelCategories());
+  });
+
+  const customerId = (req: Request) => linkedCustomerId(prisma, req, config.secret);
+  const restaurants = restaurantReads(prisma, { secret: config.secret, catalog: config.catalog });
+  const send = (res: Response, reply: Reply) => res.status(reply.status).json(reply.body);
+
+  router.get("/restaurants", async (req, res) => {
+    res.json(await restaurants.list(req.query));
+  });
+  router.get("/restaurants/:slug/delivery-fee", async (req, res) => {
+    send(res, await restaurants.deliveryFee(req.params.slug, req.query));
+  });
+  router.get("/restaurants/:slug", async (req, res) => {
+    send(res, await restaurants.page(req.params.slug, req.query, req.headers));
+  });
+
 
   // Envoi déjà reçu avec cette clé (réponse perdue, ou envoi au retour du réseau répété) : on renvoie la commande
   // existante. Audit du 15 décembre 2026 : une nouvelle clé de reçu remplace l'ancienne seulement pour qui prouve
@@ -850,13 +898,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
   // Offres de l'accueil (« Offres pour vous ») : codes actifs marqués « afficher sur l'accueil ».
   router.get("/promos", async (_req, res) => {
-    const promos = await prisma.promo.findMany({
-      where: { ...livePromoWhere(new Date()), showOnHome: true },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      select: { code: true, title: true, kind: true, value: true, maxDiscount: true, minSubtotal: true, endsAt: true, restaurant: { select: { slug: true, name: true } } },
-    });
-    res.json(promos.map((p) => ({ ...p, label: promoLabel(p) })));
+    res.json(await reads.homePromos());
   });
 
   // Aperçu d'un code à la caisse : remise sur le panier en cours (la commande la recalcule).

@@ -5,7 +5,8 @@ import { internalRequest } from "./internalRequest.js";
 import { adminAccess } from "./access.js";
 import { escalateUnanswered, watchStuckOrders } from "./alerts.js";
 import { remindTableCalls } from "./tableCalls.js";
-import { createApp } from "./app.js";
+import { configureRoadPricing, createApp, type AppConfig } from "./app.js";
+import { createFront } from "./front.js";
 import { createPrisma } from "./db.js";
 import { sweepLocationRequests } from "./locationRequest.js";
 import { createFcmSender, parseServiceAccount } from "./fcm.js";
@@ -26,7 +27,7 @@ import { remindCashRemit } from "./cashRemit.js";
 import { chargeStorage } from "./logistics.js";
 import { runSchoolTrips } from "./school.js";
 import { purgeExpiredData } from "./retention.js";
-import { createMetrics } from "./apiMetrics.js";
+import { createMetrics, firstRequestFlag } from "./apiMetrics.js";
 import { checkPerfAlerts } from "./perfReport.js";
 import { createErrorLog } from "./errorLog.js";
 import { sampleOnline, type OnlineCounter } from "./techSamples.js";
@@ -308,7 +309,7 @@ const liveOpts = {
   reader: config.TIKTOK_LIVE ? tiktokReader(config.TIKTOK_LIVE) : null,
   analyzer: config.ANTHROPIC_API_KEY ? claudeAnalyzer(config.ANTHROPIC_API_KEY) : null,
 };
-createApp(prisma, {
+const appConfig: AppConfig = {
   calls: { publish, ice: config.TURN_KEY_ID && config.TURN_KEY_API_TOKEN ? cloudflareIce(config.TURN_KEY_ID, config.TURN_KEY_API_TOKEN) : undefined },
   payments,
   liveInvite,
@@ -367,9 +368,24 @@ createApp(prisma, {
     ipBurst: config.IP_BURST_LIMITER,
     partner: config.PARTNER_LIMITER,
   },
-}).listen(PORT);
+};
+// Le cron calcule aussi des distances par la route : réglé dès le démarrage, même sans Express.
+configureRoadPricing(appConfig);
+// Un seul drapeau « première réponse de l'instance » pour Hono et Express (mesure des démarrages, src/apiMetrics.ts).
+const firstRequest = firstRequestFlag();
 
-const http = httpServerHandler({ port: PORT });
+// Express n'est construit qu'à la première requête qu'il doit servir (src/front.ts) : les routes déjà passées à
+// Hono répondent sans attendre la construction de ses ~70 routeurs.
+let expressHandler: ReturnType<typeof httpServerHandler> | null = null;
+function express(): ReturnType<typeof httpServerHandler> {
+  if (!expressHandler) {
+    // Le serveur est passé directement (et non par son port) : il répond dès cette requête, sans attendre son écoute.
+    // (Types de Node et de Workers légèrement différents pour address() : même objet.)
+    expressHandler = httpServerHandler(createApp(prisma, { ...appConfig, firstRequest }).listen(PORT) as never);
+  }
+  return expressHandler;
+}
+const noCtx = { waitUntil: () => {}, passThroughOnException: () => {} };
 
 // Repas et colis du robot WhatsApp : passés par les routes publiques POST /api/orders et /api/parcels de ce même Worker (mêmes
 // contrôles que l'appli), sans sortir sur le réseau. Plafond des formulaires compté par numéro de client.
@@ -377,7 +393,7 @@ let lastCtx: ExecutionContext | null = null;
 async function postOrderInside(body: unknown, phone: string, path: "/api/orders" | "/api/parcels" = "/api/orders"): Promise<{ status: number; json: Record<string, unknown> }> {
   const origin = config.FRONTEND_ORIGIN ?? "https://zedeka.poinderecharge.com";
   const request = internalRequest(origin, path, body, phone);
-  const res = await http.fetch!(request as never, env as never, (lastCtx ?? { waitUntil: () => {}, passThroughOnException: () => {} }) as never);
+  const res = await express().fetch!(request as never, env as never, (lastCtx ?? noCtx) as never);
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   return { status: res.status, json };
 }
@@ -392,6 +408,19 @@ function connectLive(request: Request, url: URL): Promise<Response> | Response {
   return config.LIVE.getByName("hub").fetch("http://live/", { headers });
 }
 
+// Porte d'entrée Hono : routes migrées servies directement, le reste passé à Express.
+const front = createFront(prisma, {
+  frontendOrigin: appConfig.frontendOrigin,
+  zedekaWhatsapp: appConfig.zedekaWhatsapp,
+  secret: appConfig.adminSecret ?? "",
+  catalogCacheMs: appConfig.catalogCacheMs,
+  mobileMoneyReady: appConfig.payments === undefined ? undefined : !!appConfig.payments,
+  metrics,
+  errorLog,
+  firstRequest,
+  fallback: (request, ctx) => express().fetch!(request as never, env as never, (ctx ?? lastCtx ?? noCtx) as never),
+});
+
 export default {
   // Tuiles du fond de carte lues directement dans R2 (lectures par plages d'octets), sans passer par Express.
   fetch(request, env, ctx) {
@@ -399,7 +428,7 @@ export default {
     if ((request.method === "GET" || request.method === "HEAD") && isMapPath(url.pathname)) return serveMap(request, config.MEDIA);
     if (url.pathname === "/api/live") return connectLive(request, url);
     lastCtx = ctx;
-    return http.fetch!(request, env, ctx);
+    return front.fetch(request, env, ctx);
   },
   // Chaque minute (wrangler.jsonc) : relances des restaurants, propositions expirées, attribution automatique, livreurs inactifs,
   // liens de position échus, positions de destinataires à effacer et livraisons sans réponse du client ; une fois

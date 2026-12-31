@@ -6,7 +6,7 @@ import type { NextFunction, Request, Response } from "express";
 
 export type Lang = "fr" | "en";
 
-export function langOf(req: Request): Lang {
+export function langOf(req: Pick<Request, "get">): Lang {
   const header = req.get("x-lang");
   if (header === "en" || header === "fr") return header;
   const cookie = /(?:^|;\s*)lang=(en|fr)(?:;|$)/.exec(req.get("cookie") ?? "");
@@ -375,7 +375,7 @@ export function translateMessage(text: string, lang: Lang): string {
   return text;
 }
 
-function translateDeep(value: unknown, lang: Lang): unknown {
+export function translateDeep(value: unknown, lang: Lang): unknown {
   if (typeof value === "string") return translateMessage(value, lang);
   if (Array.isArray(value)) return value.map((v) => translateDeep(v, lang));
   if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {

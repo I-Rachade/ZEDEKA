@@ -70,7 +70,9 @@ export async function dumpDatabase(read: SqlReader): Promise<{ sql: string; tabl
   return { sql: out.join(""), tables: tables.length, rows };
 }
 
-export const backupKey = (now: Date) => `${BACKUP_PREFIX}zedeka-${now.toISOString().slice(0, 10)}.sql`;
+// Nom impossible à deviner (suffixe aléatoire) : même si le stockage était un jour ouvert au public par erreur, une
+// copie ne pourrait pas être trouvée. La date en tête garde l'ordre alphabétique = l'ordre des sauvegardes.
+export const backupKey = (now: Date, random = crypto.randomUUID()) => `${BACKUP_PREFIX}zedeka-${now.toISOString().slice(0, 10)}-${random}.sql`;
 
 // Écrit la sauvegarde du jour, puis efface les plus anciennes au-delà de BACKUPS_KEPT.
 export async function backupDatabase(read: SqlReader, bucket: BackupBucket, now = new Date()) {

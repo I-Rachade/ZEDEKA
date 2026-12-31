@@ -59,9 +59,11 @@ describe("sauvegarde de la base", () => {
     const { bucket, objects } = fakeBucket([...old, "photos/menu.jpg"]);
     const now = new Date("2027-01-03T02:40:00Z");
     const r = await backupDatabase(reader(sample()), bucket, now);
-    expect(r).toMatchObject({ key: backupKey(now), tables: 2, deleted: 1 });
+    expect(r).toMatchObject({ tables: 2, deleted: 1 });
+    expect(r.key).toMatch(/^sauvegardes\/zedeka-2027-01-03-[0-9a-f-]{36}\.sql$/);
+    expect(r.key).not.toBe(backupKey(now)); // suffixe aléatoire, différent à chaque fois
     expect(objects.has(old[0])).toBe(false);
-    expect(objects.has(backupKey(now))).toBe(true);
+    expect(objects.has(r.key)).toBe(true);
     expect(objects.has("photos/menu.jpg")).toBe(true);
     expect([...objects.keys()].filter((k) => k.startsWith(BACKUP_PREFIX))).toHaveLength(BACKUPS_KEPT);
   });

@@ -155,9 +155,10 @@ npm run preview              # ou : le site tel qu'il tournera sur Cloudflare, r
 ## Sauvegardes de la base
 
 Chaque dimanche à 2 h 40 (heure de Lomé), le cron écrit toute la base D1 en SQL dans le stockage `zedeka-media`,
-dossier `sauvegardes/` (`zedeka-AAAA-MM-JJ.sql`). Les 8 dernières sont gardées (code : `backend/src/backup.ts`).
+dossier `sauvegardes/` (`zedeka-AAAA-MM-JJ-<suffixe aléatoire>.sql`). Les 8 dernières sont gardées (code : `backend/src/backup.ts`).
 En cas d'échec, l'écran technique montre l'erreur « sauvegarde de la base ». Ces fichiers contiennent des données
-personnelles : ne pas les copier ailleurs ni les partager.
+personnelles : ne pas les copier ailleurs ni les partager. Le stockage ne doit jamais avoir d'accès public
+(domaine r2.dev ou domaine personnalisé) : l'application sert elle-même les photos par `/api/media`.
 
 En plus, Cloudflare garde l'historique récent de D1 (Time Travel) : `npx wrangler d1 time-travel info zedeka-db`.
 
@@ -166,7 +167,7 @@ En plus, Cloudflare garde l'historique récent de D1 (Time Travel) : `npx wrangl
 Jamais dans la base en ligne. Toujours dans une base neuve, puis vérifier avant de décider quoi que ce soit.
 
 ```bash
-npx wrangler r2 object get zedeka-media/sauvegardes/zedeka-AAAA-MM-JJ.sql --remote --file sauvegarde.sql
+npx wrangler r2 object get zedeka-media/sauvegardes/zedeka-AAAA-MM-JJ-<suffixe>.sql --remote --file sauvegarde.sql
 npx wrangler d1 create zedeka-essai-restauration
 npx wrangler d1 execute zedeka-essai-restauration --remote --file sauvegarde.sql
 npx wrangler d1 execute zedeka-essai-restauration --remote --command "SELECT COUNT(*) FROM \"Order\""

@@ -7,6 +7,13 @@
 
 ## 2.0.0 (en cours)
 
+### Serveur local dans l'appli Restaurant Android (31 décembre 2026)
+
+- Une tablette ou une caisse Android peut être le serveur local du restaurant, **sans autre installation** : Mon compte > Serveur local > « Faire de cet appareil le serveur local ». L'appli télécharge une fois le programme du serveur (environ 27 Mo), le démarre et le garde en marche (notification « Serveur local actif », redémarrage automatique).
+- Les autres tablettes, caisses et écrans s'y connectent comme à un PC serveur, avec l'adresse affichée.
+- L'APK Restaurant grossit d'environ 30 Mo (moteur Node.js et SQLite pour Android). Rien ne change pour les restaurants qui n'activent pas le serveur.
+- Essayé à chaque changement dans un émulateur Android (workflow « Serveur local Android »).
+
 ### APK 2.4.1 sur la page Découvrir (30 décembre 2026)
 
 - Nouveaux APK signés ([release v2.4.1](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.4.1)) : les applis Restaurant et Marchand passent leurs modules (imprimante, sonnerie, version) aux pages du site. La page Imprimantes demande maintenant la 2.4.1.

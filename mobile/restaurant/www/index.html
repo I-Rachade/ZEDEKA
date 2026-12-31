@@ -17,6 +17,9 @@
   #msg { min-height: 24px; font-size: 15px; }
   .ok { color: #0E7C4A; } .ko { color: #b91c1c; }
   [hidden] { display: none; }
+  #ici { margin-top: 28px; padding-top: 20px; border-top: 1px solid #d6d3d1; }
+  #ici h2 { font-size: 18px; margin: 0 0 8px; }
+  .addr { font: 600 20px/1.4 ui-monospace, monospace; color: #0E7C4A; }
 </style>
 </head>
 <body>
@@ -33,6 +36,17 @@
     <p id="msg"></p>
     <button id="save">Tester et enregistrer</button>
     <button id="cloud" class="light">Sans serveur local (Internet)</button>
+    <!-- Serveur local DANS cette appli (tablette ou caisse Android) : visible seulement dans l'appli Android. -->
+    <div id="ici" hidden>
+      <h2>Cet appareil est le serveur local</h2>
+      <p id="ici-texte">Pas d'ordinateur ? Cette tablette peut être le serveur du restaurant. Gardez-la branchée et sur le Wi-Fi du restaurant.</p>
+      <p id="ici-msg"></p>
+      <button id="ici-activer">Faire de cet appareil le serveur local</button>
+      <button id="ici-page" class="light" hidden>Ouvrir la page du serveur (jumelage)</button>
+      <button id="ici-batterie" class="light" hidden>Empêcher la mise en veille de l'appli</button>
+      <button id="ici-maj" class="light" hidden>Mettre à jour le programme du serveur</button>
+      <button id="ici-arreter" class="light" hidden>Arrêter le serveur sur cet appareil</button>
+    </div>
   </section>
 </main>
 <script>
@@ -73,7 +87,7 @@ function showSettings() {
   document.getElementById("settings").hidden = false;
   var input = document.getElementById("addr");
   input.value = localStorage.getItem(KEY) || "";
-  input.focus();
+  afficherIci();
 }
 
 document.getElementById("save").addEventListener("click", function () {
@@ -91,6 +105,100 @@ document.getElementById("save").addEventListener("click", function () {
 document.getElementById("addr").addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("save").click(); });
 document.getElementById("cloud").addEventListener("click", function () { localStorage.removeItem(KEY); go(CLOUD); });
 
+// --- Serveur local dans l'appli (ServeurLocalService, Android) -------------------------------------------------
+// Le programme du serveur (~27 Mo) est téléchargé une fois depuis GitHub (action « Serveur local Android »), le
+// moteur (Node.js, SQLite) est déjà dans l'appli.
+// Un programme par version de SQLite de l'appli (même code natif des deux côtés).
+function programme(s) { return "https://github.com/I-Rachade/ZEDEKA/releases/download/serveur-android/zedeka-serveur-android-sqlite-" + s.sqlite + ".zip"; }
+var ICI = "127.0.0.1:8080";
+var plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ZedekaServeurLocal;
+
+function el(id) { return document.getElementById(id); }
+function iciMsg(text, cls) { var m = el("ici-msg"); m.className = cls || ""; m.textContent = text; }
+
+function attendreServeur(ms) {
+  var fin = Date.now() + ms;
+  return new Promise(function (resolve) {
+    (function essai() {
+      probe(ICI, 2000).then(function (info) {
+        if (info || Date.now() > fin) return resolve(info);
+        setTimeout(essai, 2000);
+      });
+    })();
+  });
+}
+
+function afficherIci() {
+  if (!plugin) return;
+  plugin.statut().then(function (s) {
+    if (!s.possible || !s.sqlite) return;
+    el("ici").hidden = false;
+    el("ici-activer").hidden = s.actif;
+    el("ici-page").hidden = !s.actif;
+    el("ici-maj").hidden = !s.installe;
+    el("ici-arreter").hidden = !s.actif;
+    el("ici-batterie").hidden = !s.actif || s.batterieLibre;
+    if (!s.actif) return;
+    probe(ICI, 2500).then(function (info) {
+      if (!info) { el("ici-texte").textContent = "Serveur local activé sur cet appareil. Démarrage en cours…"; return; }
+      var lan = (info.addresses || [])[0] || (s.ip ? s.ip + ":8080" : "");
+      el("ici-texte").innerHTML = "Serveur local actif sur cet appareil (« " + info.name.replace(/</g, "&lt;") + " »)." +
+        (lan ? " Adresse à saisir sur les autres tablettes et caisses :<br><span class=\"addr\">" + lan + "</span>" : " Branchez l'appareil au Wi-Fi du restaurant.");
+    });
+  });
+}
+
+function installerPuisActiver(s) {
+  iciMsg("Téléchargement du programme du serveur…");
+  el("ici-activer").disabled = true;
+  el("ici-maj").disabled = true;
+  var ecoute = plugin.addListener("progression", function (p) {
+    if (p.total > 0) iciMsg("Téléchargement : " + Math.round((p.recu * 100) / p.total) + " %");
+  });
+  return plugin.installer({ url: programme(s) })
+    .then(function () { iciMsg("Démarrage du serveur…"); return plugin.activer(); })
+    .then(function () { return attendreServeur(120000); })
+    .then(function (info) {
+      if (!info) throw new Error("Le serveur ne démarre pas. Redémarrez la tablette et réessayez.");
+      localStorage.setItem(KEY, ICI);
+      iciMsg("Serveur local prêt. Jumelez-le au restaurant sur la page du serveur.", "ok");
+      afficherIci();
+    })
+    .catch(function (e) { iciMsg((e && e.message) || "Échec. Vérifiez Internet et réessayez.", "ko"); })
+    .then(function () {
+      el("ici-activer").disabled = false;
+      el("ici-maj").disabled = false;
+      Promise.resolve(ecoute).then(function (h) { if (h && h.remove) h.remove(); });
+    });
+}
+
+el("ici-activer").addEventListener("click", function () {
+  plugin.statut().then(function (s) {
+    if (!s.installe) return installerPuisActiver(s);
+    iciMsg("Démarrage du serveur…");
+    return plugin.activer()
+      .then(function () { return attendreServeur(120000); })
+      .then(function (info) {
+        if (info) { localStorage.setItem(KEY, ICI); iciMsg("Serveur local prêt.", "ok"); }
+        else iciMsg("Le serveur ne démarre pas. Redémarrez la tablette et réessayez.", "ko");
+        afficherIci();
+      })
+      .catch(function (e) { iciMsg((e && e.message) || "Échec.", "ko"); });
+  });
+});
+el("ici-maj").addEventListener("click", function () { plugin.statut().then(installerPuisActiver); });
+el("ici-page").addEventListener("click", function () { go("http://" + ICI + "/serveur-local"); });
+el("ici-batterie").addEventListener("click", function () { plugin.reglagesBatterie(); });
+el("ici-arreter").addEventListener("click", function () {
+  if (!confirm("Arrêter le serveur local ? Les autres tablettes et caisses passeront par Internet.")) return;
+  plugin.desactiver().then(function () {
+    if (localStorage.getItem(KEY) === ICI) localStorage.removeItem(KEY);
+    iciMsg("Serveur local arrêté sur cet appareil.");
+    el("ici-texte").textContent = "Pas d'ordinateur ? Cette tablette peut être le serveur du restaurant. Gardez-la branchée et sur le Wi-Fi du restaurant.";
+    afficherIci();
+  });
+});
+
 (function start() {
   var params = new URLSearchParams(location.search);
   var given = clean(params.get("box"));
@@ -99,7 +207,9 @@ document.getElementById("cloud").addEventListener("click", function () { localSt
   var addr = localStorage.getItem(KEY);
   if (!addr) return go(CLOUD);
   document.getElementById("status").textContent = "Recherche du serveur local…";
-  probe(addr, 2500).then(function (info) {
+  // Serveur sur cet appareil : il peut mettre jusqu'à une minute à démarrer après un redémarrage de la tablette.
+  var wait = addr === ICI ? attendreServeur(60000) : probe(addr, 2500);
+  wait.then(function (info) {
     if (info) return go(boxUrl(addr, info));
     // Serveur local éteint ou hors de portée : le site en ligne prend le relais (mode secours).
     document.getElementById("status").textContent = "Serveur local injoignable, passage par Internet…";

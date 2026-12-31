@@ -32,7 +32,7 @@ mkdirSync(join(out, "app"), { recursive: true });
 // 1. Serveur local en un seul fichier (sauf Prisma et SQLite, natifs).
 const external = ["@prisma/client", ".prisma/client", "better-sqlite3", "@prisma/adapter-better-sqlite3"].map((e) => `--external:${e}`).join(" ");
 const banner = "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);";
-run(`npx esbuild src/box/node.ts --bundle --platform=node --target=node20 --format=esm ${external} --banner:js="${banner}" --outfile=${JSON.stringify(join(out, "app", "box.mjs"))} --log-level=warning`, backend);
+run(`npx esbuild src/box/node.ts --bundle --platform=node --target=node18 --format=esm ${external} --banner:js="${banner}" --outfile=${JSON.stringify(join(out, "app", "box.mjs"))} --log-level=warning`, backend);
 cpSync(join(backend, "migrations"), join(out, "app", "migrations"), { recursive: true });
 
 // 2. Prisma et SQLite, aux mêmes versions que l'API.

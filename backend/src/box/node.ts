@@ -13,6 +13,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import type { Duplex } from "node:stream";
+import { createRequire } from "node:module";
 import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -245,9 +246,21 @@ function startSite(dir: string) {
   });
   site = child;
 }
+// Android (appli Restaurant, ServeurLocalService) : un seul Node par appli, pas de second programme possible. Le site
+// tourne alors dans le même Node que le serveur ; s'il s'arrête, tout le serveur s'arrête et Android le relance.
+function startSiteInProcess(dir: string) {
+  const script = join(dir, "server.js");
+  if (!existsSync(script)) return console.error("Site introuvable : %s", script);
+  Object.assign(process.env, { NODE_ENV: "production", PORT: nextOrigin.port || "3000", HOSTNAME: nextOrigin.hostname, API_ORIGIN: `http://127.0.0.1:${port}` });
+  createRequire(import.meta.url)(script);
+}
 let site: ReturnType<typeof spawn> | null = null;
 let stopping = false;
-if (process.env.ZEDEKA_SITE_DIR) startSite(resolve(process.env.ZEDEKA_SITE_DIR));
+if (process.env.ZEDEKA_SITE_DIR) {
+  const dir = resolve(process.env.ZEDEKA_SITE_DIR);
+  if (process.env.ZEDEKA_SITE_INPROCESS === "1") startSiteInProcess(dir);
+  else startSite(dir);
+}
 
 secure?.listen(httpsPort, () => console.log("  Connexion sécurisée (micro des appels et du talkie) : port %d", httpsPort));
 server.listen(port, () => {

@@ -16,7 +16,8 @@ import java.util.Collections;
  * restaurant. Capacitor 8 n'ajoute son pont (window.Capacitor et la liste des modules natifs : imprimante, sonnerie,
  * alertes, version) qu'aux pages de l'adresse de départ. Sans lui, la page du site ne voit aucun module.
  * On ajoute donc le même script au début de chaque page, seulement dans la fenêtre principale et seulement pour le
- * site Zedeka ou une adresse du réseau local (les autres adresses ne s'ouvrent pas dans l'appli).
+ * site Zedeka, une adresse du réseau local ou cet appareil quand il est le serveur local (127.0.0.1). Les autres
+ * adresses ne s'ouvrent pas dans l'appli.
  */
 final class CloudBridge {
     private CloudBridge() {}
@@ -28,7 +29,7 @@ final class CloudBridge {
             if (script == null || script.isEmpty()) return;
             String guarded =
                 "(function(){var h=location.hostname;if(window.top!==window||h==='localhost'||window.Capacitor&&window.Capacitor.PluginHeaders)return;" +
-                "if(!(h==='zedeka.poinderecharge.com'||/\\.local$/.test(h)||/^(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.)/.test(h)))return;" +
+                "if(!(h==='zedeka.poinderecharge.com'||/\\.local$/.test(h)||/^(10\\.|127\\.0\\.0\\.1$|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.)/.test(h)))return;" +
                 "window.__zedekaBridge=true;})();\n" +
                 "if(window.__zedekaBridge){\n" + script + "\n}";
             WebView webView = bridge.getWebView();

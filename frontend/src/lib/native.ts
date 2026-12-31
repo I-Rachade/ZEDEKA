@@ -29,6 +29,10 @@ interface FirebaseMessagingPlugin {
 
 export const FirebaseMessaging = registerPlugin<FirebaseMessagingPlugin>("FirebaseMessaging");
 
+// Appli installée sans le module des notifications (ancienne version) : aucune alerte ne peut arriver sur cet
+// appareil. Vu le 30 décembre 2026 sur une tablette restaurant (« FirebaseMessaging plugin is not implemented »).
+export const nativeAlertsMissing = () => isNativeApp() && !Capacitor.isPluginAvailable("FirebaseMessaging");
+
 // Application Android 2.1 et plus : elle fait sonner les appels entrants elle-même (sonnerie du téléphone répétée,
 // écran d'appel par-dessus l'écran verrouillé), même fermée. Le dire au serveur avec le jeton Firebase (ringer).
 export const hasCallRinger = () => isNativeApp() && nativePlatform() === "android" && Capacitor.isPluginAvailable("ZedekaRinger");
@@ -41,7 +45,7 @@ export async function createAlertChannel() {
 
 // Toucher une notification ouvre la page qu'elle désigne (sur le même site seulement).
 export function openNotificationTarget() {
-  if (!isNativeApp()) return () => {};
+  if (!isNativeApp() || nativeAlertsMissing()) return () => {};
   const handle = FirebaseMessaging.addListener("notificationActionPerformed", ({ notification }) => {
     const url = notification.data?.url;
     if (url && url.startsWith("/") && !url.startsWith("//")) window.location.assign(url);
@@ -53,7 +57,7 @@ export function openNotificationTarget() {
 
 // Notification reçue alors que l'application est au premier plan : l'écran ouvert se met à jour tout de suite.
 export function onForegroundNotification(fn: (url: string | undefined) => void) {
-  if (!isNativeApp()) return () => {};
+  if (!isNativeApp() || nativeAlertsMissing()) return () => {};
   let handle: Promise<PluginListenerHandle | null>;
   try {
     handle = FirebaseMessaging.addListener("notificationReceived", ({ notification }) => fn(notification.data?.url)).catch(() => null);

@@ -7,7 +7,9 @@ import type { ErrorLog } from "./errorLog.js";
 import { langOf, translateDeep } from "./i18n.js";
 import { parse as parseQuery } from "node:querystring";
 import { catalogCache } from "./catalogCache.js";
-import { PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
+import { RECEIPT_KEY_HEADER } from "./receipt.js";
+import type { Limiter, Limiters } from "./rateLimit.js";
+import { orderTrackReads, PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
 
 // Porte d'entrée Hono de l'API (migration d'Express vers Hono, route par route).
 // Hono répond lui-même aux routes déjà migrées ; toute autre requête (autres routes, autres méthodes, OPTIONS) est
@@ -29,6 +31,8 @@ export type FrontConfig = {
   mobileMoneyReady?: boolean;
   metrics?: Metrics;
   errorLog?: ErrorLog;
+  // Limites par adresse IP (mêmes liaisons qu'Express). Absentes dans les tests.
+  limiters?: Limiters;
   // Drapeau « première réponse de l'instance », partagé avec Express (src/apiMetrics.ts).
   firstRequest?: FirstRequest;
   // Express, pour tout ce que Hono ne sert pas encore.
@@ -58,6 +62,22 @@ function queryOf(c: Context): Record<string, unknown> {
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
+// Adresse du visiteur, posée par Cloudflare (src/rateLimit.ts, clientIp).
+const clientIp = (c: Context) => c.req.header("cf-connecting-ip") || "?";
+
+// Même règle que limitFor d'Express : 429 si la limite est atteinte, la requête passe si le service de limites échoue.
+async function limited(limiter: Limiter | undefined, c: Context): Promise<boolean> {
+  // Express ne limite que GET sur ces routes (limitFor(["GET"], …)) : HEAD passe.
+  if (!limiter || c.req.method !== "GET") return false;
+  try {
+    return !(await limiter.limit({ key: clientIp(c) })).success;
+  } catch (e) {
+    console.error("rate limit", e);
+    return false;
+  }
+}
+const TOO_MANY: Reply = { status: 429, body: { error: "Trop de tentatives. Réessayez dans une minute.", retryIn: 60 }, headers: { "Retry-After": "60" } };
+
 export function createFront(prisma: PrismaClient, config: FrontConfig) {
   const app = new Hono();
   const firstRequest = config.firstRequest ?? firstRequestFlag();
@@ -77,15 +97,18 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
 
   // Enregistre une lecture publique : mesure (même nom de route qu'Express), journal des erreurs, réponse JSON.
   // Le chronomètre part à l'entrée de la route, comme dans metricsMiddleware d'Express.
-  const get = (path: string, load: Handler, headers: Record<string, string> = {}) => {
+  const orders = orderTrackReads(prisma, { secret: config.secret });
+  const orderHeaders = (c: Context) => ({ authorization: c.req.header("authorization"), receiptKey: c.req.header(RECEIPT_KEY_HEADER) });
+
+  const get = (path: string, load: Handler, headers: Record<string, string> = {}, limiter?: Limiter) => {
     app.get(path, async (c) => {
       const start = Date.now();
       const first = config.metrics ? firstRequest() : false;
       let res: Response;
       let errorMessage: string | null = null;
       try {
-        const reply = await load(c);
-        res = sendJson(c, reply.status, reply.body, headers);
+        const reply = (await limited(limiter, c)) ? TOO_MANY : await load(c);
+        res = sendJson(c, reply.status, reply.body, { ...headers, ...reply.headers });
       } catch (err) {
         console.error(err);
         errorMessage = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
@@ -115,6 +138,15 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   get("/api/restaurants", async (c) => ok(await restaurants.list(queryOf(c))));
   get("/api/restaurants/:slug/delivery-fee", (c) => restaurants.deliveryFee(c.req.param("slug") ?? "", queryOf(c)));
   get("/api/restaurants/:slug", (c) => restaurants.page(c.req.param("slug") ?? "", queryOf(c), { authorization: c.req.header("authorization") }));
+
+  // Groupe 3 : suivi d'une commande (lecture seule). Comme sous Express, GET /api/orders/* est limité par adresse.
+  const lookup = config.limiters?.lookup;
+  get("/api/orders/summaries", async (c) => orders.summaries(queryOf(c)), {}, lookup);
+  get("/api/orders/:code", (c) => orders.track(c.req.param("code") ?? ""), {}, lookup);
+  get("/api/orders/:code/realtime", (c) => orders.realtime(c.req.param("code") ?? ""), {}, lookup);
+  get("/api/orders/:code/details", (c) => orders.details(c.req.param("code") ?? "", orderHeaders(c)), {}, lookup);
+  get("/api/orders/:code/live", (c) => orders.live(c.req.param("code") ?? ""), {}, lookup);
+  get("/api/orders/:code/receipt", (c) => orders.receipt(c.req.param("code") ?? "", orderHeaders(c)), {}, lookup);
 
   // Tout le reste : Express, sans rien changer à la requête.
   app.notFound((c) => {

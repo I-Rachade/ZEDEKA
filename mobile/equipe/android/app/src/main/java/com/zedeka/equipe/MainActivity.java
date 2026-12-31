@@ -1,0 +1,47 @@
+package com.zedeka.equipe;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(RingerPlugin.class);
+        super.onCreate(savedInstanceState);
+        openFromNotification(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openFromNotification(intent);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // L'application est à l'écran : la page affiche l'appel et sonne elle-même.
+        CallRinger.foreground = true;
+        CallRinger.stopAll(this);
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        CallRinger.foreground = false;
+    }
+
+    // Notification d'appel touchée : ouvre l'écran qui répond (adresse du même site seulement).
+    private void openFromNotification(Intent intent) {
+        if (intent == null || getBridge() == null) return;
+        String path = intent.getStringExtra(CallRinger.EXTRA_URL);
+        intent.removeExtra(CallRinger.EXTRA_URL);
+        if (path == null || !path.startsWith("/") || path.startsWith("//")) return;
+        Uri server = Uri.parse(getBridge().getServerUrl());
+        if (server.getScheme() == null || server.getAuthority() == null) return;
+        getBridge().getWebView().loadUrl(server.getScheme() + "://" + server.getAuthority() + path);
+    }
+}

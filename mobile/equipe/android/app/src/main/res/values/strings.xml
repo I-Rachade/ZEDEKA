@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Zedeka Équipe</string>
+    <string name="title_activity_main">Zedeka Équipe</string>
+    <string name="package_name">com.zedeka.equipe</string>
+    <string name="custom_url_scheme">com.zedeka.equipe</string>
+</resources>

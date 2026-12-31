@@ -34,10 +34,9 @@ L'identifiant ne peut plus changer une fois l'application publiée.
 
 Coque identique à l'application restaurant, autour du back-office `/admin` : connexion de l'équipe Zedeka, tableau de
 bord, commandes, répartition, livreurs, finances. L'écran peut tourner (tablette). Pas de permission de position.
-Les alertes de l'équipe (nouvelle commande, demande, restaurant fermé…) passent par Firebase dès que l'application
-`com.zedeka.admin` est enregistrée dans le projet Firebase (voir « Brancher Firebase », étape 2) : on les active depuis
-la cloche du back-office, le jeton est enregistré par `POST /api/admin/push/native`. Tant que ce n'est pas fait,
-l'application fonctionne et le fil de notifications du back-office reste disponible, sans alerte téléphone verrouillé.
+Les alertes de l'équipe (nouvelle commande, demande, restaurant fermé…) passent par Firebase (`com.zedeka.admin` est
+enregistrée dans le projet depuis le 31 décembre 2026) : on les active depuis la cloche du back-office, le jeton est
+enregistré par `POST /api/admin/push/native`.
 
 ## Application Équipe (livreurs salariés)
 
@@ -46,10 +45,8 @@ voit ses courses, le tableau « Qui fait quoi », les messages de l'équipe (fil
 privés, photos, vocaux, position), les appels et son profil. L'appli ajoute `ZedekaEquipe` à son agent utilisateur :
 le site la reconnaît (`inTeamApp`, `frontend/src/lib/native.ts`) et dit à un livreur indépendant d'utiliser plutôt
 l'appli Zedeka Livreur. Les livreurs indépendants gardent `com.zedeka.livreur`.
-Les alertes natives (nouvelle course, messages, appels qui sonnent) viennent quand `com.zedeka.equipe` est ajoutée
-au projet Firebase (voir « Brancher Firebase », étape 2) et que son `google-services.json` est placé dans
-`mobile/equipe/android/app/`. Tant que ce n'est pas fait, l'appli s'installe et fonctionne sans alerte téléphone
-verrouillé. Pas encore de version iPhone.
+Alertes natives (nouvelle course, messages, appels qui sonnent) par Firebase, comme l'appli livreur
+(`com.zedeka.equipe` enregistrée dans le projet depuis le 31 décembre 2026). Pas encore de version iPhone.
 
 ## Applications tablette : borne de commande et tablette d'avis
 
@@ -62,8 +59,7 @@ directement la borne ou la tablette d'avis. Un lien changé ou arrêté ramène 
 
 Coque identique, autour de l'espace marchand `/marchand` : boutiques en ligne qui envoient leurs colis (envoi groupé,
 contre-remboursement, ramassage). Position demandée pour placer la boutique et les points de livraison sur la carte.
-Pas encore de `google-services.json` : les alertes natives viendront quand `com.zedeka.marchand` sera ajoutée au
-projet Firebase (même étape 2 que l'admin).
+Alertes natives par Firebase (`com.zedeka.marchand` enregistrée dans le projet depuis le 31 décembre 2026).
 
 ## Imprimantes de tickets (Restaurant, Marchand, Borne)
 
@@ -100,12 +96,11 @@ téléphone verrouillé, ce que les notifications du navigateur font mal, surtou
 ### Brancher Firebase (une fois, gratuit)
 
 1. Projet Firebase « Zedeka » (`zedeka-60ee1`, offre Spark gratuite) : <https://console.firebase.google.com>.
-2. Les trois applications Android (`com.zedeka.client`, `com.zedeka.livreur`, `com.zedeka.restaurant`) y sont
-   enregistrées et leur `google-services.json` est déjà dans `mobile/<app>/android/app/` (configuration publique,
-   pas un secret ; les secrets `FIREBASE_*_JSON` de l'action Play Store ne servent plus qu'à le remplacer).
-   Application admin : ajouter une application Android `com.zedeka.admin` (« Zedeka Admin ») dans le même projet,
-   télécharger le nouveau `google-services.json` et le placer dans `mobile/admin/android/app/`. Même chose pour
-   l'application équipe : `com.zedeka.equipe` (« Zedeka Équipe »), fichier dans `mobile/equipe/android/app/`.
+2. Les six applications Android (`com.zedeka.client`, `com.zedeka.livreur`, `com.zedeka.equipe`,
+   `com.zedeka.restaurant`, `com.zedeka.admin`, `com.zedeka.marchand`) y sont enregistrées et leur
+   `google-services.json` est déjà dans `mobile/<app>/android/app/` (configuration publique, pas un secret ; les
+   secrets `FIREBASE_*_JSON` de l'action Play Store ne servent plus qu'à le remplacer). Pour une nouvelle application :
+   « Ajouter une application » > Android dans le même projet, puis placer son `google-services.json`.
 3. Ajouter trois applications iOS (mêmes identifiants) et placer chaque `GoogleService-Info.plist` dans
    `mobile/<app>/ios/App/App/` (dans Xcode : glisser le fichier dans le dossier App, cible App cochée).
 4. iPhone : dans le compte Apple Developer, créer une clé APNs (Certificates, Identifiers & Profiles > Keys,

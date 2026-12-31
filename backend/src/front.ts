@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import etag from "etag";
 import fresh from "fresh";
 import { Hono, type Context } from "hono";
-import { COLD_PREFIX, firstRequestFlag, type FirstRequest, type Metrics } from "./apiMetrics.js";
+import { COLD_PREFIX, firstRequestFlag, routeName, type FirstRequest, type Metrics } from "./apiMetrics.js";
 import type { ErrorLog } from "./errorLog.js";
 import { langOf, translateDeep } from "./i18n.js";
 import { parse as parseQuery } from "node:querystring";
@@ -10,6 +10,7 @@ import { catalogCache } from "./catalogCache.js";
 import { RECEIPT_KEY_HEADER } from "./receipt.js";
 import type { Limiter, Limiters } from "./rateLimit.js";
 import { silentNotifier, type Notifier } from "./notify.js";
+import { customerAccountReads } from "./routes/customer.js";
 import { orderCreation, orderTrackReads, PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
 
 // Porte d'entrée Hono de l'API (migration d'Express vers Hono, route par route).
@@ -100,6 +101,15 @@ function queryOf(c: Context): Record<string, unknown> {
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
+function decodable(pathname: string): boolean {
+  try {
+    decodeURIComponent(pathname);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Contexte d'exécution du Worker (absent dans les tests, où Hono lève une erreur si on le lit).
 function executionCtxOf(c: Context): unknown {
   try {
@@ -150,8 +160,11 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
 
   // Une route migrée : limite par adresse, mesure (même nom de route qu'Express), journal des erreurs, réponse JSON.
   // Le chronomètre part à l'entrée de la route, comme dans metricsMiddleware d'Express.
+  const unrouted = new WeakSet<Request>();
   const route = (method: "GET" | "POST", path: string, load: Handler, headers: Record<string, string> = {}, limiter?: Limiter) => {
     app.on(method, path, async (c) => {
+      // Paramètre mal encodé (« %E0%A4%A ») : Express répond 400 « Requête invalide » par son propre chemin d'erreur.
+      if (!decodable(new URL(c.req.url).pathname)) return config.fallback(c.req.raw, executionCtxOf(c));
       const start = Date.now();
       const first = config.metrics ? firstRequest() : false;
       let res: Response;
@@ -164,7 +177,9 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
         errorMessage = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         res = sendJson(c, 500, { error: "Erreur interne" }, {});
       }
-      const name = `${c.req.method.toUpperCase()} ${path}`.slice(0, 120);
+      // Requête arrêtée avant la route (connexion refusée par le contrôle commun du routeur) : Express ne connaît pas
+      // encore le motif de la route et la compte sous « … (sans route) ».
+      const name = unrouted.has(c.req.raw) ? routeName({ method: c.req.method, baseUrl: "", originalUrl: new URL(c.req.url).pathname }) : `${c.req.method.toUpperCase()} ${path}`.slice(0, 120);
       try {
         const ms = Date.now() - start;
         config.metrics?.record(name, res.status, ms);
@@ -217,6 +232,32 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   const forms = config.limiters?.forms;
   post("/api/orders", (c, body) => creation.food(body, orderHeaders(c)), forms);
   post("/api/parcels", (c, body) => creation.parcel(body, orderHeaders(c)), forms);
+
+  // Groupe 5 : lectures du compte client connecté. Même contrôle que le routeur Express (jeton client, compte ni
+  // supprimé ni déconnecté partout) : 401 « Connexion requise » sinon, compté comme Express hors de la route.
+  const account = customerAccountReads(prisma, { secret: config.secret });
+  const customerGet = (path: string, load: (customerId: string, c: Context) => Promise<Reply>) =>
+    get(`/api/customer${path}`, async (c) => {
+      let customerId: string | null;
+      try {
+        customerId = await account.gate({ headers: { authorization: c.req.header("authorization") } });
+      } catch (err) {
+        unrouted.add(c.req.raw);
+        throw err;
+      }
+      if (!customerId) {
+        unrouted.add(c.req.raw);
+        return { status: 401, body: { error: "Connexion requise" } };
+      }
+      return load(customerId, c);
+    });
+  customerGet("/me", (id) => account.me(id));
+  customerGet("/interests", (id) => account.interests(id));
+  customerGet("/referral", (id) => account.referral(id));
+  customerGet("/addresses", (id) => account.addresses(id));
+  customerGet("/recipients/:phone", (id, c) => account.recipient(id, c.req.param("phone") ?? ""));
+  customerGet("/messages", (id) => account.messages(id));
+  customerGet("/orders", (id) => account.orders(id));
 
   // Tout le reste : Express, sans rien changer à la requête.
   app.notFound((c) => config.fallback(c.req.raw, executionCtxOf(c)));

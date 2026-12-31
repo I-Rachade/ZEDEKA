@@ -1,7 +1,7 @@
-import { type Request, Router } from "express";
+import { type Request, type Response, Router } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { CUSTOMER_TOKEN_TTL_MS, customerFromRequest, issueToken, requireCustomer, revokedLongToken, type HeadersOnly } from "../auth.js";
+import { CUSTOMER_TOKEN_TTL_MS, customerFromRequest, issueToken, revokedLongToken, type HeadersOnly } from "../auth.js";
 import { normalizePhone, phoneTail } from "../customer.js";
 import { ADDRESS_FROM_RECIPIENT } from "../locationRequest.js";
 import type { EmailSender } from "../email.js";
@@ -101,9 +101,151 @@ const addressSelect = {
   zone: { select: { id: true, name: true } },
 } as const;
 
+type Reply = { status: number; body: unknown; headers?: Record<string, string> };
+const ok = (body: unknown): Reply => ({ status: 200, body });
+
+// Lectures du compte client connecté (/api/customer/…), servies par Express (customerRouter) et par Hono (src/front.ts)
+// avec le même code. gate : id du client si le jeton est valide et le compte ni supprimé ni déconnecté partout ; sinon
+// null (401 « Connexion requise »).
+export function customerAccountReads(prisma: PrismaClient, config: { secret: string }) {
+  return {
+    async gate(req: HeadersOnly): Promise<string | null> {
+      const id = customerFromRequest(req, config.secret);
+      if (!id) return null;
+      const customer = await prisma.customer.findUnique({ where: { id }, select: { deletedAt: true, sessionsValidFrom: true } });
+      return !customer || customer.deletedAt || revokedLongToken(req, config.secret, customer.sessionsValidFrom) ? null : id;
+    },
+
+    async me(customerId: string): Promise<Reply> {
+      const customer = await prisma.customer.findUniqueOrThrow({
+        where: { id: customerId },
+        select: { phone: true, name: true, email: true, pinHash: true, createdAt: true, plusUntil: true, plusRequestedAt: true, addresses: { orderBy: { createdAt: "asc" }, select: addressSelect } },
+      });
+      const { pinHash, plusUntil, plusRequestedAt, ...rest } = customer;
+      // Livraisons offertes encore disponibles (parrainage et points de fidélité, proposées à la caisse) et Zedeka+.
+      const settings = await getSettings(prisma);
+      const credits = await freeDeliveryCredits(prisma, customerId, settings);
+      return ok({ ...rest, hasPin: !!pinHash, freeDeliveries: credits.total, plus: plusState({ plusUntil, plusRequestedAt }, settings) });
+    },
+
+    async interests(customerId: string): Promise<Reply> {
+      return ok({ tools: await interestsOf(prisma, "CUSTOMER", customerId) });
+    },
+
+    // Parrainage : code à partager, amis parrainés et livraisons offertes encore disponibles.
+    async referral(id: string): Promise<Reply> {
+      const [code, summary, me, delivered] = await Promise.all([
+        referralCodeOf(prisma, id),
+        referralSummary(prisma, id),
+        prisma.customer.findUniqueOrThrow({ where: { id }, select: { referredById: true } }),
+        prisma.order.count({ where: { customerId: id, status: "DELIVERED" } }),
+      ]);
+      return ok({ code, ...summary, sponsored: !!me.referredById, canEnterCode: !me.referredById && delivered === 0 });
+    },
+
+    async addresses(customerId: string): Promise<Reply> {
+      return ok(await prisma.customerAddress.findMany({ where: { customerId }, orderBy: { createdAt: "asc" }, select: addressSelect }));
+    },
+
+    // Destinataire déjà livré par ce client : dernière adresse et position, pour les reprendre dans un nouvel envoi.
+    // Réservé au compte qui a envoyé ces colis : un numéro seul ne donne jamais l'adresse de quelqu'un.
+    async recipient(customerId: string, phone: string): Promise<Reply> {
+        const normalized = normalizePhone(phone);
+        // Numéro saisi tel quel (espaces, indicatif) : comparaison sur les 8 derniers chiffres.
+        const delivered = normalized
+          ? await prisma.order.findMany({
+              where: { customerId, type: "PARCEL", status: "DELIVERED" },
+              orderBy: { deliveredAt: "desc" },
+              take: 200,
+              select: { recipientPhone: true, recipientName: true, address: true, latitude: true, longitude: true, deliveredAt: true },
+            })
+          : [];
+        const found = delivered.find((o) => (o.recipientPhone ?? "").replace(/\D/g, "").slice(-8) === phoneTail(normalized!));
+        const last = found && { recipientName: found.recipientName, address: found.address, latitude: found.latitude, longitude: found.longitude, deliveredAt: found.deliveredAt };
+        if (!last) return { status: 404, body: { error: "Aucune livraison précédente à ce numéro" } };
+        const address = last.address === ADDRESS_FROM_RECIPIENT ? "" : last.address;
+        return ok({ ...last, address });
+    },
+
+    // Onglet « Messages » : conversations avec les livreurs, en cours puis archivées.
+    async messages(customerId: string): Promise<Reply> {
+      return ok(await customerConversations(prisma, customerId));
+    },
+
+    // Repas et colis du client, du plus récent au plus ancien.
+    async orders(customerId: string): Promise<Reply> {
+        const orders = await prisma.order.findMany({
+            where: { customerId },
+            orderBy: { createdAt: "desc" },
+            take: 100,
+            select: {
+              code: true,
+              type: true,
+              fulfillment: true,
+              status: true,
+              total: true,
+              createdAt: true,
+              address: true,
+              recipientName: true,
+              distanceKm: true,
+              restaurant: { select: { name: true, slug: true, logoUrl: true } },
+              items: { select: { menuItemId: true, name: true, variantName: true, addons: true, quantity: true } },
+            },
+          });
+
+        const history = [
+          ...orders.map((o) =>
+            o.type === "FOOD"
+              ? {
+                  kind: "FOOD" as const,
+                  code: o.code,
+                  status: o.status,
+                  total: o.total,
+                  createdAt: o.createdAt,
+                  ongoing: !ORDER_DONE.includes(o.status),
+                  // Distance de livraison (km), affichée dans « Mes commandes » ; null à emporter ou sans position.
+                  distanceKm: o.fulfillment === "DELIVERY" ? o.distanceKm : null,
+                  title: o.restaurant?.name ?? "Repas",
+                  subtitle: o.items.map((i) => `${i.quantity} × ${i.name}`).join(", "),
+                  logoUrl: o.restaurant?.logoUrl ?? null,
+                  fulfillment: o.fulfillment,
+                  restaurantSlug: o.restaurant?.slug ?? null,
+                  items: o.items.map((i) => ({
+                    menuItemId: i.menuItemId,
+                    name: i.name,
+                    variantName: i.variantName,
+                    addons: Array.isArray(i.addons) ? (i.addons as { name: string }[]).map((a) => a.name) : [],
+                    quantity: i.quantity,
+                  })),
+                }
+              : {
+                  kind: "PARCEL" as const,
+                  code: o.code,
+                  status: o.status,
+                  total: o.total,
+                  createdAt: o.createdAt,
+                  ongoing: !ORDER_DONE.includes(o.status),
+                  distanceKm: o.distanceKm,
+                  title: "Colis",
+                  subtitle: `Pour ${o.recipientName ?? "–"} · ${o.address}`,
+                  logoUrl: null,
+                },
+          ),
+        ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+        return ok(history);
+    },
+  };
+}
+
+const send = (res: Response, reply: Reply) => {
+  if (reply.headers) res.set(reply.headers);
+  res.status(reply.status).json(reply.body);
+};
+
 export function customerRouter(prisma: PrismaClient, config: Config) {
   const router = Router();
-  const auth = requireCustomer(config.secret);
+  const account = customerAccountReads(prisma, { secret: config.secret });
 
   // Rattache au compte les commandes passées sans compte avec le même numéro (8 derniers chiffres).
   async function linkHistory(customerId: string, phone: string) {
@@ -261,12 +403,13 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
   });
 
   // Toutes les routes suivantes exigent un client connecté, et un compte non supprimé.
-  router.use(auth, async (req, res, next) => {
-    const customer = await prisma.customer.findUnique({ where: { id: res.locals.customerId }, select: { deletedAt: true, sessionsValidFrom: true } });
-    if (!customer || customer.deletedAt || revokedLongToken(req, config.secret, customer.sessionsValidFrom)) {
+  router.use(async (req, res, next) => {
+    const customerId = await account.gate(req);
+    if (!customerId) {
       res.status(401).json({ error: "Connexion requise" });
       return;
     }
+    res.locals.customerId = customerId;
     next();
   });
 
@@ -282,15 +425,7 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
   companyCustomerRoutes(router, prisma, config.notifier ?? silentNotifier);
 
   router.get("/me", async (_req, res) => {
-    const customer = await prisma.customer.findUniqueOrThrow({
-      where: { id: res.locals.customerId },
-      select: { phone: true, name: true, email: true, pinHash: true, createdAt: true, plusUntil: true, plusRequestedAt: true, addresses: { orderBy: { createdAt: "asc" }, select: addressSelect } },
-    });
-    const { pinHash, plusUntil, plusRequestedAt, ...rest } = customer;
-    // Livraisons offertes encore disponibles (parrainage et points de fidélité, proposées à la caisse) et Zedeka+.
-    const settings = await getSettings(prisma);
-    const credits = await freeDeliveryCredits(prisma, res.locals.customerId, settings);
-    res.json({ ...rest, hasPin: !!pinHash, freeDeliveries: credits.total, plus: plusState({ plusUntil, plusRequestedAt }, settings) });
+    send(res, await account.me(res.locals.customerId as string));
   });
 
   // « Me prévenir » des services pas encore ouverts (Boutiques, Solde Zedeka) : l'équipe voit la liste dans l'admin.
@@ -304,7 +439,7 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
   );
 
   router.get("/interests", async (_req, res) => {
-    res.json({ tools: await interestsOf(prisma, "CUSTOMER", res.locals.customerId) });
+    send(res, await account.interests(res.locals.customerId as string));
   });
   router.post("/interests", async (req, res) => {
     const parsed = toolInput.safeParse(req.body);
@@ -331,16 +466,8 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
     res.json(customer);
   });
 
-  // Parrainage : code à partager, amis parrainés et livraisons offertes encore disponibles.
   router.get("/referral", async (_req, res) => {
-    const id = res.locals.customerId as string;
-    const [code, summary, me, delivered] = await Promise.all([
-      referralCodeOf(prisma, id),
-      referralSummary(prisma, id),
-      prisma.customer.findUniqueOrThrow({ where: { id }, select: { referredById: true } }),
-      prisma.order.count({ where: { customerId: id, status: "DELIVERED" } }),
-    ]);
-    res.json({ code, ...summary, sponsored: !!me.referredById, canEnterCode: !me.referredById && delivered === 0 });
+    send(res, await account.referral(res.locals.customerId as string));
   });
 
   // Code d'un ami saisi par un nouveau client : l'ami gagne une livraison offerte à sa première commande livrée.
@@ -401,7 +528,7 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
   });
 
   router.get("/addresses", async (_req, res) => {
-    res.json(await prisma.customerAddress.findMany({ where: { customerId: res.locals.customerId }, orderBy: { createdAt: "asc" }, select: addressSelect }));
+    send(res, await account.addresses(res.locals.customerId as string));
   });
 
   router.post("/addresses", async (req, res) => {
@@ -457,97 +584,16 @@ export function customerRouter(prisma: PrismaClient, config: Config) {
     }
   });
 
-  // Destinataire déjà livré par ce client : dernière adresse et position, pour les reprendre dans un nouvel envoi.
-  // Réservé au compte qui a envoyé ces colis : un numéro seul ne donne jamais l'adresse de quelqu'un.
   router.get("/recipients/:phone", async (req, res) => {
-    const normalized = normalizePhone(req.params.phone);
-    // Numéro saisi tel quel (espaces, indicatif) : comparaison sur les 8 derniers chiffres.
-    const delivered = normalized
-      ? await prisma.order.findMany({
-          where: { customerId: res.locals.customerId, type: "PARCEL", status: "DELIVERED" },
-          orderBy: { deliveredAt: "desc" },
-          take: 200,
-          select: { recipientPhone: true, recipientName: true, address: true, latitude: true, longitude: true, deliveredAt: true },
-        })
-      : [];
-    const found = delivered.find((o) => (o.recipientPhone ?? "").replace(/\D/g, "").slice(-8) === phoneTail(normalized!));
-    const last = found && { recipientName: found.recipientName, address: found.address, latitude: found.latitude, longitude: found.longitude, deliveredAt: found.deliveredAt };
-    if (!last) {
-      res.status(404).json({ error: "Aucune livraison précédente à ce numéro" });
-      return;
-    }
-    const address = last.address === ADDRESS_FROM_RECIPIENT ? "" : last.address;
-    res.json({ ...last, address });
+    send(res, await account.recipient(res.locals.customerId as string, req.params.phone));
   });
 
-  // Onglet « Messages » : conversations avec les livreurs, en cours puis archivées.
   router.get("/messages", async (_req, res) => {
-    res.json(await customerConversations(prisma, res.locals.customerId as string));
+    send(res, await account.messages(res.locals.customerId as string));
   });
 
-  // Repas et colis du client, du plus récent au plus ancien.
   router.get("/orders", async (_req, res) => {
-    const customerId = res.locals.customerId as string;
-    const orders = await prisma.order.findMany({
-        where: { customerId },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-        select: {
-          code: true,
-          type: true,
-          fulfillment: true,
-          status: true,
-          total: true,
-          createdAt: true,
-          address: true,
-          recipientName: true,
-          distanceKm: true,
-          restaurant: { select: { name: true, slug: true, logoUrl: true } },
-          items: { select: { menuItemId: true, name: true, variantName: true, addons: true, quantity: true } },
-        },
-      });
-
-    const history = [
-      ...orders.map((o) =>
-        o.type === "FOOD"
-          ? {
-              kind: "FOOD" as const,
-              code: o.code,
-              status: o.status,
-              total: o.total,
-              createdAt: o.createdAt,
-              ongoing: !ORDER_DONE.includes(o.status),
-              // Distance de livraison (km), affichée dans « Mes commandes » ; null à emporter ou sans position.
-              distanceKm: o.fulfillment === "DELIVERY" ? o.distanceKm : null,
-              title: o.restaurant?.name ?? "Repas",
-              subtitle: o.items.map((i) => `${i.quantity} × ${i.name}`).join(", "),
-              logoUrl: o.restaurant?.logoUrl ?? null,
-              fulfillment: o.fulfillment,
-              restaurantSlug: o.restaurant?.slug ?? null,
-              items: o.items.map((i) => ({
-                menuItemId: i.menuItemId,
-                name: i.name,
-                variantName: i.variantName,
-                addons: Array.isArray(i.addons) ? (i.addons as { name: string }[]).map((a) => a.name) : [],
-                quantity: i.quantity,
-              })),
-            }
-          : {
-              kind: "PARCEL" as const,
-              code: o.code,
-              status: o.status,
-              total: o.total,
-              createdAt: o.createdAt,
-              ongoing: !ORDER_DONE.includes(o.status),
-              distanceKm: o.distanceKm,
-              title: "Colis",
-              subtitle: `Pour ${o.recipientName ?? "–"} · ${o.address}`,
-              logoUrl: null,
-            },
-      ),
-    ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-
-    res.json(history);
+    send(res, await account.orders(res.locals.customerId as string));
   });
 
   return router;

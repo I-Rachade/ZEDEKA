@@ -2,7 +2,8 @@ import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
-import { bucketOf, createMetrics, histIndex, percentileFromHist, routeName } from "./apiMetrics.js";
+import express from "express";
+import { bucketOf, COLD_PREFIX, createMetrics, histIndex, metricsMiddleware, percentileFromHist, routeName } from "./apiMetrics.js";
 import { checkPerfAlerts } from "./perfReport.js";
 import { staffMay } from "./team.js";
 
@@ -68,6 +69,8 @@ describe("mesures de l'API", () => {
     await request(app).get("/api/n-existe-pas/123").expect(404);
     expect(recorded).toEqual([
       ["GET /api/health", 200],
+      // Première réponse de l'application : comptée aussi comme démarrage.
+      ["démarrage GET /api/health", 200],
       ["GET /api/n-existe-pas/:id (sans route)", 404],
     ]);
   });
@@ -115,5 +118,32 @@ describe("alertes de performance", () => {
     const again = setup({ count: 100, errors: 20, h50: 100 }, { count: 15 }, true);
     expect(await checkPerfAlerts(again.prisma, again.notifier)).toEqual([]);
     expect(again.sent).toEqual([]);
+  });
+});
+
+describe("première réponse d'un serveur qui démarre", () => {
+  it("comptée aussi sous « démarrage <route> », une seule fois", async () => {
+    const seen: string[] = [];
+    const metrics = { record: (route: string) => void seen.push(route), flush: async () => {}, heartbeat: async () => {}, pending: () => [] };
+    const app = express();
+    app.use(metricsMiddleware(metrics));
+    app.get("/api/promos", (_req, res) => void res.json([]));
+    await request(app).get("/api/promos").expect(200);
+    await request(app).get("/api/promos").expect(200);
+    expect(seen).toEqual(["GET /api/promos", `${COLD_PREFIX}GET /api/promos`, "GET /api/promos"]);
+  });
+});
+
+describe("page Performance et lignes « démarrage »", () => {
+  it("les totaux ne comptent pas deux fois la réponse d'un démarrage ; la liste par route la montre", async () => {
+    const { realDb } = await import("./testing/realDb.js");
+    const { perfReport } = await import("./perfReport.js");
+    const prisma = await realDb();
+    const bucket = bucketOf(Date.now());
+    const row = (route: string, count: number, totalMs: number) => ({ bucket, route, count, totalMs, maxMs: totalMs, h50: 0, h100: 0, h200: 0, h500: 0, h1000: 0, h2000: count, h5000: 0, hMore: 0, errors: 0, clientErrors: 0 });
+    await prisma.apiMetric.createMany({ data: [row("GET /api/promos", 10, 2000), row(`${COLD_PREFIX}GET /api/promos`, 1, 1500)] });
+    const r = await perfReport(prisma, 1);
+    expect(r.current.requests).toBe(10);
+    expect(r.busiest.map((x) => x.route)).toContain(`${COLD_PREFIX}GET /api/promos`);
   });
 });

@@ -128,14 +128,26 @@ export function createMetrics(prisma: PrismaClient, opts: { background?: (p: Pro
   };
 }
 
+// Préfixe de la première réponse d'un serveur qui démarre (audit du 31 déc. 2026 : presque toutes les réponses de plus
+// de 1 s arrivent quand le trafic est faible). Elle est comptée deux fois : sous sa route, et sous « démarrage <route> »,
+// pour comparer le temps d'un démarrage au temps normal sur la page Performance.
+export const COLD_PREFIX = "démarrage ";
+
 // Middleware Express : compte chaque réponse de l'API à la fin de son envoi.
 export function metricsMiddleware(metrics: Metrics | undefined) {
+  // Une application par instance du Worker : la première requête reçue est celle du démarrage.
+  let cold = true;
   return (req: Request, res: Response, next: NextFunction) => {
     if (!metrics) return next();
     const start = Date.now();
+    const first = cold;
+    cold = false;
     res.on("finish", () => {
       try {
-        metrics.record(routeName(req), res.statusCode, Date.now() - start);
+        const route = routeName(req);
+        const ms = Date.now() - start;
+        metrics.record(route, res.statusCode, ms);
+        if (first) metrics.record(`${COLD_PREFIX}${route}`.slice(0, 120), res.statusCode, ms);
       } catch {
         // La mesure ne doit jamais gêner la réponse.
       }

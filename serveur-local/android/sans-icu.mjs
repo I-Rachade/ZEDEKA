@@ -5,7 +5,7 @@
 //     (latin, accents, scripts courants, emoji) ;
 //   - écrit app/sans-icu.cjs, chargé avant box.mjs (ServeurLocalService), qui rend à normalize() la décomposition
 //     des lettres accentuées (table tirée du Node.js complet qui construit le paquet).
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const LETTRES =
@@ -80,12 +80,12 @@ export function remplacerClassesUnicode(text, fichier) {
 export function adapterDossier(dir, exclus = []) {
   let changes = 0;
   const walk = (d) => {
-    for (const name of readdirSync(d)) {
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      const name = entry.name;
       const p = join(d, name);
       if (exclus.some((e) => p.startsWith(e))) continue;
-      const st = statSync(p);
-      if (st.isDirectory()) walk(p);
-      else if (/\.(c|m)?js$/.test(name)) {
+      if (entry.isDirectory()) walk(p);
+      else if (entry.isFile() && /\.(c|m)?js$/.test(name)) {
         const text = readFileSync(p, "utf8");
         if (!/\\[pP]\{/.test(text)) continue;
         const out = remplacerClassesUnicode(text, p);

@@ -829,6 +829,8 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     const scheduled = mine.filter(later).sort((a, b) => a.pickupAt!.getTime() - b.pickupAt!.getTime());
     res.json({
       deliveries: driver.deliveries,
+      // Salarié : onglet « Équipe » (src/teamPresence.ts) ; indépendant : pas de tableau de l'équipe.
+      employment: driver.employment,
       missions,
       zed: { status: driver.zedStatus, canApply: !driver.zedStatus && driver.employment === "FREELANCE", available: driver.zedAvailable, offer: zed.offer, ride: zed.ride, planEndsAt: zed.planEndsAt, today: zed.today },
       awaiting: awaiting.map((o) => withCash(o, emp)),

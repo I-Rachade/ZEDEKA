@@ -1,14 +1,14 @@
 // Constantes des APK, sans code du navigateur : lisibles par les pages du serveur (Découvrir) et par l'appli.
 
-// Dernière version des APK Android (écrans de mise à jour validés le 28 décembre 2026, version 2.4.1 du 30 décembre). À changer à chaque nouvelle
+// Dernière version des APK Android (écrans de mise à jour validés le 28 décembre 2026, version 2.5.0 du 31 décembre). À changer à chaque nouvelle
 // release (étiquette vX.Y.Z, action « Release ») : la page Découvrir l'affiche, et chaque appli plus ancienne propose
 // la mise à jour. build = numéro de version Android de la release (1.2.3 donne 10203, voir .github/workflows/release.yml).
 export const LATEST_APK = {
-  version: "2.4.1",
-  build: 20401,
-  date: "30 déc. 2026",
+  version: "2.5.0",
+  build: 20500,
+  date: "31 déc. 2026",
   notes: [
-    "Restaurants et boutiques : l'appli trouve enfin les imprimantes Bluetooth, USB et réseau, et la sonnerie des appels.",
+    "Restaurants : une tablette Android peut devenir le serveur local du restaurant, sans ordinateur (Mon compte > Serveur local).",
     "Rien ne change pour les clients et les livreurs.",
   ],
 } as const;

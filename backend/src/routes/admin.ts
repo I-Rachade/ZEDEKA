@@ -67,7 +67,9 @@ import { adminAccountingRouter } from "./adminAccounting.js";
 import { adminBroadcastsRouter, type BroadcastConfig } from "./adminBroadcasts.js";
 import { adminWalletsRouter } from "./adminWallets.js";
 
-type AdminConfig = { calls?: CallConfig; adminPassword: string; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig; payments?: PaymentProvider | null; broadcasts?: BroadcastConfig | null };
+// masterLogin false : connexion par ADMIN_PASSWORD fermée et jetons déjà émis par ce mot de passe refusés (audit du
+// 31 déc. 2026 : un mot de passe partagé sans adresse e-mail ne dit pas qui s'est connecté). Absent : ouvert, comme avant.
+type AdminConfig = { calls?: CallConfig; adminPassword: string; masterLogin?: boolean; adminSecret: string; files: FileStore; notifier: Notifier; access: AdminAccess; frontendOrigin?: string; mdm?: MdmConfig; email?: EmailSender; devCodes?: boolean; online?: OnlineCounter; audit?: AuditConfig; routing?: RoutingConfig; payments?: PaymentProvider | null; broadcasts?: BroadcastConfig | null };
 
 
 export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
@@ -109,6 +111,10 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
       res.json({ token: issueToken(config.adminSecret, Date.now(), "admin", member.id), name: member.name, role: member.role });
       return;
     }
+    if (config.masterLogin === false) {
+      res.status(403).json({ error: "Connexion par mot de passe seul désactivée. Connectez-vous avec votre adresse e-mail." });
+      return;
+    }
     if (!checkPassword(password, config.adminPassword)) {
       res.status(401).json({ error: "Mot de passe incorrect" });
       return;
@@ -127,6 +133,10 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
     const subject = readToken(bearer(req), config.adminSecret)?.s ?? "";
     let staff: Staff = MASTER;
     if (subject === "admin") {
+      if (config.masterLogin === false) {
+        res.status(401).json({ error: "Session fermée : reconnectez-vous avec votre adresse e-mail" });
+        return;
+      }
       // Jeton du directeur (mot de passe ADMIN_PASSWORD) : révocable (revue du 24 décembre 2026). Avant, un jeton
       // volé restait valable jusqu'à son expiration, sans moyen de le couper.
       // (Délégué absent seulement dans les fausses bases des tests : la vraie base a toujours la table, migration 0130.)

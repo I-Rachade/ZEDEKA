@@ -59,6 +59,8 @@ type Config = {
   frontendOrigin: string;
   zedekaWhatsapp: string;
   adminPassword?: string;
+  // false : mot de passe maître ADMIN_PASSWORD fermé (voir routes/admin.ts).
+  adminMasterLogin?: boolean;
   adminSecret?: string;
   files?: FileStore;
   access?: AdminAccess;
@@ -295,7 +297,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", mdmHooksRouter(notifier, config.mdm));
   app.use(
     "/api/admin",
-    adminRouter(prisma, { calls: config.calls, adminPassword: config.adminPassword ?? "", adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, broadcasts: config.broadcasts ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
+    adminRouter(prisma, { calls: config.calls, adminPassword: config.adminPassword ?? "", masterLogin: config.adminMasterLogin, adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, broadcasts: config.broadcasts ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),
   );
 
   app.use("/api/marchand", merchantAppRouter(prisma, {

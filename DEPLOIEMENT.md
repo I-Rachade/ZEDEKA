@@ -39,7 +39,7 @@ Dans le tableau de bord (Workers & Pages > zedeka-api > Settings > Variables and
 
 | Nom | Valeur |
 | --- | --- |
-| `ADMIN_PASSWORD` | Mot de passe de l'admin |
+| `ADMIN_PASSWORD` | Mot de passe maître de l'admin, fermé par `ADMIN_MASTER_LOGIN=off` (wrangler.jsonc) depuis le 31 déc. 2026 : chacun se connecte avec son compte. Facultatif tant qu'il reste fermé. |
 | `ADMIN_SECRET` | Longue chaîne aléatoire (`openssl rand -base64 48`) |
 | `ZEDEKA_WHATSAPP` | Numéro WhatsApp de Zedeka, format international sans + |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | `npx web-push generate-vapid-keys` |

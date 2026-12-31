@@ -47,6 +47,19 @@ Dans **Admin → Écran du bureau → Objectif du jour**. Laissez vide : il se c
 
 Le son (sonnerie et fanfare) peut être bloqué par le navigateur tant que personne n'a touché la page : un clic ou une touche une seule fois suffit. Sur le Raspberry Pi, le script s'en occupe.
 
+### Verrouiller une télé Android TV (personne ne peut sortir de l'écran)
+
+La page passe seule en plein écran et n'a aucun lien, mais un navigateur classique laisse toujours le bouton Accueil et la barre d'adresse. Pour un vrai verrou, utilisez un navigateur kiosque, par exemple **Fully Kiosk Browser** (Play Store de la télé ; le mode kiosque demande une licence payante, une par appareil) :
+
+1. Installez Fully Kiosk Browser sur la télé et ouvrez-le.
+2. **Start URL** : `https://zedeka.poinderecharge.com/ecran-technique` (ou `/ecran` pour l'écran du bureau).
+3. **Kiosk Mode** : activé, avec un code PIN (gardez-le : c'est la seule façon de sortir).
+4. **Device Management** : « Launch on Boot » et « Keep Screen On » activés.
+5. **Web Content Settings** : désactivez les liens externes, le zoom et le menu ; **Toolbars & Appearance** : barre d'adresse et barre système masquées.
+6. Redémarrez la télé : elle doit rouvrir l'écran toute seule. Tapez le code d'appairage une fois dans l'admin.
+
+Coupez aussi la mise en veille dans les réglages de la télé (Économie d'énergie / Écran de veille : jamais).
+
 ## 3. Raspberry Pi (écran dédié, sans clavier)
 
 ### Matériel

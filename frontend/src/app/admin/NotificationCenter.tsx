@@ -7,7 +7,7 @@ import { beep } from "@/components/panel/beep";
 import { Icon, type IconName } from "@/components/panel/icons";
 import { usePush } from "@/components/panel/partner";
 import { adminFetch, getToken, type TeamRole } from "@/lib/admin";
-import { LIVE_EVENT } from "@/lib/live";
+import { adaptiveInterval, LIVE_EVENT } from "@/lib/live";
 import { useT } from "@/lib/i18n/client";
 import { serviceWorkers } from "@/lib/sw";
 
@@ -101,7 +101,9 @@ function useFeed(enabled: boolean, onNew: (items: StaffNotification[]) => void) 
   useEffect(() => {
     if (!enabled) return;
     load();
-    const timer = setInterval(load, POLL_MS);
+    // Relecture de secours : toutes les 15 s sans temps réel, une fois par minute avec (le serveur signale chaque
+    // nouvelle notification), et jamais quand l'onglet est caché (le retour sur l'onglet relit aussitôt).
+    const stopTimer = adaptiveInterval(() => document.visibilityState === "visible" && load(), POLL_MS);
     const onVisible = () => document.visibilityState === "visible" && load();
     // Le service worker prévient la page ouverte qu'un événement vient d'arriver.
     const onMessage = (e: MessageEvent) => e.data?.type === "zedeka-staff-notification" && load();
@@ -111,7 +113,7 @@ function useFeed(enabled: boolean, onNew: (items: StaffNotification[]) => void) 
     // Temps réel (connexion ouverte par le cadre de l'admin) : un événement de l'équipe arrive aussitôt.
     const stopLive = onRealtime(load);
     return () => {
-      clearInterval(timer);
+      stopTimer();
       stopLive();
       document.removeEventListener("visibilitychange", onVisible);
       sw?.removeEventListener("message", onMessage);

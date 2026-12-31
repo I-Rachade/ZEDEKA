@@ -118,7 +118,11 @@ Code :
   NDK dans `app/natif` (`sqlite.sh`, sans node-gyp). APK : arm64-v8a et armeabi-v7a (+ x86_64 pour l'émulateur de test),
   environ +30 Mo. Sans ces dossiers, l'appli se construit comme avant, sans le bloc serveur.
 - Programme téléchargé : `node serveur-local/construire.mjs && node serveur-local/construire-android.mjs` (paquet PC
-  allégé : sans code natif, sans vidéos ni tutoriels), publié après chaque fusion dans la version GitHub
+  allégé : sans code natif, sans vidéos ni tutoriels). nodejs-mobile est compilé sans ICU (pas d'`Intl`) :
+  `android/sans-icu.mjs` remplace les classes Unicode `\p{…}` des fichiers du serveur par des plages de caractères et
+  ajoute `app/sans-icu.cjs` (accents de `normalize("NFD")`), chargé avant `box.mjs`. Les nombres et dates mis en forme
+  côté serveur sortent sans séparateurs français (`toLocaleString`) ; les pages, elles, sont mises en forme par le
+  navigateur. publié après chaque fusion dans la version GitHub
   `serveur-android`, sous le nom `zedeka-serveur-android-sqlite-<version>.zip` (un par version de SQLite de l'appli).
 - Workflow « Serveur local Android » : construit le programme et l'APK, puis essaie le serveur dans un émulateur
   Android 14 (`essai-emulateur.sh` : API, `/restaurant/connexion`, `/marchand/connexion`, `/serveur-local`).

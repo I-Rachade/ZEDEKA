@@ -10,6 +10,7 @@ import { execSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { adapterDossier, ecrirePolyfill } from "./android/sans-icu.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const src = join(root, "serveur-local", "dist", "zedeka-serveur");
@@ -50,6 +51,12 @@ const walk = (dir) => {
   }
 };
 walk(out);
+
+// Node.js pour Android sans ICU : classes \p{…} remplacées, normalize("NFD") rendu (sans-icu.mjs). Les fichiers du
+// navigateur (.next/static, public) ne sont pas touchés : les navigateurs ont ICU.
+const adaptes = adapterDossier(out, [join(out, "site", ".next", "static"), join(out, "site", "public")]);
+const lettres = ecrirePolyfill(join(out, "app", "sans-icu.cjs"));
+console.log(`${adaptes} fichiers adaptés (classes Unicode), ${lettres} lettres accentuées dans sans-icu.cjs`);
 writeFileSync(join(out, "VERSION"), `${new Date().toISOString()}\n`);
 execSync(`zip -qr -9 ${JSON.stringify(zip)} .`, { cwd: out, stdio: "inherit" });
 console.log(`${removed} fichiers natifs retirés. Programme Android : ${zip} (${(statSync(zip).size / 1e6).toFixed(1)} Mo)`);

@@ -103,7 +103,12 @@ public class ServeurLocalService extends Service {
                 "TMPDIR", getCacheDir().getAbsolutePath(),
                 "NODE_ENV", "production",
             };
-            code = startNode(new String[] { "node", new File(prog, "app/box.mjs").getAbsolutePath() }, env);
+            // sans-icu.cjs : Node.js pour Android n'a pas ICU (accents de normalize(), serveur-local/android/sans-icu.mjs).
+            File sansIcu = new File(prog, "app/sans-icu.cjs");
+            String[] args = sansIcu.isFile()
+                ? new String[] { "node", "--require", sansIcu.getAbsolutePath(), new File(prog, "app/box.mjs").getAbsolutePath() }
+                : new String[] { "node", new File(prog, "app/box.mjs").getAbsolutePath() };
+            code = startNode(args, env);
             Log.w(TAG, "Node.js s'est arrêté (code " + code + ")");
         } catch (Throwable e) {
             Log.e(TAG, "Serveur local : échec du lancement", e);

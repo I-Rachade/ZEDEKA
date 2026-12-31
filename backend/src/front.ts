@@ -9,7 +9,8 @@ import { parse as parseQuery } from "node:querystring";
 import { catalogCache } from "./catalogCache.js";
 import { RECEIPT_KEY_HEADER } from "./receipt.js";
 import type { Limiter, Limiters } from "./rateLimit.js";
-import { orderTrackReads, PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
+import { silentNotifier, type Notifier } from "./notify.js";
+import { orderCreation, orderTrackReads, PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
 
 // Porte d'entrée Hono de l'API (migration d'Express vers Hono, route par route).
 // Hono répond lui-même aux routes déjà migrées ; toute autre requête (autres routes, autres méthodes, OPTIONS) est
@@ -31,6 +32,8 @@ export type FrontConfig = {
   mobileMoneyReady?: boolean;
   metrics?: Metrics;
   errorLog?: ErrorLog;
+  // Notifications (restaurant, équipe) des nouvelles commandes. Absent : aucune (tests).
+  notifier?: Notifier;
   // Limites par adresse IP (mêmes liaisons qu'Express). Absentes dans les tests.
   limiters?: Limiters;
   // Drapeau « première réponse de l'instance », partagé avec Express (src/apiMetrics.ts).
@@ -53,6 +56,41 @@ function isFresh(request: Request, tag: string): boolean {
 }
 
 type Handler = (c: Context) => Promise<Reply>;
+type BodyHandler = (c: Context, body: unknown) => Promise<Reply>;
+
+// Corps JSON lu comme express.json({ limit: "100kb" }) (body-parser, mode strict). Les cas rares qu'on ne refait pas
+// à l'identique (autre type que application/json, corps compressé, autre jeu de caractères que UTF-8) passent à Express.
+const JSON_LIMIT = 100 * 1024;
+export function bodyNeedsExpress(request: Request): boolean {
+  const type = (request.headers.get("content-type") ?? "").toLowerCase();
+  const [mime, ...params] = type.split(";").map((part) => part.trim());
+  if (mime !== "application/json") return true;
+  const charset = params.find((part) => part.startsWith("charset="))?.slice(8).replace(/"/g, "");
+  if (charset && charset !== "utf-8") return true;
+  const encoding = (request.headers.get("content-encoding") ?? "identity").toLowerCase();
+  return encoding !== "identity";
+}
+type ParsedBody = { ok: true; body: unknown } | { ok: false; reply: Reply };
+async function readJson(request: Request): Promise<ParsedBody> {
+  // Pas de corps annoncé : Express laisse req.body vide (undefined).
+  if (!request.body && request.headers.get("content-length") === null) return { ok: true, body: undefined };
+  const declared = Number(request.headers.get("content-length"));
+  const tooBig: ParsedBody = { ok: false, reply: { status: 413, body: { error: "Envoi trop volumineux" } } };
+  if (declared > JSON_LIMIT) return tooBig;
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength > JSON_LIMIT) return tooBig;
+  const invalid: ParsedBody = { ok: false, reply: { status: 400, body: { error: "Requête invalide" } } };
+  // Octets invalides remplacés et BOM retiré, comme iconv-lite dans body-parser.
+  const text = new TextDecoder("utf-8").decode(bytes);
+  if (text.length === 0) return { ok: true, body: {} };
+  // Mode strict : seulement un objet ou un tableau.
+  if (!/^[\x20\x09\x0a\x0d]*[{[]/.test(text)) return invalid;
+  try {
+    return { ok: true, body: JSON.parse(text) };
+  } catch {
+    return invalid;
+  }
+}
 
 // Paramètres d'adresse lus comme Express 5 (analyseur « simple » : querystring de Node, clé répétée = tableau).
 function queryOf(c: Context): Record<string, unknown> {
@@ -62,13 +100,22 @@ function queryOf(c: Context): Record<string, unknown> {
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
+// Contexte d'exécution du Worker (absent dans les tests, où Hono lève une erreur si on le lit).
+function executionCtxOf(c: Context): unknown {
+  try {
+    return c.executionCtx;
+  } catch {
+    return undefined;
+  }
+}
+
 // Adresse du visiteur, posée par Cloudflare (src/rateLimit.ts, clientIp).
 const clientIp = (c: Context) => c.req.header("cf-connecting-ip") || "?";
 
 // Même règle que limitFor d'Express : 429 si la limite est atteinte, la requête passe si le service de limites échoue.
-async function limited(limiter: Limiter | undefined, c: Context): Promise<boolean> {
-  // Express ne limite que GET sur ces routes (limitFor(["GET"], …)) : HEAD passe.
-  if (!limiter || c.req.method !== "GET") return false;
+// Seule la méthode visée est comptée (limitFor(["GET"], …) laisse passer HEAD, par exemple).
+async function limited(limiter: Limiter | undefined, c: Context, method: string): Promise<boolean> {
+  if (!limiter || c.req.method !== method) return false;
   try {
     return !(await limiter.limit({ key: clientIp(c) })).success;
   } catch (e) {
@@ -98,32 +145,50 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   // Enregistre une lecture publique : mesure (même nom de route qu'Express), journal des erreurs, réponse JSON.
   // Le chronomètre part à l'entrée de la route, comme dans metricsMiddleware d'Express.
   const orders = orderTrackReads(prisma, { secret: config.secret });
+  const creation = orderCreation(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret: config.secret, notifier: config.notifier ?? silentNotifier, frontendOrigin: config.frontendOrigin, mobileMoneyReady: config.mobileMoneyReady });
   const orderHeaders = (c: Context) => ({ authorization: c.req.header("authorization"), receiptKey: c.req.header(RECEIPT_KEY_HEADER) });
 
-  const get = (path: string, load: Handler, headers: Record<string, string> = {}, limiter?: Limiter) => {
-    app.get(path, async (c) => {
+  // Une route migrée : limite par adresse, mesure (même nom de route qu'Express), journal des erreurs, réponse JSON.
+  // Le chronomètre part à l'entrée de la route, comme dans metricsMiddleware d'Express.
+  const route = (method: "GET" | "POST", path: string, load: Handler, headers: Record<string, string> = {}, limiter?: Limiter) => {
+    app.on(method, path, async (c) => {
       const start = Date.now();
       const first = config.metrics ? firstRequest() : false;
       let res: Response;
       let errorMessage: string | null = null;
       try {
-        const reply = (await limited(limiter, c)) ? TOO_MANY : await load(c);
+        const reply = method === "GET" && (await limited(limiter, c, method)) ? TOO_MANY : await load(c);
         res = sendJson(c, reply.status, reply.body, { ...headers, ...reply.headers });
       } catch (err) {
         console.error(err);
         errorMessage = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         res = sendJson(c, 500, { error: "Erreur interne" }, {});
       }
-      const route = `${c.req.method.toUpperCase()} ${path}`.slice(0, 120);
+      const name = `${c.req.method.toUpperCase()} ${path}`.slice(0, 120);
       try {
         const ms = Date.now() - start;
-        config.metrics?.record(route, res.status, ms);
-        if (first) config.metrics?.record(`${COLD_PREFIX}${route}`.slice(0, 120), res.status, ms);
-        if (res.status >= 500) config.errorLog?.record({ source: "api", route, status: res.status, message: errorMessage ?? `Réponse ${res.status}` });
+        config.metrics?.record(name, res.status, ms);
+        if (first) config.metrics?.record(`${COLD_PREFIX}${name}`.slice(0, 120), res.status, ms);
+        if (res.status >= 500) config.errorLog?.record({ source: "api", route: name, status: res.status, message: errorMessage ?? `Réponse ${res.status}` });
       } catch {
         // La mesure ne doit jamais gêner la réponse.
       }
       return res;
+    });
+  };
+  const get = (path: string, load: Handler, headers: Record<string, string> = {}, limiter?: Limiter) => route("GET", path, load, headers, limiter);
+  // POST avec corps JSON : comme sous Express, le corps est lu avant la limite par adresse (express.json passe avant
+  // limitFor). Un corps que Hono ne lit pas à l'identique part tel quel vers Express.
+  const post = (path: string, load: BodyHandler, limiter?: Limiter) => {
+    app.post(path, async (c, next) => {
+      if (bodyNeedsExpress(c.req.raw)) return config.fallback(c.req.raw, executionCtxOf(c));
+      await next();
+    });
+    route("POST", path, async (c) => {
+      const parsed = await readJson(c.req.raw);
+      if (!parsed.ok) return parsed.reply;
+      if (await limited(limiter, c, "POST")) return TOO_MANY;
+      return load(c, parsed.body);
     });
   };
 
@@ -148,16 +213,13 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   get("/api/orders/:code/live", (c) => orders.live(c.req.param("code") ?? ""), {}, lookup);
   get("/api/orders/:code/receipt", (c) => orders.receipt(c.req.param("code") ?? "", orderHeaders(c)), {}, lookup);
 
+  // Groupe 4 : création d'une commande de repas et d'un colis. Même limite des formulaires qu'Express (POST).
+  const forms = config.limiters?.forms;
+  post("/api/orders", (c, body) => creation.food(body, orderHeaders(c)), forms);
+  post("/api/parcels", (c, body) => creation.parcel(body, orderHeaders(c)), forms);
+
   // Tout le reste : Express, sans rien changer à la requête.
-  app.notFound((c) => {
-    let ctx: unknown;
-    try {
-      ctx = c.executionCtx;
-    } catch {
-      ctx = undefined;
-    }
-    return config.fallback(c.req.raw, ctx);
-  });
+  app.notFound((c) => config.fallback(c.req.raw, executionCtxOf(c)));
 
   return app;
 }

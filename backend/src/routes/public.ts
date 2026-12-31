@@ -717,45 +717,14 @@ export function orderTrackReads(prisma: PrismaClient, config: { secret: string }
   return { summaries, track, realtime, details, live, receipt, receiptOrder };
 }
 
-export function publicRouter(prisma: PrismaClient, config: Config) {
+// Création d'une commande de repas et d'un colis (POST /api/orders et /api/parcels), partagée par Express
+// (publicRouter, robot WhatsApp) et Hono (src/front.ts). Le corps JSON est déjà lu ; headers : Authorization (client
+// connecté) et la clé du reçu de l'appareil. Un envoi en double arrivé en même temps reçoit la commande déjà créée.
+export type OrderCreationConfig = { zedekaWhatsapp: string; secret: string; notifier: Notifier; frontendOrigin: string; mobileMoneyReady?: boolean };
+
+export function orderCreation(prisma: PrismaClient, config: OrderCreationConfig) {
   const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
-  const router = Router();
-  const cached: CatalogCache = config.catalog ?? ((_key, load) => load());
-
-  const reads = publicReads(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, mobileMoneyReady: config.mobileMoneyReady });
-
-  router.get("/zones", async (_req, res) => {
-    res.set("Cache-Control", PUBLIC_SHORT);
-    res.json(await reads.zones());
-  });
-
-  router.get("/policies", async (_req, res) => {
-    res.set("Cache-Control", PUBLIC_SHORT);
-    res.json(await reads.policies());
-  });
-
-  router.get("/parcel-categories", async (_req, res) => {
-    res.set("Cache-Control", PUBLIC_SHORT);
-    res.json(await reads.parcelCategories());
-  });
-
-  const customerId = (req: Request) => linkedCustomerId(prisma, req, config.secret);
-  const restaurants = restaurantReads(prisma, { secret: config.secret, catalog: config.catalog });
-  const send = (res: Response, reply: Reply) => {
-    if (reply.headers) res.set(reply.headers);
-    res.status(reply.status).json(reply.body);
-  };
-
-  router.get("/restaurants", async (req, res) => {
-    res.json(await restaurants.list(req.query));
-  });
-  router.get("/restaurants/:slug/delivery-fee", async (req, res) => {
-    send(res, await restaurants.deliveryFee(req.params.slug, req.query));
-  });
-  router.get("/restaurants/:slug", async (req, res) => {
-    send(res, await restaurants.page(req.params.slug, req.query, req.headers));
-  });
-
+  const customerId = (headers: OrderHeaders) => linkedCustomerId(prisma, { headers: { authorization: headers.authorization } }, config.secret);
 
   // Envoi déjà reçu avec cette clé (réponse perdue, ou envoi au retour du réseau répété) : on renvoie la commande
   // existante. Audit du 15 décembre 2026 : une nouvelle clé de reçu remplace l'ancienne seulement pour qui prouve
@@ -763,13 +732,13 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
   // Preuves : le même compte connecté ; la clé du reçu de cette commande (renvoyée telle quelle) ; ou une clé d'envoi
   // longue et aléatoire (celle de l'appli et du robot, impossible à deviner) sur une commande de moins de 24 h,
   // cas de la réponse perdue où le téléphone n'a jamais reçu sa clé. Sinon : le code seul, sans clé.
-  async function alreadySent(clientKey: string | undefined, req: Request) {
+  async function alreadySent(clientKey: string | undefined, headers: OrderHeaders) {
     if (!clientKey) return null;
     const o = await prisma.order.findUnique({ where: { clientKey }, select: { id: true, code: true, total: true, tableNumber: true, kioskNumber: true, customerId: true, receiptKeyHash: true, createdAt: true } });
     if (!o) return null;
     const reply = { code: o.code, total: o.total, tableNumber: o.tableNumber, kioskNumber: o.kioskNumber, receiptKey: null as string | null, duplicate: true };
     if (o.customerId) return reply;
-    const key = req.get(RECEIPT_KEY_HEADER);
+    const key = headers.receiptKey;
     if (key && o.receiptKeyHash && receiptAllowed(o, null, key)) return { ...reply, receiptKey: key };
     if (!freshRetry(clientKey, o.createdAt)) return reply;
     const guestKey = newReceiptKey();
@@ -785,11 +754,11 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
 
   // Création de la commande ; si le même envoi est arrivé deux fois en même temps, la seconde requête reçoit la
   // commande créée par la première (null : déjà répondu), au lieu d'une erreur 500.
-  async function createOrderOnce(req: Request, clientKey: string | undefined, data: Parameters<typeof createOrderWithCode>[1]) {
+  async function createOrderOnce(headers: OrderHeaders, clientKey: string | undefined, data: Parameters<typeof createOrderWithCode>[1]) {
     try {
       return await createOrderWithCode(prisma, data);
     } catch (e) {
-      if (e instanceof DuplicateOrderError) throw new AlreadySent(await alreadySent(clientKey, req));
+      if (e instanceof DuplicateOrderError) throw new AlreadySent(await alreadySent(clientKey, headers));
       throw e;
     }
   }
@@ -807,17 +776,15 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     );
   }
 
-  router.post("/orders", async (req, res) => {
-    const parsed = orderInput.safeParse(req.body);
+  async function createFood(body: unknown, headers: OrderHeaders): Promise<Reply> {
+    const parsed = orderInput.safeParse(body);
     if (!parsed.success) {
-      res.status(400).json({ error: firstError(parsed.error) });
-      return;
+      return { status: 400, body: { error: firstError(parsed.error) } };
     }
     const input = parsed.data;
-    const sent = await alreadySent(input.clientKey, req);
+    const sent = await alreadySent(input.clientKey, headers);
     if (sent) {
-      res.json(sent);
-      return;
+      return { status: 200, body: sent };
     }
     const table =
       input.tableToken === undefined
@@ -826,8 +793,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
           ? await prisma.restaurantTable.findUnique({ where: { token: input.tableToken }, include: { restaurant: { select: { slug: true } }, zone: { select: { name: true, openMode: true, openUntil: true, openingHours: true } } } })
           : null;
     if (input.tableToken !== undefined && (!table || table.restaurant.slug !== input.restaurantSlug)) {
-      res.status(400).json({ error: "Ce QR code de table n'est plus valable : demandez-en un nouveau au restaurant." });
-      return;
+      return { status: 400, body: { error: "Ce QR code de table n'est plus valable : demandez-en un nouveau au restaurant." } };
     }
     const kiosk =
       input.kioskToken === undefined || table
@@ -836,8 +802,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
           ? await prisma.restaurant.findUnique({ where: { kioskToken: input.kioskToken }, select: { slug: true, kioskEnabled: true } })
           : null;
     if (input.kioskToken !== undefined && !table && (!kiosk || !kiosk.kioskEnabled || kiosk.slug !== input.restaurantSlug)) {
-      res.status(400).json({ error: "Cette borne n'est plus active : demandez au comptoir." });
-      return;
+      return { status: 400, body: { error: "Cette borne n'est plus active : demandez au comptoir." } };
     }
     // Borne : retrait au comptoir, payé au comptoir (espèces, ou mobile money encaissé par le restaurant).
     if (kiosk) {
@@ -849,8 +814,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Sur place (table ou borne) : ni compte, ni numéro demandés.
     const onSite = !!table || !!kiosk;
     if (!onSite && !input.customerPhone) {
-      res.status(400).json({ error: "Numéro de téléphone invalide" });
-      return;
+      return { status: 400, body: { error: "Numéro de téléphone invalide" } };
     }
     // Sur place : servie à la table, sans livreur, comme une commande à emporter.
     if (table) input.fulfillment = "PICKUP";
@@ -863,35 +827,29 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
           : null
         : undefined;
     if (request === null) {
-      res.status(400).json({ error: "Le lien de position a expiré : créez-en un nouveau, ou placez le point vous-même." });
-      return;
+      return { status: 400, body: { error: "Le lien de position a expiré : créez-en un nouveau, ou placez le point vous-même." } };
     }
     // Le repas ne peut pas attendre : la position demandée doit être arrivée avant la commande.
     const shared = request && request.status === "SHARED" && request.latitude !== null && request.longitude !== null ? { latitude: request.latitude, longitude: request.longitude } : null;
     if (request && !shared) {
-      res.status(400).json({ error: "La position n'a pas encore été partagée : attendez la réponse, ou placez le point vous-même." });
-      return;
+      return { status: 400, body: { error: "La position n'a pas encore été partagée : attendez la réponse, ou placez le point vous-même." } };
     }
     const placed = input.latitude !== undefined && input.longitude !== undefined ? { latitude: input.latitude, longitude: input.longitude } : null;
     const drop = delivery ? (shared ?? placed) : null;
     if (delivery && !drop && (input.address.length < 5 || !input.zoneId)) {
-      res.status(400).json({ error: "Indiquez le point de livraison : votre position, un point sur la carte, un lien Google Maps, ou un lien envoyé à la personne livrée." });
-      return;
+      return { status: 400, body: { error: "Indiquez le point de livraison : votre position, un point sur la carte, un lien Google Maps, ou un lien envoyé à la personne livrée." } };
     }
 
     const [restaurant, settings] = await Promise.all([prisma.restaurant.findFirst({ where: { slug: input.restaurantSlug, active: true } }), getSettings(prisma)]);
     if (input.paymentMethod === "MOBILE_MONEY" && !mobileMoneyOn(settings)) {
-      res.status(400).json({ error: MOBILE_MONEY_OFF });
-      return;
+      return { status: 400, body: { error: MOBILE_MONEY_OFF } };
     }
     if (!restaurant) {
-      res.status(404).json({ error: "Restaurant introuvable" });
-      return;
+      return { status: 404, body: { error: "Restaurant introuvable" } };
     }
     // Partenaire « sur place seulement » : seules les commandes depuis une table ou la borne passent.
     if (!onSite && restaurant.onlineOrders === false) {
-      res.status(403).json({ error: ON_SITE_ONLY });
-      return;
+      return { status: 403, body: { error: ON_SITE_ONLY } };
     }
     // Zone : celle du point de livraison, sinon celle choisie (anciens écrans), sinon celle du restaurant.
     const zoneIds = [drop && (await zoneForPoint(prisma, drop)), input.zoneId, restaurant.zoneId].filter((id): id is string => !!id);
@@ -900,20 +858,17 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // les statistiques : celle du restaurant (même désactivée), sinon la plus proche de lui, sinon une zone existante.
     const zone = zoneIds.map((id) => zones.find((z) => z.id === id)).find((z) => z !== undefined) ?? (delivery ? undefined : await pickupZone(restaurant));
     if (!zone) {
-      res.status(400).json({ error: "Zone de livraison inconnue" });
-      return;
+      return { status: 400, body: { error: "Zone de livraison inconnue" } };
     }
     // Commande depuis une table : ouverture de sa zone (une zone peut être hors service, ou ouverte restaurant fermé).
     const open = table ? zoneAvailability(restaurant, table.zone) : availability(restaurant);
     if (!open.open) {
-      res.status(409).json({ error: open.reason });
-      return;
+      return { status: 409, body: { error: open.reason } };
     }
     // Vente en live : le panier doit être ouvert et de ce commerce ; sa commission remplace celle du commerce.
     const live = input.liveCode && !onSite ? await liveOrderTerms(prisma, restaurant, input.liveCode, now, input.customerPhone) : null;
     if (live && "error" in live) {
-      res.status(400).json({ error: live.error });
-      return;
+      return { status: 400, body: { error: live.error } };
     }
 
     const found = await prisma.menuItem.findMany({
@@ -936,22 +891,19 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     // Plat servi seulement certains jours ou à certaines heures (menu du jour) : refusé en dehors.
     const offHours = found.find((m) => !servedAt(m, new Date()));
     if (offHours) {
-      res.status(400).json({ error: `« ${offHours.name} » n'est pas servi maintenant (${serveLabel(offHours)}) : retirez-le du panier.` });
-      return;
+      return { status: 400, body: { error: `« ${offHours.name} » n'est pas servi maintenant (${serveLabel(offHours)}) : retirez-le du panier.` } };
     }
     // Table rangée dans une zone : plats retirés de cette zone refusés, prix de la zone (plat et variantes).
     const rules = await zoneRules(prisma, table?.zoneId);
     const notInZone = found.find((m) => rules.get(m.id)?.hidden);
     if (notInZone) {
-      res.status(400).json({ error: `« ${notInZone.name} » n'est pas proposé à votre table${table?.zone?.name ? ` (${table.zone.name})` : ""} : retirez-le du panier.` });
-      return;
+      return { status: 400, body: { error: `« ${notInZone.name} » n'est pas proposé à votre table${table?.zone?.name ? ` (${table.zone.name})` : ""} : retirez-le du panier.` } };
     }
     const menuItems = applyZone(found, rules);
     // Plat « sur place uniquement » : seul un client assis à table (QR code) peut le commander.
     const onSiteItem = table || (kiosk && input.kioskMode === "SUR_PLACE") ? undefined : menuItems.find((m) => m.onSiteOnly);
     if (onSiteItem) {
-      res.status(400).json({ error: `« ${onSiteItem.name} » se commande seulement sur place, à table : retirez-le du panier.` });
-      return;
+      return { status: 400, body: { error: `« ${onSiteItem.name} » se commande seulement sur place, à table : retirez-le du panier.` } };
     }
 
     // Prix selon la distance par la route entre le restaurant et le point de livraison, sans facteur de zone.
@@ -960,8 +912,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     const km = await foodRoadKm({ point: drop }, { point: restaurant, zone: restaurantZone });
     // Distance maximale des Réglages (audit du 15 décembre 2026) : un repas ne fait pas la traversée de Lomé.
     if (delivery && tooFarForFood(settings, km)) {
-      res.status(400).json({ error: tooFarMessage(settings.foodMaxKm, km!) });
-      return;
+      return { status: 400, body: { error: tooFarMessage(settings.foodMaxKm, km!) } };
     }
     const fee = delivery ? foodDeliveryFee(settings, km) : 0;
 
@@ -974,50 +925,44 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     try {
       priced = priceOrder(input.items, await withShopAddons(prisma, restaurant.id, menuItems, input.items), fee, missingNames);
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
-      return;
+      return { status: 400, body: { error: (e as Error).message } };
     }
 
     // Le minimum de commande vaut pour la livraison et l'emporter, pas pour un client assis à table.
     if (!onSite && priced.subtotal < restaurant.minOrderAmount) {
-      res.status(400).json({ error: `Commande minimum : ${formatFcfa(restaurant.minOrderAmount)} (hors livraison)` });
-      return;
+      return { status: 400, body: { error: `Commande minimum : ${formatFcfa(restaurant.minOrderAmount)} (hors livraison)` } };
     }
 
     // Borne : tablette partagée, jamais rattachée au compte de quelqu'un.
-    const owner = kiosk ? null : await customerId(req);
+    const owner = kiosk ? null : await customerId(headers);
     // Code promo : vérifié et calculé ici, quel que soit l'aperçu montré à la caisse.
     let promo: { id: string; code: string; payer: string; discount: number } | null = null;
     // Utilisations réservées (code promo, livraison offerte) : rendues si la commande n'est pas créée.
     const claims: string[] = [];
-    const refuse = async (status: number, error: string | null) => {
+    const refuse = async (status: number, error: string | null): Promise<Reply> => {
       await dropClaims(prisma, claims);
-      res.status(status).json({ error });
+      return { status, body: { error } };
     };
     if (input.promoCode) {
       const code = normalizePromoCode(input.promoCode);
       const rule = await prisma.promo.findUnique({ where: { code } });
       if (!rule) {
-        res.status(400).json({ error: "Code promo inconnu" });
-        return;
+        return { status: 400, body: { error: "Code promo inconnu" } };
       }
       const uses = await promoUses(prisma, rule.id, { customerId: owner, phone: input.customerPhone ?? "" });
       const r = promoDiscount(rule, { subtotal: priced.subtotal, deliveryFee: priced.deliveryFee, restaurantId: restaurant.id, ...uses, signedIn: !!owner }, now);
       if ("error" in r) {
-        res.status(400).json({ error: r.error });
-        return;
+        return { status: 400, body: { error: r.error } };
       }
       // Remise payée par Zedeka : seulement quand Zedeka encaisse (livraison, ou paiement mobile money).
       if (zedekaPromoRefused(rule.payer, { onSite: !!table, fulfillment: input.fulfillment, paymentMethod: input.paymentMethod })) {
-        res.status(400).json({ error: PROMO_DELIVERY_ONLY });
-        return;
+        return { status: 400, body: { error: PROMO_DELIVERY_ONLY } };
       }
       // Utilisation réservée avant la création (revue du 24 décembre 2026) : deux commandes envoyées en même temps ne
       // prennent pas toutes les deux un code « 1 par client » ou la dernière utilisation d'un code limité.
       const taken = await claimPromo(prisma, rule, uses, owner, now);
       if (!taken) {
-        res.status(409).json({ error: "Ce code vient d'être utilisé par une autre commande" });
-        return;
+        return { status: 409, body: { error: "Ce code vient d'être utilisé par une autre commande" } };
       }
       claims.push(...taken);
       promo = { id: rule.id, code: rule.code, payer: rule.payer, discount: r.discount };
@@ -1041,8 +986,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
               ? "Vous n'avez pas de livraison offerte disponible"
               : null;
       if (error || !credits) {
-        await refuse(400, error);
-        return;
+        return refuse(400, error);
       }
       referralCredit = credits.referral > 0;
       if (!referralCredit) loyaltyRedeemed = credits.loyaltyCost;
@@ -1051,8 +995,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       const left = referralCredit ? credits.referral : credits.loyalty;
       const key = await claimSlot(prisma, `FREE:${referralCredit ? "REF" : "PTS"}:${owner}`, used + 1, used + left, now);
       if (!key) {
-        await refuse(409, "Votre livraison offerte vient d'être utilisée par une autre commande");
-        return;
+        return refuse(409, "Votre livraison offerte vient d'être utilisée par une autre commande");
       }
       claims.push(key);
       promo = { id: "", code: referralCredit ? "PARRAINAGE" : "FIDELITE", payer: "ZEDEKA", discount: priced.deliveryFee };
@@ -1072,8 +1015,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       const who = owner ? await prisma.customer.findUnique({ where: { id: owner }, select: { phone: true } }) : null;
       const error = !delivery || table ? "La facturation entreprise vaut pour une commande livrée" : await billingError(prisma, input.companyId, who?.phone ?? null, priced.total - (promo?.discount ?? 0), now);
       if (error) {
-        await refuse(400, error);
-        return;
+        return refuse(400, error);
       }
     }
     // Stock limité : retiré maintenant, rendu si la commande n'est pas créée (envoi en double, erreur).
@@ -1085,8 +1027,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
         await dropClaims(prisma, claims);
         throw e;
       }
-      await refuse(409, e.message);
-      return;
+      return refuse(409, e.message);
     }
     // Sans compte : clé de suivi pour cet appareil seulement (voir receiptAllowed).
     const guestKey = owner ? null : newReceiptKey();
@@ -1098,7 +1039,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
             .findFirst({ where: { id: input.kioskDeviceId, restaurantId: restaurant.id }, select: { id: true, number: true, name: true } })
             .then((d) => (d ? { id: d.id, name: kioskDeviceLabel(d) } : null))
         : null;
-    const order = await createOrderOnce(req, input.clientKey, {
+    const order = await createOrderOnce(headers, input.clientKey, {
       type: "FOOD",
       customerId: owner,
       receiptKeyHash: guestKey?.hash ?? null,
@@ -1168,7 +1109,201 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       zoneName: [zone.name, km !== null ? `${km} km` : ""].filter(Boolean).join(", "),
       details: foodDetails(priced.lines),
     });
-    res.status(201).json({ code: order.code, total: order.total, tableNumber: order.tableNumber, kioskNumber: order.kioskNumber, kioskDeviceName: kioskDevice?.name ?? null, discount: order.discount, subtotal: order.subtotal, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) });
+    return { status: 201, body: { code: order.code, total: order.total, tableNumber: order.tableNumber, kioskNumber: order.kioskNumber, kioskDeviceName: kioskDevice?.name ?? null, discount: order.discount, subtotal: order.subtotal, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) } };
+  }
+
+  async function createParcel(body: unknown, headers: OrderHeaders): Promise<Reply> {
+    const parsed = parcelInput.safeParse(body);
+    if (!parsed.success) {
+      return { status: 400, body: { error: firstError(parsed.error) } };
+    }
+    const input = parsed.data;
+    // Grand colis : il partira en tricycle, annoncé mais pas encore ouvert.
+    if (input.parcelSize === "LARGE") {
+      return { status: 400, body: { error: "Le grand colis (tricycle) arrive bientôt : pour l'instant, seuls les petits colis sont livrés." } };
+    }
+    const sent = await alreadySent(input.clientKey, headers);
+    if (sent) {
+      return { status: 200, body: sent };
+    }
+    // Module « Colis » coupé dans l'admin : plus de nouveaux colis, même si l'appli affichait encore le bouton.
+    if (!(await moduleOn(prisma, "PARCEL"))) {
+      return { status: 409, body: { error: PARCEL_CLOSED } };
+    }
+    const now = new Date();
+    const [category, settings, request] = await Promise.all([
+      prisma.parcelCategory.findFirst({ where: { id: input.parcelCategoryId, active: true } }),
+      getSettings(prisma),
+      input.locationRequestKey && isTokenShape(input.locationRequestKey)
+        ? prisma.locationRequest.findFirst({ where: { pollKeyHash: hashLocationToken(input.locationRequestKey), orderId: null, expiresAt: { gt: now } } })
+        : null,
+    ]);
+    if (!category) {
+      return { status: 400, body: { error: "Catégorie de colis inconnue" } };
+    }
+    // Le destinataire paie en espèces, au livreur, à la livraison.
+    const paymentMethod = input.payer === "RECIPIENT" ? "CASH" : input.paymentMethod;
+    if (paymentMethod === "MOBILE_MONEY" && !mobileMoneyOn(settings)) {
+      return { status: 400, body: { error: MOBILE_MONEY_OFF } };
+    }
+    if (input.locationRequestKey && !request) {
+      return { status: 400, body: { error: "Le lien de position a expiré : demandez-en un nouveau, ou indiquez l'adresse." } };
+    }
+    const pickupAt = input.pickupAt ? new Date(input.pickupAt) : null;
+    const wrongTime = pickupAt && scheduleError(pickupAt, now);
+    if (wrongTime) {
+      return { status: 400, body: { error: wrongTime } };
+    }
+
+    // Point de livraison : position déjà partagée par le destinataire, sinon celle placée ou collée par l'expéditeur.
+    const shared = request?.status === "SHARED" && request.latitude !== null && request.longitude !== null ? { latitude: request.latitude, longitude: request.longitude } : null;
+    const placed = input.latitude !== undefined && input.longitude !== undefined ? { latitude: input.latitude, longitude: input.longitude } : null;
+    const drop = shared ?? placed;
+    // En attente : demande au destinataire sans réponse, et ni point placé ni adresse pour livrer.
+    const waiting = !drop && (!!request || input.askRecipientLocation);
+    // Zone : déduite de la position de livraison. Sans position (attendue, ou adresse écrite seule), ou hors des zones
+    // connues, « Zone à déterminer » : la répartition l'attribue.
+    const { zoneId, zoneName, km, byZone, fee, extraFee } = await priceParcel(prisma, settings, { latitude: input.pickupLatitude ?? null, longitude: input.pickupLongitude ?? null }, drop, category, input.weightKg, pickupAt);
+    // Adresse écrite sans les deux positions (et sans prix de zone) : tarif minimum, que Zedeka confirme.
+    const priceToConfirm = km === null && !waiting && !byZone;
+    const address = input.address || (request?.landmark ? `Repère : ${request.landmark}` : ADDRESS_FROM_RECIPIENT);
+    const owner = await customerId(headers);
+    const guestKey = owner ? null : newReceiptKey();
+    const order = await createOrderOnce(headers, input.clientKey, {
+      type: "PARCEL",
+      distanceKm: km,
+      customerId: owner,
+      receiptKeyHash: guestKey?.hash ?? null,
+      clientKey: input.clientKey ?? null,
+      zoneId,
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      termsAcceptedAt: now,
+      pickupAddress: input.pickupAddress || "Position du retrait sur la carte",
+      pickupLatitude: input.pickupLatitude ?? null,
+      pickupLongitude: input.pickupLongitude ?? null,
+      pickupAt,
+      address,
+      recipientName: input.recipientName,
+      recipientPhone: input.recipientPhone,
+      parcelCategoryId: category.id,
+      weightKg: input.weightKg,
+      parcelSize: input.parcelSize ?? null,
+      latitude: drop?.latitude ?? null,
+      longitude: drop?.longitude ?? null,
+      locationSource: shared ? "RECIPIENT" : placed ? "SENDER" : null,
+      note: input.note || null,
+      paymentMethod,
+      payer: input.payer,
+      subtotal: 0,
+      deliveryFee: fee,
+      extraFee,
+      total: fee + extraFee,
+    });
+    // La demande faite depuis le formulaire suit la commande : sans réponse, la commande l'attend (24 h au plus).
+    // Point placé par l'expéditeur entre-temps : la demande ne compte plus.
+    if (request) await prisma.locationRequest.update({ where: { id: request.id }, data: { orderId: order.id, ...(placed && !shared ? { status: "REVOKED" } : {}) } });
+
+    // En attente de la position du destinataire : simple information, l'alarme sonnera à sa réception.
+    const where = [
+      pickupAt ? `retrait le ${pickupAt.toISOString().slice(8, 10)}/${pickupAt.toISOString().slice(5, 7)} à ${pickupAt.toISOString().slice(11, 16)}` : "",
+      zoneName,
+      km !== null ? `${km} km` : priceToConfirm ? "prix à confirmer (adresse écrite)" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    void config.notifier.staff("ORDERS", {
+      title: `Colis ${order.code}`,
+      body: waiting ? "En attente de la position du destinataire" : `${where ? `${where} · ` : ""}${formatFcfa(order.total)}`,
+      url: `/admin/commandes/${order.id}`,
+      tag: `order-${order.id}`,
+      alarm: !waiting,
+    });
+
+    const message = whatsappMessage({
+      ...order,
+      title: `Colis : ${category.name}, ${input.weightKg} kg${input.parcelSize ? `, ${PARCEL_SIZE[input.parcelSize]}` : ""}`,
+      zoneName: [zoneName, km !== null ? `${km} km` : "à confirmer"].filter(Boolean).join(", "),
+      payer: input.payer,
+      details: [
+        `Retrait : ${order.pickupAddress}${pickupAt ? ` (le ${pickupAt.toISOString().slice(8, 10)}/${pickupAt.toISOString().slice(5, 7)} à ${pickupAt.toISOString().slice(11, 16)})` : ""}`,
+        `Destinataire : ${input.recipientName}, ${input.recipientPhone}`,
+        `Livraison : ${address}`,
+      ],
+    });
+    // Ancien parcours (lien demandé à la commande) : lien renvoyé une seule fois, seule son empreinte est gardée.
+    const link = !request && waiting ? await issueLocationLink(prisma, order.id, now) : null;
+    return { status: 201, body: {
+      code: order.code,
+      total: order.total,
+      receiptKey: guestKey?.key ?? null,
+      breakdown: `${formatFcfa(fee)} + ${formatFcfa(extraFee)}`,
+      whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message),
+      locationLink: link && locationLink(config.frontendOrigin, link.token, order, link.expiresAt),
+      // Prix fixé à la réception de la position du destinataire ; d'ici là, la commande attend.
+      awaitingPosition: waiting,
+      priceToConfirm,
+    } };
+  }
+  // Envoi en double arrivé en même temps que le premier : réponse de la commande déjà créée (voir createOrderOnce).
+  // Sans réponse possible (pas de clé d'envoi), l'erreur remonte : 500, comme avant.
+  const once = (create: (body: unknown, headers: OrderHeaders) => Promise<Reply>) => async (body: unknown, headers: OrderHeaders): Promise<Reply> => {
+    try {
+      return await create(body, headers);
+    } catch (err) {
+      if (err instanceof AlreadySent && err.reply) return { status: 200, body: err.reply };
+      throw err;
+    }
+  };
+  return { food: once(createFood), parcel: once(createParcel) };
+}
+
+export function publicRouter(prisma: PrismaClient, config: Config) {
+  const mobileMoneyOn = (settings: { mobileMoneyEnabled: boolean }) => settings.mobileMoneyEnabled && config.mobileMoneyReady !== false;
+  const router = Router();
+  const cached: CatalogCache = config.catalog ?? ((_key, load) => load());
+
+  const reads = publicReads(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, mobileMoneyReady: config.mobileMoneyReady });
+
+  router.get("/zones", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_SHORT);
+    res.json(await reads.zones());
+  });
+
+  router.get("/policies", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_SHORT);
+    res.json(await reads.policies());
+  });
+
+  router.get("/parcel-categories", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_SHORT);
+    res.json(await reads.parcelCategories());
+  });
+
+  const customerId = (req: Request) => linkedCustomerId(prisma, req, config.secret);
+  const restaurants = restaurantReads(prisma, { secret: config.secret, catalog: config.catalog });
+  const send = (res: Response, reply: Reply) => {
+    if (reply.headers) res.set(reply.headers);
+    res.status(reply.status).json(reply.body);
+  };
+
+  router.get("/restaurants", async (req, res) => {
+    res.json(await restaurants.list(req.query));
+  });
+  router.get("/restaurants/:slug/delivery-fee", async (req, res) => {
+    send(res, await restaurants.deliveryFee(req.params.slug, req.query));
+  });
+  router.get("/restaurants/:slug", async (req, res) => {
+    send(res, await restaurants.page(req.params.slug, req.query, req.headers));
+  });
+
+
+  const creation = orderCreation(prisma, { zedekaWhatsapp: config.zedekaWhatsapp, secret: config.secret, notifier: config.notifier, frontendOrigin: config.frontendOrigin, mobileMoneyReady: config.mobileMoneyReady });
+  router.post("/orders", async (req, res) => {
+    send(res, await creation.food(req.body, orderHeaders(req)));
+  });
+  router.post("/parcels", async (req, res) => {
+    send(res, await creation.parcel(req.body, orderHeaders(req)));
   });
 
   // Offres de l'accueil (« Offres pour vous ») : codes actifs marqués « afficher sur l'accueil ».
@@ -1315,147 +1450,6 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     res.json(await prisma.kioskDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() }, select: { id: true, number: true, name: true } }));
   });
 
-  router.post("/parcels", async (req, res) => {
-    const parsed = parcelInput.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: firstError(parsed.error) });
-      return;
-    }
-    const input = parsed.data;
-    // Grand colis : il partira en tricycle, annoncé mais pas encore ouvert.
-    if (input.parcelSize === "LARGE") {
-      res.status(400).json({ error: "Le grand colis (tricycle) arrive bientôt : pour l'instant, seuls les petits colis sont livrés." });
-      return;
-    }
-    const sent = await alreadySent(input.clientKey, req);
-    if (sent) {
-      res.json(sent);
-      return;
-    }
-    // Module « Colis » coupé dans l'admin : plus de nouveaux colis, même si l'appli affichait encore le bouton.
-    if (!(await moduleOn(prisma, "PARCEL"))) {
-      res.status(409).json({ error: PARCEL_CLOSED });
-      return;
-    }
-    const now = new Date();
-    const [category, settings, request] = await Promise.all([
-      prisma.parcelCategory.findFirst({ where: { id: input.parcelCategoryId, active: true } }),
-      getSettings(prisma),
-      input.locationRequestKey && isTokenShape(input.locationRequestKey)
-        ? prisma.locationRequest.findFirst({ where: { pollKeyHash: hashLocationToken(input.locationRequestKey), orderId: null, expiresAt: { gt: now } } })
-        : null,
-    ]);
-    if (!category) {
-      res.status(400).json({ error: "Catégorie de colis inconnue" });
-      return;
-    }
-    // Le destinataire paie en espèces, au livreur, à la livraison.
-    const paymentMethod = input.payer === "RECIPIENT" ? "CASH" : input.paymentMethod;
-    if (paymentMethod === "MOBILE_MONEY" && !mobileMoneyOn(settings)) {
-      res.status(400).json({ error: MOBILE_MONEY_OFF });
-      return;
-    }
-    if (input.locationRequestKey && !request) {
-      res.status(400).json({ error: "Le lien de position a expiré : demandez-en un nouveau, ou indiquez l'adresse." });
-      return;
-    }
-    const pickupAt = input.pickupAt ? new Date(input.pickupAt) : null;
-    const wrongTime = pickupAt && scheduleError(pickupAt, now);
-    if (wrongTime) {
-      res.status(400).json({ error: wrongTime });
-      return;
-    }
-
-    // Point de livraison : position déjà partagée par le destinataire, sinon celle placée ou collée par l'expéditeur.
-    const shared = request?.status === "SHARED" && request.latitude !== null && request.longitude !== null ? { latitude: request.latitude, longitude: request.longitude } : null;
-    const placed = input.latitude !== undefined && input.longitude !== undefined ? { latitude: input.latitude, longitude: input.longitude } : null;
-    const drop = shared ?? placed;
-    // En attente : demande au destinataire sans réponse, et ni point placé ni adresse pour livrer.
-    const waiting = !drop && (!!request || input.askRecipientLocation);
-    // Zone : déduite de la position de livraison. Sans position (attendue, ou adresse écrite seule), ou hors des zones
-    // connues, « Zone à déterminer » : la répartition l'attribue.
-    const { zoneId, zoneName, km, byZone, fee, extraFee } = await priceParcel(prisma, settings, { latitude: input.pickupLatitude ?? null, longitude: input.pickupLongitude ?? null }, drop, category, input.weightKg, pickupAt);
-    // Adresse écrite sans les deux positions (et sans prix de zone) : tarif minimum, que Zedeka confirme.
-    const priceToConfirm = km === null && !waiting && !byZone;
-    const address = input.address || (request?.landmark ? `Repère : ${request.landmark}` : ADDRESS_FROM_RECIPIENT);
-    const owner = await customerId(req);
-    const guestKey = owner ? null : newReceiptKey();
-    const order = await createOrderOnce(req, input.clientKey, {
-      type: "PARCEL",
-      distanceKm: km,
-      customerId: owner,
-      receiptKeyHash: guestKey?.hash ?? null,
-      clientKey: input.clientKey ?? null,
-      zoneId,
-      customerName: input.customerName,
-      customerPhone: input.customerPhone,
-      termsAcceptedAt: now,
-      pickupAddress: input.pickupAddress || "Position du retrait sur la carte",
-      pickupLatitude: input.pickupLatitude ?? null,
-      pickupLongitude: input.pickupLongitude ?? null,
-      pickupAt,
-      address,
-      recipientName: input.recipientName,
-      recipientPhone: input.recipientPhone,
-      parcelCategoryId: category.id,
-      weightKg: input.weightKg,
-      parcelSize: input.parcelSize ?? null,
-      latitude: drop?.latitude ?? null,
-      longitude: drop?.longitude ?? null,
-      locationSource: shared ? "RECIPIENT" : placed ? "SENDER" : null,
-      note: input.note || null,
-      paymentMethod,
-      payer: input.payer,
-      subtotal: 0,
-      deliveryFee: fee,
-      extraFee,
-      total: fee + extraFee,
-    });
-    // La demande faite depuis le formulaire suit la commande : sans réponse, la commande l'attend (24 h au plus).
-    // Point placé par l'expéditeur entre-temps : la demande ne compte plus.
-    if (request) await prisma.locationRequest.update({ where: { id: request.id }, data: { orderId: order.id, ...(placed && !shared ? { status: "REVOKED" } : {}) } });
-
-    // En attente de la position du destinataire : simple information, l'alarme sonnera à sa réception.
-    const where = [
-      pickupAt ? `retrait le ${pickupAt.toISOString().slice(8, 10)}/${pickupAt.toISOString().slice(5, 7)} à ${pickupAt.toISOString().slice(11, 16)}` : "",
-      zoneName,
-      km !== null ? `${km} km` : priceToConfirm ? "prix à confirmer (adresse écrite)" : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    void config.notifier.staff("ORDERS", {
-      title: `Colis ${order.code}`,
-      body: waiting ? "En attente de la position du destinataire" : `${where ? `${where} · ` : ""}${formatFcfa(order.total)}`,
-      url: `/admin/commandes/${order.id}`,
-      tag: `order-${order.id}`,
-      alarm: !waiting,
-    });
-
-    const message = whatsappMessage({
-      ...order,
-      title: `Colis : ${category.name}, ${input.weightKg} kg${input.parcelSize ? `, ${PARCEL_SIZE[input.parcelSize]}` : ""}`,
-      zoneName: [zoneName, km !== null ? `${km} km` : "à confirmer"].filter(Boolean).join(", "),
-      payer: input.payer,
-      details: [
-        `Retrait : ${order.pickupAddress}${pickupAt ? ` (le ${pickupAt.toISOString().slice(8, 10)}/${pickupAt.toISOString().slice(5, 7)} à ${pickupAt.toISOString().slice(11, 16)})` : ""}`,
-        `Destinataire : ${input.recipientName}, ${input.recipientPhone}`,
-        `Livraison : ${address}`,
-      ],
-    });
-    // Ancien parcours (lien demandé à la commande) : lien renvoyé une seule fois, seule son empreinte est gardée.
-    const link = !request && waiting ? await issueLocationLink(prisma, order.id, now) : null;
-    res.status(201).json({
-      code: order.code,
-      total: order.total,
-      receiptKey: guestKey?.key ?? null,
-      breakdown: `${formatFcfa(fee)} + ${formatFcfa(extraFee)}`,
-      whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message),
-      locationLink: link && locationLink(config.frontendOrigin, link.token, order, link.expiresAt),
-      // Prix fixé à la réception de la position du destinataire ; d'ici là, la commande attend.
-      awaitingPosition: waiting,
-      priceToConfirm,
-    });
-  });
 
   // Tarif des colis, pour afficher le prix dans le formulaire (même calcul que l'API).
   router.get("/parcel-pricing", async (_req, res) => {
@@ -1566,15 +1560,6 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
     res.status(404).json({ error: "Aucune commande ne correspond à ce code et ce numéro" });
   });
 
-
-  // Envoi en double arrivé en même temps que le premier : réponse de la commande déjà créée (voir createOrderOnce).
-  router.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-    if (err instanceof AlreadySent && err.reply) {
-      res.json(err.reply);
-      return;
-    }
-    next(err);
-  });
 
   return router;
 }

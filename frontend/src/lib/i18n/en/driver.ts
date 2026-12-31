@@ -6,6 +6,7 @@ const en: Record<string, string> = {
   "Profil": "Profile",
   "Étape refusée par le serveur : {errors}": "Step rejected by the server: {errors}",
   "Pas de réseau.": "No network.",
+  "L'appli Zedeka Équipe est faite pour les livreurs salariés. Livreur indépendant : utilisez l'appli Zedeka Livreur.": "The Zedeka Team app is for salaried riders. Independent rider: use the Zedeka Livreur app.",
   "{n} étape(s) en attente, envoi automatique au retour du réseau.": "{n} step(s) pending, sent automatically when the network is back.",
   "Vos étapes seront envoyées au retour du réseau.": "Your steps will be sent when the network is back.",
   "Envoi de {n} étape(s) en attente…": "Sending {n} pending step(s)…",

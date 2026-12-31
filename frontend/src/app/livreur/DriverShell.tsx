@@ -11,6 +11,7 @@ import { Icon, type IconName } from "@/components/panel/icons";
 import { useRinging, useWakeLock } from "@/components/panel/partner";
 import { driverFetch, flushQueue, pendingSteps, useDriverSession, useQueue, type Current, readDriverIncoming } from "@/lib/driver";
 import { tr } from "@/lib/i18n";
+import { inTeamApp } from "@/lib/native";
 import { useT } from "@/lib/i18n/client";
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 import OfferAlarm from "./OfferAlarm";
@@ -198,6 +199,11 @@ export default function DriverShell({ children }: { children: React.ReactNode })
               <Icon name="close" className="h-4 w-4" />
             </button>
           </div>
+        )}
+        {inTeamApp() && current && current.employment !== "STAFF" && (
+          <p role="status" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
+            {t("L'appli Zedeka Équipe est faite pour les livreurs salariés. Livreur indépendant : utilisez l'appli Zedeka Livreur.")}
+          </p>
         )}
         {assigned && (
           <div role="alert" className="flex items-center gap-2 bg-emerald-600 px-4 py-3 text-sm text-white">

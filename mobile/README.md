@@ -8,6 +8,7 @@ sur les stores. Seul ce qui touche au téléphone (icône, permissions, plugins 
 | --- | --- | --- | --- |
 | Client | `client/` | `https://zedeka.poinderecharge.com/app` | `com.zedeka.client` |
 | Livreur | `livreur/` | `https://zedeka.poinderecharge.com/livreur` | `com.zedeka.livreur` |
+| Équipe | `equipe/` | `https://zedeka.poinderecharge.com/livreur` (livreurs salariés : Courses, Équipe, Messages, Appels, Profil) | `com.zedeka.equipe` |
 | Restaurant | `restaurant/` | serveur local du restaurant s'il est réglé et répond (`www/index.html`, voir `serveur-local/README.md`), sinon `https://zedeka.poinderecharge.com/restaurant` | `com.zedeka.restaurant` |
 | Admin | `admin/` | `https://zedeka.poinderecharge.com/admin` | `com.zedeka.admin` |
 | Marchand | `marchand/` | `https://zedeka.poinderecharge.com/marchand` | `com.zedeka.marchand` |
@@ -37,6 +38,18 @@ Les alertes de l'équipe (nouvelle commande, demande, restaurant fermé…) pass
 `com.zedeka.admin` est enregistrée dans le projet Firebase (voir « Brancher Firebase », étape 2) : on les active depuis
 la cloche du back-office, le jeton est enregistré par `POST /api/admin/push/native`. Tant que ce n'est pas fait,
 l'application fonctionne et le fil de notifications du back-office reste disponible, sans alerte téléphone verrouillé.
+
+## Application Équipe (livreurs salariés)
+
+Coque identique à l'application livreur, autour du même site `/livreur`. Un livreur salarié (`employment` STAFF) y
+voit ses courses, le tableau « Qui fait quoi », les messages de l'équipe (fil général, fils des courses, messages
+privés, photos, vocaux, position), les appels et son profil. L'appli ajoute `ZedekaEquipe` à son agent utilisateur :
+le site la reconnaît (`inTeamApp`, `frontend/src/lib/native.ts`) et dit à un livreur indépendant d'utiliser plutôt
+l'appli Zedeka Livreur. Les livreurs indépendants gardent `com.zedeka.livreur`.
+Les alertes natives (nouvelle course, messages, appels qui sonnent) viennent quand `com.zedeka.equipe` est ajoutée
+au projet Firebase (voir « Brancher Firebase », étape 2) et que son `google-services.json` est placé dans
+`mobile/equipe/android/app/`. Tant que ce n'est pas fait, l'appli s'installe et fonctionne sans alerte téléphone
+verrouillé. Pas encore de version iPhone.
 
 ## Applications tablette : borne de commande et tablette d'avis
 
@@ -91,7 +104,8 @@ téléphone verrouillé, ce que les notifications du navigateur font mal, surtou
    enregistrées et leur `google-services.json` est déjà dans `mobile/<app>/android/app/` (configuration publique,
    pas un secret ; les secrets `FIREBASE_*_JSON` de l'action Play Store ne servent plus qu'à le remplacer).
    Application admin : ajouter une application Android `com.zedeka.admin` (« Zedeka Admin ») dans le même projet,
-   télécharger le nouveau `google-services.json` et le placer dans `mobile/admin/android/app/`.
+   télécharger le nouveau `google-services.json` et le placer dans `mobile/admin/android/app/`. Même chose pour
+   l'application équipe : `com.zedeka.equipe` (« Zedeka Équipe »), fichier dans `mobile/equipe/android/app/`.
 3. Ajouter trois applications iOS (mêmes identifiants) et placer chaque `GoogleService-Info.plist` dans
    `mobile/<app>/ios/App/App/` (dans Xcode : glisser le fichier dans le dossier App, cible App cochée).
 4. iPhone : dans le compte Apple Developer, créer une clé APNs (Certificates, Identifiers & Profiles > Keys,

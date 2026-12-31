@@ -153,6 +153,8 @@ export function adminOrdersRouter(prisma: PrismaClient, notifier: Notifier) {
         cashCollection: true,
         settlement: true,
         locationRequest: { select: { status: true, expiresAt: true, accuracyM: true, respondedAt: true } },
+        // Colis saisi par le livreur : prix de la grille et prix changé par lui (src/driverParcel.ts).
+        track: { select: { gridFee: true, driverPriced: true } },
       },
     });
     if (!order) {

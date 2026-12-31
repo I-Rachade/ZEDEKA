@@ -453,7 +453,9 @@ export type AdminOrder = {
   kioskDeviceName?: string | null; // borne qui a pris la commande (Borne 2 · Entrée)
   // APP : passée dans l'appli ; RESTAURANT : livraison enregistrée par le restaurant (client venu par téléphone) ;
   // PHONE, WHATSAPP, WALK_IN, OTHER : saisie au back-office par l'équipe (createdBy : qui l'a saisie).
-  source?: "APP" | "RESTAURANT" | ManualChannel;
+  source?: "APP" | "RESTAURANT" | "DRIVER" | ManualChannel;
+  // Détail seulement : colis saisi par le livreur, prix de la grille et prix changé par lui.
+  track?: { gridFee: number | null; driverPriced: boolean } | null;
   createdBy?: string | null;
   // Livreur favori : FAVORITE (proposée d'abord aux favoris), OPEN (demande ouverte), null (pas encore décidé).
   dispatchRoute?: "FAVORITE" | "OPEN" | null;

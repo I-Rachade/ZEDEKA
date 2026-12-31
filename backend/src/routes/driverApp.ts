@@ -49,6 +49,7 @@ import type { PaymentProvider } from "../payments/provider.js";
 import { driverWalletAccess, proWalletRouter } from "./walletPro.js";
 import { interestsOf, noteInterest, toolInput } from "../toolInterest.js";
 import { versionHandler } from "../appVersion.js";
+import { createDriverParcel, driverParcelInput } from "../driverParcel.js";
 
 // Application livreur (/api/livreur) : connexion par numéro et code PIN (code SMS pour le PIN oublié), courses proposées par la répartition,
 // étapes de livraison, espèces, gains, position et signalement de problème.
@@ -60,6 +61,7 @@ type Config = {
   devCodes: boolean;
   verifier?: PhoneVerifier;
   dispatchPhone: string;
+  frontendOrigin?: string;
   email?: EmailSender;
   files?: FileStore;
   // Service d'itinéraire (compatible OSRM) de l'écran « Naviguer » ; fetcher remplacé dans les tests.
@@ -562,6 +564,30 @@ export function driverAppRouter(prisma: PrismaClient, config: Config) {
     }
   });
   zedDriverRoutes(router, prisma, config);
+
+  // Livraison reçue par un appel au livreur : il la saisit en entier (src/driverParcel.ts). Types de colis du formulaire.
+  router.get("/parcels/options", async (_req, res) => {
+    const categories = await prisma.parcelCategory.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+    res.json({ categories });
+  });
+  // preview: true : seulement le prix de la grille, à montrer avant de valider.
+  router.post("/parcels", async (req, res) => {
+    const parsed = driverParcelInput.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: firstError(parsed.error) });
+      return;
+    }
+    try {
+      const out = await createDriverParcel(prisma, notifier, res.locals.driverId, parsed.data, config.frontendOrigin ?? "");
+      if (out.preview) {
+        res.json(out);
+        return;
+      }
+      res.status(out.duplicate ? 200 : 201).json({ id: out.order.id, code: out.order.code, total: out.order.total, duplicate: out.duplicate, driverPriced: out.driverPriced, gridFee: out.gridFee, message: out.message ?? null });
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
   driverKitRoutes(router, prisma, config);
   driverLeaseRoutes(router, prisma, config);
   // Défis : objectifs de livraisons en cours et primes (versées par l'équipe).

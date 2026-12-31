@@ -233,6 +233,17 @@ export default function DriverHome() {
             <Icon name="chevron" className="h-4 w-4 shrink-0 text-stone-400" />
           </Link>
         )}
+        {current && (
+          // Livraison reçue par un appel au livreur : il la saisit en entier pour qu'elle soit dans Zedeka.
+          <Link href="/livreur/colis/nouveau" className={row}>
+            <Icon name="plus" className="h-5 w-5 shrink-0 text-emerald-700" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{t("Saisir une livraison (appel)")}</span>
+              <span className="block text-[12px] text-stone-500">{t("Un client vous appelle pour livrer un colis")}</span>
+            </span>
+            <Icon name="chevron" className="h-4 w-4 shrink-0 text-stone-400" />
+          </Link>
+        )}
         {!!current?.missingDocuments?.length && (
           <Link href="/livreur/profil" className={row}>
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-red-50 text-red-600">

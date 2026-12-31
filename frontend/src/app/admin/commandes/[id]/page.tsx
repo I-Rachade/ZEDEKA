@@ -186,6 +186,14 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
               <Row label={`${t("Livraison")}${o.distanceKm !== null ? ` (${o.distanceKm} km)` : ""}`} value={fcfa(o.deliveryFee)} />
               {o.extraFee > 0 && <Row label="Supplément" value={fcfa(o.extraFee)} />}
               <Row label="Total" value={fcfa(o.total)} strong />
+              {/* Colis saisi par le livreur avec un autre prix que la grille, ou sans grille (positions manquantes). */}
+              {o.track?.driverPriced && (
+                <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-900">
+                  {o.track.gridFee != null
+                    ? t("Prix changé par le livreur · grille : {price}", { price: fcfa(o.track.gridFee) })
+                    : t("Prix écrit par le livreur · pas de prix de grille (positions manquantes)")}
+                </p>
+              )}
               <Row
                 label="Paiement"
                 value={`${o.paymentMethod === "CASH" ? t("Espèces") : t("Mobile money")}${o.payer === "RECIPIENT" ? ` ${t("par le destinataire")}` : ""} · ${o.paymentStatus === "PAID" ? t("payé") : t("non payé")}`}

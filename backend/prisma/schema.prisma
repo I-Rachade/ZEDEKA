@@ -2991,6 +2991,10 @@ model OrderTrack {
   alertedNoDriverAt    DateTime? // prête sans livreur : équipe prévenue
   alertedHandoverAt    DateTime? // récupérée et pas remise : équipe prévenue
   recalledAt           DateTime? // toujours sans réponse à 6 min : 2e appel au restaurant, équipe prévenue
+  // Colis saisi par le livreur (src/driverParcel.ts) : prix de la grille au moment de la saisie (null : positions
+  // manquantes), et prix changé ou écrit par le livreur, signalé à l'équipe.
+  gridFee              Int?
+  driverPriced         Boolean   @default(false)
 }
 
 // Une commande échangée avec un partenaire (src/partnerApi.ts).

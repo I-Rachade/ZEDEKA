@@ -7,6 +7,7 @@ import { onRealtime, useRealtime } from "@/lib/realtime";
 import { readScreenKey, saveScreenKey, ScreenAuthError, screenFetch } from "@/lib/screen";
 import { formatVital, LEVEL_COLOR, type Level, type TechData } from "@/lib/techScreen";
 import { Clock, Pairing } from "../ecran/ScreenApp";
+import { Stage, useKioskLock } from "../ecran/wallScreen";
 
 // Écran technique : santé de l'appli en direct, sur un écran mural (télé, PC, tablette). Branché par code comme
 // l'écran du bureau (Admin > Écran du bureau > Brancher) ; la page demande un code « écran technique ».
@@ -66,9 +67,9 @@ function DayCurve({ today, lastWeek }: { today: { at: string; value: number }[];
 function Panel({ title, n, children, right, className = "" }: { title: string; n: number; children: React.ReactNode; right?: React.ReactNode; className?: string }) {
   const t = useT();
   return (
-    <section className={`flex min-h-0 flex-col gap-[0.8vw] rounded-[1.2vw] border border-white/10 bg-stone-900 p-[1.2vw] ${className}`}>
-      <div className="flex items-baseline justify-between gap-[1vw]">
-        <h2 className="text-[0.95vw] font-semibold uppercase tracking-wider text-stone-400">
+    <section className={`flex min-h-0 flex-col gap-[calc(var(--vw)*0.8)] rounded-[calc(var(--vw)*1.2)] border border-white/10 bg-stone-900 p-[calc(var(--vw)*1.2)] ${className}`}>
+      <div className="flex items-baseline justify-between gap-[calc(var(--vw)*1)]">
+        <h2 className="text-[length:calc(var(--vw)*0.95)] font-semibold uppercase tracking-wider text-stone-400">
           {n} · {t(title)}
         </h2>
         {right}
@@ -158,7 +159,9 @@ export default function TechScreenApp() {
 
   useRealtime(key && !wrongKind ? async () => (await screenFetch<{ ticket?: string }>("/tech/realtime", key)).ticket ?? null : null, key ?? null);
 
-  // Écran toujours allumé, rechargement complet toutes les 6 h, F : plein écran.
+  useKioskLock();
+
+  // Écran toujours allumé, rechargement complet toutes les 6 h. Plein écran : useKioskLock (toucher ou touche).
   useEffect(() => {
     let lock: { release: () => Promise<void> } | null = null;
     const ask = () => {
@@ -167,21 +170,16 @@ export default function TechScreenApp() {
     };
     ask();
     const onVisible = () => document.visibilityState === "visible" && ask();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "f") void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
-    };
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("keydown", onKey);
     const reload = setTimeout(() => window.location.reload(), RELOAD_MS);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("keydown", onKey);
       clearTimeout(reload);
       void lock?.release().catch(() => {});
     };
   }, []);
 
-  if (key === undefined) return <main className="min-h-screen bg-stone-950" />;
+  if (key === undefined) return <main className="wall-screen min-h-screen bg-stone-950" />;
   if (!key)
     return (
       <Pairing
@@ -195,12 +193,13 @@ export default function TechScreenApp() {
     );
   if (wrongKind)
     return (
-      <main className="grid min-h-screen place-items-center bg-stone-950 p-[4vw] text-center text-white">
-        <div className="max-w-4xl space-y-[3vh]">
-          <h1 className="font-display text-[3vw] font-extrabold">{t("Cet écran est branché comme écran du bureau")}</h1>
+      <Stage>
+      <main className="grid h-full place-items-center bg-stone-950 p-[calc(var(--vw)*4)] text-center text-white">
+        <div className="max-w-4xl space-y-[calc(var(--vh)*3)]">
+          <h1 className="font-display text-[length:calc(var(--vw)*3)] font-extrabold">{t("Cet écran est branché comme écran du bureau")}</h1>
           <button
             type="button"
-            className="rounded-full bg-emerald-500 px-[2vw] py-[1vh] text-[1.5vw] font-bold text-emerald-950"
+            className="rounded-full bg-emerald-500 px-[calc(var(--vw)*2)] py-[calc(var(--vh)*1)] text-[length:calc(var(--vw)*1.5)] font-bold text-emerald-950"
             onClick={() => {
               saveScreenKey(null, "TECH");
               setWrongKind(false);
@@ -211,6 +210,7 @@ export default function TechScreenApp() {
           </button>
         </div>
       </main>
+      </Stage>
     );
 
   const stale = offline && lastOk != null;
@@ -232,21 +232,22 @@ export default function TechScreenApp() {
   const audit = data?.audit ?? null;
 
   return (
-    <main className={`flex h-screen cursor-none flex-col gap-[1vw] overflow-hidden bg-gradient-to-b ${status.ring} p-[1.2vw] text-white`}>
+    <Stage>
+    <main className={`flex h-full cursor-none flex-col gap-[calc(var(--vw)*1)] overflow-hidden bg-gradient-to-b ${status.ring} p-[calc(var(--vw)*1.2)] text-white`}>
       <header className="flex items-center justify-between">
-        <div className="flex items-center gap-[1vw]">
-          <LogoMark className="h-[3.6vw] w-[3.6vw]" />
+        <div className="flex items-center gap-[calc(var(--vw)*1)]">
+          <LogoMark className="h-[calc(var(--vw)*3.6)] w-[calc(var(--vw)*3.6)]" />
           <div>
-            <p className="font-display text-[1.9vw] font-extrabold leading-tight">{t("Écran technique")}</p>
-            <p className="text-[0.95vw] text-stone-400">{t("Santé de l'appli Zedeka, en direct")}</p>
+            <p className="font-display text-[length:calc(var(--vw)*1.9)] font-extrabold leading-tight">{t("Écran technique")}</p>
+            <p className="text-[length:calc(var(--vw)*0.95)] text-stone-400">{t("Santé de l'appli Zedeka, en direct")}</p>
           </div>
         </div>
-        <div className="flex items-center gap-[1.6vw]">
-          <span className={`flex items-center gap-2 rounded-full px-[1.2vw] py-[0.6vh] text-[1.2vw] font-semibold ${status.bg}`}>
+        <div className="flex items-center gap-[calc(var(--vw)*1.6)]">
+          <span className={`flex items-center gap-2 rounded-full px-[calc(var(--vw)*1.2)] py-[calc(var(--vh)*0.6)] text-[length:calc(var(--vw)*1.2)] font-semibold ${status.bg}`}>
             <span className="h-3 w-3 rounded-full" style={{ background: LEVEL_COLOR[level] }} />
             {t(status.label)}
           </span>
-          <span className={`flex items-center gap-2 text-[1vw] ${stale ? "text-red-300" : "text-stone-400"}`}>
+          <span className={`flex items-center gap-2 text-[length:calc(var(--vw)*1)] ${stale ? "text-red-300" : "text-stone-400"}`}>
             <span className={`h-2.5 w-2.5 rounded-full ${stale ? "bg-red-400" : "animate-pulse bg-emerald-400"}`} />
             {stale ? t("Plus de nouvelles depuis {n} min", { n: Math.max(1, minutesSilent) }) : t("En direct")}
           </span>
@@ -255,18 +256,18 @@ export default function TechScreenApp() {
       </header>
 
       {!data ? (
-        <div className="grid flex-1 place-items-center text-[2vw] text-stone-400">{offline ? t("Connexion perdue, nouvel essai…") : t("Chargement…")}</div>
+        <div className="grid flex-1 place-items-center text-[length:calc(var(--vw)*2)] text-stone-400">{offline ? t("Connexion perdue, nouvel essai…") : t("Chargement…")}</div>
       ) : (
         <>
-          <div className="grid h-[38%] grid-cols-[22%_1fr_33%] gap-[1vw]">
+          <div className="grid h-[38%] grid-cols-[22%_1fr_33%] gap-[calc(var(--vw)*1)]">
             <Panel n={1} title="Vitalité">
-              <div className="flex items-baseline gap-[0.4vw]">
-                <span className="font-display text-[7.5vw] font-extrabold leading-none tabular-nums" style={{ color: LEVEL_COLOR[level] }}>
+              <div className="flex items-baseline gap-[calc(var(--vw)*0.4)]">
+                <span className="font-display text-[length:calc(var(--vw)*7.5)] font-extrabold leading-none tabular-nums" style={{ color: LEVEL_COLOR[level] }}>
                   {data.vitality.score}
                 </span>
-                <span className="text-[1.8vw] text-stone-400">/100</span>
+                <span className="text-[length:calc(var(--vw)*1.8)] text-stone-400">/100</span>
               </div>
-              <ul className="mt-auto space-y-[0.3vh] text-[0.85vw]">
+              <ul className="mt-auto space-y-[calc(var(--vh)*0.3)] text-[length:calc(var(--vw)*0.85)]">
                 {data.vitality.parts
                   .filter((p) => p.points < p.max)
                   .slice(0, 4)
@@ -280,12 +281,12 @@ export default function TechScreenApp() {
               </ul>
             </Panel>
 
-            <Panel n={2} title="Utilisateurs en ligne" right={<span className="text-[0.95vw] text-stone-300">{t("Actifs aujourd'hui : {n}", { n: data.live.activeToday.total.toLocaleString("fr-FR") })}</span>}>
-              <div className="flex min-h-0 flex-1 items-end gap-[1.5vw]">
+            <Panel n={2} title="Utilisateurs en ligne" right={<span className="text-[length:calc(var(--vw)*0.95)] text-stone-300">{t("Actifs aujourd'hui : {n}", { n: data.live.activeToday.total.toLocaleString("fr-FR") })}</span>}>
+              <div className="flex min-h-0 flex-1 items-end gap-[calc(var(--vw)*1.5)]">
                 <div className="shrink-0">
-                  <p className="font-display text-[5vw] font-extrabold leading-none tabular-nums">{online ? online.total.toLocaleString("fr-FR") : "–"}</p>
+                  <p className="font-display text-[length:calc(var(--vw)*5)] font-extrabold leading-none tabular-nums">{online ? online.total.toLocaleString("fr-FR") : "–"}</p>
                   {delta !== null && (
-                    <p className={`text-[0.95vw] ${delta >= 0 ? "text-emerald-300" : "text-amber-200"}`}>
+                    <p className={`text-[length:calc(var(--vw)*0.95)] ${delta >= 0 ? "text-emerald-300" : "text-amber-200"}`}>
                       {delta >= 0 ? "+" : ""}
                       {t("{n} % vs la même heure la semaine dernière", { n: delta })}
                     </p>
@@ -295,25 +296,25 @@ export default function TechScreenApp() {
                   <DayCurve today={data.live.today} lastWeek={data.live.lastWeek} />
                 </div>
               </div>
-              <div className="grid grid-cols-5 gap-[0.6vw]">
+              <div className="grid grid-cols-5 gap-[calc(var(--vw)*0.6)]">
                 {APPS.map(([k, label]) => (
-                  <div key={k} className="rounded-[0.7vw] bg-stone-950 px-[0.8vw] py-[0.6vh]">
-                    <p className="text-[0.8vw] text-stone-400">{t(label)}</p>
-                    <p className="font-display text-[1.9vw] font-bold tabular-nums">{online ? (online.byApp[k] ?? 0).toLocaleString("fr-FR") : "–"}</p>
+                  <div key={k} className="rounded-[calc(var(--vw)*0.7)] bg-stone-950 px-[calc(var(--vw)*0.8)] py-[calc(var(--vh)*0.6)]">
+                    <p className="text-[length:calc(var(--vw)*0.8)] text-stone-400">{t(label)}</p>
+                    <p className="font-display text-[length:calc(var(--vw)*1.9)] font-bold tabular-nums">{online ? (online.byApp[k] ?? 0).toLocaleString("fr-FR") : "–"}</p>
                   </div>
                 ))}
               </div>
             </Panel>
 
             <Panel n={3} title="Signes vitaux">
-              <div className="grid flex-1 grid-cols-2 gap-[0.6vw]">
+              <div className="grid flex-1 grid-cols-2 gap-[calc(var(--vw)*0.6)]">
                 {data.vitals.map((v) => (
-                  <div key={v.key} className="flex items-center justify-between gap-[0.6vw] rounded-[0.7vw] bg-stone-950 px-[0.8vw]">
-                    <span className="flex min-w-0 items-center gap-[0.5vw] text-[0.85vw] text-stone-300">
-                      <span className="h-[0.6vw] w-[0.6vw] shrink-0 rounded-full" style={{ background: LEVEL_COLOR[v.level] }} />
+                  <div key={v.key} className="flex items-center justify-between gap-[calc(var(--vw)*0.6)] rounded-[calc(var(--vw)*0.7)] bg-stone-950 px-[calc(var(--vw)*0.8)]">
+                    <span className="flex min-w-0 items-center gap-[calc(var(--vw)*0.5)] text-[length:calc(var(--vw)*0.85)] text-stone-300">
+                      <span className="h-[calc(var(--vw)*0.6)] w-[calc(var(--vw)*0.6)] shrink-0 rounded-full" style={{ background: LEVEL_COLOR[v.level] }} />
                       <span className="truncate">{t(v.label)}</span>
                     </span>
-                    <span className="font-display text-[1.3vw] font-bold tabular-nums" style={{ color: LEVEL_COLOR[v.level] }}>
+                    <span className="whitespace-nowrap font-display text-[length:calc(var(--vw)*1.3)] font-bold tabular-nums" style={{ color: LEVEL_COLOR[v.level] }}>
                       {formatVital(v)}
                     </span>
                   </div>
@@ -322,84 +323,85 @@ export default function TechScreenApp() {
             </Panel>
           </div>
 
-          <div className="grid min-h-0 flex-1 grid-cols-[1fr_29%_27%] gap-[1vw]">
-            <Panel n={4} title="Erreurs et anomalies en direct" right={<span className="text-[0.9vw] text-stone-400">{t("Dernière heure : {e} erreurs", { e: errors.reduce((a, e) => a + e.count, 0) })}</span>}>
-              <ul className="flex min-h-0 flex-1 flex-col gap-[0.5vw] overflow-hidden">
+          <div className="grid min-h-0 flex-1 grid-cols-[1fr_29%_27%] gap-[calc(var(--vw)*1)]">
+            <Panel n={4} title="Erreurs et anomalies en direct" right={<span className="text-[length:calc(var(--vw)*0.9)] text-stone-400">{t("Dernière heure : {e} erreurs", { e: errors.reduce((a, e) => a + e.count, 0) })}</span>}>
+              <ul className="flex min-h-0 flex-1 flex-col gap-[calc(var(--vw)*0.5)] overflow-hidden">
                 {anomalies.map((a) => (
-                  <li key={`${a.at}-${a.title}`} className="flex items-start gap-[0.8vw] rounded-[0.7vw] bg-stone-950 px-[0.8vw] py-[0.6vh]">
-                    <span className="w-[3vw] shrink-0 text-[0.95vw] tabular-nums text-stone-400">{time(a.at)}</span>
-                    <span className={`shrink-0 rounded-md px-[0.5vw] py-[0.2vh] text-[0.75vw] font-bold ${a.level === "bad" ? "bg-red-500/20 text-red-200" : "bg-amber-500/20 text-amber-200"}`}>{t("ANOMALIE")}</span>
+                  <li key={`${a.at}-${a.title}`} className="flex items-start gap-[calc(var(--vw)*0.8)] rounded-[calc(var(--vw)*0.7)] bg-stone-950 px-[calc(var(--vw)*0.8)] py-[calc(var(--vh)*0.6)]">
+                    <span className="w-[calc(var(--vw)*3)] shrink-0 text-[length:calc(var(--vw)*0.95)] tabular-nums text-stone-400">{time(a.at)}</span>
+                    <span className={`shrink-0 rounded-md px-[calc(var(--vw)*0.5)] py-[calc(var(--vh)*0.2)] text-[length:calc(var(--vw)*0.75)] font-bold ${a.level === "bad" ? "bg-red-500/20 text-red-200" : "bg-amber-500/20 text-amber-200"}`}>{t("ANOMALIE")}</span>
                     <div className="min-w-0">
-                      <p className="text-[1vw] font-semibold">{a.title}</p>
-                      <p className="truncate text-[0.8vw] text-stone-400">{a.detail}</p>
+                      <p className="text-[length:calc(var(--vw)*1)] font-semibold">{a.title}</p>
+                      <p className="truncate text-[length:calc(var(--vw)*0.8)] text-stone-400">{a.detail}</p>
                     </div>
                   </li>
                 ))}
                 {errors.map((e) => {
                   const src = SOURCE[e.source] ?? SOURCE.api;
                   return (
-                    <li key={e.fingerprint} className="flex items-start gap-[0.8vw] rounded-[0.7vw] bg-stone-950 px-[0.8vw] py-[0.6vh]">
-                      <span className="w-[3vw] shrink-0 text-[0.95vw] tabular-nums text-stone-400">{time(e.lastAt)}</span>
-                      <span className={`shrink-0 rounded-md px-[0.5vw] py-[0.2vh] text-[0.75vw] font-bold ${src.tone}`}>{t(src.label)}</span>
+                    <li key={e.fingerprint} className="flex items-start gap-[calc(var(--vw)*0.8)] rounded-[calc(var(--vw)*0.7)] bg-stone-950 px-[calc(var(--vw)*0.8)] py-[calc(var(--vh)*0.6)]">
+                      <span className="w-[calc(var(--vw)*3)] shrink-0 text-[length:calc(var(--vw)*0.95)] tabular-nums text-stone-400">{time(e.lastAt)}</span>
+                      <span className={`shrink-0 rounded-md px-[calc(var(--vw)*0.5)] py-[calc(var(--vh)*0.2)] text-[length:calc(var(--vw)*0.75)] font-bold ${src.tone}`}>{t(src.label)}</span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-mono text-[0.95vw] font-semibold">
+                        <p className="truncate font-mono text-[length:calc(var(--vw)*0.95)] font-semibold">
                           {e.route}
                           {e.status ? ` · ${e.status}` : ""}
                         </p>
-                        <p className="truncate text-[0.8vw] text-stone-400">{e.message}</p>
+                        <p className="truncate text-[length:calc(var(--vw)*0.8)] text-stone-400">{e.message}</p>
                       </div>
-                      <span className="shrink-0 font-display text-[1.1vw] tabular-nums text-stone-300">×{e.count}</span>
+                      <span className="shrink-0 font-display text-[length:calc(var(--vw)*1.1)] tabular-nums text-stone-300">×{e.count}</span>
                     </li>
                   );
                 })}
-                {!errors.length && !anomalies.length && <li className="grid flex-1 place-items-center text-[1.2vw] text-emerald-300">{t("Aucune erreur depuis une heure")}</li>}
+                {!errors.length && !anomalies.length && <li className="grid flex-1 place-items-center text-[length:calc(var(--vw)*1.2)] text-emerald-300">{t("Aucune erreur depuis une heure")}</li>}
               </ul>
             </Panel>
 
             <Panel n={5} title="Quoi améliorer">
               <ol className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {improvements.map((x, i) => (
-                  <li key={x.title} className="flex gap-[0.8vw] border-b border-white/10 py-[0.8vh]">
-                    <span className="w-[1.6vw] font-display text-[1.6vw] font-extrabold leading-none" style={{ color: LEVEL_COLOR[x.level] }}>
+                  <li key={x.title} className="flex gap-[calc(var(--vw)*0.8)] border-b border-white/10 py-[calc(var(--vh)*0.8)]">
+                    <span className="w-[calc(var(--vw)*1.6)] font-display text-[length:calc(var(--vw)*1.6)] font-extrabold leading-none" style={{ color: LEVEL_COLOR[x.level] }}>
                       {i + 1}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[1vw] font-semibold">{x.title}</p>
-                      <p className="text-[0.8vw] text-stone-400">{x.why}</p>
+                      <p className="text-[length:calc(var(--vw)*1)] font-semibold">{x.title}</p>
+                      <p className="text-[length:calc(var(--vw)*0.8)] text-stone-400">{x.why}</p>
                     </div>
                   </li>
                 ))}
-                {!improvements.length && <li className="grid flex-1 place-items-center text-[1.1vw] text-stone-400">{t("Rien d'urgent à améliorer")}</li>}
+                {!improvements.length && <li className="grid flex-1 place-items-center text-[length:calc(var(--vw)*1.1)] text-stone-400">{t("Rien d'urgent à améliorer")}</li>}
               </ol>
             </Panel>
 
-            <Panel n={6} title="Bilan du jour" right={audit && <span className="text-[0.85vw] text-stone-400">{t("Lancé à {h}", { h: time(audit.ranAt) })}</span>}>
+            <Panel n={6} title="Bilan du jour" right={audit && <span className="text-[length:calc(var(--vw)*0.85)] text-stone-400">{t("Lancé à {h}", { h: time(audit.ranAt) })}</span>}>
               {audit ? (
                 <>
-                  <div className="flex flex-wrap gap-[0.4vw] text-[0.8vw] font-bold">
-                    <span className="rounded-md bg-red-500/20 px-[0.5vw] py-[0.3vh] text-red-200">{t("{n} critique", { n: audit.counts.critical })}</span>
-                    <span className="rounded-md bg-amber-500/20 px-[0.5vw] py-[0.3vh] text-amber-200">{t("{n} haute", { n: audit.counts.high })}</span>
-                    <span className="rounded-md bg-white/10 px-[0.5vw] py-[0.3vh] text-stone-300">{t("{n} moyenne", { n: audit.counts.moderate })}</span>
+                  <div className="flex flex-wrap gap-[calc(var(--vw)*0.4)] text-[length:calc(var(--vw)*0.8)] font-bold">
+                    <span className="rounded-md bg-red-500/20 px-[calc(var(--vw)*0.5)] py-[calc(var(--vh)*0.3)] text-red-200">{t("{n} critique", { n: audit.counts.critical })}</span>
+                    <span className="rounded-md bg-amber-500/20 px-[calc(var(--vw)*0.5)] py-[calc(var(--vh)*0.3)] text-amber-200">{t("{n} haute", { n: audit.counts.high })}</span>
+                    <span className="rounded-md bg-white/10 px-[calc(var(--vw)*0.5)] py-[calc(var(--vh)*0.3)] text-stone-300">{t("{n} moyenne", { n: audit.counts.moderate })}</span>
                   </div>
                   <ul className="flex min-h-0 flex-1 flex-col justify-between overflow-hidden">
                     {audit.checks.map((c) => (
-                      <li key={c.key} className="flex items-center justify-between gap-[0.6vw] text-[0.9vw]">
-                        <span className="flex min-w-0 items-center gap-[0.6vw]">
-                          <span className={`grid h-[1.4vw] w-[1.4vw] shrink-0 place-items-center rounded-full text-[0.8vw] font-bold ${CHECK_MARK[c.status].tone}`}>{CHECK_MARK[c.status].sign}</span>
+                      <li key={c.key} className="flex items-center justify-between gap-[calc(var(--vw)*0.6)] text-[length:calc(var(--vw)*0.9)]">
+                        <span className="flex min-w-0 items-center gap-[calc(var(--vw)*0.6)]">
+                          <span className={`grid h-[calc(var(--vw)*1.4)] w-[calc(var(--vw)*1.4)] shrink-0 place-items-center rounded-full text-[length:calc(var(--vw)*0.8)] font-bold ${CHECK_MARK[c.status].tone}`}>{CHECK_MARK[c.status].sign}</span>
                           <span className="truncate">{t(c.label)}</span>
                         </span>
-                        <span className="shrink-0 truncate text-[0.8vw] text-stone-400">{c.note}</span>
+                        <span className="shrink-0 truncate text-[length:calc(var(--vw)*0.8)] text-stone-400">{c.note}</span>
                       </li>
                     ))}
                   </ul>
                 </>
               ) : (
-                <p className="grid flex-1 place-items-center text-center text-[1.1vw] text-stone-400">{t("Premier bilan de sécurité et d'état à 6 h.")}</p>
+                <p className="grid flex-1 place-items-center text-center text-[length:calc(var(--vw)*1.1)] text-stone-400">{t("Premier bilan de sécurité et d'état à 6 h.")}</p>
               )}
             </Panel>
           </div>
         </>
       )}
     </main>
+    </Stage>
   );
 }

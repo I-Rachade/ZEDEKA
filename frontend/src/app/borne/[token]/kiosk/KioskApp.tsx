@@ -9,8 +9,8 @@ import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { thumbOf } from "@/lib/media";
 import { newClientKey } from "@/lib/outbox";
 import { dishArt } from "@/lib/pattern";
-import { hasPrinterFor, printRole } from "@/lib/printing/printers";
-import { kioskTicket } from "@/lib/printing/tickets";
+import { canPrintDirect, hasPrinterFor, printRole } from "@/lib/printing/printers";
+import { kioskTicket, type KioskTicket } from "@/lib/printing/tickets";
 import { describe, unitPrice, useRestaurantCart } from "@/app/r/[slug]/useRestaurantCart";
 import KioskMenu from "./KioskMenu";
 import KioskRecap, { type AppliedPromo } from "./KioskRecap";
@@ -56,7 +56,10 @@ export default function KioskApp({ restaurant, token }: { restaurant: Restaurant
   const [low, setLow] = useState(false);
   const [promo, setPromo] = useState<AppliedPromo | null>(null);
   const [firstName, setFirstName] = useState("");
-  const [created, setCreated] = useState<{ number: number | null; total: number; printed: boolean } | null>(null);
+  const [created, setCreated] = useState<{ number: number | null; total: number } | null>(null);
+  // Bon du client : en cours, sorti, refusé par l'imprimante (message), ou pas d'imprimante sur cette borne.
+  const [print, setPrint] = useState<PrintState>("none");
+  const ticketRef = useRef<KioskTicket | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [idle, setIdle] = useState<number | null>(null);
@@ -133,6 +136,16 @@ export default function KioskApp({ restaurant, token }: { restaurant: Restaurant
     return () => clearTimeout(id);
   }, [screen, left, reset]);
 
+  function printTicket() {
+    const ticket = ticketRef.current;
+    if (!ticket || !hasPrinterFor("recu")) return setPrint("none");
+    setPrint("printing");
+    printRole("recu", (p) => kioskTicket(ticket, p.width)).then(
+      () => setPrint("done"),
+      (e) => setPrint({ error: (e as Error).message }),
+    );
+  }
+
   async function submit() {
     setSubmitting(true);
     setError(null);
@@ -151,26 +164,23 @@ export default function KioskApp({ restaurant, token }: { restaurant: Restaurant
         items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, variantId: l.variantId, addonIds: l.addonIds, choices: l.choices, note: l.note, units: l.units })),
       });
       // Le bon du client, imprimé à la fin sur l'imprimante de la borne (le numéro reste aussi à l'écran).
-      const printed = hasPrinterFor("recu");
-      if (printed) {
-        const discount = order.discount ?? 0;
-        const ticket = {
-          restaurantName: restaurant.name,
-          number: order.kioskNumber ?? null,
-          mode,
-          lines: cart.lines.map((l) => ({ label: describe(l), quantity: l.quantity, amount: unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity })),
-          total: order.total,
-          at: new Date(),
-          device: order.kioskDeviceName ?? device?.name ?? null,
-          promo: promo && discount > 0 ? { code: promo.code, discount } : null,
-          code: order.code,
-        };
-        printRole("recu", (p) => kioskTicket(ticket, p.width)).catch(() => {});
-      }
+      const discount = order.discount ?? 0;
+      ticketRef.current = {
+        restaurantName: restaurant.name,
+        number: order.kioskNumber ?? null,
+        mode,
+        lines: cart.lines.map((l) => ({ label: describe(l), quantity: l.quantity, amount: unitPrice(l.item, l.variantId, l.addonIds, l.units) * l.quantity })),
+        total: order.total,
+        at: new Date(),
+        device: order.kioskDeviceName ?? device?.name ?? null,
+        promo: promo && discount > 0 ? { code: promo.code, discount } : null,
+        code: order.code,
+      };
+      printTicket();
       clearCart();
       submission.current = null;
       setLeft(KIOSK_DONE_SECONDS);
-      setCreated({ number: order.kioskNumber ?? null, total: order.total, printed });
+      setCreated({ number: order.kioskNumber ?? null, total: order.total });
       setScreen("done");
     } catch (err) {
       setError((err as Error).message);
@@ -236,7 +246,7 @@ export default function KioskApp({ restaurant, token }: { restaurant: Restaurant
             onSubmit={submit}
           />
         )}
-        {screen === "done" && created && <Done created={created} left={left} onFinish={reset} />}
+        {screen === "done" && created && <Done created={created} print={print} onRetry={printTicket} left={left} onFinish={reset} />}
         {idle !== null && (
           <StillThere
             left={idle < 0 ? null : idle}
@@ -302,7 +312,7 @@ function NameDevice({ restaurantName, onSave }: { restaurantName: string; onSave
 }
 
 // Écran d'attraction : photos des plats, bandeau de la promotion du restaurant, « Touchez pour commander ». Un appui
-// long (3 s) dans le coin en haut à gauche ouvre le réglage de la tablette, pour l'équipe.
+// long (3 s) dans le coin en haut à gauche ouvre le réglage de l'imprimante, pour l'équipe.
 function Attract({ restaurant, low, onLow, onStart }: { restaurant: Restaurant; low: boolean; onLow: () => void; onStart: () => void }) {
   const t = useT();
   const open = restaurant.availability.open;
@@ -323,7 +333,7 @@ function Attract({ restaurant, low, onLow, onStart }: { restaurant: Restaurant; 
         aria-hidden
         className="absolute left-0 top-0 z-20 h-20 w-20"
         onClick={(e) => e.stopPropagation()}
-        onPointerDown={() => (hold.current = setTimeout(() => location.assign("/borne?changer"), 3000))}
+        onPointerDown={() => (hold.current = setTimeout(() => location.assign("/borne/imprimante"), 3000))}
         onPointerUp={() => clearTimeout(hold.current)}
         onPointerLeave={() => clearTimeout(hold.current)}
       />
@@ -385,8 +395,11 @@ function ModeChoice({ onPick, onBack }: { onPick: (m: KioskMode) => void; onBack
   );
 }
 
-function Done({ created, left, onFinish }: { created: { number: number | null; total: number; printed: boolean }; left: number; onFinish: () => void }) {
+type PrintState = "none" | "printing" | "done" | { error: string };
+
+function Done({ created, print, onRetry, left, onFinish }: { created: { number: number | null; total: number }; print: PrintState; onRetry: () => void; left: number; onFinish: () => void }) {
   const t = useT();
+  const failed = typeof print === "object";
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 overflow-y-auto p-8 text-center">
       <span className="text-7xl">🎉</span>
@@ -395,9 +408,25 @@ function Done({ created, left, onFinish }: { created: { number: number | null; t
         <p className="text-sm font-semibold uppercase tracking-widest text-stone-500">{t("Votre numéro")}</p>
         <p className="text-[140px] font-black leading-none tabular-nums text-emerald-700">{created.number ?? "—"}</p>
       </div>
-      <p className={`rounded-xl px-5 py-3 font-mono text-sm ${created.printed ? "bg-white text-stone-700 shadow" : "bg-amber-50 text-amber-900"}`}>
-        {created.printed ? t("🧾 Votre bon s'imprime… Prenez-le et payez au comptoir.") : t("Retenez ce numéro et donnez-le au comptoir.")}
+      <p className={`rounded-xl px-5 py-3 font-mono text-sm ${print === "printing" || print === "done" ? "bg-white text-stone-700 shadow" : "bg-amber-50 text-amber-900"}`}>
+        {print === "printing" || print === "done" ? t("🧾 Votre bon s'imprime… Prenez-le et payez au comptoir.") : t("Retenez ce numéro et donnez-le au comptoir.")}
       </p>
+      {/* Pour l'équipe : pourquoi le bon n'est pas sorti. */}
+      {failed && (
+        <div className="max-w-lg rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p>{t("Le bon n'a pas pu être imprimé : {reason}", { reason: print.error })}</p>
+          <button type="button" onClick={onRetry} className="mt-2 rounded-full bg-red-700 px-4 py-1.5 font-semibold text-white">
+            {t("Réessayer l'impression")}
+          </button>
+        </div>
+      )}
+      {print === "none" && (
+        <p className="max-w-lg text-xs text-stone-400">
+          {canPrintDirect()
+            ? t("Aucune imprimante de bons réglée sur cette borne. Équipe : appui long de 3 s en haut à gauche de l'accueil pour la régler.")
+            : t("Impression impossible ici : ouvrez la borne dans l'appli Zedeka Borne (Android, version 2.3.0 ou plus).")}
+        </p>
+      )}
       <p className="text-xl">
         {t("À payer au comptoir :")} <strong>{fcfa(created.total)}</strong>
         <br />

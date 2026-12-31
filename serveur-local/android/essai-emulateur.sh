@@ -30,10 +30,15 @@ echo
 adb logcat -d | grep -iE "zedeka|serveur|nodejs|libnode|FATAL|AndroidRuntime|ForegroundService|DEBUG  :" | tail -150
 adb shell dumpsys activity services $PKG | head -40
 [ -n "$ok" ] || { echo "Le serveur local ne répond pas dans l'émulateur"; exit 1; }
+erreur=""
 for page in /restaurant/connexion /marchand/connexion /serveur-local; do
-  code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 "http://127.0.0.1:18080$page")
+  code=$(curl -s -o /tmp/page.html -w "%{http_code}" -m 60 "http://127.0.0.1:18080$page")
   echo "$page : $code"
-  [ "$code" = 200 ] || exit 1
+  if [ "$code" != 200 ]; then erreur=1; head -c 1500 /tmp/page.html; echo; fi
 done
+if [ -n "$erreur" ]; then
+  adb logcat -d -s ZedekaServeur:* | tail -120
+  exit 1
+fi
 adb shell dumpsys activity services $PKG | grep -E "ServeurLocalService|isForeground" | head -5
 echo "Serveur local Android : OK"

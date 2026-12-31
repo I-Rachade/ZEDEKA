@@ -179,6 +179,8 @@ export type Current = {
   scheduled?: ScheduledPickup[];
   awaiting?: DriverOrder[];
   deliveries?: boolean;
+  // Salarié : onglet « Équipe » (tableau de l'équipe) à la place de « Gains ».
+  employment?: "FREELANCE" | "STAFF";
   zed?: { status: ZedStatus; canApply?: boolean; available: boolean; offer: ZedOffer | null; ride: ZedRide | null; planEndsAt?: string | null; today?: number };
   // Missions de service (courses, gaz, lessive…) : null sans service dans le profil.
   missions?: { codes: string[]; available: number; active: number } | null;

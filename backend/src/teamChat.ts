@@ -238,13 +238,14 @@ function mount(router: Router, prisma: PrismaClient, deps: ChatDeps, who: (res: 
   router.get("/equipe/messages/:id/file", async (req, res) => {
     const me = await who(res);
     if (!me) return deny(res);
-    const m = await prisma.teamMessage.findUnique({ where: { id: String(req.params.id) }, select: { channel: true, fileKey: true } });
+    const m = await prisma.teamMessage.findUnique({ where: { id: String(req.params.id) }, select: { channel: true, fileKey: true, fileType: true } });
     if (!m?.fileKey || !(await channelOk(prisma, m.channel, me))) return void res.status(404).json({ error: "Fichier introuvable" });
     const file = await deps.files.get(m.fileKey);
     if (!file) return void res.status(404).json({ error: "Fichier introuvable" });
-    res.setHeader("Content-Type", file.contentType);
-    res.setHeader("Cache-Control", "private, max-age=86400");
-    res.send(Buffer.from(file.body as ArrayBuffer));
+    // Type repris de la liste acceptée à l'envoi (jamais du HTML), sans deviner le contenu (nosniff).
+    const type = [...PHOTO_TYPES, ...VOICE_TYPES].includes(m.fileType ?? "") ? m.fileType! : "application/octet-stream";
+    res.set({ "Content-Type": type, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" });
+    res.end(Buffer.from(file.body instanceof Uint8Array ? file.body : new Uint8Array(file.body)));
   });
   router.post("/equipe/messages", async (req, res) => {
     const me = await who(res);

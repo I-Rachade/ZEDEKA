@@ -74,6 +74,8 @@ export type Env = {
   FRONTEND_ORIGIN?: string;
   ZEDEKA_WHATSAPP?: string;
   ADMIN_PASSWORD?: string;
+  // « off » : le mot de passe maître n'ouvre plus l'admin (comptes nominatifs seulement).
+  ADMIN_MASTER_LOGIN?: string;
   ADMIN_SECRET?: string;
   OTP_DEV_CODES?: string;
   DIDIT_API_KEY?: string;
@@ -330,6 +332,7 @@ createApp(prisma, {
   frontendOrigin: config.FRONTEND_ORIGIN ?? "https://zedeka.poinderecharge.com",
   zedekaWhatsapp: config.ZEDEKA_WHATSAPP ?? "",
   adminPassword: config.ADMIN_PASSWORD ?? "",
+  adminMasterLogin: config.ADMIN_MASTER_LOGIN !== "off",
   adminSecret: config.ADMIN_SECRET ?? "",
   files,
   access: adminAccess(config),

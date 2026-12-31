@@ -16,6 +16,8 @@ run(["tsx", "prisma/seed.ts"], { SEED_PERSIST_TO: state });
 const vars = {
   ZEDEKA_WHATSAPP: "22890000000",
   ADMIN_PASSWORD,
+  // La production ferme le mot de passe maître (wrangler.jsonc) ; les tests s'en servent pour ouvrir l'admin.
+  ADMIN_MASTER_LOGIN: "on",
   ADMIN_SECRET,
   OTP_DEV_CODES: "true",
   // Prix à vol d'oiseau : les montants attendus ne dépendent pas d'un serveur d'itinéraires sur Internet.

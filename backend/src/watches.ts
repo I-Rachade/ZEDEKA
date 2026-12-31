@@ -4,7 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { bearer } from "./auth.js";
 import type { Notifier } from "./notify.js";
-import type { LivePublisher } from "./live.js";
+import { issueLiveTicket, type LivePublisher } from "./live.js";
 import { tableCallPanelRouter } from "./tableCalls.js";
 import { teamVoiceRouter } from "./teamVoice.js";
 import { directService, mountDirectCallRoutes } from "./directCall.js";
@@ -214,7 +214,8 @@ const pairInput = z.object({
 type WatchLocals = { watchId: string; restaurantId: string; restaurantName: string; watchName: string; waiterId: string | null; waiterName: string | null };
 const watchOf = (res: Response) => res.locals.watch as WatchLocals;
 
-export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher, calls: CallConfig = {}) {
+// liveSecret : clé des tickets temps réel (ADMIN_SECRET). Absente : pas de temps réel, la montre lit en boucle comme avant.
+export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher, calls: CallConfig = {}, liveSecret = "") {
   const router = Router();
 
   router.post("/pair", async (req, res) => {
@@ -323,6 +324,20 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
   router.get("/me", (_req, res) => {
     const w = watchOf(res);
     res.json({ watchName: w.watchName, restaurantName: w.restaurantName, waiterName: w.waiterName, waiterFirstName: firstName(w.waiterName) });
+  });
+
+  // Temps réel (audit du 31 déc. 2026 : les montres faisaient plus de 34 000 lectures par semaine, une toutes les 4 à
+  // 5 s). La montre ouvre une connexion /api/live avec ce ticket et ne relit /calls, /ringing et /talkie qu'au signal
+  // « changed » (plus une lecture de secours, lente). Canaux : le restaurant (appels de toute la salle, talkie, appels
+  // directs) et le serveur attribué (appels qui ne sonnent que chez lui). Le signal ne porte aucune donnée.
+  router.get("/realtime", (_req, res) => {
+    if (!liveSecret) {
+      res.json({ ticket: null });
+      return;
+    }
+    const w = watchOf(res);
+    const channels = [`restaurant:${w.restaurantId}`, ...(w.waiterId ? [`restaurant-waiter:${w.waiterId}`] : [])];
+    res.set("Cache-Control", "no-store").json({ ticket: issueLiveTicket(liveSecret, channels, clock()) });
   });
 
   // Appels : les mêmes routes que « Mes tables » (GET /calls, POST /calls/:id/ack, /done), vues par le serveur attribué.

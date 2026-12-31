@@ -6,6 +6,7 @@ import { issueToken } from "./auth.js";
 import { silentNotifier } from "./notify.js";
 import { realDb } from "./testing/realDb.js";
 import { hashWatchToken } from "./watches.js";
+import { channelOf, readLiveTicket } from "./live.js";
 
 // Montres des serveurs (29 décembre 2026), sur une vraie base avec toutes les migrations.
 const SECRET = "a".repeat(64);
@@ -198,5 +199,24 @@ describe("montres des serveurs", () => {
     await request(app).delete(`/api/restaurant/watches/${id}`).set(auth()).expect(204);
     await request(app).get("/api/montre/me").set(watch(again.body.token)).expect(401);
     await request(app).get("/api/montre/me").set(watch("pas-un-jeton")).expect(401);
+  });
+});
+
+describe("temps réel des montres", () => {
+  it("ticket : le restaurant et le serveur attribué, rien d'autre", async () => {
+    const { token } = await pairedWatch("kossi");
+    const res = await request(app).get("/api/montre/realtime").set(watch(token)).expect(200);
+    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["restaurant:r1", "restaurant-waiter:kossi"]);
+  });
+
+  it("montre sans serveur : le restaurant seulement ; jeton faux : refusé", async () => {
+    const { token } = await pairedWatch(null);
+    const res = await request(app).get("/api/montre/realtime").set(watch(token)).expect(200);
+    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["restaurant:r1"]);
+    await request(app).get("/api/montre/realtime").set(watch("x".repeat(43))).expect(401);
+  });
+
+  it("une notification au serveur réveille sa montre (canal valide)", () => {
+    expect(channelOf("restaurant-waiter", "kossi")).toBe("restaurant-waiter:kossi");
   });
 });

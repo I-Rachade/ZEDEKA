@@ -34,6 +34,8 @@ public class WatchService extends Service {
     static final long[] TALKIE_PATTERN = {0, 250, 150, 250};
     static final int DUTY_ID = 1;
     static final long POLL_MS = 5_000;
+    // Temps réel ouvert (LiveSocket) : lecture de secours seulement, le signal « changed » fait relire tout de suite.
+    static final long LIVE_POLL_MS = 30_000;
     static final long ME_EVERY_MS = 60_000;
     // Vibration d'un appel : trois longues secousses, bien senties au poignet pendant le service.
     static final long[] PATTERN = {0, 600, 250, 600, 250, 900};
@@ -59,6 +61,7 @@ public class WatchService extends Service {
     private long lastMe = 0;
     // Une seule boucle de lecture : la même tâche est retirée puis reprogrammée.
     private final Runnable tickTask = this::tick;
+    private LiveSocket live;
 
     static void start(Context c) {
         Prefs p = new Prefs(c);
@@ -87,6 +90,11 @@ public class WatchService extends Service {
         thread.start();
         handler = new Handler(thread.getLooper());
         handler.post(tickTask);
+        live = new LiveSocket(this, handler, () -> {
+            handler.removeCallbacks(tickTask);
+            handler.post(tickTask);
+        });
+        live.start();
     }
 
     @Override
@@ -102,6 +110,7 @@ public class WatchService extends Service {
     @Override
     public void onDestroy() {
         if (handler != null) handler.removeCallbacksAndMessages(null);
+        if (live != null) live.stop();
         if (thread != null) thread.quitSafely();
         if (wake != null && wake.isHeld()) wake.release();
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -164,7 +173,7 @@ public class WatchService extends Service {
             lastError = "Pas de connexion. Nouvel essai dans quelques secondes.";
         }
         notifyChange();
-        handler.postDelayed(tickTask, POLL_MS);
+        handler.postDelayed(tickTask, live != null && live.isOpen() ? LIVE_POLL_MS : POLL_MS);
     }
 
     private void notifyChange() {

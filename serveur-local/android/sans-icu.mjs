@@ -1,6 +1,7 @@
 // Node.js pour Android (nodejs-mobile) est compilé sans ICU : pas d'objet Intl, pas de classes Unicode \p{…} dans les
 // expressions régulières (erreur de syntaxe au chargement), et normalize("NFD") ne décompose pas les accents.
 // Ce module adapte le programme du serveur à la construction (construire-android.mjs) :
+//   - TextDecoder « fatal » (Next.js) remplacé, voir sans-icu.cjs ;
 //   - remplace chaque \p{…} des fichiers JavaScript du serveur par des plages de caractères équivalentes
 //     (latin, accents, scripts courants, emoji) ;
 //   - écrit app/sans-icu.cjs, chargé avant box.mjs (ServeurLocalService), qui rend à normalize() la décomposition
@@ -130,6 +131,37 @@ if ("\\u00e9".normalize("NFD") === "\\u00e9") {
     },
   });
 }
+
+// TextDecoder("utf-8", { fatal: true }) refuse de se créer sans ICU (ERR_NO_ICU) ; Next.js s'en sert pour chaque
+// page. Remplacé par un décodeur qui vérifie lui-même l'UTF-8 (buffer.isUtf8) quand le texte arrive en entier.
+(function () {
+  const Natif = globalThis.TextDecoder;
+  try {
+    new Natif("utf-8", { fatal: true });
+    return;
+  } catch {}
+  const { isUtf8 } = require("buffer");
+  class TextDecoder extends Natif {
+    constructor(label, options) {
+      super(label, { ...(options || {}), fatal: false });
+      this._zedekaFatal = !!(options && options.fatal);
+    }
+    get fatal() { return this._zedekaFatal; }
+    decode(input, options) {
+      if (this._zedekaFatal && input != null && !(options && options.stream) && this.encoding === "utf-8" && typeof isUtf8 === "function") {
+        const bytes = ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input);
+        if (!isUtf8(bytes)) {
+          const e = new TypeError("The encoded data was not valid for encoding utf-8");
+          e.code = "ERR_ENCODING_INVALID_ENCODED_DATA";
+          throw e;
+        }
+      }
+      return super.decode(input, options);
+    }
+  }
+  globalThis.TextDecoder = TextDecoder;
+  require("util").TextDecoder = TextDecoder;
+})();
 `,
   );
   return Object.keys(table).length;

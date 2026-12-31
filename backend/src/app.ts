@@ -133,6 +133,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api/sync/push", express.json({ limit: "3mb" }));
   // Talkie de l'équipe d'un restaurant (src/teamVoice.ts) : message vocal de 15 s au plus (WAV en base64).
   app.use(["/api/restaurant/talkie", "/api/montre/talkie"], express.json({ limit: "700kb" }));
+  // Conversation de l'équipe (src/teamChat.ts) : photo de 2 Mo ou message vocal en base64.
+  app.use(["/api/admin/equipe/messages", "/api/livreur/equipe/messages"], express.json({ limit: "2800kb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(i18nResponses);
 

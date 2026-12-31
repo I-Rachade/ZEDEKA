@@ -4,17 +4,31 @@ import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { issueToken } from "./auth.js";
+import type { Notifier, PushPayload } from "./notify.js";
+import { memoryStore } from "./storage.js";
 import { realDb } from "./testing/realDb.js";
 
 // Appli d'équipe, étape 4 : conversation de l'équipe (fil général, fil d'une course, messages automatiques).
 const SECRET = "s".repeat(64);
 let prisma: PrismaClient;
-const app = () => createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminPassword: "un-mot-de-passe-solide", adminSecret: SECRET });
+let pushes: { role: string; subject: string; payload: PushPayload }[] = [];
+const notifier: Notifier = {
+  publicKey: "",
+  push: async (role, subject, payload) => {
+    pushes.push({ role, subject, payload });
+    return 1;
+  },
+  staff: async () => 0,
+  sms: async () => {},
+};
+const files = memoryStore();
+const app = () => createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminPassword: "un-mot-de-passe-solide", adminSecret: SECRET, notifier, files });
 const asDriver = (id: string) => `Bearer ${issueToken(SECRET, Date.now(), "driver", id)}`;
 const asStaff = (id: string) => `Bearer ${issueToken(SECRET, Date.now(), "admin", id)}`;
 
 beforeEach(async () => {
   prisma = await realDb();
+  pushes = [];
   await prisma.zone.create({ data: { id: "z1", name: "Bè", deliveryFee: 500 } });
   await prisma.driver.create({ data: { id: "d1", name: "Kofi", phone: "+22890000001", employment: "STAFF", status: "APPROVED", online: true } });
   await prisma.driver.create({ data: { id: "d2", name: "Afi", phone: "+22890000002", employment: "FREELANCE", status: "APPROVED", online: true } });
@@ -66,5 +80,49 @@ describe("conversation de l'équipe", () => {
       ["BOT", "Emefa a mis Kofi : Panne (pneu)"],
       ["BOT", "Taou : En tournage"],
     ]);
+  });
+
+  it("message privé : seulement les deux personnes ; notification à l'autre", async () => {
+    const contacts = await request(app()).get("/api/livreur/equipe/contacts").set("Authorization", asDriver("d1"));
+    const emefa = contacts.body.contacts.find((c: { name: string }) => c.name === "Emefa");
+    expect(emefa.channel).toBe("dm:driver:d1~staff:m1");
+    expect(contacts.body.contacts.map((c: { name: string }) => c.name)).not.toContain("Afi"); // indépendante
+    const sent = await request(app()).post("/api/livreur/equipe/messages").set("Authorization", asDriver("d1")).send({ channel: emefa.channel, body: "Je peux passer au bureau ?" });
+    expect(sent.status).toBe(200);
+    expect(pushes).toEqual([{ role: "admin", subject: "m1", payload: expect.objectContaining({ title: "Kofi", body: "Je peux passer au bureau ?" }) }]);
+    expect((await request(app()).get(`/api/admin/equipe/messages?channel=${emefa.channel}`).set("Authorization", asStaff("m1"))).body.messages).toHaveLength(1);
+    // Taou n'est pas dans ce fil.
+    expect((await request(app()).get(`/api/admin/equipe/messages?channel=${emefa.channel}`).set("Authorization", asStaff("m2"))).status).toBe(404);
+    expect((await request(app()).post("/api/admin/equipe/messages").set("Authorization", asStaff("m2")).send({ channel: emefa.channel, body: "?" })).status).toBe(404);
+    // Fil privé vers une indépendante : refusé.
+    expect((await request(app()).post("/api/admin/equipe/messages").set("Authorization", asStaff("m1")).send({ channel: "dm:driver:d2~staff:m1", body: "?" })).status).toBe(404);
+    const list = await request(app()).get("/api/admin/equipe/channels").set("Authorization", asStaff("m1"));
+    expect(list.body.channels[1]).toMatchObject({ channel: emefa.channel, title: "Kofi", private: true });
+  });
+
+  it("photo : rangée dans le stockage et lue seulement avec l'accès au fil", async () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const sent = await request(app()).post("/api/livreur/equipe/messages").set("Authorization", asDriver("d1")).send({ channel: "order:ZD-0001", kind: "PHOTO", data: png.toString("base64"), contentType: "image/png" });
+    expect(sent.status).toBe(200);
+    expect(sent.body.message).toMatchObject({ kind: "PHOTO", hasFile: true });
+    const file = await request(app()).get(`/api/admin/equipe/messages/${sent.body.message.id}/file`).set("Authorization", asStaff("m2"));
+    expect(file.status).toBe(200);
+    expect(file.headers["content-type"]).toContain("image/png");
+    expect((await request(app()).get(`/api/livreur/equipe/messages/${sent.body.message.id}/file`).set("Authorization", asDriver("d2"))).status).toBe(403);
+    expect(pushes.map((p) => p.subject).sort()).toEqual(["m1", "m2"]);
+    expect(pushes[0].payload.body).toBe("📷 Photo");
+    const bad = await request(app()).post("/api/livreur/equipe/messages").set("Authorization", asDriver("d1")).send({ channel: "team", kind: "PHOTO", data: "AAAA", contentType: "application/pdf" });
+    expect(bad.status).toBe(400);
+  });
+
+  it("message vocal et position partagée", async () => {
+    const voice = await request(app()).post("/api/admin/equipe/messages").set("Authorization", asStaff("m1")).send({ channel: "team", kind: "VOICE", data: Buffer.from("son").toString("base64"), contentType: "audio/webm;codecs=opus", durationMs: 4200 });
+    expect(voice.status).toBe(200);
+    expect(voice.body.message).toMatchObject({ kind: "VOICE", durationMs: 4200, fileType: "audio/webm" });
+    const tooLong = await request(app()).post("/api/admin/equipe/messages").set("Authorization", asStaff("m1")).send({ channel: "team", kind: "VOICE", data: "AAAA", contentType: "audio/webm", durationMs: 90_000 });
+    expect(tooLong.status).toBe(400);
+    const here = await request(app()).post("/api/livreur/equipe/messages").set("Authorization", asDriver("d1")).send({ channel: "team", kind: "LOCATION", latitude: 6.13, longitude: 1.22 });
+    expect(here.body.message).toMatchObject({ kind: "LOCATION", latitude: 6.13, longitude: 1.22 });
+    expect((await request(app()).post("/api/livreur/equipe/messages").set("Authorization", asDriver("d1")).send({ channel: "team", kind: "LOCATION" })).status).toBe(400);
   });
 });

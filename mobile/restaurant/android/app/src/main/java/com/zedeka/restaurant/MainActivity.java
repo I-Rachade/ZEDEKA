@@ -11,12 +11,20 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RingerPlugin.class);
         registerPlugin(PrinterPlugin.class);
+        registerPlugin(ServeurLocalPlugin.class);
         super.onCreate(savedInstanceState);
         // Pont Capacitor (modules natifs) aussi sur les pages du site en ligne et du serveur local.
         CloudBridge.install(getBridge());
         // Serveur local en https (certificat propre au serveur, vérifié par son empreinte) : micro des appels et du talkie.
         if (getBridge() != null) getBridge().setWebViewClient(new BoxWebViewClient(getBridge()));
         openFromNotification(getIntent());
+        // Serveur local sur cet appareil : relancé à chaque ouverture de l'appli s'il est activé (au cas où Android
+        // l'aurait arrêté).
+        try {
+            if (ServeurLocalService.actif(this) && ServeurLocalService.installe(this)) ServeurLocalService.demarrer(this);
+        } catch (Exception e) {
+            android.util.Log.w(ServeurLocalService.TAG, "Serveur local non relancé", e);
+        }
     }
 
     @Override

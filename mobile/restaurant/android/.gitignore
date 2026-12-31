@@ -99,3 +99,7 @@ app/src/main/assets/public
 app/src/main/assets/capacitor.config.json
 app/src/main/assets/capacitor.plugins.json
 app/src/main/res/xml/config.xml
+
+# Serveur local dans l'appli : Node.js pour Android (tâche telechargerNode) et SQLite compilé par la CI
+app/libnode/
+app/natif/

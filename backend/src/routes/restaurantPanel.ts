@@ -35,7 +35,7 @@ import type { LiveAnalyzer } from "../liveIntent.js";
 import { reservationsRouter } from "../reservations.js";
 import { feedbackPanelRouter } from "../feedback.js";
 import { watchPanelRouter } from "../watches.js";
-import { activeTableCalls, CALL_HELP_SCOPES, tableCallPanelRouter } from "../tableCalls.js";
+import { activeTableCalls, CALL_HELP_SCOPES, closeServeCalls, tableCallPanelRouter } from "../tableCalls.js";
 import { alertLowDeposit, depositBalance, depositMovements } from "../deposit.js";
 import { CLIENT_KEY_PATTERN, ClientKeyTakenError, createOrderOnceByKey, createOrderWithCode, getSettings, phone, webUrl, zedekaWhatsapp } from "../util.js";
 import { addonInput, bannerInput, itemAddonsInput, MAX_BANNERS, menuItemInput, variantsInput } from "./adminCatalog.js";
@@ -56,6 +56,7 @@ import { menuRelations } from "../menuRelations.js";
 import { restaurantReelsRouter } from "./reels.js";
 import type { PaymentProvider } from "../payments/provider.js";
 import { proWalletRouter, restaurantWalletAccess } from "./walletPro.js";
+import { endLateCall } from "../alerts.js";
 
 // Espace restaurant : chaque route ne voit que les données du restaurant connecté.
 
@@ -632,8 +633,12 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         // Écrite seulement si personne n'a changé la commande entre-temps (annulée par Zedeka, autre écran).
         const { count } = await prisma.order.updateMany({ where: { id, status: current.status }, data: update as never });
         if (!count) throw new HttpError(409, "La commande vient de changer : rechargez-la");
+        // Réponse à une commande qui a pu sonner « sans réponse » : la sonnerie s'arrête sur les autres appareils.
+        if (current.status === "PENDING") endLateCall(config.notifier, current.restaurantId, current, data.status !== "CANCELLED");
         // Refus ou annulation : propositions retirées aux livreurs, stock des plats rendu (audit du 15 déc. 2026).
         if (data.status === "CANCELLED") await afterCancelled(prisma, id, new Date(), config.notifier);
+        // Servie ou annulée : l'appel « plat prêt » envoyé au serveur se ferme.
+        if ((data.status === "DELIVERED" || data.status === "CANCELLED") && current.tableNumber != null) await closeServeCalls(prisma, me(res), current.code);
         const order = await prisma.order.findUniqueOrThrow({ where: { id }, include: listInclude });
         if (update.paidFromDeposit) void alertLowDeposit(prisma, config.notifier, me(res));
         notifyCustomer(config.notifier, order, data.status as OrderStatus);

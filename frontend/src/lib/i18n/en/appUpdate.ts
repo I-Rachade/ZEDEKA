@@ -1,5 +1,7 @@
 // Message « nouvelle version de l'appli » (components/AppUpdate.tsx) et page Versions des applis de l'admin.
 const en: Record<string, string> = {
+  "Restaurants et boutiques : l'appli trouve enfin les imprimantes Bluetooth, USB et réseau, et la sonnerie des appels.": "Restaurants and shops: the app now finds Bluetooth, USB and network printers, and the call ringer.",
+  "Restaurants : l'équipe s'appelle dans l'appli et s'envoie des messages vocaux (talkie), aussi sans Internet avec le serveur local.": "Restaurants: the team calls each other in the app and sends voice messages (walkie-talkie), also without Internet through the local server.",
   "Restaurants, boutiques et bornes : impression des tickets en Wi-Fi, Ethernet, Bluetooth ou USB.": "Restaurants, shops and kiosks: ticket printing over Wi-Fi, Ethernet, Bluetooth or USB.",
   "Restaurants et boutiques : l'appli marche sans Internet avec le serveur local du commerce.": "Restaurants and shops: the app works without Internet through the shop's local server.",
   "Rien ne change pour les clients et les livreurs.": "Nothing changes for customers and riders.",

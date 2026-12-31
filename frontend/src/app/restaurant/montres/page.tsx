@@ -20,10 +20,11 @@ type Watch = {
   platform: "WEAR_OS" | "WATCH_OS" | null;
   paired: boolean;
   lastSeenAt: string | null;
+  battery?: number | null;
   pairingCode: string | null;
   pairingExpiresAt: string | null;
 };
-type Data = { watches: Watch[]; waiters: { id: string; name: string }[] };
+type Data = { watches: Watch[]; waiters: { id: string; name: string }[]; exitCode?: string };
 
 const PLATFORM: Record<string, string> = { WEAR_OS: "Android (Wear OS)", WATCH_OS: "Apple Watch" };
 // Lue il y a moins de 2 min : la montre est allumée et connectée.
@@ -51,6 +52,11 @@ export default function WatchesPage() {
   const newCode = async (w: Watch) => {
     if (w.paired && !(await askConfirm(t("Un nouveau code déconnecte cette montre. Continuer ?"), t("Nouveau code")))) return;
     call(`/watches/${w.id}/code`, "POST");
+  };
+
+  const newExitCode = async () => {
+    if (!(await askConfirm(t("Changer le code de sortie ? L'ancien ne marchera plus."), t("Changer le code")))) return;
+    call("/watches/exit-code", "POST");
   };
 
   const waiterSelect = (w: Watch | null) => (
@@ -100,6 +106,21 @@ export default function WatchesPage() {
           </div>
         ))}
       </div>
+      {data.exitCode && (
+        <Card title="Mode kiosque" icon="watch">
+          <p className="text-sm text-stone-600">
+            {t("Les serveurs ne peuvent pas quitter l'appli sur la montre. Pour en sortir, maintenez 5 secondes le nom du serveur sur la montre, puis tapez ce code.")}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <p className="text-sm">
+              {t("Code de sortie :")} <span className="font-mono text-2xl font-bold tracking-widest">{data.exitCode}</span>
+            </p>
+            <button onClick={newExitCode} className={buttonGhost}>
+              {t("Changer le code")}
+            </button>
+          </div>
+        </Card>
+      )}
       {data.waiters.length === 0 && <p className="text-sm text-amber-800">{t("Aucun serveur dans l'équipe : ajoutez d'abord vos serveurs dans Équipe.")}</p>}
 
       {adding && (
@@ -149,6 +170,11 @@ export default function WatchesPage() {
                     )}
                   </p>
                   {w.platform && <p className="text-xs text-stone-500">{PLATFORM[w.platform]}</p>}
+                  {w.battery != null && (
+                    <p className={`text-xs ${w.battery < 20 ? "font-semibold text-red-700" : "text-stone-500"}`}>
+                      {w.battery < 20 ? t("Batterie faible : {n} %", { n: w.battery }) : t("Batterie : {n} %", { n: w.battery })}
+                    </p>
+                  )}
                   {w.pairingCode && (
                     <p className="text-sm">
                       {t("Code à taper sur la montre :")} <span className="font-mono text-2xl font-bold tracking-widest">{w.pairingCode}</span>

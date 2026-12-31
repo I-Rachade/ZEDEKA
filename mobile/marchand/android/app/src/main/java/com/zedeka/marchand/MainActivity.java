@@ -12,6 +12,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RingerPlugin.class);
         registerPlugin(PrinterPlugin.class);
         super.onCreate(savedInstanceState);
+        // Pont Capacitor (modules natifs) aussi sur les pages du site en ligne et du serveur local.
+        CloudBridge.install(getBridge());
         openFromNotification(getIntent());
     }
 
@@ -41,7 +43,10 @@ public class MainActivity extends BridgeActivity {
         String path = intent.getStringExtra(CallRinger.EXTRA_URL);
         intent.removeExtra(CallRinger.EXTRA_URL);
         if (path == null || !path.startsWith("/") || path.startsWith("//")) return;
-        Uri server = Uri.parse(getBridge().getServerUrl());
+        // Pas d'adresse de serveur dans cette appli (page de départ locale) : celle de la page ouverte, sinon le site.
+        String base = getBridge().getWebView().getUrl();
+        if (base == null || base.startsWith("https://localhost")) base = "https://zedeka.poinderecharge.com";
+        Uri server = Uri.parse(base);
         if (server.getScheme() == null || server.getAuthority() == null) return;
         getBridge().getWebView().loadUrl(server.getScheme() + "://" + server.getAuthority() + path);
     }

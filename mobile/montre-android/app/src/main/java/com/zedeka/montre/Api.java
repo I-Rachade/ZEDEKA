@@ -24,12 +24,35 @@ final class Api {
 
     private Api() {}
 
+    /** Batterie de la montre en %, envoyée au serveur (page Montres du gérant). -1 si inconnue. */
+    static int battery(Context c) {
+        android.os.BatteryManager bm = c.getSystemService(android.os.BatteryManager.class);
+        if (bm == null) return -1;
+        int level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        return level >= 0 && level <= 100 ? level : -1;
+    }
+
+    static boolean charging(Context c) {
+        android.os.BatteryManager bm = c.getSystemService(android.os.BatteryManager.class);
+        return bm != null && bm.isCharging();
+    }
+
     static JSONObject get(Context c, String path) throws IOException {
         return call(c, "GET", path, null);
     }
 
     static JSONObject post(Context c, String path, JSONObject body) throws IOException {
         return call(c, "POST", path, body);
+    }
+
+    /** Réponse en liste JSON (ex. /voice/calls/contacts). */
+    static org.json.JSONArray array(Context c, String path) throws IOException {
+        String text = new String(bytes(c, path), StandardCharsets.UTF_8).trim();
+        try {
+            return text.startsWith("[") ? new org.json.JSONArray(text) : new org.json.JSONArray();
+        } catch (Exception e) {
+            return new org.json.JSONArray();
+        }
     }
 
     /** Son d'un message du talkie (WAV). */
@@ -66,6 +89,8 @@ final class Api {
             h.setRequestProperty("Accept", "application/json");
             String token = prefs.token();
             if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
+            int level = battery(c);
+            if (level >= 0) h.setRequestProperty("X-Watch-Battery", String.valueOf(level));
             if (body != null) {
                 h.setDoOutput(true);
                 h.setRequestProperty("Content-Type", "application/json; charset=utf-8");

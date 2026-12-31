@@ -7,6 +7,8 @@ import type { Notifier } from "./notify.js";
 import type { LivePublisher } from "./live.js";
 import { tableCallPanelRouter } from "./tableCalls.js";
 import { teamVoiceRouter } from "./teamVoice.js";
+import { directService, mountDirectCallRoutes } from "./directCall.js";
+import type { CallConfig } from "./voiceCall.js";
 import { firstError } from "./util.js";
 
 // Montres connectées des serveurs (module watchesEnabled, 29 décembre 2026, demande de Rachade).
@@ -60,6 +62,8 @@ type WatchRow = {
   tokenHash: string | null;
   pairedAt: Date | null;
   lastSeenAt: Date | null;
+  battery?: number | null;
+  batteryAt?: Date | null;
   createdAt: Date;
   waiter?: { name: string } | null;
 };
@@ -76,6 +80,8 @@ export function watchView(w: WatchRow, now = Date.now()) {
     paired: !!w.tokenHash,
     pairedAt: w.pairedAt,
     lastSeenAt: w.lastSeenAt,
+    // Batterie dite par la montre (en %), seulement si récente (moins de 30 min).
+    battery: w.battery != null && w.batteryAt && now - w.batteryAt.getTime() < 30 * 60_000 ? w.battery : null,
     pairingCode: codeLive ? w.pairingCode : null,
     pairingExpiresAt: codeLive ? w.pairingExpiresAt : null,
     createdAt: w.createdAt,
@@ -101,7 +107,15 @@ export function watchPanelRouter(prisma: PrismaClient, restaurantOf: (res: Respo
       prisma.staffWatch.findMany({ where: { restaurantId }, orderBy: { createdAt: "asc" }, include }),
       prisma.restaurantStaff.findMany({ where: { restaurantId, role: "WAITER", active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     ]);
-    res.json({ watches: watches.map((w) => watchView(w, clock())), waiters });
+    res.json({ watches: watches.map((w) => watchView(w, clock())), waiters, exitCode: await exitCodeOf(prisma, restaurantId) });
+  });
+
+  // Code de sortie du mode kiosque : le gérant en tire un nouveau (ex. un serveur l'a vu).
+  router.post("/exit-code", async (_req, res) => {
+    const restaurantId = restaurantOf(res);
+    const exitCode = newExitCode();
+    await prisma.restaurant.update({ where: { id: restaurantId }, data: { watchExitCode: exitCode } });
+    res.json({ exitCode });
   });
 
   router.post("/", async (req, res) => {
@@ -171,6 +185,25 @@ export function watchPanelRouter(prisma: PrismaClient, restaurantOf: (res: Respo
   return router;
 }
 
+// --- Code de sortie du mode kiosque (30 déc. 2026) ---
+
+export const newExitCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
+
+// Code du restaurant, créé à la première lecture.
+export async function exitCodeOf(prisma: PrismaClient, restaurantId: string): Promise<string> {
+  const r = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { watchExitCode: true } });
+  if (r?.watchExitCode) return r.watchExitCode;
+  const code = newExitCode();
+  await prisma.restaurant.updateMany({ where: { id: restaurantId, watchExitCode: null }, data: { watchExitCode: code } });
+  const again = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { watchExitCode: true } });
+  return again?.watchExitCode ?? code;
+}
+
+// Essais ratés par montre : 5 erreurs, puis 5 min d'attente (contre les essais au hasard).
+const EXIT_TRIES = 5;
+const EXIT_LOCK_MS = 5 * 60_000;
+const exitFails = new Map<string, { n: number; until: number }>();
+
 // --- La montre elle-même : /api/montre ---
 
 const pairInput = z.object({
@@ -181,7 +214,7 @@ const pairInput = z.object({
 type WatchLocals = { watchId: string; restaurantId: string; restaurantName: string; watchName: string; waiterId: string | null; waiterName: string | null };
 const watchOf = (res: Response) => res.locals.watch as WatchLocals;
 
-export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher) {
+export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher, calls: CallConfig = {}) {
   const router = Router();
 
   router.post("/pair", async (req, res) => {
@@ -231,14 +264,59 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
       return;
     }
     const now = clock();
-    if (!w.lastSeenAt || now - w.lastSeenAt.getTime() > SEEN_EVERY_MS) {
-      await prisma.staffWatch.update({ where: { id: w.id }, data: { lastSeenAt: new Date(now) } }).catch(() => {});
+    // Batterie de la montre (en-tête X-Watch-Battery, 0 à 100) : gardée quand elle change ou toutes les 5 min.
+    const level = Number(req.header("x-watch-battery"));
+    const battery = req.header("x-watch-battery") != null && Number.isInteger(level) && level >= 0 && level <= 100 ? level : null;
+    const batteryDue = battery != null && (battery !== w.battery || !w.batteryAt || now - w.batteryAt.getTime() > 5 * 60_000);
+    if (!w.lastSeenAt || now - w.lastSeenAt.getTime() > SEEN_EVERY_MS || batteryDue) {
+      await prisma.staffWatch
+        .update({ where: { id: w.id }, data: { lastSeenAt: new Date(now), ...(batteryDue ? { battery, batteryAt: new Date(now) } : {}) } })
+        .catch(() => {});
     }
     // Serveur désactivé ou devenu caissière : la montre attend une nouvelle attribution.
     const waiter = w.waiterId && w.waiter?.active && w.waiter.role === "WAITER" ? { id: w.waiterId, name: w.waiter.name } : null;
     const locals: WatchLocals = { watchId: w.id, restaurantId: w.restaurantId, restaurantName: w.restaurant.name, watchName: w.name, waiterId: waiter?.id ?? null, waiterName: waiter?.name ?? null };
     res.locals.watch = locals;
     next();
+  });
+
+  // Sortie du mode kiosque : la montre envoie le code tapé par le gérant.
+  router.post("/kiosk/exit", async (req, res) => {
+    const w = watchOf(res);
+    const code = String((req.body as { code?: unknown } | undefined)?.code ?? "").trim();
+    const fails = exitFails.get(w.watchId);
+    if (fails && fails.until > clock()) {
+      res.status(429).json({ error: "Trop d'essais. Réessaie dans 5 minutes." });
+      return;
+    }
+    const expected = await exitCodeOf(prisma, w.restaurantId);
+    if (!/^\d{6}$/.test(code) || code !== expected) {
+      const n = (fails && fails.until <= clock() && fails.n >= EXIT_TRIES ? 0 : fails?.n ?? 0) + 1;
+      exitFails.set(w.watchId, { n, until: n >= EXIT_TRIES ? clock() + EXIT_LOCK_MS : 0 });
+      res.status(403).json({ error: "Code faux. Le code est sur la page Montres du backoffice." });
+      return;
+    }
+    exitFails.delete(w.watchId);
+    res.json({ ok: true });
+  });
+
+  // Bilan du service (montre, « Fin de service ») : appels de ses tables auxquels le serveur a répondu aujourd'hui
+  // (heure de Lomé = UTC) et son temps moyen de réponse.
+  router.get("/summary", async (_req, res) => {
+    const w = watchOf(res);
+    if (!w.waiterId || !w.waiterName) {
+      res.json({ answered: 0, avgResponseSec: null });
+      return;
+    }
+    const now = new Date(clock());
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const rows = await prisma.tableCall.findMany({
+      where: { restaurantId: w.restaurantId, ackBy: w.waiterName, ackAt: { gte: day } },
+      select: { rungAt: true, ackAt: true },
+      take: 1000,
+    });
+    const waits = rows.map((c) => c.ackAt!.getTime() - c.rungAt.getTime()).filter((ms) => ms >= 0);
+    res.json({ answered: waits.length, avgResponseSec: waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length / 1000) : null });
   });
 
   // Qui porte la montre, pour l'écran d'accueil de la montre.
@@ -269,6 +347,29 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
       notifier,
     ),
   );
+
+  // Appel d'un collègue qui sonne pour le serveur (src/directCall.ts), par ex. le gérant depuis « Appels » (30 déc. 2026,
+  // essai de Rachade : la montre ne sonnait pas). La montre vibre et l'affiche ; on décroche sur l'appli ou on y va.
+  const direct = directService(prisma, notifier ?? ({} as Notifier), calls, clock);
+  const lineOfWatch = (res: Response) => {
+    const w = watchOf(res);
+    return { party: { kind: "STAFF" as const, id: w.waiterId ?? "" }, user: `watch:${w.watchId}` };
+  };
+  router.get("/ringing", async (_req, res) => {
+    const w = watchOf(res);
+    const call = w.waiterId ? await direct.incoming(lineOfWatch(res)) : null;
+    const row = call ? await prisma.directCall.findUnique({ where: { id: call.callId }, select: { callerParty: true } }) : null;
+    res.json({ call: call && row ? { id: call.callId, name: call.name, peer: row.callerParty, ringsUntil: call.ringsUntil } : null });
+  });
+  // Décrocher sur la montre (30 déc. 2026, demande de Rachade) : les mêmes routes que l'appli (/voice/calls/with/:peer,
+  // /ice, /:callId/answer, /:callId/end), sur la ligne du serveur attribué. Montre sans serveur : refusé.
+  const voice = Router();
+  voice.use((_req, res, next) => {
+    if (watchOf(res).waiterId) return next();
+    res.status(403).json({ error: "Cette montre n'est attribuée à aucun serveur." });
+  });
+  mountDirectCallRoutes(voice, prisma, notifier ?? ({} as Notifier), calls, lineOfWatch, { clock });
+  router.use("/voice", voice);
 
   // Talkie de l'équipe (src/teamVoice.ts) : la montre parle au nom du serveur attribué. Montre sans serveur : refusé.
   router.use(

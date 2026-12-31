@@ -27,7 +27,9 @@ export const CALL_EXPIRE_MS = 15 * 60_000;
 
 const ACTIVE = ["OPEN", "ACK"];
 
-const KIND_LABEL: Record<CallKind, string> = { WAITER: "Appel serveur", BILL: "Addition", OTHER: "Demande", SERVICE: "Service" };
+// SERVE : appel lancé par la cuisine, plat prêt à porter à la table (demande du 30/12) ; le client ne le voit pas.
+export const SERVE_KIND = "SERVE";
+const KIND_LABEL: Record<string, string> = { WAITER: "Appel serveur", BILL: "Addition", OTHER: "Demande", SERVICE: "Service", SERVE: "Plat prêt à servir" };
 const PAYMENT_LABEL: Record<string, string> = { CASH: "espèces", MOBILE_MONEY: "mobile money" };
 
 type CallRow = {
@@ -47,13 +49,15 @@ type CallRow = {
   sentBy?: string | null;
   ackAt: Date | null;
   ackBy: string | null;
+  ackEtaMin?: number | null;
   doneAt: Date | null;
   createdAt: Date;
 };
 
 // Texte court de l'appel, pour la notification et le bandeau : « Addition (espèces) », « Demande : de l'eau ».
 export function callLabel(c: Pick<CallRow, "kind" | "payment" | "note"> & { serviceName?: string | null }): string {
-  const base = c.kind === "SERVICE" && c.serviceName ? c.serviceName : (KIND_LABEL[c.kind as CallKind] ?? KIND_LABEL.WAITER);
+  if (c.kind === SERVE_KIND) return c.note ? `${KIND_LABEL.SERVE} (${c.note})` : KIND_LABEL.SERVE;
+  const base = c.kind === "SERVICE" && c.serviceName ? c.serviceName : (KIND_LABEL[c.kind] ?? KIND_LABEL.WAITER);
   if (c.kind === "BILL" && c.payment) return `${base} (${PAYMENT_LABEL[c.payment] ?? c.payment})`;
   if (c.note) return `${base} : ${c.note}`;
   return base;
@@ -75,6 +79,8 @@ function clientView(c: CallRow | null, now: number) {
     rungAt: c.rungAt,
     ackAt: c.ackAt,
     ackBy: c.ackBy?.split(" ")[0] ?? null,
+    // « J'arrive dans 2 min » : l'heure d'arrivée annoncée (null : tout de suite).
+    etaAt: c.status === "ACK" && c.ackAt && c.ackEtaMin ? new Date(c.ackAt.getTime() + c.ackEtaMin * 60_000) : null,
     reminded: c.status === "OPEN" && Boolean(c.remindedAt),
     escalated: c.status === "OPEN" && Boolean(c.escalatedAt),
     canRingAgainAt: new Date(c.rungAt.getTime() + CALL_COOLDOWN_MS),
@@ -123,7 +129,7 @@ const waitersOf = async (prisma: PrismaClient, restaurantId: string) =>
   (await prisma.restaurantStaff.findMany({ where: { restaurantId, role: "WAITER", active: true }, select: { id: true } })).map((w) => w.id);
 
 const latestActive = (prisma: PrismaClient, tableId: string) =>
-  prisma.tableCall.findFirst({ where: { tableId, status: { in: ACTIVE } }, orderBy: { rungAt: "desc" } }) as Promise<CallRow | null>;
+  prisma.tableCall.findFirst({ where: { tableId, status: { in: ACTIVE }, kind: { not: SERVE_KIND } }, orderBy: { rungAt: "desc" } }) as Promise<CallRow | null>;
 
 type RingCall = Pick<CallRow, "id" | "tableNumber" | "kind" | "payment" | "note" | "serviceName" | "waiterId">;
 
@@ -243,7 +249,7 @@ export function tableCallPublicRouter(prisma: PrismaClient, notifier: Notifier, 
         where: { id: current.id },
         data: waiting
           ? { ...fields, waiterId: current.waiterId ?? waiterId, rungAt: new Date(now), openSince: current.openSince ?? current.rungAt }
-          : { ...fields, status: "OPEN", rungAt: new Date(now), openSince: new Date(now), remindedAt: null, escalatedAt: null, helpZoneId: null, sentBy: null, ackAt: null, ackBy: null },
+          : { ...fields, status: "OPEN", rungAt: new Date(now), openSince: new Date(now), remindedAt: null, escalatedAt: null, helpZoneId: null, sentBy: null, ackAt: null, ackBy: null, ackEtaMin: null },
       })) as CallRow;
       if (waiting && updated.escalatedAt) await ringEveryone(prisma, notifier, table.restaurantId, updated, `Toujours en attente : Table ${updated.tableNumber}`);
       else if (waiting && updated.remindedAt && updated.waiterId) {
@@ -267,7 +273,7 @@ export function tableCallPublicRouter(prisma: PrismaClient, notifier: Notifier, 
   router.delete("/tables/:token/call", async (req, res) => {
     const table = await resolve(req, res);
     if (!table) return;
-    await prisma.tableCall.updateMany({ where: { tableId: table.id, status: { in: ACTIVE } }, data: { status: "DONE", doneAt: new Date(clock()) } });
+    await prisma.tableCall.updateMany({ where: { tableId: table.id, status: { in: ACTIVE }, kind: { not: SERVE_KIND } }, data: { status: "DONE", doneAt: new Date(clock()) } });
     res.status(204).end();
   });
 
@@ -311,7 +317,8 @@ export async function activeTableCalls(prisma: PrismaClient, restaurantId: strin
       waiterName: c.waiterId ? (names.get(c.waiterId) ?? null) : null,
       mine,
       help: !mine,
-      ring: c.status === "OPEN" && (mine || (waiterId ? reminded : escalated)),
+      // Plat prêt : seuls les serveurs sonnent ; la cuisine qui l'a lancé suit l'appel sur la fiche de la commande.
+      ring: c.status === "OPEN" && (c.kind === SERVE_KIND ? Boolean(waiterId) : mine || (waiterId ? reminded : escalated)),
     };
   });
 }
@@ -356,7 +363,10 @@ export function tableCallPanelRouter(
   const move = (to: "ACK" | "DONE") => async (req: Request, res: Response) => {
     const now = new Date(clock());
     const from = to === "ACK" ? ["OPEN"] : ACTIVE;
-    const data = to === "ACK" ? { status: "ACK", ackAt: now, ackBy: actorName(res) || null } : { status: "DONE", doneAt: now };
+    // Montre : « Dans 2 min » envoie etaMin (1 à 10) ; sans lui, le serveur arrive tout de suite.
+    const eta = Number((req.body as { etaMin?: unknown } | undefined)?.etaMin);
+    const ackEtaMin = Number.isInteger(eta) && eta >= 1 && eta <= 10 ? eta : null;
+    const data = to === "ACK" ? { status: "ACK", ackAt: now, ackBy: actorName(res) || null, ackEtaMin } : { status: "DONE", doneAt: now };
     const mine = await visible(res);
     const { count } = await prisma.tableCall.updateMany({ where: { id: String(req.params.id), restaurantId: restaurantOf(res), status: { in: from }, ...mine }, data });
     if (!count) {
@@ -367,6 +377,84 @@ export function tableCallPanelRouter(
     }
     res.status(204).end();
   };
+  // La cuisine prévient le serveur de la table qu'une commande sur place est prête (demande du 30/12). Il est prévenu
+  // comme pour un appel de table (téléphone, montre), avec relance aux collègues puis au gérant s'il ne répond pas.
+  // Un nouvel appui refait sonner (après 30 s) ; servie ou annulée, la commande ferme l'appel (closeServeCalls).
+  router.post("/serve", async (req, res) => {
+    if (waiterOfActor(res)) {
+      res.status(403).json({ error: "Réservé à la cuisine, à la caisse et au gérant" });
+      return;
+    }
+    const restaurantId = restaurantOf(res);
+    const orderId = typeof req.body?.orderId === "string" ? req.body.orderId.slice(0, 40) : "";
+    const order = await prisma.order.findFirst({ where: { id: orderId, restaurantId }, select: { code: true, status: true, tableNumber: true } });
+    if (!order || order.tableNumber == null) {
+      res.status(404).json({ error: "Commande à table introuvable" });
+      return;
+    }
+    if (order.status !== "READY") {
+      res.status(409).json({ error: "La commande n'est pas prête" });
+      return;
+    }
+    const table = await prisma.restaurantTable.findFirst({
+      where: { restaurantId, number: order.tableNumber },
+      select: { id: true, number: true, waiterId: true, zone: { select: { waiterId: true } } },
+    });
+    if (!table) {
+      res.status(404).json({ error: `La table ${order.tableNumber} n'existe pas dans vos tables` });
+      return;
+    }
+    const now = clock();
+    const current = (await prisma.tableCall.findFirst({
+      where: { restaurantId, kind: SERVE_KIND, note: order.code, status: { in: ACTIVE } },
+      orderBy: { rungAt: "desc" },
+    })) as CallRow | null;
+    let call: CallRow;
+    if (current && isLive(current, now)) {
+      if (now - current.rungAt.getTime() < CALL_COOLDOWN_MS) {
+        res.json({ call: { id: current.id, status: current.status }, rang: false });
+        return;
+      }
+      call = (await prisma.tableCall.update({
+        where: { id: current.id },
+        data: { status: "OPEN", rungAt: new Date(now), openSince: current.status === "OPEN" ? (current.openSince ?? current.rungAt) : new Date(now), ackAt: null, ackBy: null, ackEtaMin: null },
+      })) as CallRow;
+    } else {
+      if (current) await prisma.tableCall.update({ where: { id: current.id }, data: { status: "EXPIRED" } });
+      call = (await prisma.tableCall.create({
+        data: { restaurantId, tableId: table.id, tableNumber: table.number, kind: SERVE_KIND, note: order.code, waiterId: waiterOf(table), rungAt: new Date(now), openSince: new Date(now), createdAt: new Date(now) },
+      })) as CallRow;
+    }
+    if (notifier) await ringRestaurant(prisma, notifier, restaurantId, call);
+    const waiter = call.waiterId ? await prisma.restaurantStaff.findUnique({ where: { id: call.waiterId }, select: { name: true } }) : null;
+    res.status(current ? 200 : 201).json({ call: { id: call.id, status: call.status, waiterName: waiter?.name ?? null }, rang: true });
+  });
+
+  // Le serveur ne peut pas y aller (montre : « Un collègue ») : ses collègues sont prévenus tout de suite, comme la
+  // relance automatique de 2 min (le gérant reste prévenu à 4 min si personne ne répond).
+  router.post("/:id/help", async (req, res) => {
+    const waiterId = waiterOfActor(res);
+    if (!waiterId) {
+      res.status(403).json({ error: "Réservé aux serveurs" });
+      return;
+    }
+    const restaurantId = restaurantOf(res);
+    const now = clock();
+    const call = (await prisma.tableCall.findFirst({
+      where: { id: String(req.params.id), restaurantId, status: "OPEN", ...(await visible(res)) },
+      include: { table: { select: { zoneId: true } } },
+    })) as (CallRow & { table: { zoneId: string | null } | null }) | null;
+    if (!call) {
+      res.status(409).json({ error: "Cet appel a déjà été pris en charge" });
+      return;
+    }
+    const helpers = await helpersOf(prisma, restaurantId, waiterId, call.table?.zoneId ?? null, "ALL");
+    await prisma.tableCall.update({ where: { id: call.id }, data: { remindedAt: new Date(now), helpZoneId: helpers.helpZoneId } });
+    const ids = helpers.ids.filter((id) => id !== waiterId);
+    if (notifier) await Promise.all(ids.map((w) => notifier.push("restaurant-waiter", w, payloadOf(call, `Renfort : Table ${call.tableNumber}`))));
+    res.json({ helpers: ids.length });
+  });
+
   router.post("/:id/ack", move("ACK"));
   router.post("/:id/done", move("DONE"));
 
@@ -485,4 +573,9 @@ export async function remindTableCalls(prisma: PrismaClient, notifier: Notifier,
     await ringEveryone(prisma, notifier, c.restaurantId, c, `Table ${c.tableNumber} attend depuis ${minutes} min`, [], `Personne n'a répondu · ${callLabel(c)}`);
   }
   return { expired: expired.count, reminded, escalated };
+}
+
+// Commande servie ou annulée : l'appel « plat prêt » de la cuisine se ferme (le serveur n'a plus rien à porter).
+export async function closeServeCalls(prisma: PrismaClient, restaurantId: string, code: string, now = new Date()) {
+  await prisma.tableCall.updateMany({ where: { restaurantId, kind: SERVE_KIND, note: code, status: { in: ACTIVE } }, data: { status: "DONE", doneAt: now } });
 }

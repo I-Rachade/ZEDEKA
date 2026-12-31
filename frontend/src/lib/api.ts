@@ -211,7 +211,7 @@ export type PromoCheck = { code: string; discount: number; label: string; payer:
 export const fetchPromos = () => apiGet<HomePromo[]>("/api/promos");
 // fulfillment, paymentMethod : même règle qu'à la commande (un code payé par Zedeka est refusé en retrait payé en
 // espèces). Sans eux, le serveur suppose une livraison.
-export const checkPromo = (body: { code: string; restaurantSlug: string; subtotal: number; deliveryFee: number; customerPhone?: string; fulfillment?: "DELIVERY" | "PICKUP"; paymentMethod?: "CASH" | "MOBILE_MONEY" }) =>
+export const checkPromo = (body: { code: string; restaurantSlug: string; subtotal: number; deliveryFee: number; customerPhone?: string; fulfillment?: "DELIVERY" | "PICKUP"; paymentMethod?: "CASH" | "MOBILE_MONEY"; onSite?: boolean }) =>
   apiPost<PromoCheck>("/api/promos/check", body);
 // Code activé sur l'accueil (« Activer ») : repris tout seul à la caisse.
 export const ACTIVE_PROMO_KEY = "zedeka.promo";
@@ -236,14 +236,25 @@ export type TableInfo = {
 };
 // Sonnerie de table : appel en cours vu par le client (prénom du serveur une fois « J'arrive » touché).
 export type TableCallKind = "WAITER" | "BILL" | "OTHER" | "SERVICE";
-export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; reminded?: boolean; escalated?: boolean; canRingAgainAt: string };
+export type TableCall = { id: string; kind: TableCallKind; payment: "CASH" | "MOBILE_MONEY" | null; note: string | null; serviceName?: string | null; status: "OPEN" | "ACK"; rungAt: string; ackAt: string | null; ackBy: string | null; etaAt?: string | null; reminded?: boolean; escalated?: boolean; canRingAgainAt: string };
 // Commande à table : le téléphone du client garde la clé, pour noter son repas une fois servi.
 export const createTableOrder = (order: NewTableOrder) => created<CreatedOrder & { tableNumber?: number }>("/api/orders", order);
 // Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.
 export type KioskMode = "SUR_PLACE" | "A_EMPORTER";
-export type NewKioskOrder = Omit<NewOrder, "customerPhone" | "fulfillment" | "address" | "paymentMethod"> & { kioskToken: string; kioskMode: KioskMode; paymentMethod: "CASH" };
+export type NewKioskOrder = Omit<NewOrder, "customerPhone" | "fulfillment" | "address" | "paymentMethod"> & { kioskToken: string; kioskMode: KioskMode; paymentMethod: "CASH"; kioskDeviceId?: string };
 export type KioskInfo = { restaurant: { slug: string; name: string } };
-export const createKioskOrder = (order: NewKioskOrder) => apiPost<CreatedOrder & { kioskNumber?: number }>("/api/orders", order);
+export const createKioskOrder = (order: NewKioskOrder) =>
+  apiPost<CreatedOrder & { kioskNumber?: number; kioskDeviceName?: string | null; discount?: number; subtotal?: number }>("/api/orders", order);
+// Tablette d'une borne : numéro et nom reçus au premier lancement (plusieurs bornes sur le même lien).
+export type KioskDevice = { id: string; number: number; name: string };
+export const registerKioskDevice = (token: string, name: string) => apiPost<KioskDevice>(`/api/borne/${encodeURIComponent(token)}/bornes`, { name });
+// Signe de vie : la borne à jour (nom changé dans l'espace restaurant), null si le restaurant l'a retirée.
+export async function pingKioskDevice(token: string, id: string): Promise<KioskDevice | null> {
+  const res = await fetch(`${API_URL}/api/borne/${encodeURIComponent(token)}/bornes/${encodeURIComponent(id)}/ping`, { method: "POST" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json() as Promise<KioskDevice>;
+}
 
 export type NewParcel = Omit<Contact, "zoneId"> & {
   pickupAddress: string;

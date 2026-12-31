@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Appli Restaurant et Marchand : modules natifs sur les pages du site
+
+- Capacitor 8 n'ajoutait son pont (window.Capacitor, liste des modules) qu'à la page de départ locale. Les pages du site en ligne et du serveur local ne voyaient donc ni l'imprimante, ni la sonnerie, ni la version. Le pont est maintenant ajouté au début de chaque page (fenêtre principale, site Zedeka ou réseau local seulement).
+- Notification d'appel touchée : plus de plantage (ces applis n'ont pas d'adresse de serveur fixe).
+
 ## 2.0.0 (en cours)
 
 ### Serveur local dans l'appli Restaurant Android (31 décembre 2026)
@@ -8,6 +13,16 @@
 - Les autres tablettes, caisses et écrans s'y connectent comme à un PC serveur, avec l'adresse affichée.
 - L'APK Restaurant grossit d'environ 30 Mo (moteur Node.js et SQLite pour Android). Rien ne change pour les restaurants qui n'activent pas le serveur.
 - Essayé à chaque changement dans un émulateur Android (workflow « Serveur local Android »).
+
+### APK 2.4.1 sur la page Découvrir (30 décembre 2026)
+
+- Nouveaux APK signés ([release v2.4.1](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.4.1)) : les applis Restaurant et Marchand passent leurs modules (imprimante, sonnerie, version) aux pages du site. La page Imprimantes demande maintenant la 2.4.1.
+
+### APK 2.4.0 sur la page Découvrir (30 décembre 2026)
+
+- Nouveaux APK signés client, livreur, restaurant et marchand ([release v2.4.0](https://github.com/I-Rachade/ZEDEKA/releases/tag/v2.4.0)), plus la borne dans la release. Ils s'installent par-dessus la 2.3.0.
+- Les applis 2.3.0 proposent la mise à jour : appels entre équipiers et talkie (Restaurant), connexion https au serveur local pour le micro.
+- La montre Wear OS reste hors de la page Découvrir (APK de test, brouillon de release « montre-test »).
 
 ### Serveur local sur un Mac
 

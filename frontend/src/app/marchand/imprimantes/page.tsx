@@ -9,7 +9,7 @@ export default function MerchantPrintersPage() {
     <div>
       <TopBar title="Imprimantes" back="/marchand/plus" />
       <div className="px-4 pb-8 pt-4">
-        <PrinterSettings roles={["recu"]} drawer />
+        <PrinterSettings app="marchand" roles={["recu"]} drawer />
       </div>
     </div>
   );

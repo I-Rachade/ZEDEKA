@@ -22,6 +22,13 @@ const en: Record<string, string> = {
   "Code à taper sur la montre :": "Code to type on the watch:",
   "Valable jusqu'à {time}": "Valid until {time}",
   "Jamais connectée": "Never connected",
+  "Mode kiosque": "Kiosk mode",
+  "Les serveurs ne peuvent pas quitter l'appli sur la montre. Pour en sortir, maintenez 5 secondes le nom du serveur sur la montre, puis tapez ce code.": "Waiters can't leave the app on the watch. To exit, hold the waiter's name on the watch for 5 seconds, then type this code.",
+  "Code de sortie :": "Exit code:",
+  "Changer le code": "Change the code",
+  "Changer le code de sortie ? L'ancien ne marchera plus.": "Change the exit code? The old one will stop working.",
+  "Batterie faible : {n} %": "Low battery: {n}%",
+  "Batterie : {n} %": "Battery: {n}%",
 };
 
 export default en;

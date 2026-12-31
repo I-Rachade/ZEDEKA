@@ -10,7 +10,7 @@ export default function RestaurantPrintersPage() {
   return (
     <div>
       <PageHeader icon="print" title={t("Imprimantes")} description={t("Tickets cuisine et bons de commande sur une imprimante Wi-Fi, Ethernet, Bluetooth ou USB.")} />
-      <PrinterSettings roles={["cuisine", "recu"]} auto />
+      <PrinterSettings app="restaurant" roles={["cuisine", "recu"]} auto />
     </div>
   );
 }

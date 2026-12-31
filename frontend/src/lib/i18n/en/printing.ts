@@ -14,8 +14,8 @@ const en: Record<string, string> = {
   "Tickets cuisine et bons de commande sur une imprimante Wi-Fi, Ethernet, Bluetooth ou USB.": "Kitchen tickets and order slips on a Wi-Fi, Ethernet, Bluetooth or USB printer.",
   "Régler l'imprimante de tickets": "Set up the ticket printer",
   "Page de test envoyée à {name}.": "Test page sent to {name}.",
-  "Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.3.0 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.":
-    "To print on a ticket printer (Wi-Fi, Ethernet, Bluetooth or USB), open this page in the Zedeka Android app, version 2.3.0 or later. In a computer's browser, the Print button uses the printer installed on the computer.",
+  "Pour imprimer sur une imprimante de tickets (Wi-Fi, Ethernet, Bluetooth ou USB), ouvrez cette page dans l'appli Zedeka Android, version 2.4.1 ou plus. Dans le navigateur d'un ordinateur, le bouton Imprimer utilise l'imprimante installée sur l'ordinateur.":
+    "To print on a ticket printer (Wi-Fi, Ethernet, Bluetooth or USB), open this page in the Zedeka Android app, version 2.4.1 or later. In a computer's browser, the Print button uses the printer installed on the computer.",
   "Imprimantes de cet appareil": "Printers on this device",
   "Aucune imprimante pour l'instant.": "No printer yet.",
   "chaque commande acceptée": "every accepted order",
@@ -50,5 +50,13 @@ const en: Record<string, string> = {
   "Une seule tablette par restaurant, appli ouverte. Pas besoin si le serveur local imprime déjà.": "One tablet per restaurant, with the app open. Not needed if the local server already prints.",
   "Ouvrir le tiroir-caisse branché sur l'imprimante à chaque vente en espèces.": "Open the cash drawer connected to the printer on every cash sale.",
   "Exemplaires": "Copies",
+  "Cette appli est en version {version}. Pour imprimer, il faut la version {needed} ou plus.": "This app is version {version}. Printing needs version {needed} or later.",
+  "La page ne trouve pas le module d'impression de l'appli. Fermez l'appli complètement et rouvrez-la. Si rien ne change, installez la version {needed} ou plus.": "The page cannot find the app's printing module. Close the app completely and reopen it. If nothing changes, install version {needed} or later.",
+  "Télécharger la version {needed}": "Download version {needed}",
+  "Installez-la par-dessus l'ancienne (rien n'est perdu), rouvrez l'appli, puis revenez sur cette page.": "Install it over the old one (nothing is lost), reopen the app, then come back to this page.",
+  "Imprimante : {names}": "Printer: {names}",
+  "Aucune imprimante de tickets sur cet appareil : le bouton utilise l'imprimante du système.":
+    "No ticket printer on this device: the button uses the system printer.",
+  "Impression…": "Printing…",
 };
 export default en;

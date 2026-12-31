@@ -68,6 +68,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Pont Capacitor ajouté aux pages du site (CloudBridge : addDocumentStartJavaScript).
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     // Service Firebase de l'application (ZedekaMessagingService : appels qui sonnent), même version que le plugin.
     implementation "com.google.firebase:firebase-messaging:25.0.1"
     testImplementation "junit:junit:$junitVersion"

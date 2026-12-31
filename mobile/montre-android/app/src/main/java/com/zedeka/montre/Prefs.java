@@ -33,4 +33,12 @@ final class Prefs {
     /** « En service » : la montre lit les appels en arrière-plan et vibre (coupé avec « Fin de service »). */
     boolean onDuty() { return p.getBoolean("onDuty", true); }
     void onDuty(boolean on) { p.edit().putBoolean("onDuty", on).apply(); }
+
+    /** Mode kiosque (Kiosk.java) : actif par défaut, le gérant peut le couper. */
+    boolean kiosk() { return p.getBoolean("kiosk", true); }
+    void kiosk(boolean on) { p.edit().putBoolean("kiosk", on).apply(); }
+
+    /** Écran : 0 = toujours allumé ; 15, 30 ou 60 = secondes sans toucher avant la veille (un appel le rallume). */
+    int screenDelay() { return p.getInt("screenDelay", 0); }
+    void screenDelay(int seconds) { p.edit().putInt("screenDelay", seconds).apply(); }
 }

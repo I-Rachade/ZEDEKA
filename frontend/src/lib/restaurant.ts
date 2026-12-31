@@ -247,7 +247,7 @@ export type Me = {
 export type PanelTableCall = {
   id: string;
   tableNumber: number;
-  kind: "WAITER" | "BILL" | "OTHER" | "SERVICE";
+  kind: "WAITER" | "BILL" | "OTHER" | "SERVICE" | "SERVE"; // SERVE : plat prêt, appel lancé par la cuisine
   payment: string | null;
   note: string | null;
   serviceName?: string | null;

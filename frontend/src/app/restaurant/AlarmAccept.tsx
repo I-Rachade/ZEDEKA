@@ -53,9 +53,11 @@ export function useAlarmAccept(pending: string[] | undefined): AlarmQuickAction 
   const mode =
     order.tableNumber != null
       ? t("Table {number} · sur place", { number: order.tableNumber })
-      : order.fulfillment === "PICKUP"
-        ? t("À emporter")
-        : t("Livraison");
+      : order.kioskNumber != null
+        ? [t("Borne n° {number}", { number: order.kioskNumber }), order.kioskDeviceName].filter(Boolean).join(" · ")
+        : order.fulfillment === "PICKUP"
+          ? t("À emporter")
+          : t("Livraison");
   return {
     label: t("Accepter · {n} min", { n: DEFAULT_PREP_MINUTES }),
     busy,

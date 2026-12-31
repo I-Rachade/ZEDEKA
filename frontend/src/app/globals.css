@@ -234,6 +234,14 @@ body {
 @keyframes zd-fill { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes zd-ride { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(var(--ride, 160px)); } }
 
+/* Borne de commande : photos de l'accueil qui glissent lentement, bouton qui respire, trait du lecteur de QR code. */
+@keyframes zd-kiosk-drift { 0%, 100% { transform: scale(1.05) translate(0, 0); } 50% { transform: scale(1.15) translate(-2%, -2%); } }
+@keyframes zd-kiosk-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+@keyframes zd-kiosk-scan { 0%, 100% { top: 12%; } 50% { top: 88%; } }
+.kiosk-drift { animation: zd-kiosk-drift 18s ease-in-out infinite; }
+.kiosk-pulse { animation: zd-kiosk-pulse 2.2s ease-in-out infinite; }
+.kiosk-scan { animation: zd-kiosk-scan 2.4s ease-in-out infinite; }
+
 .skeleton {
   background: linear-gradient(90deg, var(--color-stone-200) 0 40%, var(--color-stone-100) 50%, var(--color-stone-200) 60%) 0 0 / 300% 100%;
   animation: zd-shimmer 1.3s linear infinite;

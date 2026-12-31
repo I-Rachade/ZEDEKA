@@ -28,6 +28,7 @@ export async function printPendingTickets(prisma: PrismaClient, db: Database, pr
       fulfillment: true,
       tableNumber: true,
       kioskNumber: true,
+      kioskDeviceName: true,
       customerName: true,
       note: true,
       prepMinutes: true,

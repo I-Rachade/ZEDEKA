@@ -78,6 +78,12 @@ function readLayout(): Layout {
 
 export default function PosPage() {
   const router = useRouter();
+  const cashierRole = useRestaurantRole() === "CASHIER";
+  // Quitter le mode caisse ou cuisine en un geste, sans passer par « Plus » (demande du 30/12).
+  const exit = () => {
+    setPosMode(false);
+    router.push(cashierRole ? "/restaurant/commandes" : "/restaurant");
+  };
   const t = useT();
   const [lists, setLists] = useState<Lists | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +105,16 @@ export default function PosPage() {
   }, []);
 
   useEffect(() => {
-    setLayoutState(readLayout());
+    // « Cuisine » depuis l'espace complet : /restaurant/caisse?vue=tableau ouvre directement le tableau cuisine.
+    const asked = new URLSearchParams(window.location.search).get("vue");
+    if (asked === "tableau" || asked === "file" || asked === "caisse") {
+      try {
+        localStorage.setItem(LAYOUT_KEY, asked);
+      } catch {
+        // stockage indisponible : l'affichage vaut pour cette visite
+      }
+      setLayoutState(asked);
+    } else setLayoutState(readLayout());
     setPosMode(true);
     try {
       setLater(JSON.parse(sessionStorage.getItem(LATER_KEY) ?? "[]"));
@@ -245,6 +260,14 @@ export default function PosPage() {
             </Link>
           )}
           <OpenSwitch api={restaurantClient} state={me} onChange={loadSide} />
+          <button
+            onClick={exit}
+            className={`flex h-10 items-center gap-2 rounded-full border px-3 text-sm font-semibold ${dark ? "border-white/25 text-white" : "border-stone-300 text-stone-800"}`}
+            aria-label={t("Quitter")}
+          >
+            <Icon name="logout" />
+            <span className="hidden sm:inline">{t("Quitter")}</span>
+          </button>
           <button
             onClick={() => setMenu(true)}
             className="flex h-10 items-center gap-2 rounded-full bg-stone-100 px-3 text-sm font-semibold text-stone-800"

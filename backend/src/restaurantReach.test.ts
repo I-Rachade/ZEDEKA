@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
-import { escalateUnanswered } from "./alerts.js";
+import { endLateCall, escalateUnanswered } from "./alerts.js";
 import { createApp } from "./app.js";
 import { issueToken } from "./auth.js";
 import { silentNotifier, type Notifier, type PushPayload } from "./notify.js";
@@ -17,6 +17,7 @@ const ago = (minutes: number) => new Date(NOW.getTime() - minutes * MIN);
 let prisma: PrismaClient;
 let sent: PushPayload[];
 let sms: { phone: string; text: string }[];
+let pushed: { role: string; subject: string; payload: PushPayload }[];
 let notifier: Notifier;
 const normal = (code: string): PushPayload => ({ title: `Commande ${code}`, body: "Chez Ama · 2 500 F", url: `/admin/commandes/${code}`, tag: `order-${code}` });
 let n = 0;
@@ -36,7 +37,8 @@ beforeEach(async () => {
   n = 0;
   sent = [];
   sms = [];
-  notifier = { ...silentNotifier, staff: async (_c, p) => (sent.push(p), 1), sms: async (phone, text) => void sms.push({ phone, text }) };
+  pushed = [];
+  notifier = { ...silentNotifier, push: async (role, subject, payload) => (pushed.push({ role, subject, payload }), 1), staff: async (_c, p) => (sent.push(p), 1), sms: async (phone, text) => void sms.push({ phone, text }) };
   await prisma.zone.create({ data: { id: "z1", name: "Bè", deliveryFee: 500 } });
   await prisma.restaurant.create({ data: { id: "r1", slug: "chez-ama", name: "Chez Ama", phone: "+22890000000", address: "Bè", zoneId: "z1", openingHours: "[]" } });
 });
@@ -146,5 +148,54 @@ describe("liste de l'admin", () => {
       expect(r).not.toHaveProperty("ownerPasswordHash");
       expect(r).not.toHaveProperty("staff");
     }
+  });
+});
+
+describe("appel au restaurant qui ne répond pas", () => {
+  it("à 3 min : l'appli du restaurant sonne comme un appel, ouverte sur la commande", async () => {
+    await prisma.restaurant.update({ where: { id: "r1" }, data: { pinHash: "x", lastSeenAt: ago(6) } });
+    const o = await order(ago(4));
+    await escalateUnanswered(prisma, notifier, NOW);
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]).toMatchObject({ role: "restaurant", subject: "r1" });
+    expect(pushed[0].payload).toMatchObject({ call: "ring", alarm: true, tag: `late-call-${o.id}`, url: `/restaurant/commandes/${o.id}`, until: NOW.getTime() + 45_000 });
+    expect(sent.at(-1)!.body).toContain("son appli sonne comme un appel");
+  });
+
+  it("à 6 min : 2e appel et numéro du gérant à l'équipe, une seule fois", async () => {
+    await prisma.restaurant.update({ where: { id: "r1" }, data: { pinHash: "x", lastSeenAt: ago(9) } });
+    await order(ago(7));
+    await escalateUnanswered(prisma, notifier, NOW);
+    expect(pushed.map((p) => p.payload.title)).toEqual(["Commande ZD-1 sans réponse", "Commande ZD-1 sans réponse"]);
+    expect(pushed[1].payload.body).toContain("depuis 6 min");
+    expect(sent.map((p) => p.title)).toEqual(["Commande ZD-1", "Sans réponse : ZD-1", "Toujours sans réponse : ZD-1"]);
+    expect(sent.at(-1)!.body).toContain("Appelez le gérant au +22890000000");
+    await escalateUnanswered(prisma, notifier, new Date(NOW.getTime() + MIN));
+    expect(pushed).toHaveLength(2);
+    expect(sent).toHaveLength(3);
+  });
+
+  it("sans accès : pas d'appel dans l'appli, l'équipe reçoit quand même le numéro à 6 min", async () => {
+    await order(ago(7));
+    await escalateUnanswered(prisma, notifier, NOW);
+    expect(pushed).toEqual([]);
+    expect(sent.at(-1)!.title).toBe("Toujours sans réponse : ZD-1");
+    expect(sent.at(-1)!.body).toContain("+22890000000");
+  });
+
+  it("commande trop ancienne (plus de 15 min) : plus d'appel", async () => {
+    await prisma.restaurant.update({ where: { id: "r1" }, data: { pinHash: "x", lastSeenAt: ago(30) } });
+    await order(ago(16), false);
+    await prisma.order.updateMany({ data: { alertedAdminAt: ago(13) } });
+    await escalateUnanswered(prisma, notifier, NOW);
+    expect(pushed).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("réponse du restaurant : la sonnerie s'arrête, seulement si la commande a pu sonner", () => {
+    endLateCall(notifier, "r1", { id: "a", code: "ZD-9", alertedAdminAt: null }, true);
+    expect(pushed).toEqual([]);
+    endLateCall(notifier, "r1", { id: "a", code: "ZD-9", alertedAdminAt: NOW }, true);
+    expect(pushed[0].payload).toMatchObject({ call: "end", tag: "late-call-a", title: "Commande ZD-9 acceptée" });
   });
 });

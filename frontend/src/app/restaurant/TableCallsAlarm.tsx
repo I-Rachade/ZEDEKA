@@ -14,7 +14,11 @@ import { useT } from "@/lib/i18n/client";
 export default function TableCallsAlarm() {
   const t = useT();
   // Appels lus par le pouls du cadre (toutes les 5 s), sans minuterie propre.
-  const calls = usePulse()?.calls ?? [];
+  const all = usePulse()?.calls ?? [];
+  const me = useRestaurant<Me>("/me");
+  const role = me.data?.account.role;
+  // « Plat prêt » lancé par la cuisine : bandeau chez les serveurs seulement ; la cuisine le suit sur la commande.
+  const calls = role === "WAITER" ? all : all.filter((c) => c.kind !== "SERVE");
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -28,8 +32,6 @@ export default function TableCallsAlarm() {
   // le gérant et la manageuse ensuite (4 min). Sans serveur attribué, tout le monde sonne (comme avant).
   const ringing = waiting.filter((c) => c.ring ?? (c.mine !== false || c.reminded));
   const late = ringing.some((c) => c.reminded || c.escalated);
-  const me = useRestaurant<Me>("/me");
-  const role = me.data?.account.role;
   // Le gérant et la manageuse envoient un serveur à une table qui attend.
   const canSend = role === "OWNER" || role === "MANAGER";
   const [picking, setPicking] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export default function TableCallsAlarm() {
   const what = (c: PanelTableCall) => {
     if (c.kind === "BILL") return c.payment === "MOBILE_MONEY" ? t("Addition · mobile money") : c.payment === "CASH" ? t("Addition · espèces") : t("Addition");
     if (c.kind === "OTHER") return c.note ?? t("Demande");
-    if (c.kind === "SERVICE") return c.label;
+    if (c.kind === "SERVICE" || c.kind === "SERVE") return c.label;
     return t("Appel serveur");
   };
   const waited = (c: PanelTableCall) => Math.floor((now - Date.parse(c.waitingSince ?? c.rungAt)) / 60_000);

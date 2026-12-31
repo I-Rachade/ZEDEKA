@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { fcfa } from "@/lib/api";
-import type { RestaurantOrder } from "@/lib/restaurant";
+import { restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
+import { refreshPulse, usePulse } from "../pulse";
 import type { T } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
 
@@ -58,6 +59,7 @@ function ModeBadge({ o, big }: { o: RestaurantOrder; big?: boolean }) {
     return (
       <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-500 px-3 py-1 font-bold text-white ${size}`}>
         {t("Borne n° {number}", { number: o.kioskNumber })}
+        {o.kioskDeviceName && <span className="font-medium opacity-90">· {o.kioskDeviceName}</span>}
       </span>
     );
   if (o.fulfillment === "PICKUP")
@@ -242,6 +244,53 @@ export function NextStep({ o, move, large, compact }: { o: RestaurantOrder; move
   );
 }
 
+// Commande sur place prête : la cuisine prévient le serveur de la table (téléphone et montre), demande du 30/12.
+// L'état vient du pouls : prévenu, puis « J'arrive » quand il répond ; un nouvel appui refait sonner.
+export function CallWaiter({ o, large, compact }: { o: RestaurantOrder; large?: boolean; compact?: boolean }) {
+  const t = useT();
+  const call = usePulse()?.calls.find((c) => c.kind === "SERVE" && c.note === o.code) ?? null;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (o.status !== "READY" || o.tableNumber == null) return null;
+  const ring = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await restaurantFetch("/table-calls/serve", { method: "POST", body: { orderId: o.id } });
+      refreshPulse();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const who = call?.waiterName?.split(" ")[0] ?? null;
+  const size = compact ? "h-11 shrink-0 px-3 text-sm" : large ? "h-14 w-full text-lg" : "h-11 w-full text-sm";
+  if (call?.status === "ACK")
+    return (
+      <p className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-50 font-semibold text-emerald-800 ${size}`}>
+        <Icon name="check" className="h-4 w-4" />
+        {compact ? t("Arrive") : t("{name} arrive", { name: call.ackBy?.split(" ")[0] || who || t("Le serveur") })}
+      </p>
+    );
+  return (
+    <div className={compact ? "" : "space-y-1"}>
+      <button
+        disabled={busy}
+        onClick={ring}
+        className={`flex items-center justify-center gap-2 rounded-xl font-bold disabled:opacity-60 ${call ? "border-2 border-amber-400 bg-amber-50 text-amber-900" : "bg-sun text-ink-deep"} ${size}`}
+      >
+        <Icon name="bell" className="h-4 w-4" />
+        {compact
+          ? call ? t("Prévenu") : t("Serveur")
+          : call
+            ? who ? t("{name} prévenu(e) · rappeler", { name: who }) : t("Équipe prévenue · rappeler")
+            : t("Appeler le serveur")}
+      </button>
+      {error && !compact && <p className="text-center text-xs text-red-700">{error}</p>}
+    </div>
+  );
+}
+
 // Fiche complète d'une commande (affichage tableau et onglet « À accepter »).
 export function OrderCard({ o, now, move }: { o: RestaurantOrder; now: number; move: Move }) {
   const t = useT();
@@ -265,7 +314,8 @@ export function OrderCard({ o, now, move }: { o: RestaurantOrder; now: number; m
         </span>
       </div>
       <DriverLine o={o} />
-      <div className="mt-3">
+      <div className="mt-3 space-y-2">
+        <CallWaiter o={o} />
         <NextStep o={o} move={move} />
       </div>
     </article>
@@ -293,6 +343,7 @@ function OrderRow({ o, now, move }: { o: RestaurantOrder; now: number; move: Mov
             {who}
           </p>
         </Link>
+        <CallWaiter o={o} compact />
         <NextStep o={o} move={move} compact />
       </div>
     </article>
@@ -496,7 +547,8 @@ export function SplitView({ lists, now, move }: { lists: Lists; now: number; mov
               </div>
               <DriverLine o={selected} />
             </div>
-            <div className="mt-4 rounded-2xl border border-stone-200 bg-surface p-4">
+            <div className="mt-4 space-y-3 rounded-2xl border border-stone-200 bg-surface p-4">
+              <CallWaiter o={selected} large />
               <NextStep key={selected.id} o={selected} move={move} large />
             </div>
           </>

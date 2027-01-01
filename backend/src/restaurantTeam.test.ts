@@ -27,13 +27,17 @@ describe("droits de l'équipe d'un restaurant", () => {
 
 describe("connexion et accès des membres", () => {
   const STRONG = { adminPassword: "un-mot-de-passe-solide", adminSecret: "a".repeat(64) };
-  const restaurant = { id: "r1", name: "Chez Ama", phone: "+228 90 00 00 00", address: "Bè", ownerEmail: "gerant@ama.tg", ownerPasswordHash: bcrypt.hashSync("gerant-2026", 4), sessionsValidFrom: null, commissionRate: 10, subscriptionFee: null, openingHours: "[]", active: true, temporarilyClosed: false, closedUntil: null };
+  const restaurant = { id: "r1", kioskPayFirst: true, name: "Chez Ama", phone: "+228 90 00 00 00", address: "Bè", ownerEmail: "gerant@ama.tg", ownerPasswordHash: bcrypt.hashSync("gerant-2026", 4), sessionsValidFrom: null, commissionRate: 10, subscriptionFee: null, openingHours: "[]", active: true, temporarilyClosed: false, closedUntil: null };
   const staff = [
     { id: "s1", restaurantId: "r1", name: "Afi", email: "afi@ama.tg", passwordHash: bcrypt.hashSync("caisse-2026", 4), role: "CASHIER", active: true, sessionsValidFrom: null as Date | null },
     { id: "s2", restaurantId: "r1", name: "Edem", email: "edem@ama.tg", passwordHash: bcrypt.hashSync("manager-2026", 4), role: "MANAGER", active: true, sessionsValidFrom: null as Date | null },
   ];
   const created: unknown[] = [];
-  const orders = [{ id: "o1", restaurantId: "r1", fulfillment: "PICKUP", status: "READY", paymentStatus: "UNPAID", driverId: null }];
+  const orders: Record<string, unknown>[] = [
+    { id: "o1", restaurantId: "r1", fulfillment: "PICKUP", status: "READY", paymentStatus: "UNPAID", driverId: null },
+    // Commande de la borne, restaurant réglé « en cuisine après paiement ».
+    { id: "o2", restaurantId: "r1", code: "ZD-K2", fulfillment: "PICKUP", status: "PENDING", paymentStatus: "UNPAID", paymentMethod: "CASH", kioskNumber: 2, driverId: null, tableNumber: null, total: 4000 },
+  ];
   const prisma = {
     restaurant: {
       findUnique: async ({ where }: { where: { id?: string; ownerEmail?: string } }) => (where.id === "r1" || where.ownerEmail === restaurant.ownerEmail ? { ...restaurant, zone: null } : null),
@@ -60,6 +64,7 @@ describe("connexion et accès des membres", () => {
         Object.assign(o, data);
         return { count: 1 };
       },
+      findUnique: async ({ where }: { where: { id: string } }) => orders.find((o) => o.id === where.id) ?? null,
       findUniqueOrThrow: async ({ where }: { where: { id: string } }) => ({ ...orders.find((o) => o.id === where.id)!, confirmedAt: new Date(), customerPhone: "" }),
     },
   } as unknown as PrismaClient;
@@ -89,6 +94,25 @@ describe("connexion et accès des membres", () => {
     // Deuxième encaissement (autre caisse, double appui) : refusé, la commande reste encaissée une seule fois.
     await request(app).post("/api/restaurant/orders/o1/paid").set({ authorization }).expect(409);
     orders[0].paymentStatus = "UNPAID";
+  });
+
+  it("borne « en cuisine après paiement » : pas d'acceptation avant l'encaissement, puis encaissée et acceptée d'un geste", async () => {
+    const { authorization } = await login("afi@ama.tg", "caisse-2026");
+    const refused = await request(app).post("/api/restaurant/orders/o2/status").set({ authorization }).send({ status: "PREPARING", prepMinutes: 15 }).expect(409);
+    expect(refused.body.error).toMatch(/Encaissez d'abord/);
+    expect(orders[1]).toMatchObject({ status: "PENDING", paymentStatus: "UNPAID" });
+    await request(app).post("/api/restaurant/orders/o2/status").set({ authorization }).send({ status: "PREPARING", prepMinutes: 15, collected: true }).expect(200);
+    expect(orders[1]).toMatchObject({ status: "PREPARING", paymentStatus: "PAID", paymentMethod: "CASH", counterPaidBy: "Afi" });
+    Object.assign(orders[1], { status: "PENDING", paymentStatus: "UNPAID", counterPaidBy: undefined });
+  });
+
+  it("borne « en cuisine après paiement » : la caisse peut encaisser avant que la cuisine accepte", async () => {
+    const { authorization } = await login("afi@ama.tg", "caisse-2026");
+    await request(app).post("/api/restaurant/orders/o2/paid").set({ authorization }).expect(200);
+    expect(orders[1]).toMatchObject({ status: "PENDING", paymentStatus: "PAID" });
+    // Déjà payée : la cuisine accepte normalement, sans « collected ».
+    await request(app).post("/api/restaurant/orders/o2/status").set({ authorization }).send({ status: "PREPARING", prepMinutes: 15 }).expect(200);
+    Object.assign(orders[1], { status: "PENDING", paymentStatus: "UNPAID", counterPaidBy: undefined });
   });
 
   it("refuse un membre désactivé même avec un jeton encore valide", async () => {

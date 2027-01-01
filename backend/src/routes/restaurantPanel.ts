@@ -87,9 +87,18 @@ const actionInput = z.object({
   status: z.enum(["CONFIRMED", "PREPARING", "READY", "DELIVERED", "CANCELLED"]),
   prepMinutes: z.number().int().min(1).max(240),
   reason: z.string().trim().min(3).max(300),
+  // Commande de la borne réglée « en cuisine après paiement » : le client vient de payer au comptoir.
+  collected: z.boolean(),
 });
 
 const me = (res: Response) => String(res.locals.restaurantId);
+// Commande de la borne chez un restaurant réglé « en cuisine après paiement » : à encaisser avant d'être acceptée.
+// Lu sur le restaurant (la table Order est déjà à 100 colonnes, la limite de D1).
+const payBeforeKitchen = (o: { kioskNumber?: number | null }, kioskPayFirst: boolean | null | undefined) => !!kioskPayFirst && o.kioskNumber != null;
+async function kioskPayFirstOf(prisma: PrismaClient, restaurantId: string) {
+  const r = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { kioskPayFirst: true } });
+  return !!r?.kioskPayFirst;
+}
 
 // Commande vue par le restaurant : étape par étape, sans la part Zedeka du livreur ni le détail des encaissements.
 const forRestaurant = <T extends Parameters<typeof stepView>[0] & { driverEarning?: number; cashCollectionId?: string | null }>({ driverEarning: _d, cashCollectionId: _c, ...o }: T) => stepView(o);
@@ -316,10 +325,10 @@ export function restaurantPanelReads(prisma: PrismaClient, config: { secret: str
       if (query.done === "1") where.status = { in: ["PICKED_UP", "DELIVERED"] };
       const [orders, place] = await Promise.all([
         prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: panelInclude }),
-        prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { latitude: true, longitude: true } }),
+        prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { latitude: true, longitude: true, kioskPayFirst: true } }),
       ]);
       // Comme pour le détail : ni la part du livreur ni le détail des encaissements.
-      return ok(orders.map((o) => ({ ...forRestaurant(o), driver: o.status === "PENDING" ? null : driverView(o.driver, place) })));
+      return ok(orders.map((o) => ({ ...forRestaurant(o), payBeforeKitchen: payBeforeKitchen(o, place?.kioskPayFirst), driver: o.status === "PENDING" ? null : driverView(o.driver, place) })));
     },
 
     // GET /api/restaurant/my-tables
@@ -672,7 +681,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       where: { id: req.params.id, restaurantId: me(res) },
       include: {
         ...panelInclude,
-        restaurant: { select: { name: true, phone: true, latitude: true, longitude: true, legalName: true, nif: true, rccm: true } },
+        restaurant: { select: { name: true, phone: true, latitude: true, longitude: true, legalName: true, nif: true, rccm: true, kioskPayFirst: true } },
         items: { select: { id: true, menuItemId: true, name: true, variantName: true, addons: true, quantity: true, unitPrice: true } },
         edits: { orderBy: { createdAt: "asc" } },
       },
@@ -688,7 +697,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     // Note moyenne du livreur sur ses courses notées.
     const rated = driver ? await prisma.order.aggregate({ where: { driverId: driver.id, driverRating: { not: null } }, _avg: { driverRating: true } }) : null;
     const rating = rated?._avg.driverRating != null ? Math.round(rated._avg.driverRating * 10) / 10 : null;
-    res.json({ ...shown, restaurant: order.restaurant && { name: order.restaurant.name, phone: order.restaurant.phone }, driver: driver && { ...driver, rating } });
+    res.json({ ...shown, payBeforeKitchen: payBeforeKitchen(order, order.restaurant?.kioskPayFirst), restaurant: order.restaurant && { name: order.restaurant.name, phone: order.restaurant.phone }, driver: driver && { ...driver, rating } });
   });
 
   router.post(
@@ -706,7 +715,12 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
         if (!data.status || !canRestaurantMove(current.status, data.status as OrderStatus, current.fulfillment)) {
           throw new HttpError(409, "Action impossible à ce stade de la commande");
         }
+        // Borne « en cuisine après paiement » : acceptée seulement une fois payée au comptoir (encaissée du même geste).
+        const accepting = current.status === "PENDING" && (data.status === "CONFIRMED" || data.status === "PREPARING");
+        const collectNow = accepting && current.paymentStatus !== "PAID" && current.kioskNumber != null && (await kioskPayFirstOf(prisma, me(res)));
+        if (collectNow && !data.collected) throw new HttpError(409, "Encaissez d'abord cette commande au comptoir : elle part en cuisine après paiement");
         const update = await statusUpdate(prisma, current, data.status, { reason: data.reason, prepMinutes: data.prepMinutes, byRestaurant: true });
+        if (collectNow) Object.assign(update, { paymentStatus: "PAID", paymentMethod: "CASH", counterPaidBy: actorOf(res).name, counterPaidAt: new Date() });
         if (current.status === "PENDING" && (data.status === "CONFIRMED" || data.status === "PREPARING")) {
           const actor = actorOf(res);
           Object.assign(update, { confirmedBy: actor.name, confirmedByRole: actor.role });
@@ -826,7 +840,9 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       res.status(404).json({ error: "Commande introuvable" });
       return;
     }
-    if (order.fulfillment !== "PICKUP" || order.status === "CANCELLED" || order.status === "PENDING") {
+    // Commande de la borne « en cuisine après paiement » : la caisse peut l'encaisser avant que la cuisine l'accepte.
+    const payFirst = order.status === "PENDING" && order.kioskNumber != null && (await kioskPayFirstOf(prisma, me(res)));
+    if (order.fulfillment !== "PICKUP" || order.status === "CANCELLED" || (order.status === "PENDING" && !payFirst)) {
       res.status(409).json({ error: "Encaissement au comptoir impossible pour cette commande" });
       return;
     }
@@ -836,7 +852,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     }
     // Deux caisses qui encaissent en même temps, ou commande annulée entre-temps : une seule écriture passe.
     const { count } = await prisma.order.updateMany({
-      where: { id: order.id, paymentStatus: { not: "PAID" }, status: { notIn: ["CANCELLED", "PENDING"] } },
+      where: { id: order.id, paymentStatus: { not: "PAID" }, status: { notIn: payFirst ? ["CANCELLED"] : ["CANCELLED", "PENDING"] } },
       // Payé au comptoir : en espèces, même si la commande prévoyait le mobile money. Sinon, à la remise, elle passerait
       // pour payée à Zedeka (dépôt débité ou relevé) alors que le restaurant a déjà encaissé.
       data: { paymentStatus: "PAID", paymentMethod: "CASH", counterPaidBy: actorOf(res).name, counterPaidAt: new Date() },
@@ -846,7 +862,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
       return;
     }
     const updated = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: listInclude });
-    res.json(forRestaurant(updated));
+    res.json({ ...forRestaurant(updated), payBeforeKitchen: payFirst });
   });
 
   // Message rapide au livreur de la commande (notification sur son téléphone).

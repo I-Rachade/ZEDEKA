@@ -45,7 +45,7 @@ function saveDevice(d: SavedDevice | null) {
   } catch {}
 }
 
-export default function KioskApp({ restaurant, token }: { restaurant: Restaurant; token: string }) {
+export default function KioskApp({ restaurant, token, payFirst = false }: { restaurant: Restaurant; token: string; payFirst?: boolean }) {
   const t = useT();
   const router = useRouter();
   const hydrated = useHydrated();
@@ -175,6 +175,7 @@ export default function KioskApp({ restaurant, token }: { restaurant: Restaurant
         device: order.kioskDeviceName ?? device?.name ?? null,
         promo: promo && discount > 0 ? { code: promo.code, discount } : null,
         code: order.code,
+        payFirst: order.payBeforeKitchen ?? payFirst,
       };
       printTicket();
       clearCart();
@@ -246,7 +247,7 @@ export default function KioskApp({ restaurant, token }: { restaurant: Restaurant
             onSubmit={submit}
           />
         )}
-        {screen === "done" && created && <Done created={created} print={print} onRetry={printTicket} left={left} onFinish={reset} />}
+        {screen === "done" && created && <Done created={created} payFirst={payFirst} print={print} onRetry={printTicket} left={left} onFinish={reset} />}
         {idle !== null && (
           <StillThere
             left={idle < 0 ? null : idle}
@@ -397,13 +398,13 @@ function ModeChoice({ onPick, onBack }: { onPick: (m: KioskMode) => void; onBack
 
 type PrintState = "none" | "printing" | "done" | { error: string };
 
-function Done({ created, print, onRetry, left, onFinish }: { created: { number: number | null; total: number }; print: PrintState; onRetry: () => void; left: number; onFinish: () => void }) {
+function Done({ created, payFirst, print, onRetry, left, onFinish }: { created: { number: number | null; total: number }; payFirst: boolean; print: PrintState; onRetry: () => void; left: number; onFinish: () => void }) {
   const t = useT();
   const failed = typeof print === "object";
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 overflow-y-auto p-8 text-center">
       <span className="text-7xl">🎉</span>
-      <h1 className="text-3xl font-extrabold">{t("Merci ! Commande envoyée en cuisine")}</h1>
+      <h1 className="text-3xl font-extrabold">{payFirst ? t("Merci ! Payez au comptoir pour lancer la préparation") : t("Merci ! Commande envoyée en cuisine")}</h1>
       <div className="rounded-3xl bg-white px-16 py-8 shadow-[0_6px_30px_rgb(0_0_0/0.08)]">
         <p className="text-sm font-semibold uppercase tracking-widest text-stone-500">{t("Votre numéro")}</p>
         <p className="text-[140px] font-black leading-none tabular-nums text-emerald-700">{created.number ?? "—"}</p>
@@ -430,7 +431,7 @@ function Done({ created, print, onRetry, left, onFinish }: { created: { number: 
       <p className="text-xl">
         {t("À payer au comptoir :")} <strong>{fcfa(created.total)}</strong>
         <br />
-        {t("On appelle votre numéro quand c'est prêt.")}
+        {payFirst ? t("Payez d'abord au comptoir : la préparation commence après paiement.") : t("On appelle votre numéro quand c'est prêt.")}
       </p>
       <button type="button" onClick={onFinish} className="w-full max-w-lg rounded-2xl bg-emerald-700 py-5 text-xl font-bold text-white">
         {t("Terminer ({n} s)", { n: left })}

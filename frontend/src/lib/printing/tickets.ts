@@ -110,6 +110,7 @@ export type KioskTicket = {
   device?: string | null; // borne qui a imprimé le bon (Borne 2 · Entrée)
   promo?: { code: string; discount: number } | null;
   code?: string | null; // code de la commande (ZD-…)
+  payFirst?: boolean; // restaurant réglé « en cuisine après paiement »
 };
 
 export function kioskTicket(k: KioskTicket, width: PaperWidth): Uint8Array {
@@ -125,6 +126,7 @@ export function kioskTicket(k: KioskTicket, width: PaperWidth): Uint8Array {
   r.bold(true).row("A PAYER AU COMPTOIR", money(k.total)).bold(false).center();
   if (k.device) r.sep().bold(true).line(k.device.toUpperCase()).bold(false);
   r.line(`${ddmm(k.at)}${k.code ? ` - Cmd ${k.code}` : ""}`);
+  if (k.payFirst) r.line().bold(true).text("Payez d'abord au comptoir :").bold(false).line().text("la preparation commence apres paiement.");
   return r.line().text("On appelle votre numero quand c'est pret.").cut().build();
 }
 

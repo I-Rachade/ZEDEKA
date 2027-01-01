@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { AlarmQuickAction } from "@/components/panel/partner";
 import { fcfa, lineLabel } from "@/lib/api";
-import { DEFAULT_PREP_MINUTES, restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
+import { DEFAULT_PREP_MINUTES, mustCollectFirst, restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
 import { ordersChanged } from "./useNewOrders";
 
@@ -40,7 +40,7 @@ export function useAlarmAccept(pending: string[] | undefined): AlarmQuickAction 
     setBusy(true);
     setError(null);
     try {
-      await restaurantFetch(`/orders/${order.id}/status`, { method: "POST", body: { status: "PREPARING", prepMinutes: DEFAULT_PREP_MINUTES } });
+      await restaurantFetch(`/orders/${order.id}/status`, { method: "POST", body: { status: "PREPARING", prepMinutes: DEFAULT_PREP_MINUTES, ...(mustCollectFirst(order) ? { collected: true } : {}) } });
       setOrder(null);
       ordersChanged();
     } catch (e) {
@@ -59,7 +59,7 @@ export function useAlarmAccept(pending: string[] | undefined): AlarmQuickAction 
           ? t("À emporter")
           : t("Livraison");
   return {
-    label: t("Accepter · {n} min", { n: DEFAULT_PREP_MINUTES }),
+    label: mustCollectFirst(order) ? t("Encaissé {total} · accepter", { total: fcfa(order.total) }) : t("Accepter · {n} min", { n: DEFAULT_PREP_MINUTES }),
     busy,
     error,
     onRun: accept,

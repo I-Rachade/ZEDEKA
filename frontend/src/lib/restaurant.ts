@@ -171,6 +171,10 @@ async function openSession(path: string, credentials: Record<string, string>) {
 // Gérant (compte créé par Zedeka), manageuse ou caissière (équipe créée par le gérant).
 export type RestaurantRole = "OWNER" | "MANAGER" | "CASHIER" | "WAITER";
 // Temps de préparation annoncé quand le restaurant accepte en un geste (alarme, liste, fiche).
+// Commande de la borne à encaisser au comptoir avant de partir en cuisine (réglage du restaurant) : le bouton
+// d'acceptation devient « Encaissé · accepter », qui enregistre le paiement du même geste.
+export const mustCollectFirst = (o: { status: string; payBeforeKitchen?: boolean; paymentStatus?: string }) => o.status === "PENDING" && !!o.payBeforeKitchen && o.paymentStatus !== "PAID";
+
 export const DEFAULT_PREP_MINUTES = 15;
 
 export const ROLE_LABEL: Record<RestaurantRole, string> = { OWNER: "Gérant", MANAGER: "Manageuse", CASHIER: "Caissière", WAITER: "Serveur / Serveuse" };

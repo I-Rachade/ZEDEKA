@@ -209,6 +209,21 @@ const en: Record<string, string> = {
   "Réessayer l'impression": "Retry printing",
   "Aucune imprimante de bons réglée sur cette borne. Équipe : appui long de 3 s en haut à gauche de l'accueil pour la régler.": "No ticket printer set on this kiosk. Staff: long press for 3 s at the top left of the welcome screen to set it up.",
   "Impression impossible ici : ouvrez la borne dans l'appli Zedeka Borne (Android, version 2.3.0 ou plus).": "Printing is not possible here: open the kiosk in the Zedeka Borne app (Android, version 2.3.0 or later).",
+  "À payer au comptoir": "Pay at the counter",
+  "Payez pour lancer la préparation": "Pay to start the preparation",
+  "Votre commande est en cuisine": "Your order is in the kitchen",
+  "Venez la chercher au comptoir": "Pick it up at the counter",
+  "Écran client": "Customer screen",
+  "Payez d'abord au comptoir : la préparation commence après paiement.": "Pay at the counter first: preparation starts after payment.",
+  "Encaissé {total} · accepter": "Paid {total} · accept",
+  "Quand la commande de la borne part-elle en cuisine ?": "When does a kiosk order go to the kitchen?",
+  "Tout de suite": "Right away",
+  "La cuisine peut l'accepter dès qu'elle arrive. Le client paie au comptoir pendant la préparation.": "The kitchen can accept it as soon as it arrives. The customer pays at the counter during preparation.",
+  "Après paiement au comptoir": "After payment at the counter",
+  "La commande est annoncée, mais elle ne peut être acceptée qu'une fois payée. Le bouton devient « Encaissé · accepter ».": "The order is announced, but it can only be accepted once paid. The button becomes “Paid · accept”.",
+  "Sur un téléviseur ou une tablette face aux clients : chaque numéro d'appel passe de « à payer » à « en préparation » puis « prête ».": "On a TV or tablet facing customers: each call number moves from “to pay” to “preparing” then “ready”.",
+  "Ouvrir l'écran client": "Open the customer screen",
+  "Merci ! Payez au comptoir pour lancer la préparation": "Thank you! Pay at the counter to start the preparation",
 };
 
 export default en;

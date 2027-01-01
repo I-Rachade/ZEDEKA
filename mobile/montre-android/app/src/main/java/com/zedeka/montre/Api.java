@@ -24,17 +24,33 @@ final class Api {
 
     private Api() {}
 
-    /** Batterie de la montre en %, envoyée au serveur (page Montres du gérant). -1 si inconnue. */
+    /**
+     * Batterie de la montre en %, envoyée au serveur (page Montres du gérant). -1 si inconnue.
+     * Lue sur l'annonce système ACTION_BATTERY_CHANGED (même valeur que l'icône de la montre).
+     */
     static int battery(Context c) {
-        android.os.BatteryManager bm = c.getSystemService(android.os.BatteryManager.class);
-        if (bm == null) return -1;
-        int level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        return level >= 0 && level <= 100 ? level : -1;
+        android.content.Intent b = batteryIntent(c);
+        if (b == null) return -1;
+        int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+        int scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+        if (level < 0 || scale <= 0) return -1;
+        int pct = Math.round(level * 100f / scale);
+        return pct >= 0 && pct <= 100 ? pct : -1;
     }
 
     static boolean charging(Context c) {
-        android.os.BatteryManager bm = c.getSystemService(android.os.BatteryManager.class);
-        return bm != null && bm.isCharging();
+        android.content.Intent b = batteryIntent(c);
+        if (b == null) return false;
+        int status = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+        return status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL;
+    }
+
+    private static android.content.Intent batteryIntent(Context c) {
+        try {
+            return c.getApplicationContext().registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     static JSONObject get(Context c, String path) throws IOException {

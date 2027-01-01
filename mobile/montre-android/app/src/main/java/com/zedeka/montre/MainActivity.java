@@ -706,7 +706,9 @@ public class MainActivity extends Activity {
             for (Calls.Call c : open) if (c.waitingSince < first.waitingSince) first = c;
             long min = Math.max(0, (System.currentTimeMillis() - first.waitingSince) / 60_000);
             String id = first.id;
-            root.addView(chip("Table " + first.table + " · " + (min < 1 ? "à l'instant" : min + " min") + "\ntouche = J'arrive", first.help ? AMBER : RED, Color.WHITE, 15, () -> answer(id, "ack")));
+            // 2e ligne : le motif (Appel serveur, Addition, Plat prêt à servir…) ou le collègue aidé (renfort, en orange).
+            String why = first.help && first.waiterName != null ? "Renfort pour " + first.waiterName.split(" ")[0] : first.label;
+            root.addView(chip("Table " + first.table + " · " + (min < 1 ? "à l'instant" : min + " min") + "\n" + why, first.help ? AMBER : RED, Color.WHITE, 15, () -> answer(id, "ack")));
         } else if (calls.list.isEmpty()) {
             root.addView(chip("✓ Aucun appel", Color.parseColor("#0F2A1E"), Color.parseColor("#7FD3A6"), 13, null));
         } else {
@@ -724,7 +726,7 @@ public class MainActivity extends Activity {
         buttons.addView(iconButton("☾", amber, this::sleepNow));
         if (ready) {
             if (calls.list.size() > 1) buttons.addView(iconButton(String.valueOf(calls.list.size()), Color.WHITE, () -> go(PAGE_LIST)));
-            else buttons.addView(iconButton("✆", Color.WHITE, () -> go(PAGE_PHONE)));
+            else buttons.addView(iconButton("📞", Color.WHITE, () -> go(PAGE_PHONE)));
         }
         root.addView(buttons);
         LinearLayout d = dots(PAGE_HOME);

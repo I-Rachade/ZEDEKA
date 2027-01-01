@@ -35,7 +35,7 @@ const routes = {
   "GET /api/montre/talkie": () => ({
     notes: [
       { id: "n1", from: { name: "Gérant" }, to: { name: "Kossi" }, mine: false, text: "Viens en cuisine", hasAudio: false, durationMs: 0, at: ago(60) },
-      { id: "n2", from: { name: "Caisse" }, to: { name: "Toute la salle" }, mine: false, text: null, hasAudio: true, durationMs: 5000, at: ago(300) },
+      { id: "n2", from: { name: "Caisse" }, to: { name: "Toute la salle" }, mine: false, text: null, hasAudio: true, durationMs: 5000, at: ago(1500) },
     ],
   }),
   "GET /api/montre/voice/calls/contacts": () => [

@@ -11,7 +11,8 @@ page() { adb shell am start -n $PKG/.MainActivity --ei page "$1" >/dev/null; }
 battery() { # niveau, en charge (0/1)
   adb shell dumpsys battery unplug
   adb shell dumpsys battery set level "$1"
-  if [ "$2" = 1 ]; then adb shell dumpsys battery set ac 1; adb shell dumpsys battery set status 2; else adb shell dumpsys battery set status 3; fi
+  # En charge : seulement l'état « en charge », sans brancher (brancher ouvre l'écran de charge de Wear OS).
+  if [ "$2" = 1 ]; then adb shell dumpsys battery set status 2; else adb shell dumpsys battery set status 3; fi
 }
 
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
@@ -26,9 +27,14 @@ adb shell svc power stayon true
 adb shell wm size
 W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); WIDTH=${W%x*}; HEIGHT=${W#*x}
 
+# La montre finit de démarrer (« Starting… ») avant la première capture.
+for i in $(seq 1 60); do adb shell dumpsys window | grep -q "mCurrentFocus=.*Launcher\|mCurrentFocus=.*sysui\|mCurrentFocus=.*wearable" && break; sleep 3; done
+sleep 20
 scene calme; battery 76 0
 adb shell am start -n $PKG/.MainActivity >/dev/null
-shot 01-accueil-calme 12
+sleep 15
+adb shell am start -n $PKG/.MainActivity >/dev/null
+shot 01-accueil-calme 10
 scene appel; shot 02-accueil-une-table-appelle
 scene calme; battery 15 0; shot 03-accueil-batterie-faible
 battery 42 1; shot 04-accueil-en-charge
@@ -52,7 +58,6 @@ adb shell am force-stop $PKG
 adb shell "run-as $PKG sh -c 'cat > shared_prefs/montre.xml'" <<< "$PREFS"
 scene appel
 adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 8
-adb shell input keyevent KEYCODE_HOME; sleep 3
 adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile --ecn component $PKG/.CallsTile
 sleep 4
 adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0

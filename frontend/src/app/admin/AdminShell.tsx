@@ -11,6 +11,7 @@ import { adminFetch, BACK_OFFICE_HOME, backOfficeMayOpen, getToken, onSessionExp
 import { adaptiveInterval, onRealtime, ticketFrom, useRealtime } from "@/lib/realtime";
 import NotificationCenter from "./NotificationCenter";
 import SessionExpired from "./SessionExpired";
+import { inTeamApp } from "@/lib/native";
 
 const reportVersion = (body: VersionReport) => adminFetch<{ level: UpdateLevel }>("/app-version", { method: "POST", body });
 
@@ -65,6 +66,8 @@ function badgesOf(c: Counts | null) {
   };
 }
 
+const TEAM_APP_PAGES = ["/admin/qui-fait-quoi", "/admin/messages-equipe", "/admin/appels"];
+
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -77,6 +80,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const manager = role === "MANAGER";
   // Ressources humaines et comptable : leurs écrans seulement, sans les opérations.
   const backOfficeHome = BACK_OFFICE_HOME[role];
+  // Appli Zedeka Équipe : le bureau y suit l'équipe (qui fait quoi, messages, appels). Le reste du back-office reste
+  // dans l'appli Admin et le navigateur.
+  const [teamApp, setTeamApp] = useState(false);
+  useEffect(() => setTeamApp(inTeamApp()), []);
+  useEffect(() => {
+    if (teamApp && !login && !TEAM_APP_PAGES.some((p) => pathname.startsWith(p))) router.replace(TEAM_APP_PAGES[0]);
+  }, [teamApp, login, pathname, router]);
   // Session fermée (inactivité, Cloudflare Access ou jeton expiré) : la page admin est remplacée par un écran clair.
   const [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -131,6 +141,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
   if (expired) return <SessionExpired />;
+  // Appli Équipe sur une page du back-office : rien ne s'affiche le temps d'aller sur « Qui fait quoi ».
+  if (teamApp && !TEAM_APP_PAGES.some((p) => pathname.startsWith(p))) return <div className="min-h-screen bg-stone-50" />;
   // Appli mobile (/admin/mobile) : plein écran, sans le menu ; le temps réel et les contrôles d'accès restent.
   // Appel d'un livreur, d'un commerce ou d'un marchand (« Appeler Zedeka ») : bandeau partout, rôles qui décrochent.
   const callBanner = (
@@ -275,13 +287,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     ]
   ).filter((g) => g.items.length > 0);
 
+  const teamNav: NavGroup[] = [{ title: "Équipe", items: [whoDoesWhat, teamMessages, { href: "/admin/appels", label: "Appels", icon: "phone" }] }];
+
   return (
     <Shell
-      area="Admin"
-      nav={nav}
+      area={teamApp ? "Équipe" : "Admin"}
+      nav={teamApp ? teamNav : nav}
       collapsible
       mobileNav={
-        role === "ACCOUNTANT"
+        teamApp
+          ? TEAM_APP_PAGES
+          : role === "ACCOUNTANT"
           ? ["/admin/comptabilite", "/admin/finances", "/admin/rapport", "/admin/qui-fait-quoi"]
           : role === "HR"
             ? ["/admin/rh", "/admin/qui-fait-quoi"]
@@ -296,8 +312,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       userName={staff?.id ? staff.name : "Direction"}
       userRole={staff?.id ? ROLE_LABEL[staff.role] : "Directeur des opérations"}
       onLogout={() => setToken(null)}
-      searchPlaceholder={backOfficeHome ? undefined : "Rechercher une commande (code, nom, téléphone)"}
-      onSearch={backOfficeHome ? undefined : (q) => router.push(`/admin/commandes?q=${encodeURIComponent(q)}`)}
+      searchPlaceholder={backOfficeHome || teamApp ? undefined : "Rechercher une commande (code, nom, téléphone)"}
+      onSearch={backOfficeHome || teamApp ? undefined : (q) => router.push(`/admin/commandes?q=${encodeURIComponent(q)}`)}
       headerActions={<NotificationCenter role={staff?.role} />}
     >
       {callBanner}

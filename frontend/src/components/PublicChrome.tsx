@@ -25,7 +25,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
   const panel = /^\/(admin|restaurant)(\/|$)/.test(pathname) && !pathname.endsWith("/connexion");
   // L'écran du bureau (moniteur du Raspberry Pi) occupe tout l'écran, sans en-tête.
   // La page de présentation /decouvrir a son propre en-tête et ses bandes pleine largeur.
-  if (panel || /^\/(app|livreur|marchand|ecran|ecran-technique|decouvrir)(\/|$)/.test(pathname)) return <>{children}</>;
+  if (panel || /^\/(app|livreur|equipe|marchand|ecran|ecran-technique|decouvrir)(\/|$)/.test(pathname)) return <>{children}</>;
   // Colis et suivi vivent dans le cadre de l'application client (barre du haut et onglets), comme l'accueil.
   // Commande groupée et repas planifié aussi : on reste dans l'appli, avec la barre du bas (écran validé le 25/12).
   if (/^\/(colis|suivi|commande|groupe|hors-ligne)(\/|$)/.test(pathname) || /^\/r\/[^/]+\/(groupe|planifier)$/.test(pathname)) return <AppShell>{children}</AppShell>;

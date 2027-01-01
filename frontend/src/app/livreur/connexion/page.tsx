@@ -9,7 +9,7 @@ import { input, primary } from "@/app/app/ui";
 import { writeStored } from "@/lib/device";
 import { APPLICATION_KEY, driverPublic, saveDriverSession, setDriverPin, usePendingSteps, type Application } from "@/lib/driver";
 import { useT } from "@/lib/i18n/client";
-import { getToken as adminToken, login as adminLogin } from "@/lib/admin";
+import { getOfficeSession, officeLogin } from "@/lib/office";
 import { inTeamApp } from "@/lib/native";
 import { AuthCard, AuthHero } from "@/components/AuthHero";
 
@@ -33,13 +33,14 @@ export default function DriverLogin() {
   // Étapes validées hors ligne gardées après une session expirée : envoyées dès que leur livreur se reconnecte.
   const pending = usePendingSteps();
   // Appli Zedeka Équipe : écran de connexion de toute l'équipe. Livreur salarié (numéro et code PIN) ou bureau
-  // (adresse et mot de passe de l'admin, puis le menu de son rôle). Dans l'appli Livreur et le navigateur : inchangé.
+  // (adresse et mot de passe de son compte, sans Cloudflare Access : Qui fait quoi, messages, appels). Dans l'appli
+  // Livreur et le navigateur (hors du lien /equipe) : inchangé.
   const [team, setTeam] = useState(false);
   const [office, setOffice] = useState(false);
   useEffect(() => {
     if (!inTeamApp()) return;
     setTeam(true);
-    if (adminToken()) router.replace("/admin");
+    if (getOfficeSession()) router.replace("/equipe/bureau");
     else setOffice(new URLSearchParams(window.location.search).has("bureau"));
   }, [router]);
 
@@ -187,8 +188,8 @@ export default function DriverLogin() {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             run(async () => {
-              await adminLogin(String(f.get("password") ?? ""), String(f.get("email") ?? "").trim());
-              router.replace("/admin");
+              await officeLogin(String(f.get("email") ?? "").trim(), String(f.get("password") ?? ""));
+              router.replace("/equipe/bureau");
             });
           }}
           className="space-y-4"

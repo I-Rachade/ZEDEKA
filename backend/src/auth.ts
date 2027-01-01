@@ -55,7 +55,7 @@ export function readToken(token: string, secret: string, now = Date.now()): Clai
 // Heure de connexion d'un jeton partenaire (durée standard), pour « se déconnecter partout ». Un jeton prolongé
 // garde l'heure de sa vraie connexion : le prolonger ne le fait pas échapper à une déconnexion demandée entre-temps.
 const loginTime = (claims: Claims) => claims.l ?? claims.e - TOKEN_TTL_MS;
-export function tokenIssuedAt(req: Request, secret: string): number | null {
+export function tokenIssuedAt(req: HeadersOnly, secret: string): number | null {
   const claims = readToken(bearer(req), secret);
   return claims ? loginTime(claims) : null;
 }

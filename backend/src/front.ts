@@ -12,6 +12,7 @@ import type { Limiter, Limiters } from "./rateLimit.js";
 import { silentNotifier, type Notifier } from "./notify.js";
 import { customerAccountReads } from "./routes/customer.js";
 import { driverAccountReads } from "./routes/driverApp.js";
+import { restaurantPanelReads } from "./routes/restaurantPanel.js";
 import { orderCreation, orderTrackReads, PUBLIC_SHORT_CACHE, publicReads, restaurantReads, type Reply } from "./routes/public.js";
 
 // Porte d'entrée Hono de l'API (migration d'Express vers Hono, route par route).
@@ -162,6 +163,9 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   // Une route migrée : limite par adresse, mesure (même nom de route qu'Express), journal des erreurs, réponse JSON.
   // Le chronomètre part à l'entrée de la route, comme dans metricsMiddleware d'Express.
   const unrouted = new WeakSet<Request>();
+  // En-têtes posés par le contrôle d'accès avant la route (session prolongée de l'espace restaurant) : comme sous
+  // Express (res.set avant la route), ils partent avec toute réponse qui suit, erreur 500 comprise.
+  const presetHeaders = new WeakMap<Request, Record<string, string>>();
   const route = (method: "GET" | "POST", path: string, load: Handler, headers: Record<string, string> = {}, limiter?: Limiter) => {
     app.on(method, path, async (c) => {
       // Paramètre mal encodé (« %E0%A4%A ») : Express répond 400 « Requête invalide » par son propre chemin d'erreur.
@@ -172,11 +176,11 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
       let errorMessage: string | null = null;
       try {
         const reply = method === "GET" && (await limited(limiter, c, method)) ? TOO_MANY : await load(c);
-        res = sendJson(c, reply.status, reply.body, { ...headers, ...reply.headers });
+        res = sendJson(c, reply.status, reply.body, { ...headers, ...presetHeaders.get(c.req.raw), ...reply.headers });
       } catch (err) {
         console.error(err);
         errorMessage = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-        res = sendJson(c, 500, { error: "Erreur interne" }, {});
+        res = sendJson(c, 500, { error: "Erreur interne" }, { ...presetHeaders.get(c.req.raw) });
       }
       // Requête arrêtée avant la route (connexion refusée par le contrôle commun du routeur) : Express ne connaît pas
       // encore le motif de la route et la compte sous « … (sans route) ».
@@ -285,6 +289,37 @@ export function createFront(prisma: PrismaClient, config: FrontConfig) {
   driverGet("/cash", (id) => driver.cash(id));
   driverGet("/earnings", (id) => driver.earnings(id));
   driverGet("/history", (id) => driver.history(id));
+
+  // Groupe 7 : lectures de l'espace restaurant. Même contrôle que le routeur Express (jeton, session du gérant ou du
+  // membre, droits du rôle sur ce chemin, prolongation de la session) : son 401 ou 403 sinon, compté hors de la route.
+  const panel = restaurantPanelReads(prisma, { secret: config.secret });
+  type PanelLoad = (session: Parameters<typeof panel.me>[0], c: Context) => Promise<Reply>;
+  const restaurantGet = (path: string, load: PanelLoad) =>
+    get(`/api/restaurant${path}`, async (c) => {
+      let gate: Awaited<ReturnType<typeof panel.gate>>;
+      try {
+        // Chemin sous /api/restaurant tel que le voit le routeur Express (req.path, non décodé).
+        const sub = new URL(c.req.url).pathname.slice("/api/restaurant".length);
+        gate = await panel.gate({ headers: { authorization: c.req.header("authorization") }, method: c.req.method, path: sub });
+      } catch (err) {
+        unrouted.add(c.req.raw);
+        throw err;
+      }
+      if ("status" in gate) {
+        unrouted.add(c.req.raw);
+        return gate;
+      }
+      presetHeaders.set(c.req.raw, gate.headers);
+      return load(gate, c);
+    });
+  restaurantGet("/me", (s) => panel.me(s));
+  restaurantGet("/pulse", (s) => panel.pulse(s));
+  restaurantGet("/orders", (s, c) => panel.orders(s, queryOf(c)));
+  restaurantGet("/orders/counts", (s, c) => panel.orderCounts(s, queryOf(c)));
+  restaurantGet("/my-tables", (s) => panel.myTables(s));
+  restaurantGet("/dashboard", (s) => panel.dashboard(s));
+  restaurantGet("/interests", (s) => panel.interests(s));
+  restaurantGet("/banners", (s) => panel.banners(s));
 
   // Tout le reste : Express, sans rien changer à la requête.
   app.notFound((c) => config.fallback(c.req.raw, executionCtxOf(c)));

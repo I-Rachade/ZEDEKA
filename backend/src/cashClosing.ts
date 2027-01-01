@@ -65,6 +65,7 @@ export function cashClosingRouter(prisma: PrismaClient, restaurantOf: (res: Resp
   }
 
   router.get("/", async (req, res) => {
+    // nosemgrep: regex_dos -- DAY_PATTERN est fixe (^\d{4}-\d{2}-\d{2}$), linéaire, sans retour arrière possible.
     const day = typeof req.query.day === "string" && DAY_PATTERN.test(req.query.day) ? req.query.day : dayOf(new Date());
     res.json(await report(restaurantOf(res), day));
   });

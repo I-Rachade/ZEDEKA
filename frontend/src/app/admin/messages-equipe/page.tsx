@@ -10,7 +10,7 @@ import { PageHeader } from "../ui";
 // Dans l'appli Zedeka Équipe (téléphone) : fils en haut, comme chez les livreurs.
 export default function TeamMessagesPage() {
   const [phone, setPhone] = useState(false);
-  useEffect(() => setPhone(inTeamApp()), []);
+  useEffect(() => setPhone(inTeamApp() && window.matchMedia("(max-width: 1023px)").matches), []);
   return (
     <div className="space-y-4">
       <PageHeader icon="chat" title="Messages de l'équipe" description="Fil de toute l'équipe et fils des courses. Les changements de statut y arrivent tout seuls." />

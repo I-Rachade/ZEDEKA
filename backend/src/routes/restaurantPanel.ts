@@ -19,7 +19,7 @@ import { menuOrderInput, saveMenuOrder } from "../menuOrder.js";
 import { directStats } from "../directOrders.js";
 import { cashClosingRouter } from "../cashClosing.js";
 import { shopExpensesRouter } from "../shopExpenses.js";
-import { bearer, issueToken, renewToken, requireRestaurant, sessionEndsAt, tokenIssuedAt } from "../auth.js";
+import { bearer, type HeadersOnly, issueToken, readToken, renewToken, sessionEndsAt, tokenIssuedAt } from "../auth.js";
 import { availability, openingHoursInput, parseHours } from "../openingHours.js";
 import { markSeen } from "../restaurantReach.js";
 import { restaurantPromoCost } from "./adminFinance.js";
@@ -48,8 +48,8 @@ import { EDITABLE_STATUSES, planOrderEdit, scaledCommission } from "../partner.j
 import { markRefundDue } from "../payments/service.js";
 import { notifyCustomer } from "../customerNotify.js";
 import type { EmailSender } from "../email.js";
-import { newPassword, partnerPrivateRoutes, partnerPublicRouter, sessionGuard, type PartnerStore } from "./partnerAccount.js";
-import { actorOf, mayManageMember, OWNER_SETTINGS_FIELDS, restaurantActorGuard, waiterIdOf } from "../restaurantTeam.js";
+import { newPassword, partnerPrivateRoutes, partnerPublicRouter, type PartnerStore } from "./partnerAccount.js";
+import { actorOf, mayManageMember, OWNER_SETTINGS_FIELDS, type RestaurantActor, restaurantRoleMay, waiterIdOf } from "../restaurantTeam.js";
 import { firstError } from "../util.js";
 import { checkPin, checkPinAttempt, hashPin, newPinInput, PIN_CLEAR, pinAlertSms, type PinTable, RESTAURANT_SECRETS, waitText } from "../pin.js";
 import { menuRelations } from "../menuRelations.js";
@@ -169,6 +169,219 @@ export function shouldTellDriverReady(o: { driverId: string | null; fulfillment:
   return !!o.driverId && o.fulfillment === "DELIVERY" && o.tableNumber == null;
 }
 
+type Query = Record<string, unknown>;
+type Reply = { status: number; body: unknown; headers?: Record<string, string> };
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const reply = (status: number, body: unknown): Reply => ({ status, body });
+const send = (res: Response, r: Reply) => {
+  if (r.headers) res.set(r.headers);
+  res.status(r.status).json(r.body);
+};
+export type PanelSession = { restaurantId: string; actor: RestaurantActor; waiterId: string | null };
+const session = (res: Response): PanelSession => ({ restaurantId: me(res), actor: actorOf(res), waiterId: waiterIdOf(res) });
+
+// Tables d'un serveur : celles qui lui sont attribuées, et celles de ses zones sans serveur à elles.
+const waiterTables = (prisma: PrismaClient, waiterId: string, restaurantId: string) =>
+  prisma.restaurantTable.findMany({
+    where: { restaurantId, OR: [{ waiterId }, { waiterId: null, zone: { waiterId } }] },
+    orderBy: { number: "asc" },
+    select: { id: true, number: true, zone: { select: { name: true } } },
+  });
+
+// Espace restaurant (/api/restaurant/…) : contrôle commun des routes connectées et lectures, servis par Express
+// (restaurantPanelRouter) et par Hono (src/front.ts) avec le même code.
+export function restaurantPanelReads(prisma: PrismaClient, config: { secret: string }) {
+  return {
+    // Jeton de restaurant ; gérant : session non fermée (« se déconnecter partout », mot de passe changé) ; membre :
+    // compte actif du même restaurant, session valable ; puis droits du rôle sur cette route (path : chemin sous
+    // /api/restaurant). Écran resté ouvert : la session se prolonge toute seule (X-Session-Token) et l'heure de fin des
+    // prolongations (7 jours gérant, 30 jours équipe) part avec chaque réponse (X-Session-Ends) : l'écran prévient dans
+    // les dernières 24 h, au lieu d'être coupé en plein service.
+    async gate(req: HeadersOnly & { method: string; path: string }): Promise<(PanelSession & { headers: Record<string, string> }) | Reply> {
+      const token = bearer(req);
+      const claims = readToken(token, config.secret);
+      if (claims?.r !== "restaurant") return reply(401, { error: "Connexion requise" });
+      const restaurantId = claims.s;
+      const memberId = claims.m ?? null;
+      const issued = tokenIssuedAt(req, config.secret) ?? 0;
+      let actor: RestaurantActor;
+      if (!memberId) {
+        const account = await prisma.restaurant.findUnique({ where: { id: restaurantId } });
+        if (!account || (account.sessionsValidFrom && issued < account.sessionsValidFrom.getTime())) return reply(401, { error: "Session expirée, reconnectez-vous" });
+        actor = { role: "OWNER", memberId: null, name: "Gérant" };
+      } else {
+        const m = await prisma.restaurantStaff.findUnique({ where: { id: memberId } });
+        if (!m || !m.active || m.restaurantId !== restaurantId || (m.sessionsValidFrom && issued < m.sessionsValidFrom.getTime())) return reply(401, { error: "Session expirée, reconnectez-vous" });
+        actor = { role: m.role, memberId: m.id, name: m.name };
+      }
+      if (!restaurantRoleMay(actor.role, req.method, req.path)) return reply(403, { error: "Accès réservé au gérant ou à la manageuse" });
+      const headers: Record<string, string> = {};
+      const fresh = renewToken(token, config.secret);
+      if (fresh) headers["X-Session-Token"] = fresh;
+      const ends = sessionEndsAt(token, config.secret);
+      if (ends) headers["X-Session-Ends"] = String(ends);
+      return { restaurantId, actor, waiterId: actor.role === "WAITER" ? actor.memberId : null, headers };
+    },
+
+    // GET /api/restaurant/me
+    async me({ restaurantId, actor, waiterId }: PanelSession): Promise<Reply> {
+      const row = await prisma.restaurant.findUnique({
+        where: { id: restaurantId },
+        omit: { ...RESTAURANT_SECRETS, pinHash: false },
+        include: { zone: { select: { name: true } } },
+      });
+      if (!row) {
+        return reply(401, { error: "Connexion requise" });
+      }
+      const { pinHash, ...r } = row;
+      const hasPin = !!pinHash;
+      const member = actor.memberId ? await prisma.restaurantStaff.findUnique({ where: { id: actor.memberId }, select: { email: true } }) : null;
+      // La caissière ne voit ni les conditions commerciales ni l'e-mail du gérant.
+      const { commissionRate, subscriptionFee, ownerEmail, payoutPhone, ...rest } = r;
+      const terms = actor.role === "CASHIER" ? {} : { commissionRate, subscriptionFee, ownerEmail, payoutPhone };
+      // Le PIN est celui du gérant : seul lui sait s'il en a un.
+      const pin = actor.role === "OWNER" ? { hasPin } : {};
+      return ok({ ...rest, ...terms, ...pin, openingHours: parseHours(r.openingHours), availability: availability(r), account: { role: actor.role, name: actor.name, email: member?.email ?? ownerEmail } });
+    },
+
+    // GET /api/restaurant/banners
+    async banners({ restaurantId, actor, waiterId }: PanelSession): Promise<Reply> {
+      return ok(await prisma.restaurantBanner.findMany({ where: { restaurantId: restaurantId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    },
+
+    // GET /api/restaurant/dashboard
+    async dashboard({ restaurantId, actor, waiterId }: PanelSession): Promise<Reply> {
+      const today = startOfDayUtc(new Date());
+      const weekStart = new Date(today.getTime() - 6 * 86_400_000);
+      const [byStatus, week] = await Promise.all([
+        prisma.order.groupBy({
+          by: ["status"],
+          _count: { _all: true },
+          where: { restaurantId: restaurantId, OR: [{ createdAt: { gte: today } }, { status: { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] } }] },
+        }),
+        prisma.order.findMany({
+          where: { restaurantId: restaurantId, createdAt: { gte: weekStart }, status: { not: "CANCELLED" } },
+          select: { subtotal: true, commission: true, createdAt: true, discount: true, promoPayer: true, fulfillment: true, paymentMethod: true },
+        }),
+      ]);
+      const sum = (rows: typeof week) => rows.reduce((s, o) => s + o.subtotal - o.commission - restaurantPromoCost(o), 0);
+      const todayRows = week.filter((o) => o.createdAt >= today);
+      // Tableau de bord (planche 9) : ventes par jour, préparation moyenne, note, plats les plus vendus (30 jours)
+      // et coût des codes promo payés par le restaurant (30 jours).
+      const monthStart = new Date(today.getTime() - 29 * 86_400_000);
+      const [prepRows, rating, top, promos] = await Promise.all([
+        prisma.order.findMany({
+          where: { restaurantId: restaurantId, readyAt: { gte: weekStart }, confirmedAt: { not: null } },
+          select: { confirmedAt: true, readyAt: true },
+        }),
+        prisma.order.aggregate({ where: { restaurantId: restaurantId, restaurantRating: { not: null } }, _avg: { restaurantRating: true }, _count: { restaurantRating: true } }),
+        prisma.orderItem.groupBy({
+          by: ["name"],
+          where: { order: { restaurantId: restaurantId, createdAt: { gte: monthStart }, status: { not: "CANCELLED" } } },
+          _sum: { quantity: true },
+          orderBy: { _sum: { quantity: "desc" } },
+          take: 3,
+        }),
+        prisma.order.groupBy({
+          by: ["promoCode"],
+          where: { restaurantId: restaurantId, createdAt: { gte: monthStart }, promoPayer: "RESTAURANT", promoCode: { not: null }, status: { not: "CANCELLED" } },
+          _count: { _all: true },
+          _sum: { discount: true },
+        }),
+      ]);
+      const prep = prepRows.map((o) => (o.readyAt!.getTime() - o.confirmedAt!.getTime()) / 60_000).filter((m) => m > 0 && m < 240);
+      const days = Array.from({ length: 7 }, (_, i) => {
+        const start = new Date(weekStart.getTime() + i * 86_400_000);
+        const end = new Date(start.getTime() + 86_400_000);
+        return { date: start.toISOString().slice(0, 10), sales: week.filter((o) => o.createdAt >= start && o.createdAt < end).reduce((s, o) => s + o.subtotal, 0) };
+      });
+      return ok({
+        byStatus: Object.fromEntries(STATUSES.map((s) => [s, byStatus.find((g) => g.status === s)?._count._all ?? 0])),
+        today: { orders: todayRows.length, sales: todayRows.reduce((s, o) => s + o.subtotal, 0), net: sum(todayRows) },
+        week: { orders: week.length, sales: week.reduce((s, o) => s + o.subtotal, 0), net: sum(week) },
+        days,
+        prepMinutes: prep.length ? Math.round(prep.reduce((a, b) => a + b, 0) / prep.length) : null,
+        rating: { average: rating._avg.restaurantRating != null ? Math.round(rating._avg.restaurantRating * 10) / 10 : null, count: rating._count.restaurantRating },
+        topItems: top.map((t) => ({ name: t.name, quantity: t._sum.quantity ?? 0 })),
+        promos: promos.map((p) => ({ code: p.promoCode, uses: p._count._all, cost: p._sum.discount ?? 0 })),
+      });
+    },
+
+    // GET /api/restaurant/orders
+    async orders({ restaurantId, actor, waiterId }: PanelSession, query: Query): Promise<Reply> {
+      const where: Prisma.OrderWhereInput = { ...listWhere(query), restaurantId: restaurantId };
+      // Tableau « En direct » : toutes les commandes encore au restaurant.
+      if (query.active === "1") where.status = { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] };
+      // Onglet « Terminées » de la liste : parties du restaurant (en route) ou livrées.
+      if (query.done === "1") where.status = { in: ["PICKED_UP", "DELIVERED"] };
+      const [orders, place] = await Promise.all([
+        prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: panelInclude }),
+        prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { latitude: true, longitude: true } }),
+      ]);
+      // Comme pour le détail : ni la part du livreur ni le détail des encaissements.
+      return ok(orders.map((o) => ({ ...forRestaurant(o), driver: o.status === "PENDING" ? null : driverView(o.driver, place) })));
+    },
+
+    // GET /api/restaurant/my-tables
+    async myTables({ restaurantId, actor, waiterId }: PanelSession): Promise<Reply> {
+      const waiter = waiterId ?? actor.memberId;
+      const tables = waiter ? await waiterTables(prisma, waiter, restaurantId) : [];
+      const [calls, orders] = await Promise.all([
+        activeTableCalls(prisma, restaurantId, Date.now(), waiterId),
+        tables.length
+          ? prisma.order.findMany({
+              where: { restaurantId: restaurantId, status: { in: ["CONFIRMED", "PREPARING", "READY"] }, tableNumber: { in: tables.map((t) => t.number) } },
+              orderBy: { createdAt: "asc" },
+              select: { id: true, code: true, status: true, tableNumber: true, createdAt: true, items: { select: { name: true, variantName: true, quantity: true } } },
+            })
+          : [],
+      ]);
+      return ok({ tables: tables.map((t) => ({ id: t.id, number: t.number, zone: t.zone?.name ?? null })), calls, orders });
+    },
+
+    // GET /api/restaurant/pulse
+    async pulse({ restaurantId, actor, waiterId }: PanelSession): Promise<Reply> {
+      const now = Date.now();
+      // Écran ouvert : le commerce est joignable (heure notée au plus une fois par minute ; une erreur n'empêche pas le pouls).
+      const seen = markSeen(prisma, restaurantId, new Date(now)).catch(() => {});
+      const waiter = waiterId;
+      // Serveur : seulement les commandes de ses tables, et jamais la sonnerie des nouvelles commandes (pending vide).
+      const mine = waiter ? { tableNumber: { in: (await waiterTables(prisma, waiter, restaurantId)).map((t) => t.number) } } : {};
+      const [active, calls] = await Promise.all([
+        prisma.order.findMany({
+          where: { restaurantId: restaurantId, status: { in: [...ACTIVE_STATUSES] }, ...mine },
+          orderBy: { id: "asc" },
+          select: { id: true, status: true, paymentStatus: true, driverId: true, total: true, restaurantMessageAt: true },
+        }),
+        activeTableCalls(prisma, restaurantId, now, waiter),
+        seen,
+      ]);
+      const counts = Object.fromEntries(ACTIVE_STATUSES.map((s) => [s, active.filter((o) => o.status === s).length]));
+      // Identifiants des commandes en attente : l'écran sonne tant qu'une d'elles n'a pas été ouverte (compter ne suffit
+      // pas : une commande acceptée et une nouvelle dans les mêmes 5 s laissaient le compte inchangé, sans sonnerie).
+      const pending = waiter ? [] : active.filter((o) => o.status === "PENDING").map((o) => o.id);
+      return ok({ counts, pending, version: pulseVersion(active), calls });
+    },
+
+    // GET /api/restaurant/orders/counts
+    async orderCounts({ restaurantId, actor, waiterId }: PanelSession, query: Query): Promise<Reply> {
+      const { status: _ignored, ...rest } = query;
+      const groups = await prisma.order.groupBy({
+        by: ["status"],
+        _count: { _all: true },
+        where: { ...listWhere(rest), restaurantId: restaurantId },
+      });
+      const counts = Object.fromEntries(STATUSES.map((s) => [s, groups.find((g) => g.status === s)?._count._all ?? 0]));
+      return ok({ ...counts, ALL: groups.reduce((sum, g) => sum + g._count._all, 0) });
+    },
+
+    // GET /api/restaurant/interests
+    async interests({ restaurantId, actor, waiterId }: PanelSession): Promise<Reply> {
+      return ok({ tools: await interestsOf(prisma, "RESTAURANT", restaurantId) });
+    },
+  };
+}
+
 export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   const router = Router();
   const store: PartnerStore = {
@@ -184,6 +397,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     // Gérant, manageuse, caissière : leur compte, pour que l'appel d'un collègue ne sonne que chez eux.
     member: (res: Response) => (waiterIdOf(res) ? null : (actorOf(res)?.memberId ?? "owner")),
   };
+  const panel = restaurantPanelReads(prisma, { secret: config.secret });
   const deps = { prisma, role: "restaurant" as const, secret: config.secret, notifier: config.notifier, devCodes: config.devCodes, email: config.email, store, subject: me, push };
 
   router.post("/login", async (req, res) => {
@@ -254,25 +468,17 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   });
 
   router.use(partnerPublicRouter(deps));
-  const ownerSessions = sessionGuard(deps);
-  router.use(
-    requireRestaurant(config.secret),
-    // Le gérant : « se déconnecter partout » et son mot de passe ; un membre : son propre compte (restaurantActorGuard).
-    (req, res, next) => (res.locals.restaurantMemberId ? next() : ownerSessions(req, res, next)),
-    restaurantActorGuard(prisma, (req) => tokenIssuedAt(req, config.secret)),
-    // Écran resté ouvert : la session se prolonge toute seule. Avant, elle se fermait 12 h après la connexion, en plein
-    // service, et la tablette ne sonnait plus. Écran fermé plus de 6 à 12 h (selon la dernière prolongation) : il faut
-    // se reconnecter. L'heure de fin des prolongations (7 jours gérant, 30 jours équipe) part avec chaque réponse :
-    // l'écran prévient dans les dernières 24 h, au lieu d'être coupé en plein service.
-    (req, res, next) => {
-      const token = bearer(req);
-      const fresh = renewToken(token, config.secret);
-      if (fresh) res.set("X-Session-Token", fresh);
-      const ends = sessionEndsAt(token, config.secret);
-      if (ends) res.set("X-Session-Ends", String(ends));
-      next();
-    },
-  );
+  // Contrôle commun des routes connectées (restaurantPanelReads().gate) : jeton, session du gérant ou du membre, droits
+  // du rôle, prolongation de la session.
+  router.use(async (req, res, next) => {
+    const gate = await panel.gate({ headers: req.headers, method: req.method, path: req.path });
+    if ("status" in gate) return void send(res, gate);
+    res.locals.restaurantId = gate.restaurantId;
+    res.locals.restaurantMemberId = gate.actor.memberId;
+    res.locals.restaurantActor = gate.actor;
+    res.set(gate.headers);
+    next();
+  });
   // Solde du commerce et bouton « Retirer » (PORTEFEUILLE.md §8, §10) : gérant seulement.
   router.use(proWalletRouter(prisma, { notifier: config.notifier, provider: config.payments ?? null }, restaurantWalletAccess(prisma)));
 
@@ -325,7 +531,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
 
   // « Ça m'intéresse » : outils pas encore ouverts que le restaurant attend (page Bientôt).
   router.get("/interests", async (_req, res) => {
-    res.json({ tools: await interestsOf(prisma, "RESTAURANT", me(res)) });
+    send(res, await panel.interests(session(res)));
   });
   router.post("/interests", async (req, res) => {
     const parsed = toolInput.safeParse(req.body);
@@ -367,25 +573,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
     res.json(await teamCallLog(prisma, me(res)));
   });
   router.get("/me", async (_req, res) => {
-    const row = await prisma.restaurant.findUnique({
-      where: { id: me(res) },
-      omit: { ...RESTAURANT_SECRETS, pinHash: false },
-      include: { zone: { select: { name: true } } },
-    });
-    if (!row) {
-      res.status(401).json({ error: "Connexion requise" });
-      return;
-    }
-    const { pinHash, ...r } = row;
-    const hasPin = !!pinHash;
-    const actor = actorOf(res);
-    const member = actor.memberId ? await prisma.restaurantStaff.findUnique({ where: { id: actor.memberId }, select: { email: true } }) : null;
-    // La caissière ne voit ni les conditions commerciales ni l'e-mail du gérant.
-    const { commissionRate, subscriptionFee, ownerEmail, payoutPhone, ...rest } = r;
-    const terms = actor.role === "CASHIER" ? {} : { commissionRate, subscriptionFee, ownerEmail, payoutPhone };
-    // Le PIN est celui du gérant : seul lui sait s'il en a un.
-    const pin = actor.role === "OWNER" ? { hasPin } : {};
-    res.json({ ...rest, ...terms, ...pin, openingHours: parseHours(r.openingHours), availability: availability(r), account: { role: actor.role, name: actor.name, email: member?.email ?? ownerEmail } });
+    send(res, await panel.me(session(res)));
   });
 
   // Code PIN du gérant : le choisir ou le changer, avec le mot de passe ou l'ancien PIN. Réservé au gérant.
@@ -413,7 +601,7 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   // --- Bannières (boutique) : en haut de la page du commerce, 8 au plus ---
 
   router.get("/banners", async (_req, res) => {
-    res.json(await prisma.restaurantBanner.findMany({ where: { restaurantId: me(res) }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    send(res, await panel.banners(session(res)));
   });
   const ownItem = async (menuItemId: string | null | undefined, res: Response) => {
     if (menuItemId && !(await prisma.menuItem.findFirst({ where: { id: menuItemId, restaurantId: me(res) }, select: { id: true } }))) {
@@ -451,139 +639,32 @@ export function restaurantPanelRouter(prisma: PrismaClient, config: Config) {
   router.use(restaurantReelsRouter(prisma, { files: config.files, frontendOrigin: config.frontendOrigin ?? "" }));
 
   router.get("/dashboard", async (_req, res) => {
-    const today = startOfDayUtc(new Date());
-    const weekStart = new Date(today.getTime() - 6 * 86_400_000);
-    const [byStatus, week] = await Promise.all([
-      prisma.order.groupBy({
-        by: ["status"],
-        _count: { _all: true },
-        where: { restaurantId: me(res), OR: [{ createdAt: { gte: today } }, { status: { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] } }] },
-      }),
-      prisma.order.findMany({
-        where: { restaurantId: me(res), createdAt: { gte: weekStart }, status: { not: "CANCELLED" } },
-        select: { subtotal: true, commission: true, createdAt: true, discount: true, promoPayer: true, fulfillment: true, paymentMethod: true },
-      }),
-    ]);
-    const sum = (rows: typeof week) => rows.reduce((s, o) => s + o.subtotal - o.commission - restaurantPromoCost(o), 0);
-    const todayRows = week.filter((o) => o.createdAt >= today);
-    // Tableau de bord (planche 9) : ventes par jour, préparation moyenne, note, plats les plus vendus (30 jours)
-    // et coût des codes promo payés par le restaurant (30 jours).
-    const monthStart = new Date(today.getTime() - 29 * 86_400_000);
-    const [prepRows, rating, top, promos] = await Promise.all([
-      prisma.order.findMany({
-        where: { restaurantId: me(res), readyAt: { gte: weekStart }, confirmedAt: { not: null } },
-        select: { confirmedAt: true, readyAt: true },
-      }),
-      prisma.order.aggregate({ where: { restaurantId: me(res), restaurantRating: { not: null } }, _avg: { restaurantRating: true }, _count: { restaurantRating: true } }),
-      prisma.orderItem.groupBy({
-        by: ["name"],
-        where: { order: { restaurantId: me(res), createdAt: { gte: monthStart }, status: { not: "CANCELLED" } } },
-        _sum: { quantity: true },
-        orderBy: { _sum: { quantity: "desc" } },
-        take: 3,
-      }),
-      prisma.order.groupBy({
-        by: ["promoCode"],
-        where: { restaurantId: me(res), createdAt: { gte: monthStart }, promoPayer: "RESTAURANT", promoCode: { not: null }, status: { not: "CANCELLED" } },
-        _count: { _all: true },
-        _sum: { discount: true },
-      }),
-    ]);
-    const prep = prepRows.map((o) => (o.readyAt!.getTime() - o.confirmedAt!.getTime()) / 60_000).filter((m) => m > 0 && m < 240);
-    const days = Array.from({ length: 7 }, (_, i) => {
-      const start = new Date(weekStart.getTime() + i * 86_400_000);
-      const end = new Date(start.getTime() + 86_400_000);
-      return { date: start.toISOString().slice(0, 10), sales: week.filter((o) => o.createdAt >= start && o.createdAt < end).reduce((s, o) => s + o.subtotal, 0) };
-    });
-    res.json({
-      byStatus: Object.fromEntries(STATUSES.map((s) => [s, byStatus.find((g) => g.status === s)?._count._all ?? 0])),
-      today: { orders: todayRows.length, sales: todayRows.reduce((s, o) => s + o.subtotal, 0), net: sum(todayRows) },
-      week: { orders: week.length, sales: week.reduce((s, o) => s + o.subtotal, 0), net: sum(week) },
-      days,
-      prepMinutes: prep.length ? Math.round(prep.reduce((a, b) => a + b, 0) / prep.length) : null,
-      rating: { average: rating._avg.restaurantRating != null ? Math.round(rating._avg.restaurantRating * 10) / 10 : null, count: rating._count.restaurantRating },
-      topItems: top.map((t) => ({ name: t.name, quantity: t._sum.quantity ?? 0 })),
-      promos: promos.map((p) => ({ code: p.promoCode, uses: p._count._all, cost: p._sum.discount ?? 0 })),
-    });
+    send(res, await panel.dashboard(session(res)));
   });
 
   // --- Commandes ---
 
   router.get("/orders", async (req, res) => {
-    const where: Prisma.OrderWhereInput = { ...listWhere(req.query), restaurantId: me(res) };
-    // Tableau « En direct » : toutes les commandes encore au restaurant.
-    if (req.query.active === "1") where.status = { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] };
-    // Onglet « Terminées » de la liste : parties du restaurant (en route) ou livrées.
-    if (req.query.done === "1") where.status = { in: ["PICKED_UP", "DELIVERED"] };
-    const [orders, place] = await Promise.all([
-      prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: panelInclude }),
-      prisma.restaurant.findUnique({ where: { id: me(res) }, select: { latitude: true, longitude: true } }),
-    ]);
-    // Comme pour le détail : ni la part du livreur ni le détail des encaissements.
-    res.json(orders.map((o) => ({ ...forRestaurant(o), driver: o.status === "PENDING" ? null : driverView(o.driver, place) })));
+    send(res, await panel.orders(session(res), req.query as Query));
   });
 
   // Pouls de l'espace restaurant : un seul appel léger, toutes les quelques secondes, au lieu de plusieurs minuteries
   // (compteurs du menu, alarme des tables, listes de la caisse et du tableau). Les écrans ne relisent leurs listes
   // complètes que quand « version » change. Une lecture de la base pour les commandes en cours, une pour les appels.
   // Tables d'un serveur : celles qui lui sont attribuées, et celles de ses zones sans serveur à elles.
-  const waiterTables = (waiterId: string, restaurantId: string) =>
-    prisma.restaurantTable.findMany({
-      where: { restaurantId, OR: [{ waiterId }, { waiterId: null, zone: { waiterId } }] },
-      orderBy: { number: "asc" },
-      select: { id: true, number: true, zone: { select: { name: true } } },
-    });
-  const waiterTableNumbers = async (waiterId: string, restaurantId: string) => (await waiterTables(waiterId, restaurantId)).map((t) => t.number);
+  const waiterTableNumbers = async (waiterId: string, restaurantId: string) => (await waiterTables(prisma, waiterId, restaurantId)).map((t) => t.number);
 
   // « Mes tables » du serveur : ses tables, les appels en cours et les commandes de ses tables pas encore servies.
   router.get("/my-tables", async (_req, res) => {
-    const waiter = waiterIdOf(res) ?? actorOf(res).memberId;
-    const tables = waiter ? await waiterTables(waiter, me(res)) : [];
-    const [calls, orders] = await Promise.all([
-      activeTableCalls(prisma, me(res), Date.now(), waiterIdOf(res)),
-      tables.length
-        ? prisma.order.findMany({
-            where: { restaurantId: me(res), status: { in: ["CONFIRMED", "PREPARING", "READY"] }, tableNumber: { in: tables.map((t) => t.number) } },
-            orderBy: { createdAt: "asc" },
-            select: { id: true, code: true, status: true, tableNumber: true, createdAt: true, items: { select: { name: true, variantName: true, quantity: true } } },
-          })
-        : [],
-    ]);
-    res.json({ tables: tables.map((t) => ({ id: t.id, number: t.number, zone: t.zone?.name ?? null })), calls, orders });
+    send(res, await panel.myTables(session(res)));
   });
 
   router.get("/pulse", async (_req, res) => {
-    const now = Date.now();
-    // Écran ouvert : le commerce est joignable (heure notée au plus une fois par minute ; une erreur n'empêche pas le pouls).
-    const seen = markSeen(prisma, me(res), new Date(now)).catch(() => {});
-    const waiter = waiterIdOf(res);
-    // Serveur : seulement les commandes de ses tables, et jamais la sonnerie des nouvelles commandes (pending vide).
-    const mine = waiter ? { tableNumber: { in: await waiterTableNumbers(waiter, me(res)) } } : {};
-    const [active, calls] = await Promise.all([
-      prisma.order.findMany({
-        where: { restaurantId: me(res), status: { in: [...ACTIVE_STATUSES] }, ...mine },
-        orderBy: { id: "asc" },
-        select: { id: true, status: true, paymentStatus: true, driverId: true, total: true, restaurantMessageAt: true },
-      }),
-      activeTableCalls(prisma, me(res), now, waiter),
-      seen,
-    ]);
-    const counts = Object.fromEntries(ACTIVE_STATUSES.map((s) => [s, active.filter((o) => o.status === s).length]));
-    // Identifiants des commandes en attente : l'écran sonne tant qu'une d'elles n'a pas été ouverte (compter ne suffit
-    // pas : une commande acceptée et une nouvelle dans les mêmes 5 s laissaient le compte inchangé, sans sonnerie).
-    const pending = waiter ? [] : active.filter((o) => o.status === "PENDING").map((o) => o.id);
-    res.json({ counts, pending, version: pulseVersion(active), calls });
+    send(res, await panel.pulse(session(res)));
   });
 
   router.get("/orders/counts", async (req, res) => {
-    const { status: _ignored, ...rest } = req.query;
-    const groups = await prisma.order.groupBy({
-      by: ["status"],
-      _count: { _all: true },
-      where: { ...listWhere(rest), restaurantId: me(res) },
-    });
-    const counts = Object.fromEntries(STATUSES.map((s) => [s, groups.find((g) => g.status === s)?._count._all ?? 0]));
-    res.json({ ...counts, ALL: groups.reduce((sum, g) => sum + g._count._all, 0) });
+    send(res, await panel.orderCounts(session(res), req.query as Query));
   });
 
   router.get("/orders/:id", async (req, res) => {

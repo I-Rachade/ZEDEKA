@@ -130,6 +130,10 @@ public class MainActivity extends Activity {
         if (recorder != null || exitPrompt) return;
         root.removeAllViews();
         root.setPadding(dp(18), dp(26), dp(18), dp(40));
+        // L'accueil pose son anneau de batterie et centre tout ; les autres pages repartent du haut.
+        root.setBackground(null);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        scroll.setVerticalScrollBarEnabled(true);
         if (asleep) {
             boolean urgent = WatchService.ringId != null && !WatchService.ringId.equals(WatchService.ringSeen);
             for (Calls.Call c : WatchService.latest.list) if ("OPEN".equals(c.status)) urgent = true;
@@ -497,6 +501,12 @@ public class MainActivity extends Activity {
         root.addView(muted(delay == 0
                 ? "L'écran reste allumé pendant le service. La batterie dure moins longtemps."
                 : "Sans toucher l'écran, il s'éteint. Un appel de table ou d'un collègue le rallume et fait vibrer la montre."));
+        // Déplacé de l'accueil (1er janvier 2027) : l'accueil tient sur un écran.
+        if (!ignoresBattery()) {
+            Button bgb = button("Autoriser en arrière-plan", CARD);
+            bgb.setOnClickListener(v -> askBackground());
+            root.addView(bgb);
+        }
         Button back = button("Retour", CARD);
         back.setOnClickListener(v -> go(PAGE_PHONE));
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) back.getLayoutParams();
@@ -597,12 +607,16 @@ public class MainActivity extends Activity {
 
     /** L'heure (grande sur l'accueil, petite ailleurs), mise à jour toute seule. */
     private void renderClock(boolean big) {
+        renderClock(big ? 40 : 15);
+    }
+
+    private void renderClock(int sp) {
         android.widget.TextClock clock = new android.widget.TextClock(this);
         clock.setFormat24Hour("HH:mm");
         clock.setFormat12Hour("HH:mm");
         clock.setTextColor(Color.WHITE);
         clock.setTypeface(Typeface.DEFAULT_BOLD);
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 40 : 15);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         clock.setGravity(Gravity.CENTER);
         clock.setIncludeFontPadding(false);
         clock.setLayoutParams(wide());
@@ -626,55 +640,128 @@ public class MainActivity extends Activity {
         root.addView(line);
     }
 
+    /**
+     * Accueil (design A, 1er janvier 2027, choix de Rachade) : tout tient sur un écran, sans défilement.
+     * Anneau de batterie autour du cadran, date et prénom, l'heure, le %, l'état des appels, trois boutons ronds
+     * (Talkie, Veille, Appeler). Les pages Talkie, Appeler et Tous les appels gardent le défilement.
+     * Budget d'environ 190 dp de haut (Pixel Watch) : ne rien ajouter ici sans retirer autre chose.
+     */
     private void renderHome(String waiter) {
         Calls calls = WatchService.latest;
         List<Calls.Call> open = new ArrayList<>();
         for (Calls.Call c : calls.list) if ("OPEN".equals(c.status)) open.add(c);
-        renderClock(true);
-        // Batterie de la montre toujours visible à côté du prénom (⚡ en charge) ; le gérant la voit sur la page Montres.
+        boolean ready = waiter != null && calls.assigned;
+        boolean ringing = ready && !open.isEmpty();
         int level = Api.battery(this);
         boolean charging = Api.charging(this);
-        renderWho(waiter, level >= 0 ? (charging ? "⚡ " : "🔋 ") + level + " %" : null);
-        if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
-        // Batterie faible (sous 20 %, pas en charge) : rappel en orange.
-        if (level >= 0 && level < 20 && !charging) root.addView(note("🔋 Batterie faible (" + level + " %) : mets la montre en charge à la pause", AMBER));
-        if (waiter == null || !calls.assigned) {
-            root.addView(muted("Le gérant doit attribuer cette montre à un serveur (page Montres des serveurs)."));
-        } else if (!open.isEmpty()) {
-            // L'appel qui attend depuis le plus longtemps, en gros bouton : une touche = « J'arrive ».
+        boolean low = level >= 0 && level < 20 && !charging;
+        int batteryColor = charging ? Color.parseColor("#3DDC84") : low ? Color.parseColor("#FFB020") : Color.parseColor("#7FD3A6");
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(dp(24), dp(14), dp(24), dp(12));
+        scroll.setVerticalScrollBarEnabled(false);
+        if (level >= 0) root.setBackground(new BatteryRing(level, batteryColor, dp(4)));
+        String battery = level < 0 ? null : (charging ? "⚡ " : "") + level + " %";
+
+        // Une table appelle : le % monte sur la ligne du prénom pour laisser la place au gros bouton.
+        renderWho(waiter, ringing ? battery : null);
+        styleCompact(root.getChildAt(root.getChildCount() - 1), 12, 0);
+        renderClock(ringing ? 30 : 38);
+        if (!ringing && battery != null) {
+            TextView b = text(battery + (low ? " · à charger" : ""), 12, true);
+            b.setTextColor(batteryColor);
+            b.setGravity(Gravity.CENTER);
+            b.setLayoutParams(wide());
+            root.addView(b);
+        }
+
+        // État : erreur, montre pas attribuée, appel à prendre, ou tout va bien.
+        if (WatchService.lastError != null) {
+            TextView e = note(WatchService.lastError, AMBER);
+            e.setMaxLines(2);
+            styleCompact(e, 12, 4);
+            root.addView(e);
+        } else if (!ready) {
+            TextView m = muted("Le gérant doit attribuer cette montre à un serveur.");
+            m.setMaxLines(2);
+            styleCompact(m, 12, 4);
+            root.addView(m);
+        } else if (ringing) {
+            // L'appel qui attend depuis le plus longtemps : une touche = « J'arrive ». Réponses rapides dans « Tous les appels ».
             Calls.Call first = open.get(0);
             for (Calls.Call c : open) if (c.waitingSince < first.waitingSince) first = c;
             long min = Math.max(0, (System.currentTimeMillis() - first.waitingSince) / 60_000);
-            Button big = button("Table " + first.table + " · " + (min < 1 ? "à l'instant" : min + " min") + "\n" + first.label + " · touche = J'arrive", first.help ? AMBER : RED);
-            big.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-            big.setTypeface(Typeface.DEFAULT_BOLD);
-            big.setMinHeight(dp(64));
             String id = first.id;
-            big.setOnClickListener(v -> answer(id, "ack"));
-            root.addView(big);
-            root.addView(quickReplies(first));
+            root.addView(chip("Table " + first.table + " · " + (min < 1 ? "à l'instant" : min + " min") + "\ntouche = J'arrive", first.help ? AMBER : RED, Color.WHITE, 15, () -> answer(id, "ack")));
         } else if (calls.list.isEmpty()) {
-            root.addView(note("✓ Aucun appel", GREEN));
+            root.addView(chip("✓ Aucun appel", Color.parseColor("#0F2A1E"), Color.parseColor("#7FD3A6"), 13, null));
         } else {
-            root.addView(note("En route vers " + calls.list.size() + (calls.list.size() > 1 ? " tables" : " table"), GREEN));
+            root.addView(chip("En route vers " + calls.list.size() + (calls.list.size() > 1 ? " tables" : " table"), Color.parseColor("#0F2A1E"), Color.parseColor("#7FD3A6"), 13, () -> go(PAGE_LIST)));
         }
-        // Pastilles : tous les appels, talkie (messages reçus), appeler.
-        LinearLayout pills = row();
-        if (!calls.list.isEmpty()) pills.addView(pill(calls.list.size() + (calls.list.size() > 1 ? " appels" : " appel"), Color.WHITE, () -> go(PAGE_LIST)));
+
+        // Trois boutons ronds : Talkie (orange avec le nombre de messages reçus), Veille, Appeler (ou tous les appels).
+        LinearLayout buttons = row();
+        ((LinearLayout.LayoutParams) buttons.getLayoutParams()).topMargin = dp(6);
         int unread = 0;
         long since = System.currentTimeMillis() - 10 * 60_000;
         for (Talkie.Note n : Talkie.notes) if (!n.mine && n.at > since) unread++;
-        pills.addView(pill(unread > 0 ? unread + " message" + (unread > 1 ? "s" : "") : "🎙 Talkie", unread > 0 ? Color.parseColor("#FFB020") : Color.WHITE, () -> go(PAGE_TALKIE)));
-        if (calls.list.isEmpty()) pills.addView(pill("📞 Appeler", Color.WHITE, () -> go(PAGE_PHONE)));
-        // Veille tout de suite (30 déc. 2026, choix de Rachade).
-        pills.addView(pill(calls.list.isEmpty() ? "🌙 Veille" : "🌙", Color.parseColor("#FFB020"), this::sleepNow));
-        root.addView(pills);
-        root.addView(dots(PAGE_HOME));
-        if (!ignoresBattery()) {
-            Button bg = button("Autoriser en arrière-plan", CARD);
-            bg.setOnClickListener(v -> askBackground());
-            root.addView(bg);
+        int amber = Color.parseColor("#FFB020");
+        if (ready) buttons.addView(iconButton(unread > 0 ? String.valueOf(unread) : "🎙", unread > 0 ? amber : Color.WHITE, () -> go(PAGE_TALKIE)));
+        buttons.addView(iconButton("☾", amber, this::sleepNow));
+        if (ready) {
+            if (calls.list.size() > 1) buttons.addView(iconButton(String.valueOf(calls.list.size()), Color.WHITE, () -> go(PAGE_LIST)));
+            else buttons.addView(iconButton("✆", Color.WHITE, () -> go(PAGE_PHONE)));
         }
+        root.addView(buttons);
+        LinearLayout d = dots(PAGE_HOME);
+        ((LinearLayout.LayoutParams) d.getLayoutParams()).topMargin = dp(6);
+        root.addView(d);
+    }
+
+    /** Texte resserré de l'accueil : taille et marge du haut, sans marge intérieure. */
+    private void styleCompact(View v, int sp, int topDp) {
+        if (v instanceof TextView) {
+            TextView t = (TextView) v;
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+            t.setPadding(0, 0, 0, 0);
+            t.setIncludeFontPadding(false);
+        }
+        if (v.getLayoutParams() instanceof LinearLayout.LayoutParams) ((LinearLayout.LayoutParams) v.getLayoutParams()).topMargin = dp(topDp);
+    }
+
+    /** Bandeau arrondi de l'accueil (état des appels), touchable si onTap n'est pas nul. */
+    private TextView chip(String label, int bgColor, int textColor, int sp, Runnable onTap) {
+        TextView t = text(label, sp, true);
+        t.setTextColor(textColor);
+        t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
+        t.setPadding(dp(8), dp(7), dp(8), dp(7));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(18));
+        bg.setColor(bgColor);
+        t.setBackground(bg);
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(6);
+        t.setLayoutParams(lp);
+        if (onTap != null) t.setOnClickListener(v -> onTap.run());
+        return t;
+    }
+
+    /** Bouton rond de 38 dp de l'accueil. */
+    private TextView iconButton(String label, int textColor, Runnable onTap) {
+        TextView t = text(label, 16, true);
+        t.setTextColor(textColor);
+        t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(CARD);
+        t.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        lp.leftMargin = dp(5);
+        lp.rightMargin = dp(5);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> onTap.run());
+        return t;
     }
 
     private void renderListPage(String waiter) {

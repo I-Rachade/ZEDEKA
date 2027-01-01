@@ -10,6 +10,10 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
   passe sur la montre.
 - **En service** : un service en premier plan lit les appels toutes les 5 secondes, même écran éteint. Nouvel appel
   ou nouvelle sonnerie du client : trois longues vibrations et une notification avec le bouton **J'arrive**.
+- **Accueil sur un seul écran** (design A, 1er janvier 2027) : anneau de batterie autour du cadran, date et prénom,
+  l'heure, le %, l'état des appels (gros bouton rouge = J'arrive) et trois boutons ronds (Talkie, Veille, Appeler).
+  Aucun défilement ; les pages Talkie, Appeler et Tous les appels défilent. *Autoriser en arrière-plan* est dans
+  les Réglages (page Appeler).
 - **À l'écran** : les appels du serveur (rouge : en attente ; orange : renfort pour un collègue ; gris : en route),
   avec **J'arrive** puis **Fait**. **Fin de service** coupe les vibrations.
 - **Démarrage avec la montre** : une montre appairée en mode kiosque rouvre Zedeka Service toute seule après un
@@ -43,7 +47,7 @@ pas installer d'appli : elles ne font que recopier les notifications du téléph
    pour activer le mode développeur. Puis *Options pour les développeurs > Débogage ADB* et *Débogage via Wi-Fi*.
 3. Sur un PC du même Wi-Fi, avec les outils Android (`adb`) :
    `adb pair IP:PORT` (code affiché par la montre), `adb connect IP:PORT`, puis `adb install app-release.apk`.
-4. Ouvrir **Zedeka Service** sur la montre, autoriser les notifications, taper le code, puis toucher
+4. Ouvrir **Zedeka Service** sur la montre, autoriser les notifications, taper le code, puis, dans Réglages (page Appeler), toucher
    **Autoriser en arrière-plan** (sinon la montre peut couper Internet écran éteint).
 
 Avec un compte Google Play Console, l'appli pourra aussi être publiée sur le Play Store pour Wear OS.

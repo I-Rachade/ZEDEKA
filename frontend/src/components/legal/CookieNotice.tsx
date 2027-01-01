@@ -13,9 +13,9 @@ export default function CookieNotice() {
   const t = useT();
   const hydrated = useHydrated();
   const seen = useStored<boolean>(COOKIE_NOTICE_KEY);
-  // L'écran du bureau tourne sans clavier ni souris : pas de bandeau à fermer.
+  // L'écran du bureau et l'écran client de la borne tournent sans clavier ni souris : pas de bandeau à fermer.
   const pathname = usePathname();
-  if (!hydrated || seen || /^\/(ecran|ecran-technique)(\/|$)/.test(pathname)) return null;
+  if (!hydrated || seen || /^\/(ecran|ecran-technique)(\/|$)/.test(pathname) || /^\/borne\/[^/]+\/ecran$/.test(pathname)) return null;
   return (
     <section
       aria-label={t("Cookies")}

@@ -45,6 +45,21 @@ export async function nextKioskNumber(prisma: PrismaClient, restaurantId: string
   return counter.last;
 }
 
+// Écran client : chaque numéro dans sa colonne. « À payer » : commande annoncée qui attend le paiement au comptoir
+// (restaurant réglé « en cuisine après paiement ») ; « En préparation » : reçue, acceptée ou en cuisine ; « Prête ».
+export function kioskScreen(orders: { kioskNumber: number | null; status: string; paymentStatus: string }[], payFirst: boolean) {
+  const toPay: number[] = [];
+  const preparing: number[] = [];
+  const ready: number[] = [];
+  for (const o of orders) {
+    if (o.kioskNumber == null) continue;
+    if (o.status === "READY") ready.push(o.kioskNumber);
+    else if (o.status === "PENDING" && payFirst && o.paymentStatus !== "PAID") toPay.push(o.kioskNumber);
+    else preparing.push(o.kioskNumber);
+  }
+  return { toPay, preparing, ready };
+}
+
 // Bornes d'un restaurant : chaque tablette ouverte sur le lien de borne reçoit un numéro et un nom au premier
 // lancement (« Borne 2 », ou un nom choisi : « Borne 2 · Entrée »). Le nom est copié sur chaque commande.
 export const MAX_KIOSK_DEVICES = 30;
@@ -72,8 +87,8 @@ export async function registerKioskDevice(prisma: PrismaClient, restaurantId: st
 export function kioskPanelRouter(prisma: PrismaClient, me: (res: Response) => string) {
   const router = Router();
   const show = async (id: string) => {
-    const r = await prisma.restaurant.findUnique({ where: { id }, select: { kioskToken: true } });
-    return { token: r?.kioskToken ?? null };
+    const r = await prisma.restaurant.findUnique({ where: { id }, select: { kioskToken: true, kioskPayFirst: true } });
+    return { token: r?.kioskToken ?? null, payFirst: !!r?.kioskPayFirst };
   };
 
   router.get("/", async (_req, res) => {
@@ -84,6 +99,18 @@ export function kioskPanelRouter(prisma: PrismaClient, me: (res: Response) => st
     const id = me(res);
     await prisma.restaurant.update({ where: { id }, data: { kioskToken: newKioskToken() } });
     res.status(201).json(await show(id));
+  });
+
+  // Réglage : les commandes de la borne partent en cuisine tout de suite, ou seulement après paiement au comptoir.
+  router.patch("/", async (req, res) => {
+    const id = me(res);
+    const payFirst = (req.body as { payFirst?: unknown } | undefined)?.payFirst;
+    if (typeof payFirst !== "boolean") {
+      res.status(400).json({ error: "Réglage invalide" });
+      return;
+    }
+    await prisma.restaurant.update({ where: { id }, data: { kioskPayFirst: payFirst } });
+    res.json(await show(id));
   });
 
   // Bornes reliées : nom, en ligne ou non, commandes du jour.

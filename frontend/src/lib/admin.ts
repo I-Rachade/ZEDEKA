@@ -465,6 +465,7 @@ export type AdminOrder = {
   tableNumber?: number | null;
   kioskNumber?: number | null;
   kioskDeviceName?: string | null; // borne qui a pris la commande (Borne 2 · Entrée)
+  payBeforeKitchen?: boolean; // borne réglée « en cuisine après paiement » : à encaisser avant d'accepter
   // APP : passée dans l'appli ; RESTAURANT : livraison enregistrée par le restaurant (client venu par téléphone) ;
   // PHONE, WHATSAPP, WALK_IN, OTHER : saisie au back-office par l'équipe (createdBy : qui l'a saisie).
   source?: "APP" | "RESTAURANT" | "DRIVER" | ManualChannel;

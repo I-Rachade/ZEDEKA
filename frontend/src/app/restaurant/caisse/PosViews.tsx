@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/panel/icons";
 import { fcfa } from "@/lib/api";
-import { restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
+import { mustCollectFirst, restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
 import { refreshPulse, usePulse } from "../pulse";
 import type { T } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/client";
@@ -13,7 +13,7 @@ import { useT } from "@/lib/i18n/client";
 // Trois affichages au choix du restaurant : tableau en colonnes, file unique, caisse (liste et ticket).
 
 export type Layout = "tableau" | "file" | "caisse";
-export type Move = (o: RestaurantOrder, status: "CONFIRMED" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED", extra?: { prepMinutes?: number; reason?: string }) => Promise<boolean>;
+export type Move = (o: RestaurantOrder, status: "CONFIRMED" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED", extra?: { prepMinutes?: number; reason?: string; collected?: boolean }) => Promise<boolean>;
 export type Lists = { pending: RestaurantOrder[]; cooking: RestaurantOrder[]; ready: RestaurantOrder[] };
 
 export const PREP_CHOICES = [10, 20, 30, 45];
@@ -164,6 +164,8 @@ export function AcceptRefuse({ o, move, large }: { o: RestaurantOrder; move: Mov
   const [prep, setPrep] = useState(20);
   const [refusing, setRefusing] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Borne « en cuisine après paiement » : le client paie au comptoir, la caisse encaisse et accepte d'un geste.
+  const collect = mustCollectFirst(o);
   const go = async (...args: Parameters<Move> extends [RestaurantOrder, ...infer R] ? R : never) => {
     setBusy(true);
     await move(o, ...args);
@@ -190,9 +192,9 @@ export function AcceptRefuse({ o, move, large }: { o: RestaurantOrder; move: Mov
     <div>
       <PrepChips value={prep} onChange={setPrep} large={large} />
       <div className={`mt-2 grid gap-2 ${large ? "grid-cols-[1fr_auto] gap-3" : "grid-cols-[1fr_auto]"}`}>
-        <button disabled={busy} onClick={() => go("PREPARING", { prepMinutes: prep })} className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-60 ${h}`}>
-          <Icon name="check" className={large ? "h-6 w-6" : "h-5 w-5"} />
-          {large ? t("Accepter · {n} min", { n: prep }) : t("Accepter")}
+        <button disabled={busy} onClick={() => go("PREPARING", { prepMinutes: prep, ...(collect ? { collected: true } : {}) })} className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-60 ${h}`}>
+          <Icon name={collect ? "wallet" : "check"} className={large ? "h-6 w-6" : "h-5 w-5"} />
+          {collect ? t("Encaissé {total} · accepter", { total: fcfa(o.total) }) : large ? t("Accepter · {n} min", { n: prep }) : t("Accepter")}
         </button>
         <button disabled={busy} onClick={() => setRefusing(true)} className={`rounded-xl border-2 border-red-200 px-4 font-bold text-red-700 ${large ? "h-16 px-8 text-lg" : "h-12 text-sm"}`}>
           {t("Refuser")}

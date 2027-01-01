@@ -99,6 +99,7 @@ model Restaurant {
   callHelpScope       String                 @default("ZONE")
   kioskToken          String?                @unique // lien secret de la borne de commande (kiosk.ts), null : pas de borne
   kioskDevices        KioskDevice[]
+  kioskPayFirst       Boolean                @default(false) // borne : en cuisine seulement après paiement au comptoir
   feedbackToken       String?                @unique // lien secret de la tablette d'avis (feedback.ts), null : pas de tablette
   tableCalls          TableCall[]
   reservations        TableReservation[]

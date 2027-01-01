@@ -6,7 +6,7 @@ import { beep } from "@/components/panel/beep";
 import { ErrorNote, Loading } from "@/components/panel/ui";
 import type { OrderStatus } from "@/components/panel/status";
 import { fcfa, lineLabel } from "@/lib/api";
-import { DEFAULT_PREP_MINUTES, restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
+import { DEFAULT_PREP_MINUTES, mustCollectFirst, restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
 import { ordersChanged } from "../useNewOrders";
 import { useOnOrdersChanged } from "../pulse";
@@ -218,11 +218,11 @@ function OrderCard({
         <div className="mt-2 flex gap-2">
           <button
             onClick={() =>
-              onMove(o, "PREPARING", { prepMinutes: ACCEPT_MINUTES })
+              onMove(o, "PREPARING", { prepMinutes: ACCEPT_MINUTES, ...(mustCollectFirst(o) ? { collected: true } : {}) })
             }
             className="flex-1 rounded-md bg-[#0e7c4a] px-2 py-2 text-xs font-bold text-white hover:bg-[#0b6a3f]"
           >
-            {t("Accepter · {n} min", { n: ACCEPT_MINUTES })}
+            {mustCollectFirst(o) ? t("Encaissé {total} · accepter", { total: fcfa(o.total) }) : t("Accepter · {n} min", { n: ACCEPT_MINUTES })}
           </button>
           <Link
             href={`/restaurant/commandes/${o.id}`}
@@ -366,7 +366,7 @@ export default function OrderBoard({ reloadKey }: { reloadKey: number }) {
   const move = async (
     o: RestaurantOrder,
     status: OrderStatus,
-    extra: { prepMinutes?: number; notify?: boolean } = {},
+    extra: { prepMinutes?: number; notify?: boolean; collected?: boolean } = {},
   ) => {
     if (!extra.notify) {
       const at = new Date().toISOString();

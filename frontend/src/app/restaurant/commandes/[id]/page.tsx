@@ -17,7 +17,7 @@ import {
 } from "@/components/panel/ui";
 import { fcfa } from "@/lib/api";
 import { formatTime } from "@/lib/admin";
-import { DEFAULT_PREP_MINUTES, restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
+import { DEFAULT_PREP_MINUTES, mustCollectFirst, restaurantFetch, type RestaurantOrder } from "@/lib/restaurant";
 import { ordersChanged } from "../../useNewOrders";
 import { useRestaurant, useRestaurantAction } from "../../useRestaurant";
 import OrderEditor from "./OrderEditor";
@@ -245,7 +245,7 @@ export default function RestaurantOrderPage({
 
   const move = (
     status: OrderStatus,
-    extra: { prepMinutes?: number; reason?: string } = {},
+    extra: { prepMinutes?: number; reason?: string; collected?: boolean } = {},
   ) =>
     action.run(async () => {
       await restaurantFetch(`/orders/${id}/status`, {
@@ -263,7 +263,7 @@ export default function RestaurantOrderPage({
   const canCollect =
     o.fulfillment === "PICKUP" &&
     o.paymentStatus !== "PAID" &&
-    !["PENDING", "CANCELLED"].includes(o.status);
+    (!["PENDING", "CANCELLED"].includes(o.status) || mustCollectFirst(o));
   const collect = () =>
     action.run(async () => {
       await restaurantFetch(`/orders/${id}/paid`, { method: "POST" });
@@ -275,10 +275,18 @@ export default function RestaurantOrderPage({
   const main =
     o.status === "PENDING" ? (
       <button
-        onClick={() => move("PREPARING", { prepMinutes: prep.prepMinutes ?? DEFAULT_PREP_MINUTES })}
+        onClick={() => move("PREPARING", { prepMinutes: prep.prepMinutes ?? DEFAULT_PREP_MINUTES, ...(mustCollectFirst(o) ? { collected: true } : {}) })}
         className={button}
       >
-        <Icon name="check" className="h-4 w-4" /> {t("Accepter · {n} min", { n: prep.prepMinutes ?? DEFAULT_PREP_MINUTES })}
+        {mustCollectFirst(o) ? (
+          <>
+            <Icon name="wallet" className="h-4 w-4" /> {t("Encaissé {total} · accepter", { total: fcfa(o.total) })}
+          </>
+        ) : (
+          <>
+            <Icon name="check" className="h-4 w-4" /> {t("Accepter · {n} min", { n: prep.prepMinutes ?? DEFAULT_PREP_MINUTES })}
+          </>
+        )}
       </button>
     ) : o.status === "CONFIRMED" ? (
       <button onClick={() => move("PREPARING", prep)} className={button}>

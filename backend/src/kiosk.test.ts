@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
-import { isKioskToken, newKioskToken } from "./kiosk.js";
+import { isKioskToken, kioskScreen, newKioskToken } from "./kiosk.js";
 import { isTableToken } from "./tables.js";
 
 // Borne de commande : le client commande seul sur la tablette du restaurant et paie au comptoir.
@@ -186,5 +186,32 @@ describe("borne de commande", () => {
     expect(state.devices[0].lastSeenAt).toBeInstanceOf(Date);
     await request(app).post(`/api/borne/${TOKEN}/bornes/inconnue/ping`).expect(404);
     await request(app).post(`/api/borne/kZZZZZZZZZZZZZZZZ/bornes`).send({}).expect(404);
+  });
+
+  it("restaurant réglé « en cuisine après paiement » : la borne le sait à la commande", async () => {
+    const { app } = db();
+    Object.assign(restaurant, { kioskPayFirst: true });
+    try {
+      const res = await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN }).expect(201);
+      expect(res.body.payBeforeKitchen).toBe(true);
+    } finally {
+      Object.assign(restaurant, { kioskPayFirst: false });
+    }
+    const res = await request(app).post("/api/orders").send({ ...order, kioskToken: TOKEN }).expect(201);
+    expect(res.body.payBeforeKitchen).toBe(false);
+  });
+
+  it("écran client : à payer, en préparation, prête", () => {
+    expect(
+      kioskScreen([
+        { kioskNumber: 1, status: "READY", paymentStatus: "PAID" },
+        { kioskNumber: 2, status: "PENDING", paymentStatus: "UNPAID" },
+        { kioskNumber: 3, status: "PENDING", paymentStatus: "PAID" },
+        { kioskNumber: 4, status: "PREPARING", paymentStatus: "PAID" },
+        { kioskNumber: null, status: "PREPARING", paymentStatus: "PAID" },
+      ], true),
+    ).toEqual({ toPay: [2], preparing: [3, 4], ready: [1] });
+    // Restaurant réglé « tout de suite » : rien à payer avant la cuisine.
+    expect(kioskScreen([{ kioskNumber: 2, status: "PENDING", paymentStatus: "UNPAID" }], false)).toEqual({ toPay: [], preparing: [2], ready: [] });
   });
 });

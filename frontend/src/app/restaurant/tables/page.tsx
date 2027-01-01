@@ -51,7 +51,7 @@ export default function RestaurantTablesPage() {
 // Borne de commande : une tablette posée dans le restaurant, ouverte sur ce lien. Le client commande seul et paie au
 // comptoir ; la commande arrive ici avec un numéro d'appel. Changer le lien coupe les tablettes ouvertes sur l'ancien.
 function KioskSetting() {
-  const kiosk = useRestaurant<{ token: string | null }>("/kiosk");
+  const kiosk = useRestaurant<{ token: string | null; payFirst?: boolean }>("/kiosk");
   const action = useRestaurantAction();
   const [origin, setOrigin] = useState("");
   const [copied, setCopied] = useState(false);
@@ -65,6 +65,12 @@ function KioskSetting() {
       await restaurantFetch("/kiosk", { method });
       await kiosk.reload();
     });
+  const setPayFirst = (payFirst: boolean) =>
+    action.run(async () => {
+      await restaurantFetch("/kiosk", { method: "PATCH", body: { payFirst } });
+      await kiosk.reload();
+    });
+  const screenUrl = url ? `${url}/ecran` : "";
   const copy = async () => {
     await navigator.clipboard?.writeText(url);
     setCopied(true);
@@ -105,6 +111,34 @@ function KioskSetting() {
           <button onClick={() => call("DELETE")} className={buttonGhost}>
             {t("Arrêter la borne")}
           </button>
+        </div>
+      )}
+      {token && (
+        <fieldset className="space-y-2 rounded-xl border border-stone-200 p-3">
+          <legend className="px-1 text-sm font-semibold text-ink">{t("Quand la commande de la borne part-elle en cuisine ?")}</legend>
+          {[
+            { v: false, title: t("Tout de suite"), hint: t("La cuisine peut l'accepter dès qu'elle arrive. Le client paie au comptoir pendant la préparation.") },
+            { v: true, title: t("Après paiement au comptoir"), hint: t("La commande est annoncée, mais elle ne peut être acceptée qu'une fois payée. Le bouton devient « Encaissé · accepter ».") },
+          ].map((o) => (
+            <label key={String(o.v)} className={`flex cursor-pointer items-start gap-3 rounded-lg p-2 ${!!kiosk.data?.payFirst === o.v ? "bg-sun/20" : "hover:bg-stone-50"}`}>
+              <input type="radio" name="kiosk-pay-first" className="mt-1" checked={!!kiosk.data?.payFirst === o.v} onChange={() => setPayFirst(o.v)} />
+              <span>
+                <span className="block font-medium text-ink">{o.title}</span>
+                <span className="block text-sm text-stone-600">{o.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {token && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-ink">{t("Écran client")}</p>
+            <p className="text-sm text-stone-600">{t("Sur un téléviseur ou une tablette face aux clients : chaque numéro d'appel passe de « à payer » à « en préparation » puis « prête ».")}</p>
+          </div>
+          <a href={screenUrl} target="_blank" rel="noreferrer" className={buttonGhost}>
+            {t("Ouvrir l'écran client")}
+          </a>
         </div>
       )}
       {token && <KioskDevices />}

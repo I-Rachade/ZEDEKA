@@ -242,9 +242,16 @@ export const createTableOrder = (order: NewTableOrder) => created<CreatedOrder &
 // Borne de commande du restaurant : prénom facultatif, payé au comptoir, numéro d'appel en retour.
 export type KioskMode = "SUR_PLACE" | "A_EMPORTER";
 export type NewKioskOrder = Omit<NewOrder, "customerPhone" | "fulfillment" | "address" | "paymentMethod"> & { kioskToken: string; kioskMode: KioskMode; paymentMethod: "CASH"; kioskDeviceId?: string };
-export type KioskInfo = { restaurant: { slug: string; name: string } };
+export type KioskInfo = { restaurant: { slug: string; name: string }; payFirst?: boolean };
+// Écran client : numéros d'appel du jour dans chaque colonne (seulement des numéros).
+export type KioskScreen = { restaurant: { name: string }; toPay: number[]; preparing: number[]; ready: number[] };
+export async function kioskScreen(token: string): Promise<KioskScreen> {
+  const res = await fetch(`${API_URL}/api/borne/${encodeURIComponent(token)}/ecran`, { cache: "no-store" });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
 export const createKioskOrder = (order: NewKioskOrder) =>
-  apiPost<CreatedOrder & { kioskNumber?: number; kioskDeviceName?: string | null; discount?: number; subtotal?: number }>("/api/orders", order);
+  apiPost<CreatedOrder & { kioskNumber?: number; kioskDeviceName?: string | null; payBeforeKitchen?: boolean; discount?: number; subtotal?: number }>("/api/orders", order);
 // Tablette d'une borne : numéro et nom reçus au premier lancement (plusieurs bornes sur le même lien).
 export type KioskDevice = { id: string; number: number; name: string };
 export const registerKioskDevice = (token: string, name: string) => apiPost<KioskDevice>(`/api/borne/${encodeURIComponent(token)}/bornes`, { name });

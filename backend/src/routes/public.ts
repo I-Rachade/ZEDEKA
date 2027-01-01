@@ -33,7 +33,7 @@ import { billingError } from "../companies.js";
 import type { CatalogCache } from "../catalogCache.js";
 import { scheduleError } from "../zed.js";
 import { applyZone, isTableToken, tableAddress, zoneAvailability, zoneRules, type ZoneRule } from "../tables.js";
-import { KIOSK_MODES, isKioskToken, kioskAddress, kioskCustomerName, kioskDeviceLabel, nextKioskNumber, registerKioskDevice } from "../kiosk.js";
+import { KIOSK_MODES, isKioskToken, kioskAddress, kioskDay, kioskScreen, kioskCustomerName, kioskDeviceLabel, nextKioskNumber, registerKioskDevice } from "../kiosk.js";
 import { menuRelations, withShopAddons } from "../menuRelations.js";
 import { ADDRESS_FROM_RECIPIENT, hashLocationToken, isTokenShape, issueLocationLink, locationLink, locationStatus } from "../locationRequest.js";
 
@@ -799,7 +799,7 @@ export function orderCreation(prisma: PrismaClient, config: OrderCreationConfig)
       input.kioskToken === undefined || table
         ? null
         : isKioskToken(input.kioskToken)
-          ? await prisma.restaurant.findUnique({ where: { kioskToken: input.kioskToken }, select: { slug: true, kioskEnabled: true } })
+          ? await prisma.restaurant.findUnique({ where: { kioskToken: input.kioskToken }, select: { slug: true, kioskEnabled: true, kioskPayFirst: true } })
           : null;
     if (input.kioskToken !== undefined && !table && (!kiosk || !kiosk.kioskEnabled || kiosk.slug !== input.restaurantSlug)) {
       return { status: 400, body: { error: "Cette borne n'est plus active : demandez au comptoir." } };
@@ -1109,7 +1109,7 @@ export function orderCreation(prisma: PrismaClient, config: OrderCreationConfig)
       zoneName: [zone.name, km !== null ? `${km} km` : ""].filter(Boolean).join(", "),
       details: foodDetails(priced.lines),
     });
-    return { status: 201, body: { code: order.code, total: order.total, tableNumber: order.tableNumber, kioskNumber: order.kioskNumber, kioskDeviceName: kioskDevice?.name ?? null, discount: order.discount, subtotal: order.subtotal, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) } };
+    return { status: 201, body: { code: order.code, total: order.total, tableNumber: order.tableNumber, kioskNumber: order.kioskNumber, kioskDeviceName: kioskDevice?.name ?? null, payBeforeKitchen: !!kiosk?.kioskPayFirst, discount: order.discount, subtotal: order.subtotal, receiptKey: guestKey?.key ?? null, whatsappUrl: whatsappUrl(await zedekaWhatsapp(prisma, config.zedekaWhatsapp), message) } };
   }
 
   async function createParcel(body: unknown, headers: OrderHeaders): Promise<Reply> {
@@ -1408,13 +1408,33 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
   // Borne de commande : restaurant de la borne, pour ouvrir la carte en mode borne.
   router.get("/borne/:token", async (req, res) => {
     const r = isKioskToken(req.params.token)
-      ? await prisma.restaurant.findUnique({ where: { kioskToken: req.params.token }, select: { slug: true, name: true, active: true, kioskEnabled: true } })
+      ? await prisma.restaurant.findUnique({ where: { kioskToken: req.params.token }, select: { slug: true, name: true, active: true, kioskEnabled: true, kioskPayFirst: true } })
       : null;
     if (!r || !r.active || !r.kioskEnabled) {
       res.status(404).json({ error: "Borne introuvable" });
       return;
     }
-    res.json({ restaurant: { slug: r.slug, name: r.name } });
+    res.json({ restaurant: { slug: r.slug, name: r.name }, payFirst: r.kioskPayFirst });
+  });
+
+  // Écran client (téléviseur au-dessus du comptoir) : numéros d'appel du jour, à payer, en préparation et prêts.
+  // Seulement des numéros : ni prénom, ni plats, ni montant.
+  router.get("/borne/:token/ecran", async (req, res) => {
+    const r = isKioskToken(req.params.token)
+      ? await prisma.restaurant.findUnique({ where: { kioskToken: req.params.token }, select: { id: true, name: true, active: true, kioskEnabled: true, kioskPayFirst: true } })
+      : null;
+    if (!r || !r.active || !r.kioskEnabled) {
+      res.status(404).json({ error: "Borne introuvable" });
+      return;
+    }
+    const start = new Date(`${kioskDay(new Date())}T00:00:00.000Z`);
+    const orders = await prisma.order.findMany({
+      where: { restaurantId: r.id, kioskNumber: { not: null }, createdAt: { gte: start }, status: { in: ["PENDING", "CONFIRMED", "PREPARING", "READY"] } },
+      orderBy: { createdAt: "asc" },
+      take: 200,
+      select: { kioskNumber: true, status: true, paymentStatus: true },
+    });
+    res.json({ restaurant: { name: r.name }, ...kioskScreen(orders, r.kioskPayFirst) });
   });
 
   // Restaurant d'un lien de borne actif, ou null (lien changé, arrêté, module éteint).

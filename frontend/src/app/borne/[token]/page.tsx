@@ -23,7 +23,7 @@ export default async function KioskPage({ params }: Props) {
   return (
     <>
       <RememberTablet kind="borne" token={token} />
-      <KioskApp restaurant={found.restaurant} token={token} />
+      <KioskApp restaurant={found.restaurant} token={token} payFirst={!!found.kiosk.payFirst} />
     </>
   );
 }

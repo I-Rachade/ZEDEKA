@@ -12,7 +12,8 @@ import { INSTALLED_KEY, installEvent, isIos, markInstalled, promptInstall, stand
 export const INSTALL_GATE_KEY = "zedeka.installGate";
 
 // Les espaces pros ont leur propre installation ; l'écran du bureau et la page hors ligne n'en ont pas besoin.
-const SKIP = /^\/(livreur|restaurant|admin|ecran|ecran-technique|marchand|hors-ligne)(\/|$)/;
+// Borne et écran client de la borne : appareils du restaurant face aux clients, jamais d'invitation à installer.
+const SKIP = /^\/(livreur|restaurant|admin|borne|ecran|ecran-technique|marchand|hors-ligne)(\/|$)/;
 
 type Related = { platform: string; url?: string };
 

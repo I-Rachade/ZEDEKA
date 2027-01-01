@@ -6,7 +6,7 @@ const TABLET = { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, h
 // Borne de commande en libre-service : deux tablettes ouvertes sur le même lien, chacune avec son nom. Le client
 // choisit sur place, ajoute un plat, accepte la boisson proposée, applique un code promo du restaurant et valide :
 // il reçoit un numéro d'appel commun aux deux bornes, et la commande garde le nom de la borne qui l'a prise.
-test("borne : bornes nommées, suggestions, code promo, numéro partagé", async ({ browser, baseURL, admin, api, newRestaurant, restaurantApi }) => {
+test("borne : bornes nommées, suggestions, code promo, numéro partagé", async ({ browser, baseURL, admin, api, actor, newRestaurant, restaurantApi }) => {
   test.setTimeout(300_000);
   const restaurant = await newRestaurant();
   await admin.post(`/admin/restaurants/${restaurant.id}/items`, { category: "Desserts", name: "Beignets sucrés", price: 1000, sortOrder: 5 });
@@ -107,7 +107,54 @@ test("borne : bornes nommées, suggestions, code promo, numéro partagé", async
     await expect(second.getByRole("heading", { name: "Merci ! Commande envoyée en cuisine" })).toBeVisible();
     await expect(second.locator("p.tabular-nums").first()).toHaveText("2");
   });
-  void api;
+
+  await test.step("réglage « en cuisine après paiement » : annoncée, à encaisser avant d'être acceptée", async () => {
+    await panel.patch("/restaurant/kiosk", { payFirst: true });
+    await second.reload();
+    await second.getByText("Touchez pour commander").click();
+    await second.getByRole("button", { name: /À emporter/ }).click();
+    await second.getByRole("button", { name: `Ajouter ${restaurant.items[1].name}` }).click();
+    await second.getByRole("button", { name: "Non merci, continuer" }).click();
+    await second.getByRole("button", { name: "Voir ma commande →" }).click();
+    await second.getByRole("button", { name: "Valider · je paie au comptoir" }).click();
+    await expect(second.getByRole("heading", { name: "Merci ! Payez au comptoir pour lancer la préparation" })).toBeVisible();
+    await second.screenshot({ path: shots("20-payer-avant-cuisine") });
+
+    const screen = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "fr-FR", timezoneId: "Africa/Lome", baseURL });
+    const tv = await screen.newPage();
+    await tv.goto(`/borne/${token}/ecran`);
+    await expect(tv.getByRole("heading", { name: "À payer au comptoir" })).toBeVisible();
+    await expect(tv.locator("section").first()).toContainText("3");
+    await tv.screenshot({ path: shots("21-ecran-client-a-payer") });
+
+    // Espace restaurant : le bouton d'acceptation devient « Encaissé … · accepter ».
+    const login = await api.post<{ token: string }>("/restaurant/login", { email: restaurant.email, password: restaurant.password });
+    const owner = await actor({ desktop: true });
+    await owner.goto("/restaurant/connexion");
+    await owner.evaluate((v) => localStorage.setItem("zedeka-restaurant-token", v), login.token);
+    await owner.goto("/restaurant/commandes");
+    await expect(owner.getByRole("button", { name: /Encaissé .* · accepter/ }).first()).toBeVisible();
+    await owner.screenshot({ path: shots("23-restaurant-encaisse-accepter") });
+
+    const active = await panel.get<{ id: string; kioskNumber: number | null; payBeforeKitchen?: boolean }[]>("/restaurant/orders?active=1");
+    const third = active.find((o) => o.kioskNumber === 3)!;
+    expect(third.payBeforeKitchen).toBe(true);
+    await expect(panel.post(`/restaurant/orders/${third.id}/status`, { status: "PREPARING", prepMinutes: 15 })).rejects.toThrow(/Encaissez d'abord/);
+    await panel.post(`/restaurant/orders/${third.id}/status`, { status: "PREPARING", prepMinutes: 15, collected: true });
+    const first = active.find((o) => o.kioskNumber === 1)!;
+    // Réglage lu au moment d'accepter : la commande n° 1, encore en attente, doit aussi être encaissée.
+    await panel.post(`/restaurant/orders/${first.id}/status`, { status: "PREPARING", prepMinutes: 15, collected: true });
+    await panel.post(`/restaurant/orders/${first.id}/status`, { status: "READY" });
+    await expect(tv.locator("section").nth(2)).toContainText("1", { timeout: 15_000 });
+    await expect(tv.locator("section").nth(1)).toContainText("3");
+    await tv.screenshot({ path: shots("22-ecran-client") });
+    for (const o of active.filter((x) => x.kioskNumber === 2)) await panel.post(`/restaurant/orders/${o.id}/status`, { status: "PREPARING", prepMinutes: 15, collected: true });
+    await owner.goto("/restaurant/tables");
+    await owner.getByText("Quand la commande de la borne part-elle en cuisine ?").scrollIntoViewIfNeeded();
+    await owner.screenshot({ path: shots("25-reglage-borne") });
+    await screen.close();
+  });
+
 });
 
 // Champs de la fiche restaurant renvoyés à la modification (le reste garde sa valeur par défaut).

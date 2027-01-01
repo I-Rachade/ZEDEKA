@@ -53,7 +53,11 @@ enum Api {
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Batterie de la montre (0 à 100), gardée par le serveur pour la page Montres du gérant.
-        if let level = await Battery.level { req.setValue(String(level), forHTTPHeaderField: "X-Watch-Battery") }
+        if let level = await Battery.level {
+            req.setValue(String(level), forHTTPHeaderField: "X-Watch-Battery")
+            // En charge : pas d'alerte « batterie faible » au gérant.
+            if await Battery.charging { req.setValue("1", forHTTPHeaderField: "X-Watch-Charging") }
+        }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)

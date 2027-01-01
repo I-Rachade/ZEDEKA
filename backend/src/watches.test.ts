@@ -42,6 +42,31 @@ async function pairedWatch(waiterId: string | null = "kossi") {
 }
 
 describe("montres des serveurs", () => {
+  it("batterie faible : le gérant est prévenu une fois, pas en charge, de nouveau après être remontée", async () => {
+    const sent: { role: string; subject: string; body: string }[] = [];
+    const notifier = { ...silentNotifier, push: async (role: string, subject: string, p: { body: string }) => (sent.push({ role, subject, body: p.body }), 1) };
+    app = createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminPassword: "un-mot-de-passe-solide", adminSecret: SECRET, secret: SECRET, notifier } as never);
+    const { token } = await pairedWatch();
+    const me = (level: string, charging = false) => {
+      const r = request(app).get("/api/montre/me").set(watch(token)).set("x-watch-battery", level);
+      return (charging ? r.set("x-watch-charging", "1") : r).expect(200);
+    };
+    const alerts = () => sent.filter((s) => s.role === "restaurant" && s.body.includes("%"));
+    await me("45");
+    await me("19", true);
+    expect(alerts()).toHaveLength(0);
+    await me("25");
+    await me("18");
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatchObject({ subject: "r1" });
+    expect(alerts()[0].body).toContain("Montre 1 (Kossi) : 18 %");
+    await me("17");
+    expect(alerts()).toHaveLength(1);
+    await me("60", true);
+    await me("15");
+    expect(alerts()).toHaveLength(2);
+  });
+
   it("module éteint : la page Montres et la montre sont refusées", async () => {
     const { token } = await pairedWatch();
     await prisma.restaurant.update({ where: { id: "r1" }, data: { watchesEnabled: false } });

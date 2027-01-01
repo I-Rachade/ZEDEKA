@@ -98,6 +98,21 @@ public class MainActivity extends Activity {
         if (prefs.paired()) Kiosk.enter(this, prefs);
     }
 
+    /**
+     * Captures d'écran automatiques (workflow « Montre : captures d'écran », APK de debug seulement) :
+     * am start … --ei page N ouvre directement une page (5 = bilan du service). Sans effet dans l'APK de production.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        boolean debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        if (!debug || intent == null || !intent.hasExtra("page")) return;
+        int p = intent.getIntExtra("page", PAGE_HOME);
+        settings = false;
+        if (p == PAGE_SUMMARY) endService();
+        else go(p);
+    }
+
     /** Mode kiosque : le bouton retour ne ferme pas l'appli. */
     @Override
     public void onBackPressed() {

@@ -177,8 +177,22 @@ public class WatchService extends Service {
     }
 
     private void notifyChange() {
+        // Tuile du cadran : redessinée seulement quand les appels en attente changent.
+        String key = tileKey(latest);
+        if (!key.equals(lastTileKey)) {
+            lastTileKey = key;
+            CallsTile.refresh(this);
+        }
         Runnable r = onChange;
         if (r != null) new Handler(Looper.getMainLooper()).post(r);
+    }
+
+    private String lastTileKey = "";
+
+    private static String tileKey(Calls calls) {
+        StringBuilder b = new StringBuilder();
+        for (Calls.Call c : calls.list) if ("OPEN".equals(c.status)) b.append(c.table).append(',');
+        return b.toString();
     }
 
     private void alert(Calls calls) {

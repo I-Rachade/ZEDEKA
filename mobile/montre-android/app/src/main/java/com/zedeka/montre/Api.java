@@ -91,6 +91,8 @@ final class Api {
             if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
             int level = battery(c);
             if (level >= 0) h.setRequestProperty("X-Watch-Battery", String.valueOf(level));
+            // En charge : pas d'alerte « batterie faible » au gérant.
+            if (level >= 0 && charging(c)) h.setRequestProperty("X-Watch-Charging", "1");
             if (body != null) {
                 h.setDoOutput(true);
                 h.setRequestProperty("Content-Type", "application/json; charset=utf-8");

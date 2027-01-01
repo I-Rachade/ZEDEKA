@@ -959,11 +959,13 @@ public class MainActivity extends Activity {
     private LinearLayout quickReplies(Calls.Call c) {
         LinearLayout r = row();
         TextView later = pill("Dans 2 min", Color.WHITE, () -> ackIn(c.id, 2));
-        later.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        later.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        later.setSingleLine(true);
         r.addView(later);
         if (!c.help) {
             TextView mate = pill("Un collègue", Color.WHITE, () -> answer(c.id, "help"));
-            mate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            mate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            mate.setSingleLine(true);
             r.addView(mate);
         }
         return r;

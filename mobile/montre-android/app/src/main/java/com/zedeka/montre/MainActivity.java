@@ -210,6 +210,15 @@ public class MainActivity extends Activity {
 
     // --- Réglage : adresse du serveur (cloud par défaut, ou serveur local du restaurant) ---
 
+    /** Adresse du réseau local : 10.x, 172.16-31.x, 192.168.x, 127.x, localhost ou nom en .local. */
+    static boolean isLocalAddress(String url) {
+        String host = android.net.Uri.parse(url).getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(java.util.Locale.ROOT);
+        return host.equals("localhost") || host.endsWith(".local") || host.startsWith("10.") || host.startsWith("127.")
+            || host.startsWith("192.168.") || host.matches("172\\.(1[6-9]|2\\d|3[01])\\..*");
+    }
+
     private void renderSettings() {
         root.addView(title("Adresse du serveur"));
         root.addView(muted("Laissez l'adresse Zedeka, sauf si le restaurant a un serveur local (ex. http://192.168.1.10:8080)."));
@@ -224,6 +233,11 @@ public class MainActivity extends Activity {
             String s = url.getText().toString().trim();
             if (!s.matches("https?://.+")) {
                 toast("L'adresse commence par http:// ou https://");
+                return;
+            }
+            // http (non chiffré) seulement vers un serveur local du restaurant : ailleurs, les appels passeraient en clair.
+            if (s.startsWith("http://") && !isLocalAddress(s)) {
+                toast("http:// seulement pour un serveur local (ex. 192.168.1.10). Sinon : https://");
                 return;
             }
             prefs.server(s);

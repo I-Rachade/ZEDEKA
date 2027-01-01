@@ -782,6 +782,8 @@ public class MainActivity extends Activity {
     }
 
     private void renderListPage(String waiter) {
+        // Écran rond : marges plus larges sur les côtés, la première carte reste entière.
+        root.setPadding(dp(26), dp(22), dp(26), dp(48));
         renderClock(false);
         Calls calls = WatchService.latest;
         if (calls.list.isEmpty()) root.addView(note("✓ Aucun appel", GREEN));
@@ -1164,11 +1166,16 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /**
+     * Carte d'un appel (page « Tous les appels »), resserrée pour l'écran rond (1er janvier 2027) : la première carte
+     * tient entière à l'écran, boutons compris. Ligne 1 : table et attente ; ligne 2 : motif, renfort ou « En route ».
+     */
     private View card(Calls.Call c, long now) {
         boolean open = "OPEN".equals(c.status);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(12), dp(10), dp(12), dp(10));
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(16));
         bg.setColor(open ? (c.help ? AMBER : RED) : CARD);
@@ -1177,22 +1184,32 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(8);
         box.setLayoutParams(lp);
 
-        TextView table = text("Table " + c.table, 22, true);
-        box.addView(table);
-        box.addView(text(c.label, 15, false));
-        String meta = c.waited(now);
+        long min = Math.max(0, (now - c.waitingSince) / 60_000);
+        TextView table = text("Table " + c.table + " · " + (min < 1 ? "à l'instant" : min + " min"), 17, true);
+        table.setGravity(Gravity.CENTER);
+        box.addView(table, wide());
+        String meta = c.label;
         if (c.help && c.waiterName != null) meta += " · renfort pour " + c.waiterName.split(" ")[0];
         if (!open && c.ackBy != null) meta = "En route · " + c.ackBy.split(" ")[0];
         TextView m = text(meta, 12, false);
+        m.setGravity(Gravity.CENTER);
         m.setTextColor(open ? Color.parseColor("#FBE3DF") : MUTED);
-        box.addView(m);
+        box.addView(m, wide());
 
         Button action = button(open ? "J'arrive" : "Fait", open ? Color.WHITE : GREEN);
         if (open) action.setTextColor(RED);
+        action.setMinHeight(dp(38));
+        action.setMinimumHeight(dp(38));
+        action.setPadding(0, 0, 0, 0);
+        ((LinearLayout.LayoutParams) action.getLayoutParams()).topMargin = dp(6);
         action.setOnClickListener(v -> answer(c.id, open ? "ack" : "done"));
         box.addView(action);
         // Réponses rapides (30 déc. 2026, choix de Rachade) : « Dans 2 min » ou « Un collègue » (renfort tout de suite).
-        if (open) box.addView(quickReplies(c));
+        if (open) {
+            LinearLayout quick = quickReplies(c);
+            ((LinearLayout.LayoutParams) quick.getLayoutParams()).topMargin = dp(6);
+            box.addView(quick);
+        }
         return box;
     }
 

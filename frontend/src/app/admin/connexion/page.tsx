@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { login, requestPasswordCode, resetPassword } from "@/lib/admin";
 import { LanguageSwitch, useT } from "@/lib/i18n/client";
 import { button, Card, ErrorNote, input } from "../ui";
+import { inTeamApp } from "@/lib/native";
 
 // Chaque membre de l'équipe se connecte avec son adresse. Le mot de passe de secours (ADMIN_PASSWORD) n'est
 // plus proposé à l'écran : il ne s'ouvre qu'en tapant soi-même l'adresse /admin/connexion#secours.
@@ -22,6 +23,10 @@ export default function LoginPage() {
   const [master, setMaster] = useState(false);
   // Arrivée depuis l'écran « Vous avez été déconnecté » : on rappelle pourquoi.
   const [timedOut, setTimedOut] = useState(false);
+  // Appli Zedeka Équipe : le bureau se connecte sur l'écran de l'équipe (onglet Bureau).
+  useEffect(() => {
+    if (inTeamApp()) router.replace("/livreur/connexion?bureau");
+  }, [router]);
   useEffect(() => {
     setTimedOut(new URLSearchParams(window.location.search).get("raison") === "inactivite");
   }, []);

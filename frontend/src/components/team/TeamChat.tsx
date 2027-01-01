@@ -313,7 +313,7 @@ export function TeamChat({ fetcher, fileUrl, wide = false }: { fetcher: Fetcher;
     ? base
     : [...base, { channel, private: channel.startsWith("dm:"), title: channel.startsWith("dm:") ? (pickedName ?? t("Message privé")) : `Course ${channel.slice("order:".length)}` }];
   return (
-    <div className={wide ? "grid gap-4 lg:grid-cols-[18rem_1fr]" : "space-y-3"}>
+    <div className={wide ? "grid gap-4 lg:grid-cols-[18rem_1fr] [&>*]:min-w-0" : "space-y-3"}>
       <div className={wide ? `${card} h-fit divide-y divide-stone-100` : "flex gap-2 overflow-x-auto"}>
         <button
           onClick={openPicker}

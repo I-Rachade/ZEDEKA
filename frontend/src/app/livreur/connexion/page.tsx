@@ -9,6 +9,8 @@ import { input, primary } from "@/app/app/ui";
 import { writeStored } from "@/lib/device";
 import { APPLICATION_KEY, driverPublic, saveDriverSession, setDriverPin, usePendingSteps, type Application } from "@/lib/driver";
 import { useT } from "@/lib/i18n/client";
+import { getToken as adminToken, login as adminLogin } from "@/lib/admin";
+import { inTeamApp } from "@/lib/native";
 import { AuthCard, AuthHero } from "@/components/AuthHero";
 
 // Connexion : numéro ou e-mail + code PIN, comme les clients. Code SMS ou e-mail seulement pour un PIN oublié
@@ -30,6 +32,16 @@ export default function DriverLogin() {
   const t = useT();
   // Étapes validées hors ligne gardées après une session expirée : envoyées dès que leur livreur se reconnecte.
   const pending = usePendingSteps();
+  // Appli Zedeka Équipe : écran de connexion de toute l'équipe. Livreur salarié (numéro et code PIN) ou bureau
+  // (adresse et mot de passe de l'admin, puis le menu de son rôle). Dans l'appli Livreur et le navigateur : inchangé.
+  const [team, setTeam] = useState(false);
+  const [office, setOffice] = useState(false);
+  useEffect(() => {
+    if (!inTeamApp()) return;
+    setTeam(true);
+    if (adminToken()) router.replace("/admin");
+    else setOffice(new URLSearchParams(window.location.search).has("bureau"));
+  }, [router]);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -144,15 +156,59 @@ export default function DriverLogin() {
     // Même modèle que la connexion client : bandeau vert, carte, téléphone et PIN d'abord (écran validé le 25/12).
     // Les deux cartes « Devenir… » restent comme avant, sous la connexion.
     <div className="flex min-h-screen flex-col pb-8">
-      <AuthHero space="Appli livreur" title="Prêt pour vos courses ?" />
+      {team ? <AuthHero space="Appli Zedeka Équipe" title="Bonjour l'équipe !" /> : <AuthHero space="Appli livreur" title="Prêt pour vos courses ?" />}
       <AuthCard>
+      {team && step.name === "pin" && (
+        <div className="mb-4 grid grid-cols-2 gap-2 text-[15px] font-semibold">
+          {(
+            [
+              [false, "rider", t("Livreur")],
+              [true, "user", t("Bureau")],
+            ] as [boolean, IconName, string][]
+          ).map(([isOffice, icon, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={office === isOffice}
+              onClick={() => (setOffice(isOffice), setError(null))}
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-xl py-3 transition active:scale-[0.98] ${
+                office === isOffice ? "bg-emerald-600/10 text-emerald-700 ring-1 ring-emerald-600/30" : "bg-surface text-stone-600 ring-1 ring-stone-200"
+              }`}
+            >
+              <Icon name={icon} className="h-[18px] w-[18px]" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {team && office && step.name === "pin" && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            run(async () => {
+              await adminLogin(String(f.get("password") ?? ""), String(f.get("email") ?? "").trim());
+              router.replace("/admin");
+            });
+          }}
+          className="space-y-4"
+        >
+          <p className="text-sm text-stone-600">{t("Direction, dispatch, secrétariat, terrain, vidéo : même adresse et même mot de passe que l'appli Admin.")}</p>
+          <input name="email" type="email" required autoComplete="username" placeholder={t("Adresse e-mail")} aria-label={t("Adresse e-mail")} className={input} />
+          <input name="password" type="password" required autoComplete="current-password" placeholder={t("Mot de passe")} aria-label={t("Mot de passe")} className={input} />
+          {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>}
+          <button disabled={busy} className={primary}>
+            {busy ? t("Connexion…") : t("Se connecter")}
+          </button>
+        </form>
+      )}
       {pending > 0 && (
         <p role="status" className="mb-4 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-900">
           {t("{n} étape(s) en attente, reconnectez-vous pour les envoyer.", { n: pending })}
         </p>
       )}
 
-      {step.name === "pin" && (
+      {step.name === "pin" && !(team && office) && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -296,7 +352,7 @@ export default function DriverLogin() {
 
       </AuthCard>
 
-      {step.name !== "newPin" && (
+      {step.name !== "newPin" && !team && (
         <div className="mt-auto space-y-3 px-4 pt-6">
           {/* Deux candidatures séparées : livraison (repas et colis) et Zed (moto-taxi). Pièces vérifiées par l'équipe. */}
           <Link href="/livreur/inscription" className="flex items-center gap-3 rounded-2xl bg-emerald-700 p-4 text-white">

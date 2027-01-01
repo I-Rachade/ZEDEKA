@@ -958,17 +958,22 @@ public class MainActivity extends Activity {
 
     private LinearLayout quickReplies(Calls.Call c) {
         LinearLayout r = row();
-        TextView later = pill("Dans 2 min", Color.WHITE, () -> ackIn(c.id, 2));
-        later.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        later.setSingleLine(true);
-        r.addView(later);
-        if (!c.help) {
-            TextView mate = pill("Un collègue", Color.WHITE, () -> answer(c.id, "help"));
-            mate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            mate.setSingleLine(true);
-            r.addView(mate);
-        }
+        r.addView(quickPill(pill("Dans 2 min", Color.WHITE, () -> ackIn(c.id, 2))));
+        if (!c.help) r.addView(quickPill(pill("Un collègue", Color.WHITE, () -> answer(c.id, "help"))));
         return r;
+    }
+
+    /** Réponse rapide : moitié de la ligne, texte centré sur une ligne, pour tenir dans la carte de l'écran rond. */
+    private TextView quickPill(TextView t) {
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(4), dp(6), dp(4), dp(6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = dp(2);
+        lp.rightMargin = dp(2);
+        t.setLayoutParams(lp);
+        return t;
     }
 
     /** Points en bas : quelle page parmi Talkie · Accueil · Appeler. */

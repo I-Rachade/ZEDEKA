@@ -72,6 +72,11 @@ struct CallsView: View {
                 VStack(alignment: .leading) {
                     Text(store.firstName ?? "Montre en attente").font(.headline)
                     Text(store.restaurantName).font(.caption2)
+                    if let b = store.battery {
+                        Text(store.lowBattery ? "\(b) · à charger à la pause" : b)
+                            .font(.caption2)
+                            .foregroundStyle(store.lowBattery ? .orange : .secondary)
+                    }
                 }
             } footer: {
                 if let e = store.error { Text(e).foregroundStyle(.orange) }

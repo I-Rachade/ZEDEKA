@@ -38,6 +38,8 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.test
+            // Émulateur de montre (captures d'écran automatiques) : processeur x86_64 en plus.
+            ndk { abiFilters "armeabi-v7a", "arm64-v8a", "x86_64" }
         }
         release {
             // Sans clé de production : signée avec la clé de test (installation directe sur la montre seulement).
@@ -62,4 +64,8 @@ dependencies {
     implementation "io.getstream:stream-webrtc-android:1.3.10"
     // Temps réel (LiveSocket.java) : connexion WebSocket à /api/live. Maven Central.
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    // Tuile sur le cadran (CallsTile.java), seulement utilisée sous Wear OS. Dépôt Google.
+    implementation "androidx.wear.tiles:tiles:1.4.1"
+    implementation "androidx.wear.protolayout:protolayout:1.2.1"
+    implementation "androidx.concurrent:concurrent-futures:1.2.0"
 }

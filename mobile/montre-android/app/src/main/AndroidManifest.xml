@@ -64,6 +64,20 @@
                 android:value="Appels des tables du restaurant : la montre du serveur vibre dès qu'un client appelle." />
         </service>
 
+        <!-- Tuile sur le cadran : appels en attente et batterie, « Ouvrir » lance l'appli (Wear OS seulement). -->
+        <service
+            android:name=".CallsTile"
+            android:exported="true"
+            android:label="Appels Zedeka"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@mipmap/ic_launcher" />
+        </service>
+
         <receiver
             android:name=".AnswerReceiver"
             android:exported="false" />

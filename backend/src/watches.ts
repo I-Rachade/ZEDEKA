@@ -215,6 +215,9 @@ type WatchLocals = { watchId: string; restaurantId: string; restaurantName: stri
 const watchOf = (res: Response) => res.locals.watch as WatchLocals;
 
 // liveSecret : clé des tickets temps réel (ADMIN_SECRET). Absente : pas de temps réel, la montre lit en boucle comme avant.
+// Sous ce niveau (en %), hors charge, la batterie de la montre est faible : le gérant est prévenu.
+export const LOW_BATTERY = 20;
+
 export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | null = null, clock: () => number = Date.now, publish?: LivePublisher, calls: CallConfig = {}, liveSecret = "") {
   const router = Router();
 
@@ -273,6 +276,20 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
       await prisma.staffWatch
         .update({ where: { id: w.id }, data: { lastSeenAt: new Date(now), ...(batteryDue ? { battery, batteryAt: new Date(now) } : {}) } })
         .catch(() => {});
+    }
+    // Batterie faible (1er janvier 2027, idée 4 de la maquette) : la montre passe sous 20 % hors charge, le gérant est
+    // prévenu une fois sur l'appli restaurant (nouvelle alerte seulement après être repassée à 20 % ou plus).
+    const charging = req.header("x-watch-charging") === "1";
+    if (notifier && battery != null && battery < LOW_BATTERY && !charging && (w.battery == null || w.battery >= LOW_BATTERY)) {
+      const who = w.waiter?.name ? ` (${w.waiter.name.split(" ")[0]})` : "";
+      void notifier
+        .push("restaurant", w.restaurantId, {
+          title: "Montre : batterie faible",
+          body: `${w.name}${who} : ${battery} %. À mettre en charge à la pause.`,
+          url: "/restaurant/montres",
+          tag: `watch-battery-${w.id}`,
+        })
+        .catch(() => 0);
     }
     // Serveur désactivé ou devenu caissière : la montre attend une nouvelle attribution.
     const waiter = w.waiterId && w.waiter?.active && w.waiter.role === "WAITER" ? { id: w.waiterId, name: w.waiter.name } : null;

@@ -18,7 +18,8 @@ import type { CallConfig } from "./voiceCall.js";
 // Sous cette longueur, la clé se devine hors ligne : la connexion Bureau est fermée (même règle que l'admin).
 const MIN_SECRET = 32;
 // Ce que le bureau ouvre dans l'appli Équipe, en plus de /login et /me.
-const OFFICE_ROUTES = /^\/(equipe|calls)(\/|$)/;
+const OFFICE_ROUTES = ["/equipe", "/calls"];
+const officeRoute = (path: string) => OFFICE_ROUTES.some((r) => path === r || path.startsWith(`${r}/`));
 
 export type TeamOfficeConfig = { secret: string; files: FileStore; notifier: Notifier; calls?: CallConfig };
 
@@ -49,7 +50,7 @@ export function teamOfficeRouter(prisma: PrismaClient, config: TeamOfficeConfig)
       return void res.status(401).json({ error: "Compte désactivé ou supprimé" });
     }
     const staff: Staff = { id: member.id, name: member.name, role: member.role };
-    if (req.path !== "/me" && (!OFFICE_ROUTES.test(req.path) || !staffMay(staff.role, req.method, req.path))) {
+    if (req.path !== "/me" && (!officeRoute(req.path) || !staffMay(staff.role, req.method, req.path))) {
       return void res.status(403).json({ error: "Pas dans l'appli Équipe : ouvrez l'appli Admin" });
     }
     res.locals.staff = staff;

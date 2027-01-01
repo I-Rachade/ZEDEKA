@@ -5,7 +5,7 @@
   "description": "Application Zedeka Équipe (livreurs salariés) pour Android : coque Capacitor autour de zedeka.poinderecharge.com/livreur",
   "scripts": {
     "sync": "cap sync",
-    "assets": "capacitor-assets generate --iconBackgroundColor '#0E7C4A' --splashBackgroundColor '#0E7C4A' --splashBackgroundColorDark '#0E7C4A'",
+    "assets": "capacitor-assets generate --iconBackgroundColor '#000000' --splashBackgroundColor '#0E7C4A' --splashBackgroundColorDark '#0E7C4A'",
     "android": "cap open android",
     "ios": "cap open ios"
   },

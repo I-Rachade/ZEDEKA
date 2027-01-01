@@ -8,7 +8,18 @@ export const isNativeApp = () => typeof window !== "undefined" && Capacitor.isNa
 export const nativePlatform = () => Capacitor.getPlatform() as "android" | "ios" | "web";
 // Appli Zedeka Équipe (mobile/equipe, livreurs salariés) : même site /livreur que l'appli Zedeka Livreur, reconnue
 // à la fin de son agent utilisateur (appendUserAgent de capacitor.config.json).
-export const inTeamApp = () => typeof navigator !== "undefined" && navigator.userAgent.includes("ZedekaEquipe");
+// Vue « Équipe » : dans l'appli Zedeka Équipe, ou dans un onglet du navigateur ouvert par le lien web /equipe
+// (marque gardée pour l'onglet seulement : l'Admin complet reste intact dans les autres onglets).
+export const TEAM_TAB_KEY = "zedeka.teamApp";
+export const inTeamApp = () => {
+  if (typeof navigator === "undefined") return false;
+  if (navigator.userAgent.includes("ZedekaEquipe")) return true;
+  try {
+    return sessionStorage.getItem(TEAM_TAB_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
 // Modules natifs que l'appli a annoncés à la page (pont Capacitor, window.Capacitor.PluginHeaders). Liste vide dans
 // l'appli : la page n'a pas reçu le pont, les plugins (imprimante, alertes, version) sont alors introuvables.

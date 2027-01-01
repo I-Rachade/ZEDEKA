@@ -3,6 +3,7 @@
 ## Montres des serveurs : batterie à l'écran
 
 - Wear OS et Apple Watch : le niveau de batterie de la montre est affiché en permanence en haut de l'écran des appels (🔋, ⚡ en charge), avec un rappel orange sous 20 %.
+- Wear OS : après un redémarrage, une montre appairée en mode kiosque rouvre Zedeka Service toute seule. Nouveau bouton « Ouvrir Zedeka au démarrage » dans les réglages de la montre (Zedeka devient l'écran d'accueil) quand elle n'est pas propriétaire.
 - Apple Watch : la montre envoie aussi sa batterie au serveur (comme Wear OS), le gérant la voit sur la page Montres des serveurs.
 
 ## Appli Restaurant et Marchand : modules natifs sur les pages du site

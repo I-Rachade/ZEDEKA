@@ -33,6 +33,23 @@ final class Kiosk {
         return am != null && am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
     }
 
+    /** Zedeka est-il l'écran d'accueil par défaut (donc ouvert à chaque démarrage de la montre) ? */
+    static boolean isHome(Context c) {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return r != null && r.activityInfo != null && c.getPackageName().equals(r.activityInfo.packageName);
+    }
+
+    /** Demande à la montre de faire de Zedeka son écran d'accueil (le gérant choisit Zedeka Service, « Toujours »). */
+    static void chooseHome(Activity a) {
+        try {
+            a.startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
+        } catch (RuntimeException noSettings) {
+            // Wear OS sans cet écran de réglages : le choix de l'accueil s'ouvre directement.
+            a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Écran d'accueil"));
+        }
+    }
+
     /** À l'ouverture de l'écran : verrouille si le mode est actif. */
     static void enter(Activity a, Prefs prefs) {
         if (!prefs.kiosk()) return;

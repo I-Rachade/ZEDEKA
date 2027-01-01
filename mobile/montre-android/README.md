@@ -12,6 +12,11 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
   ou nouvelle sonnerie du client : trois longues vibrations et une notification avec le bouton **J'arrive**.
 - **À l'écran** : les appels du serveur (rouge : en attente ; orange : renfort pour un collègue ; gris : en route),
   avec **J'arrive** puis **Fait**. **Fin de service** coupe les vibrations.
+- **Démarrage avec la montre** : une montre appairée en mode kiosque rouvre Zedeka Service toute seule après un
+  redémarrage, et aucune autre appli. Deux façons de le garantir : Zedeka propriétaire de la montre
+  (`adb shell dpm set-device-owner com.zedeka.montre/.AdminReceiver`, kiosque complet), ou, sans câble, dans les
+  réglages de la montre (maintenir 5 s le nom du serveur) : **Ouvrir Zedeka au démarrage**, choisir Zedeka Service
+  comme écran d'accueil, puis **Toujours**.
 - **Batterie** : le niveau de la montre est affiché en permanence à côté du prénom (🔋 76 %, ⚡ en charge) ; sous
   20 % hors charge, un rappel orange. Le gérant voit le même niveau sur la page Montres des serveurs.
 - **Talkie de l'équipe** : *Pour : …* choisit le collègue, la caisse ou toute la salle ; garder le doigt sur

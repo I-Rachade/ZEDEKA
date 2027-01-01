@@ -266,6 +266,17 @@ public class MainActivity extends Activity {
                 render();
             });
             root.addView(kiosk);
+            // Démarrage avec la montre : déjà acquis si Zedeka est propriétaire (kiosque complet) ou écran d'accueil.
+            if (prefs.kiosk() && !Kiosk.owner(this)) {
+                if (Kiosk.isHome(this)) {
+                    root.addView(muted("✓ Zedeka s'ouvre au démarrage de la montre"));
+                } else {
+                    Button boot = button("Ouvrir Zedeka au démarrage", CARD);
+                    boot.setOnClickListener(v -> Kiosk.chooseHome(this));
+                    root.addView(boot);
+                    root.addView(muted("Choisir « Zedeka Service » comme écran d'accueil, puis « Toujours »."));
+                }
+            }
         }
     }
 

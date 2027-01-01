@@ -1,3 +1,4 @@
+import { teamOfficeRouter } from "./teamOffice.js";
 import type { LiveInvite, LiveReaderFactory } from "./liveSale.js";
 import type { LiveAnalyzer } from "./liveIntent.js";
 import { configureRoadDistance } from "./roadDistance.js";
@@ -151,7 +152,7 @@ export function createApp(prisma: PrismaClient, config: Config) {
   // Mots de passe (admin, restaurants) et codes de réinitialisation.
   // Comptées par adresse ET compte (téléphone ou e-mail) : les clients qui partagent l'adresse de leur opérateur ne se
   // bloquent plus entre eux. Le plafond large par adresse seule (ipBurst) freine qui essaie beaucoup de comptes.
-  const loginRoutes = ["/api/admin/login", "/api/admin/password", "/api/restaurant/login", "/api/restaurant/password", "/api/restaurant/pin/login", "/api/customer/pin", "/api/livreur/pin"];
+  const loginRoutes = ["/api/admin/login", "/api/bureau/login", "/api/admin/password", "/api/restaurant/login", "/api/restaurant/password", "/api/restaurant/pin/login", "/api/customer/pin", "/api/livreur/pin"];
   // Codes SMS des clients et des livreurs (les limites par numéro de otp.ts s'ajoutent à celle-ci).
   const otpRoutes = ["/api/customer/otp", "/api/customer/email", "/api/livreur/otp", "/api/livreur/email"];
   app.use([...loginRoutes, ...otpRoutes], limitFor(["POST"], limits.ipBurst));
@@ -306,6 +307,8 @@ export function createApp(prisma: PrismaClient, config: Config) {
   app.use("/api", publicReelsRouter(prisma, { secret }));
   // Alertes graves du parc mobile (jeton signé par la console MDM), notifiées au directeur et à l'adjoint.
   app.use("/api", mdmHooksRouter(notifier, config.mdm));
+  // Appli Zedeka Équipe, onglet Bureau (src/teamOffice.ts) : Qui fait quoi, messages et appels, hors de Cloudflare Access.
+  app.use("/api/bureau", teamOfficeRouter(prisma, { secret: config.adminSecret ?? "", files, notifier, calls: config.calls }));
   app.use(
     "/api/admin",
     adminRouter(prisma, { calls: config.calls, adminPassword: config.adminPassword ?? "", masterLogin: config.adminMasterLogin, adminSecret: config.adminSecret ?? "", files, notifier, access: config.access ?? { config: null, required: false, emails: [] }, frontendOrigin: config.frontendOrigin, mdm: config.mdm, email: config.emailSender, devCodes, online: config.online, audit: config.audit, payments: config.payments ?? null, broadcasts: config.broadcasts ?? null, routing: { routingUrl: config.routingUrl, routeFetcher: config.routeFetcher, routeTimeoutMs: config.routeTimeoutMs } }),

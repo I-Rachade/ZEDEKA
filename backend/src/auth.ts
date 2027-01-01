@@ -11,7 +11,9 @@ import type { NextFunction, Request, Response } from "express";
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 export const CUSTOMER_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-export type Role = "admin" | "restaurant" | "customer" | "driver";
+// « office » : membre du bureau connecté par l'appli Zedeka Équipe (src/teamOffice.ts), hors de Cloudflare Access.
+// Ce jeton n'ouvre que Qui fait quoi, les messages et les appels : l'API admin exige le rôle « admin ».
+export type Role = "admin" | "restaurant" | "customer" | "driver" | "office";
 // Session d'un restaurant prolongée tant que son écran reste ouvert : au plus 30 jours après la connexion pour un
 // membre de l'équipe (caisse, cuisine), 7 jours pour le gérant (son compte ouvre le portefeuille et l'équipe).
 export const RENEWED_SESSION_MAX_MS = 30 * 24 * 60 * 60 * 1000;

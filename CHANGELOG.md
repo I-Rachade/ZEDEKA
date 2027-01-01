@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Montres des serveurs : batterie à l'écran
+
+- Wear OS et Apple Watch : le niveau de batterie de la montre est affiché en permanence en haut de l'écran des appels (🔋, ⚡ en charge), avec un rappel orange sous 20 %.
+- Apple Watch : la montre envoie aussi sa batterie au serveur (comme Wear OS), le gérant la voit sur la page Montres des serveurs.
+
 ## Appli Restaurant et Marchand : modules natifs sur les pages du site
 
 - Capacitor 8 n'ajoutait son pont (window.Capacitor, liste des modules) qu'à la page de départ locale. Les pages du site en ligne et du serveur local ne voyaient donc ni l'imprimante, ni la sonnerie, ni la version. Le pont est maintenant ajouté au début de chaque page (fenêtre principale, site Zedeka ou réseau local seulement).

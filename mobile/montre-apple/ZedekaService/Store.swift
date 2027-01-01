@@ -14,6 +14,9 @@ final class Store: ObservableObject {
     @Published var assigned = true
     @Published var error: String?
     @Published var busy = false
+    /// Batterie affichée en haut de l'écran des appels, relue à chaque lecture (toutes les 4 s).
+    @Published var battery: String?
+    @Published var lowBattery = false
     let talkie = Talkie()
 
     private var timer: Timer?
@@ -64,6 +67,8 @@ final class Store: ObservableObject {
     }
 
     func refresh() async {
+        battery = Battery.label
+        lowBattery = (Battery.level ?? 100) < 20 && !Battery.charging
         guard let token else { return }
         do {
             if Date().timeIntervalSince(lastMe) > 60 {

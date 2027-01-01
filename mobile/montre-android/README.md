@@ -12,6 +12,8 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
   ou nouvelle sonnerie du client : trois longues vibrations et une notification avec le bouton **J'arrive**.
 - **À l'écran** : les appels du serveur (rouge : en attente ; orange : renfort pour un collègue ; gris : en route),
   avec **J'arrive** puis **Fait**. **Fin de service** coupe les vibrations.
+- **Batterie** : le niveau de la montre est affiché en permanence à côté du prénom (🔋 76 %, ⚡ en charge) ; sous
+  20 % hors charge, un rappel orange. Le gérant voit le même niveau sur la page Montres des serveurs.
 - **Talkie de l'équipe** : *Pour : …* choisit le collègue, la caisse ou toute la salle ; garder le doigt sur
   **Maintenir pour parler** enregistre un message vocal (15 s au plus) ; les messages rapides partent d'un toucher.
   Un message reçu fait deux petites vibrations et se joue sur le haut-parleur de la montre (s'il y en a un).

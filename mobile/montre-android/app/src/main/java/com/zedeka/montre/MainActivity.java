@@ -620,11 +620,13 @@ public class MainActivity extends Activity {
         List<Calls.Call> open = new ArrayList<>();
         for (Calls.Call c : calls.list) if ("OPEN".equals(c.status)) open.add(c);
         renderClock(true);
-        renderWho(waiter, null);
-        if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
-        // Batterie faible (sous 20 %, pas en charge) : le serveur est prévenu, le gérant la voit sur la page Montres.
+        // Batterie de la montre toujours visible à côté du prénom (⚡ en charge) ; le gérant la voit sur la page Montres.
         int level = Api.battery(this);
-        if (level >= 0 && level < 20 && !Api.charging(this)) root.addView(note("🔋 Batterie faible (" + level + " %) : mets la montre en charge à la pause", AMBER));
+        boolean charging = Api.charging(this);
+        renderWho(waiter, level >= 0 ? (charging ? "⚡ " : "🔋 ") + level + " %" : null);
+        if (WatchService.lastError != null) root.addView(note(WatchService.lastError, AMBER));
+        // Batterie faible (sous 20 %, pas en charge) : rappel en orange.
+        if (level >= 0 && level < 20 && !charging) root.addView(note("🔋 Batterie faible (" + level + " %) : mets la montre en charge à la pause", AMBER));
         if (waiter == null || !calls.assigned) {
             root.addView(muted("Le gérant doit attribuer cette montre à un serveur (page Montres des serveurs)."));
         } else if (!open.isEmpty()) {

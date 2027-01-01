@@ -1,4 +1,5 @@
 import Foundation
+import WatchKit
 
 // Appels à l'API Zedeka (/api/montre). Erreur : le message français renvoyé par l'API.
 struct ApiError: LocalizedError {
@@ -51,6 +52,8 @@ enum Api {
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        // Batterie de la montre (0 à 100), gardée par le serveur pour la page Montres du gérant.
+        if let level = await Battery.level { req.setValue(String(level), forHTTPHeaderField: "X-Watch-Battery") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -72,4 +75,25 @@ enum Api {
     }
 
     struct Empty: Decodable {}
+}
+
+// Batterie de la montre : niveau en % (nil si inconnu) et charge en cours.
+enum Battery {
+    @MainActor static var level: Int? {
+        let device = WKInterfaceDevice.current()
+        if !device.isBatteryMonitoringEnabled { device.isBatteryMonitoringEnabled = true }
+        let l = device.batteryLevel
+        return l >= 0 ? Int((l * 100).rounded()) : nil
+    }
+
+    @MainActor static var charging: Bool {
+        let state = WKInterfaceDevice.current().batteryState
+        return state == .charging || state == .full
+    }
+
+    /// « 🔋 76 % », « ⚡ 76 % » en charge, nil si inconnu.
+    @MainActor static var label: String? {
+        guard let level else { return nil }
+        return "\(charging ? "⚡" : "🔋") \(level) %"
+    }
 }

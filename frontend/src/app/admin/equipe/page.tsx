@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { adminFetch, ROLE_LABEL, useStaff, type TeamMember, type TeamRole } from "@/lib/admin";
 import { DirectorEdits, button, buttonGhost, Card, ErrorNote, input, Loading, PageHeader } from "../ui";
+import { Field, FormSheet, SheetActions, SheetSection } from "@/components/panel/ui";
+import { Icon } from "@/components/panel/icons";
+import { input as appInput, primary } from "@/app/app/ui";
 import { useAction, useAdmin } from "../useAdmin";
 import { ConfirmDelete } from "../ConfirmDelete";
 import { currentLang, dateLocale, type T } from "@/lib/i18n";
@@ -34,6 +37,7 @@ export default function TeamPage() {
   const action = useAction();
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
+  const [adding, setAdding] = useState(false);
   const t = useT();
 
   const patch = (id: string, body: Partial<TeamMember> & { password?: string }) =>
@@ -42,9 +46,25 @@ export default function TeamPage() {
       await reload();
     });
 
+  const create = (body: { name: string; email: string; password: string; role: TeamRole }) =>
+    action.run(async () => {
+      await adminFetch("/team", { method: "POST", body });
+      await reload();
+      setAdding(false);
+    });
+
   return (
     <DirectorEdits>
-      <PageHeader icon="user" title="Équipe" description="Un compte par personne de l'équipe Zedeka, avec son rôle. Le nom du membre apparaît sur chaque course qu'il attribue." />
+      <PageHeader
+        icon="user"
+        title="Équipe"
+        description="Un compte par personne de l'équipe Zedeka, avec son rôle. Le nom du membre apparaît sur chaque course qu'il attribue."
+        actions={
+          <button onClick={() => setAdding(true)} className={button}>
+            <Icon name="plus" className="h-4 w-4" /> {t("Ajouter un membre")}
+          </button>
+        }
+      />
       <ErrorNote message={action.error ?? error} />
       {removing && (
         <ConfirmDelete
@@ -128,43 +148,101 @@ export default function TeamPage() {
             </ul>
           </Card>
 
-          <Card title="Ajouter un membre">
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                const f = new FormData(form);
-                const ok = await action.run(async () => {
-                  await adminFetch("/team", { method: "POST", body: { name: f.get("name"), email: f.get("email"), password: f.get("password"), role: f.get("role") } });
-                  await reload();
-                });
-                if (ok) form.reset();
-              }}
-              className="grid gap-2 sm:grid-cols-2"
-            >
-              <input name="name" required minLength={2} placeholder={t("Nom")} aria-label={t("Nom")} className={input} />
-              <input name="email" type="email" autoComplete="off" required placeholder={t("Adresse e-mail")} aria-label={t("Adresse e-mail")} className={input} />
-              <input name="password" type="password" autoComplete="new-password" required minLength={10} placeholder={t("Mot de passe (10 caractères minimum)")} aria-label={t("Mot de passe")} className={input} />
-              <select name="role" defaultValue="DISPATCHER" aria-label={t("Rôle")} className={input}>
-                {Object.entries(ROLE_LABEL).map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {t(label)}
-                  </option>
-                ))}
-              </select>
-              <ul className="space-y-1 text-xs text-stone-500 sm:col-span-2">
-                {Object.entries(ROLE_HINT).map(([r, hint]) => (
-                  <li key={r}>
-                    <strong>{t(ROLE_LABEL[r as TeamRole])}</strong> : {t(hint)}
-                  </li>
-                ))}
-                <li>{t("En ligne, l'adresse doit aussi être autorisée dans Cloudflare Access (voir le guide de déploiement).")}</li>
-              </ul>
-              <button className={`${button} sm:col-span-2`}>{t("Créer le compte")}</button>
-            </form>
-          </Card>
+          {adding && <NewMemberSheet onClose={() => setAdding(false)} onCreate={create} />}
         </>
       )}
     </DirectorEdits>
+  );
+}
+
+// Rôles les plus courants en premier ; les autres s'affichent avec « Voir les autres rôles ».
+const FIRST_ROLES: TeamRole[] = ["DISPATCHER", "SECRETARY", "MANAGER"];
+
+// Mot de passe proposé : 12 caractères lisibles (sans 0/O ni 1/l), tirés au hasard par le navigateur.
+function newPassword() {
+  const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return [...bytes].map((b) => chars[b % chars.length]).join("");
+}
+
+// Nouveau membre (refonte du 02/01) : fenêtre qui monte du bas, champs avec leur titre, rôles en cartes à cocher avec
+// ce que chacun peut faire. Mêmes champs qu'avant : nom, adresse, mot de passe (10 caractères minimum) et rôle.
+function NewMemberSheet({ onClose, onCreate }: { onClose: () => void; onCreate: (body: { name: string; email: string; password: string; role: TeamRole }) => Promise<unknown> }) {
+  const t = useT();
+  const [role, setRole] = useState<TeamRole>("DISPATCHER");
+  const [all, setAll] = useState(false);
+  const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
+  const roles = Object.keys(ROLE_LABEL) as TeamRole[];
+  const visible = all ? [...FIRST_ROLES, ...roles.filter((r) => !FIRST_ROLES.includes(r))] : FIRST_ROLES.includes(role) ? FIRST_ROLES : [...FIRST_ROLES, role];
+  return (
+    <FormSheet title="Nouveau membre" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          void onCreate({ name: String(f.get("name") ?? "").trim(), email: String(f.get("email") ?? "").trim(), password, role });
+        }}
+        className="space-y-6"
+      >
+        <SheetSection title="1 · Identité">
+          <Field label="Nom">
+            <input name="name" required minLength={2} autoFocus className={appInput} />
+          </Field>
+          <Field label="Adresse e-mail">
+            <input name="email" type="email" autoComplete="off" required placeholder="nom@zedeka.tg" className={appInput} />
+          </Field>
+          <Field label="Mot de passe" hint="10 caractères minimum. Donnez-le au membre : il pourra le changer avec « Mot de passe oublié ? ».">
+            <span className="flex gap-2">
+              <input
+                name="password"
+                type={shown ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                minLength={10}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className={appInput}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setPassword(newPassword());
+                  setShown(true);
+                }}
+                className="shrink-0 rounded-xl bg-emerald-50 px-3 text-sm font-semibold text-emerald-700"
+              >
+                {t("Générer")}
+              </button>
+            </span>
+          </Field>
+        </SheetSection>
+        <SheetSection title="2 · Rôle">
+          <div role="radiogroup" aria-label={t("Rôle")} className="space-y-2">
+            {visible.map((r) => (
+              <label
+                key={r}
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-[1.5px] p-3 transition ${role === r ? "border-emerald-600 bg-emerald-50" : "border-stone-200 bg-surface"}`}
+              >
+                <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="mt-1 h-5 w-5 shrink-0 accent-emerald-600" />
+                <span className="min-w-0">
+                  <span className="block font-semibold">{t(ROLE_LABEL[r])}</span>
+                  <span className="block text-[13px] leading-snug text-stone-600">{t(ROLE_HINT[r])}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {!all && (
+            <button type="button" onClick={() => setAll(true)} className="hit w-full text-center text-sm font-semibold text-emerald-700">
+              {t("Voir les {n} autres rôles", { n: roles.length - visible.length })}
+            </button>
+          )}
+        </SheetSection>
+        <p className="text-xs text-stone-500">{t("En ligne, l'adresse doit aussi être autorisée dans Cloudflare Access (voir le guide de déploiement).")}</p>
+        <SheetActions>
+          <button className={primary}>{t("Créer le compte")}</button>
+        </SheetActions>
+      </form>
+    </FormSheet>
   );
 }

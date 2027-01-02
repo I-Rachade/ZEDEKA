@@ -4,6 +4,8 @@ import { isRequestModule, MODULE_EMOJI, REQUEST_MODULES, type RequestModule } fr
 import { adminFetch, EMPLOYMENT_LABEL, roleOf, seesEverything, useStaff, VEHICLE_LABEL, type AdminZone, type Driver, type Employment, type Vehicle } from "@/lib/admin";
 import { fcfa } from "@/lib/api";
 import { button, buttonGhost, Card, ErrorNote, input, Loading, PageHeader } from "../ui";
+import { Field, FormSheet, SheetActions, SheetSection } from "@/components/panel/ui";
+import { input as appInput, primary } from "@/app/app/ui";
 import { useAction, useAdmin } from "../useAdmin";
 import { useT } from "@/lib/i18n/client";
 import { useState, useSyncExternalStore } from "react";
@@ -98,6 +100,9 @@ export default function DriversPage() {
   // mais son compte est fermé et son numéro, son e-mail et son code PIN effacés.
   // Il faut taper « supprimer » dans la fenêtre de confirmation.
   const [removing, setRemoving] = useState<Driver | null>(null);
+  // Nouveau livreur : formulaire dans une fenêtre du bas (refonte du 02/01) au lieu d'une grille sous la liste.
+  const [adding, setAdding] = useState(false);
+  const [employment, setEmployment] = useState("STAFF");
   const remove = (d: Driver) =>
     action.run(async () => {
       await adminFetch(`/drivers/${d.id}`, { method: "DELETE" });
@@ -296,6 +301,13 @@ export default function DriversPage() {
         icon="rider"
         title="Livreurs"
         description={t("{n} livreur(s), {m} en ligne.", { n: team.length, m: online })}
+        actions={
+          manages && (
+            <button onClick={() => setAdding(true)} className={button}>
+              <Icon name="plus" className="h-4 w-4" /> {t("Ajouter un livreur")}
+            </button>
+          )
+        }
       />
       <ErrorNote message={action.error ?? error} />
       {removing && (
@@ -398,72 +410,95 @@ export default function DriversPage() {
             </ul>
             {openDriver && <aside className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl border border-stone-200 p-2">{detail(openDriver)}</aside>}
             </div>
-            {manages && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  const f = new FormData(form);
-                  const ok = await action.run(async () => {
-                    await adminFetch("/drivers", {
-                      method: "POST",
-                      body: {
-                        name: f.get("name"),
-                        phone: f.get("phone"),
-                        vehicle: f.get("vehicle"),
-                        zoneId: f.get("zoneId") || null,
-                        employment: f.get("employment"),
-                        monthlySalary: f.get("employment") === "STAFF" && f.get("monthlySalary") ? Number(f.get("monthlySalary")) : null,
-                        pin: f.get("pin") || undefined,
-                        email: f.get("email") || null,
-                      },
+            {manages && adding && (
+              <FormSheet title="Nouveau livreur" onClose={() => setAdding(false)}>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    const ok = await action.run(async () => {
+                      await adminFetch("/drivers", {
+                        method: "POST",
+                        body: {
+                          name: f.get("name"),
+                          phone: f.get("phone"),
+                          vehicle: f.get("vehicle"),
+                          zoneId: f.get("zoneId") || null,
+                          employment: f.get("employment"),
+                          monthlySalary: f.get("employment") === "STAFF" && f.get("monthlySalary") ? Number(f.get("monthlySalary")) : null,
+                          pin: f.get("pin") || undefined,
+                          email: f.get("email") || null,
+                        },
+                      });
+                      await reload();
                     });
-                    await reload();
-                  });
-                  if (ok) form.reset();
-                }}
-                className="mt-3 grid gap-2 border-t border-stone-100 pt-3 sm:grid-cols-5"
-              >
-                <select name="employment" aria-label={t("Statut du nouveau livreur")} defaultValue="STAFF" className={`${input} sm:col-span-2`}>
-                  {Object.entries(EMPLOYMENT_LABEL).map(([v, label]) => (
-                    <option key={v} value={v}>
-                      {t(label)}
-                    </option>
-                  ))}
-                </select>
-                {director && <input name="monthlySalary" aria-label={t("Salaire mensuel (salarié)")} type="number" min={0} step={500} placeholder={t("Salaire mensuel (salarié)")} className={`${input} sm:col-span-3`} />}
-                <input name="name" required placeholder={t("Nom")} className={`${input} sm:col-span-2`} />
-                <input name="phone" required type="tel" placeholder={t("Téléphone")} className={input} />
-                <input name="email" type="email" aria-label={t("E-mail (facultatif)")} placeholder={t("E-mail (facultatif)")} className={`${input} sm:col-span-2`} />
-                <select name="vehicle" defaultValue="MOTO" className={input}>
-                  {Object.entries(VEHICLE_LABEL).map(([v, label]) => (
-                    <option key={v} value={v}>
-                      {t(label)}
-                    </option>
-                  ))}
-                </select>
-                <select name="zoneId" defaultValue="" className={input}>
-                  <option value="">{t("Toutes zones")}</option>
-                  {zones.data?.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  name="pin"
-                  inputMode="numeric"
-                  pattern="\d{4}"
-                  maxLength={4}
-                  aria-label={t("Code PIN de départ")}
-                  placeholder={t("Code PIN de départ (4 chiffres, facultatif)")}
-                  className={`${input} sm:col-span-3`}
-                />
-                <p className="text-xs text-stone-500 sm:col-span-5">
-                  {t("Le livreur se connecte avec son numéro ou son e-mail et ce code PIN. Sans code, il en crée un après un code reçu par WhatsApp, SMS ou e-mail.")}
-                </p>
-                <button className={`${button} sm:col-span-5`}>{t("Ajouter un livreur")}</button>
-              </form>
+                    if (ok) setAdding(false);
+                  }}
+                  className="space-y-6"
+                >
+                  <SheetSection title="1 · Identité">
+                    <Field label="Nom">
+                      <input name="name" required autoFocus className={appInput} />
+                    </Field>
+                    <Field label="Téléphone">
+                      <input name="phone" required type="tel" inputMode="tel" placeholder="90 12 34 56" className={appInput} />
+                    </Field>
+                    <Field label="E-mail (facultatif)">
+                      <input name="email" type="email" placeholder="nom@exemple.com" className={appInput} />
+                    </Field>
+                  </SheetSection>
+                  <SheetSection title="2 · Statut">
+                    <Field label="Statut du nouveau livreur">
+                      <select name="employment" value={employment} onChange={(e) => setEmployment(e.target.value)} className={appInput}>
+                        {Object.entries(EMPLOYMENT_LABEL).map(([v, label]) => (
+                          <option key={v} value={v}>
+                            {t(label)}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    {director && employment === "STAFF" && (
+                      <Field label="Salaire mensuel (salarié)">
+                        <input name="monthlySalary" type="number" min={0} step={500} placeholder="FCFA" className={appInput} />
+                      </Field>
+                    )}
+                  </SheetSection>
+                  <SheetSection title="3 · Véhicule et zone">
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Véhicule">
+                        <select name="vehicle" defaultValue="MOTO" className={appInput}>
+                          {Object.entries(VEHICLE_LABEL).map(([v, label]) => (
+                            <option key={v} value={v}>
+                              {t(label)}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Zone">
+                        <select name="zoneId" defaultValue="" className={appInput}>
+                          <option value="">{t("Toutes zones")}</option>
+                          {zones.data?.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {z.name}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+                  </SheetSection>
+                  <SheetSection title="4 · Connexion">
+                    <Field
+                      label="Code PIN de départ"
+                      hint="Facultatif. Le livreur se connecte avec son numéro ou son e-mail et ce code PIN. Sans code, il en crée un après un code reçu par WhatsApp, SMS ou e-mail."
+                    >
+                      <input name="pin" inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder={t("4 chiffres")} className={appInput} />
+                    </Field>
+                  </SheetSection>
+                  <SheetActions>
+                    <button className={primary}>{t("Ajouter un livreur")}</button>
+                  </SheetActions>
+                </form>
+              </FormSheet>
             )}
           </Card>
 

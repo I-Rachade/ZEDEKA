@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { adminFetch } from "@/lib/admin";
-import { DirectorEdits, button, Card, ErrorNote, input, Loading, PageHeader } from "../ui";
+import { DirectorEdits, button, Card, ErrorNote, input, Loading, PageHeader, Tabs } from "../ui";
 import { useAction, useAdmin } from "../useAdmin";
 import { Icon } from "@/components/panel/icons";
 import { ZED_COLORS, type ZedColor } from "@/lib/zed";
@@ -326,11 +326,59 @@ const FIELDS: { key: NumberKey; label: string; help: string; max: number }[] = [
   },
 ];
 
+// Refonte du 02/01 : la page faisait une vingtaine d'écrans sur téléphone. Elle est rangée en onglets.
+// Les anciens liens (#leasing, #fidelite, #ecole, #primes, #inscription-livreurs) ouvrent le bon onglet.
+const SETTINGS_TABS = [
+  { value: "prix", label: "Prix" },
+  { value: "paiement", label: "Paiement" },
+  { value: "livreurs", label: "Livreurs" },
+  { value: "zed", label: "Zed" },
+  { value: "commerces", label: "Commerces" },
+  { value: "clients", label: "Clients" },
+  { value: "ecole", label: "École" },
+] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number]["value"];
+const ANCHOR_TAB: Record<string, SettingsTab> = {
+  "inscription-livreurs": "livreurs",
+  primes: "livreurs",
+  leasing: "commerces",
+  fidelite: "clients",
+  ecole: "ecole",
+};
+const tabFromHash = (hash: string): SettingsTab | null => {
+  const h = hash.replace(/^#/, "");
+  return SETTINGS_TABS.find((x) => x.value === h)?.value ?? ANCHOR_TAB[h] ?? null;
+};
+
 export default function SettingsPage() {
   const { data, error, reload } = useAdmin<Settings>("/settings");
   const action = useAction();
   const [saved, setSaved] = useState<string | null>(null);
+  const [tab, setTab] = useState<SettingsTab>("prix");
   const t = useT();
+
+  useEffect(() => {
+    const sync = () => {
+      const next = tabFromHash(window.location.hash);
+      if (next) setTab(next);
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
+  // Après l'ouverture de l'onglet par un ancien lien, on descend jusqu'au bloc visé.
+  useEffect(() => {
+    if (!data) return;
+    const id = window.location.hash.replace(/^#/, "");
+    if (id && ANCHOR_TAB[id] === tab) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [tab, data]);
+
+  const choose = (v: SettingsTab) => {
+    setTab(v);
+    setSaved(null);
+    window.history.replaceState(null, "", `#${v}`);
+  };
 
   if (error) return <ErrorNote message={error} />;
   if (!data) return <Loading />;
@@ -399,182 +447,238 @@ export default function SettingsPage() {
         title="Réglages"
         description="Prix des repas et des colis, paiement, part des livreurs, règles d'annulation et abonnement des commerces partenaires."
       />
-      {section("Grille de prix", GRID_FIELDS)}
-      {section("Prix des repas", FOOD_FIELDS, "foodPricingMode")}
-      {section("Prix des colis", PARCEL_FIELDS, "parcelPricingMode")}
-      <Card title="Paiement">
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={data.mobileMoneyEnabled}
-            onChange={async (e) => {
-              const on = e.target.checked;
-              const ok = await action.run(async () => {
-                await adminFetch("/settings", { method: "PATCH", body: { mobileMoneyEnabled: on } });
-                await reload();
-              });
-              setSaved(ok ? "Paiement" : null);
-            }}
-            className="mt-1 h-4 w-4 accent-emerald-600"
-          />
-          <span>
-            <span className="font-medium">{t("Proposer le paiement mobile money")}</span>
-            <span className="block text-stone-500">{t("Désactivé : les clients paient en espèces au livreur (expéditeur ou destinataire pour les colis).")}</span>
-            {saved === "Paiement" && <span className="text-emerald-700">{t("Enregistré")}</span>}
-          </span>
-        </label>
-      </Card>
-      <WalletSettings />
-      <Card title="Mode Zed (moto-taxi)">
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={data.zedEnabled}
-            onChange={async (e) => {
-              const on = e.target.checked;
-              const ok = await action.run(async () => {
-                await adminFetch("/settings", { method: "PATCH", body: { zedEnabled: on } });
-                await reload();
-              });
-              setSaved(ok ? "Zed" : null);
-            }}
-            className="mt-1 h-4 w-4 accent-emerald-600"
-          />
-          <span>
-            <span className="font-medium">{t("Mode Zed activé")}</span>
-            <span className="block text-stone-500">
-              {t("Activé : le bouton Zed apparaît au milieu de la barre de l'appli client et les clients peuvent appeler un Zed. Désactivé : rien n'est visible côté client ; les conducteurs peuvent toujours s'inscrire et payer leur plan.")}
-            </span>
-            {saved === "Zed" && <span className="text-emerald-700">{t("Enregistré")}</span>}
-          </span>
-        </label>
-        <fieldset className="mt-4 text-sm">
-          <legend className="font-medium">{t("Couleur du bouton Zed dans l'appli client")}</legend>
-          <div className="mt-2 flex flex-wrap gap-3">
-            {(Object.keys(ZED_COLORS) as ZedColor[]).map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={data.zedButtonColor === c}
-                onClick={async () => {
+      <Tabs tabs={[...SETTINGS_TABS]} value={tab} onChange={choose} />
+      {tab === "prix" && (
+        <>
+          {section("Grille de prix", GRID_FIELDS)}
+          {section("Prix des repas", FOOD_FIELDS, "foodPricingMode")}
+          {section("Prix des colis", PARCEL_FIELDS, "parcelPricingMode")}
+        </>
+      )}
+      {tab === "paiement" && (
+        <>
+          <Card title="Paiement">
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={data.mobileMoneyEnabled}
+                onChange={async (e) => {
+                  const on = e.target.checked;
                   const ok = await action.run(async () => {
-                    await adminFetch("/settings", { method: "PATCH", body: { zedButtonColor: c } });
+                    await adminFetch("/settings", {
+                      method: "PATCH",
+                      body: { mobileMoneyEnabled: on },
+                    });
                     await reload();
                   });
-                  setSaved(ok ? "ZedColor" : null);
+                  setSaved(ok ? "Paiement" : null);
                 }}
-                className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 ${data.zedButtonColor === c ? "border-emerald-600 bg-emerald-50" : "border-stone-200"}`}
-              >
-                <span className={`grid h-9 w-9 place-items-center rounded-full ${ZED_COLORS[c].button}`}>
-                  <Icon name="rider" className="h-5 w-5" />
+                className="mt-1 h-4 w-4 accent-emerald-600"
+              />
+              <span>
+                <span className="font-medium">{t("Proposer le paiement mobile money")}</span>
+                <span className="block text-stone-500">
+                  {t("Désactivé : les clients paient en espèces au livreur (expéditeur ou destinataire pour les colis).")}
                 </span>
-                {t(ZED_COLORS[c].label)}
-              </button>
-            ))}
+                {saved === "Paiement" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+              </span>
+            </label>
+          </Card>
+          <WalletSettings />
+        </>
+      )}
+      {tab === "livreurs" && (
+        <>
+          {section("Livreurs et annulations", FIELDS)}
+          <div id="inscription-livreurs">
+            <DriverSignupRules rules={data.driverSignupRules} onSaved={reload} />
           </div>
-          {saved === "ZedColor" && <span className="mt-1 block text-emerald-700">{t("Enregistré")}</span>}
-        </fieldset>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const v = String(new FormData(e.currentTarget).get("zedPaymentNumber") ?? "");
-            const ok = await action.run(async () => {
-              await adminFetch("/settings", { method: "PATCH", body: { zedPaymentNumber: v } });
-              await reload();
-            });
-            setSaved(ok ? "ZedNumber" : null);
-          }}
-          className="mt-4 flex flex-wrap items-end gap-2 text-sm"
-        >
-          <label className="flex-1">
-            <span className="block font-medium">{t("Numéro mobile money pour le plan Zed")}</span>
-            <input name="zedPaymentNumber" defaultValue={data.zedPaymentNumber} maxLength={30} placeholder="+228 90 00 00 00" className={input} />
-          </label>
-          <button className={button}>{t("Enregistrer")}</button>
-          {saved === "ZedNumber" && <span className="text-emerald-700">{t("Enregistré")}</span>}
-        </form>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const v = String(new FormData(e.currentTarget).get("zedekaWhatsapp") ?? "");
-            const ok = await action.run(async () => {
-              await adminFetch("/settings", { method: "PATCH", body: { zedekaWhatsapp: v } });
-              await reload();
-            });
-            setSaved(ok ? "ZedekaWhatsapp" : null);
-          }}
-          className="mt-4 flex flex-wrap items-end gap-2 text-sm"
-        >
-          <label className="flex-1">
-            <span className="block font-medium">{t("Numéro WhatsApp de Zedeka (commandes, aide, livreurs)")}</span>
-            <input name="zedekaWhatsapp" defaultValue={data.zedekaWhatsapp} maxLength={30} placeholder="+228 90 00 00 00" className={input} />
-          </label>
-          <button className={button}>{t("Enregistrer")}</button>
-          {saved === "ZedekaWhatsapp" && <span className="text-emerald-700">{t("Enregistré")}</span>}
-        </form>
-      </Card>
-      {section("Plan et appels Zed", ZED_FIELDS, "zedPricingMode")}
-      {section("Livreurs et annulations", FIELDS)}
-      <div id="inscription-livreurs">
-        <DriverSignupRules rules={data.driverSignupRules} onSaved={reload} />
-      </div>
-      {section("Commandes bloquées", STUCK_FIELDS)}
-      {section("Paie", PAYROLL_FIELDS)}
-      {section("Commerces partenaires", VENDOR_FIELDS)}
-      <div id="leasing">{section("Leasing de motos", LEASE_FIELDS)}</div>
-      <div id="fidelite" className="space-y-4">
-        <Card title="Zedeka+">
-          <label className="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              checked={data.plusEnabled}
-              onChange={async (e) => {
-                const on = e.target.checked;
+          <div id="primes" className="space-y-4">
+            {section("Primes des livreurs", BONUS_FIELDS)}
+            <Card title="Primes pluie et série des salariés">
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={data.staffRainStreak}
+                  onChange={async (e) => {
+                    const on = e.target.checked;
+                    const ok = await action.run(async () => {
+                      await adminFetch("/settings", {
+                        method: "PATCH",
+                        body: { staffRainStreak: on },
+                      });
+                      await reload();
+                    });
+                    setSaved(ok ? "StaffRainStreak" : null);
+                  }}
+                  className="mt-1 h-4 w-4 accent-emerald-600"
+                />
+                <span>
+                  <span className="font-medium">{t("Donner aussi les primes pluie et série aux livreurs salariés")}</span>
+                  <span className="block text-stone-500">
+                    {t("Désactivé : les salariés ont seulement les primes de leur contrat de travail. Ces deux primes ne sont pas dans le contrat.")}
+                  </span>
+                  {saved === "StaffRainStreak" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+                </span>
+              </label>
+            </Card>
+            {section("Primes du contrat des livreurs salariés", STAFF_BONUS_FIELDS)}
+          </div>
+          {section("Paie", PAYROLL_FIELDS)}
+        </>
+      )}
+      {tab === "zed" && (
+        <>
+          <Card title="Mode Zed (moto-taxi)">
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={data.zedEnabled}
+                onChange={async (e) => {
+                  const on = e.target.checked;
+                  const ok = await action.run(async () => {
+                    await adminFetch("/settings", {
+                      method: "PATCH",
+                      body: { zedEnabled: on },
+                    });
+                    await reload();
+                  });
+                  setSaved(ok ? "Zed" : null);
+                }}
+                className="mt-1 h-4 w-4 accent-emerald-600"
+              />
+              <span>
+                <span className="font-medium">{t("Mode Zed activé")}</span>
+                <span className="block text-stone-500">
+                  {t(
+                    "Activé : le bouton Zed apparaît au milieu de la barre de l'appli client et les clients peuvent appeler un Zed. Désactivé : rien n'est visible côté client ; les conducteurs peuvent toujours s'inscrire et payer leur plan.",
+                  )}
+                </span>
+                {saved === "Zed" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+              </span>
+            </label>
+            <fieldset className="mt-4 text-sm">
+              <legend className="font-medium">{t("Couleur du bouton Zed dans l'appli client")}</legend>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {(Object.keys(ZED_COLORS) as ZedColor[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={data.zedButtonColor === c}
+                    onClick={async () => {
+                      const ok = await action.run(async () => {
+                        await adminFetch("/settings", {
+                          method: "PATCH",
+                          body: { zedButtonColor: c },
+                        });
+                        await reload();
+                      });
+                      setSaved(ok ? "ZedColor" : null);
+                    }}
+                    className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 ${data.zedButtonColor === c ? "border-emerald-600 bg-emerald-50" : "border-stone-200"}`}
+                  >
+                    <span className={`grid h-9 w-9 place-items-center rounded-full ${ZED_COLORS[c].button}`}>
+                      <Icon name="rider" className="h-5 w-5" />
+                    </span>
+                    {t(ZED_COLORS[c].label)}
+                  </button>
+                ))}
+              </div>
+              {saved === "ZedColor" && <span className="mt-1 block text-emerald-700">{t("Enregistré")}</span>}
+            </fieldset>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const v = String(new FormData(e.currentTarget).get("zedPaymentNumber") ?? "");
                 const ok = await action.run(async () => {
-                  await adminFetch("/settings", { method: "PATCH", body: { plusEnabled: on } });
+                  await adminFetch("/settings", {
+                    method: "PATCH",
+                    body: { zedPaymentNumber: v },
+                  });
                   await reload();
                 });
-                setSaved(ok ? "Plus" : null);
+                setSaved(ok ? "ZedNumber" : null);
               }}
-              className="mt-1 h-4 w-4 accent-emerald-600"
-            />
-            <span>
-              <span className="font-medium">{t("Proposer Zedeka+ aux clients")}</span>
-              <span className="block text-stone-500">{t("Désactivé : l'offre est masquée dans l'appli et aucune remise Zedeka+ n'est appliquée.")}</span>
-              {saved === "Plus" && <span className="text-emerald-700">{t("Enregistré")}</span>}
-            </span>
-          </label>
-        </Card>
-        {section("Zedeka+, fidélité et mises en avant", LOYALTY_FIELDS)}
-      </div>
-      <div id="primes" className="space-y-4">
-        {section("Primes des livreurs", BONUS_FIELDS)}
-        <Card title="Primes pluie et série des salariés">
-          <label className="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              checked={data.staffRainStreak}
-              onChange={async (e) => {
-                const on = e.target.checked;
+              className="mt-4 flex flex-wrap items-end gap-2 text-sm"
+            >
+              <label className="flex-1">
+                <span className="block font-medium">{t("Numéro mobile money pour le plan Zed")}</span>
+                <input name="zedPaymentNumber" defaultValue={data.zedPaymentNumber} maxLength={30} placeholder="+228 90 00 00 00" className={input} />
+              </label>
+              <button className={button}>{t("Enregistrer")}</button>
+              {saved === "ZedNumber" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+            </form>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const v = String(new FormData(e.currentTarget).get("zedekaWhatsapp") ?? "");
                 const ok = await action.run(async () => {
-                  await adminFetch("/settings", { method: "PATCH", body: { staffRainStreak: on } });
+                  await adminFetch("/settings", {
+                    method: "PATCH",
+                    body: { zedekaWhatsapp: v },
+                  });
                   await reload();
                 });
-                setSaved(ok ? "StaffRainStreak" : null);
+                setSaved(ok ? "ZedekaWhatsapp" : null);
               }}
-              className="mt-1 h-4 w-4 accent-emerald-600"
-            />
-            <span>
-              <span className="font-medium">{t("Donner aussi les primes pluie et série aux livreurs salariés")}</span>
-              <span className="block text-stone-500">{t("Désactivé : les salariés ont seulement les primes de leur contrat de travail. Ces deux primes ne sont pas dans le contrat.")}</span>
-              {saved === "StaffRainStreak" && <span className="text-emerald-700">{t("Enregistré")}</span>}
-            </span>
-          </label>
-        </Card>
-        {section("Primes du contrat des livreurs salariés", STAFF_BONUS_FIELDS)}
-        {section("Objectifs des commerciaux", SALES_FIELDS)}
-      </div>
-      <div id="ecole">{section("Transport scolaire", SCHOOL_FIELDS)}</div>
+              className="mt-4 flex flex-wrap items-end gap-2 text-sm"
+            >
+              <label className="flex-1">
+                <span className="block font-medium">{t("Numéro WhatsApp de Zedeka (commandes, aide, livreurs)")}</span>
+                <input name="zedekaWhatsapp" defaultValue={data.zedekaWhatsapp} maxLength={30} placeholder="+228 90 00 00 00" className={input} />
+              </label>
+              <button className={button}>{t("Enregistrer")}</button>
+              {saved === "ZedekaWhatsapp" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+            </form>
+          </Card>
+          {section("Plan et appels Zed", ZED_FIELDS, "zedPricingMode")}
+        </>
+      )}
+      {tab === "commerces" && (
+        <>
+          {section("Commerces partenaires", VENDOR_FIELDS)}
+          <div id="leasing">{section("Leasing de motos", LEASE_FIELDS)}</div>
+          {section("Commandes bloquées", STUCK_FIELDS)}
+          {section("Objectifs des commerciaux", SALES_FIELDS)}
+        </>
+      )}
+      {tab === "clients" && (
+        <>
+          <div id="fidelite" className="space-y-4">
+            <Card title="Zedeka+">
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={data.plusEnabled}
+                  onChange={async (e) => {
+                    const on = e.target.checked;
+                    const ok = await action.run(async () => {
+                      await adminFetch("/settings", {
+                        method: "PATCH",
+                        body: { plusEnabled: on },
+                      });
+                      await reload();
+                    });
+                    setSaved(ok ? "Plus" : null);
+                  }}
+                  className="mt-1 h-4 w-4 accent-emerald-600"
+                />
+                <span>
+                  <span className="font-medium">{t("Proposer Zedeka+ aux clients")}</span>
+                  <span className="block text-stone-500">{t("Désactivé : l'offre est masquée dans l'appli et aucune remise Zedeka+ n'est appliquée.")}</span>
+                  {saved === "Plus" && <span className="text-emerald-700">{t("Enregistré")}</span>}
+                </span>
+              </label>
+            </Card>
+            {section("Zedeka+, fidélité et mises en avant", LOYALTY_FIELDS)}
+          </div>
+        </>
+      )}
+      {tab === "ecole" && (
+        <>
+          <div id="ecole">{section("Transport scolaire", SCHOOL_FIELDS)}</div>
+        </>
+      )}
     </DirectorEdits>
   );
 }

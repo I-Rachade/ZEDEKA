@@ -2,7 +2,8 @@
 
 import { askConfirm } from "@/components/AlertDialog";
 import { useState } from "react";
-import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "@/components/panel/ui";
+import { button, buttonGhost, Card, Empty, ErrorNote, Field, FormSheet, input, Loading, PageHeader, SheetActions } from "@/components/panel/ui";
+import { input as appInput, primary } from "@/app/app/ui";
 import { Icon } from "@/components/panel/icons";
 import { formatTime } from "@/lib/admin";
 import { restaurantFetch, ROLE_LABEL, type TeamMember } from "@/lib/restaurant";
@@ -47,52 +48,9 @@ export default function RestaurantTeamPage() {
     });
   };
 
-  const form = (m: TeamMember | null) => (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        const password = String(f.get("password") ?? "");
-        save(m?.id ?? null, {
-          name: String(f.get("name")).trim(),
-          email: String(f.get("email")).trim(),
-          role: String(f.get("role")),
-          ...(password || !m ? { password } : {}),
-        });
-      }}
-      className="grid gap-3 sm:grid-cols-2"
-    >
-      <label className="text-sm">
-        {t("Nom")}
-        <input name="name" required minLength={2} defaultValue={m?.name} className={`${input} mt-1`} />
-      </label>
-      <label className="text-sm">
-        {t("E-mail de connexion")}
-        <input name="email" type="email" required defaultValue={m?.email} className={`${input} mt-1`} />
-      </label>
-      <label className="text-sm">
-        {m ? t("Nouveau mot de passe (facultatif)") : t("Mot de passe")}
-        <input name="password" type="password" required={!m} minLength={8} autoComplete="new-password" className={`${input} mt-1`} />
-        <span className="mt-1 block text-xs text-stone-500">{t("8 caractères minimum, avec au moins une lettre et un chiffre.")}</span>
-      </label>
-      <label className="text-sm">
-        {t("Rôle")}
-        <select name="role" defaultValue={m?.role ?? "CASHIER"} className={`${input} mt-1`}>
-          {roles.map((r) => (
-            <option key={r} value={r}>
-              {t(ROLE_LABEL[r])}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="flex gap-2 sm:col-span-2">
-        <button className={button}>{m ? t("Enregistrer") : t("Ajouter")}</button>
-        <button type="button" onClick={() => (m ? setEditing(null) : setAdding(false))} className={buttonGhost}>
-          {t("Annuler")}
-        </button>
-      </div>
-    </form>
-  );
+  // Formulaire d'un membre : nouveau (dans la fenêtre du bas, refonte du 02/01) ou modification (dans sa carte).
+  // Titre au-dessus de chaque champ, et ce que peut faire le rôle choisi juste sous la liste des rôles.
+  const form = (m: TeamMember | null) => <MemberForm key={m?.id ?? "new"} member={m} roles={roles} onSave={save} onCancel={() => (m ? setEditing(null) : setAdding(false))} />;
 
   return (
     <div className="space-y-4">
@@ -112,19 +70,10 @@ export default function RestaurantTeamPage() {
       <ErrorNote message={action.error} />
 
       {adding && (
-        <Card title="Nouveau membre" icon="plus">
+        <FormSheet title="Nouveau membre" onClose={() => setAdding(false)}>
           {form(null)}
-        </Card>
+        </FormSheet>
       )}
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {roles.map((r) => (
-          <div key={r} className="rounded-xl border border-stone-200 bg-surface p-3 text-sm">
-            <p className="font-semibold">{t(ROLE_LABEL[r])}</p>
-            <p className="mt-1 text-stone-600">{t(ROLE_HELP[r])}</p>
-          </div>
-        ))}
-      </div>
 
       {data.length === 0 ? (
         <Empty>{t("Aucun membre pour l'instant. Ajoutez vos caissières, vos serveurs et votre manageuse.")}</Empty>
@@ -175,5 +124,67 @@ export default function RestaurantTeamPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function MemberForm({
+  member: m,
+  roles,
+  onSave,
+  onCancel,
+}: {
+  member: TeamMember | null;
+  roles: TeamMember["role"][];
+  onSave: (id: string | null, body: Record<string, unknown>) => unknown;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const [role, setRole] = useState<TeamMember["role"]>(m?.role ?? "CASHIER");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const password = String(f.get("password") ?? "");
+        onSave(m?.id ?? null, {
+          name: String(f.get("name")).trim(),
+          email: String(f.get("email")).trim(),
+          role: String(f.get("role")),
+          ...(password || !m ? { password } : {}),
+        });
+      }}
+      className={m ? "grid gap-3 sm:grid-cols-2" : "space-y-4"}
+    >
+      <Field label="Nom">
+        <input name="name" required minLength={2} defaultValue={m?.name} autoFocus={!m} className={m ? input : appInput} />
+      </Field>
+      <Field label="E-mail de connexion">
+        <input name="email" type="email" required defaultValue={m?.email} className={m ? input : appInput} />
+      </Field>
+      <Field label={m ? "Nouveau mot de passe (facultatif)" : "Mot de passe"} hint="8 caractères minimum, avec au moins une lettre et un chiffre.">
+        <input name="password" type="password" required={!m} minLength={8} autoComplete="new-password" className={m ? input : appInput} />
+      </Field>
+      <Field label="Rôle" hint={ROLE_HELP[role]}>
+        <select name="role" value={role} onChange={(e) => setRole(e.target.value as TeamMember["role"])} className={m ? input : appInput}>
+          {roles.map((r) => (
+            <option key={r} value={r}>
+              {t(ROLE_LABEL[r])}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {m ? (
+        <div className="flex gap-2 sm:col-span-2">
+          <button className={button}>{t("Enregistrer")}</button>
+          <button type="button" onClick={onCancel} className={buttonGhost}>
+            {t("Annuler")}
+          </button>
+        </div>
+      ) : (
+        <SheetActions>
+          <button className={primary}>{t("Ajouter")}</button>
+        </SheetActions>
+      )}
+    </form>
   );
 }

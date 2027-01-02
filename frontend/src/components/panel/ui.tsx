@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { Icon, type IconName } from "./icons";
+import { DialogBox } from "@/components/DialogBox";
 
 // Les textes passés en français (titres, libellés, explications) sont traduits ici dans la langue choisie.
 
@@ -201,4 +202,99 @@ export function Loading() {
 export function Empty({ children }: { children: React.ReactNode }) {
   const t = useT();
   return <p className="py-6 text-center text-sm text-stone-500">{typeof children === "string" ? t(children) : children}</p>;
+}
+
+// Formulaire « Ajouter… » dans une fenêtre (refonte du 02/01) : elle monte du bas sur téléphone, au centre sur
+// ordinateur. Titre et « Annuler » en haut, le formulaire défile dessous ; le bouton d'envoi reste dans le formulaire
+// (souvent collé en bas avec SheetActions). Échap ou un toucher sur le fond la ferme.
+export function FormSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const t = useT();
+  return (
+    <div className="fixed inset-x-0 top-0 z-50 flex h-dvh items-end justify-center sm:items-center sm:p-6 print:hidden">
+      <button type="button" aria-label={t("Fermer")} onClick={onClose} className="absolute inset-0 bg-black/40" />
+      <DialogBox
+        onClose={onClose}
+        aria-label={t(title)}
+        className="anim-slide-up relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[22px] bg-surface shadow-2xl sm:rounded-[22px]"
+      >
+        <div className="shrink-0 border-b border-stone-100 px-4 pb-3 pt-2">
+          <span aria-hidden className="mx-auto mb-2 block h-1.5 w-10 rounded-full bg-stone-300 sm:hidden" />
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <button type="button" onClick={onClose} className="hit justify-self-start text-[15px] text-emerald-700">
+              {t("Annuler")}
+            </button>
+            <h2 className="text-[17px] font-semibold">{t(title)}</h2>
+            <span />
+          </div>
+        </div>
+        <div className="overflow-y-auto px-4 pt-4">{children}</div>
+      </DialogBox>
+    </div>
+  );
+}
+
+// Titre d'une partie d'un formulaire en fenêtre : « 1 · IDENTITÉ ».
+export function SheetSection({ title, children }: { title: string; children: React.ReactNode }) {
+  const t = useT();
+  return (
+    <fieldset className="space-y-3">
+      <legend className="mb-2 text-xs font-bold uppercase tracking-wide text-stone-500">{t(title)}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+// Bouton d'envoi collé en bas de la fenêtre, toujours visible même quand le formulaire défile.
+export function SheetActions({ children }: { children: React.ReactNode }) {
+  return <div className="sticky bottom-0 -mx-4 mt-5 border-t border-stone-100 bg-surface px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">{children}</div>;
+}
+
+// Champ avec son titre au-dessus (au lieu d'un texte dans la case qui disparaît dès qu'on tape).
+export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  const t = useT();
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[13px] font-semibold text-stone-700">{t(label)}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-stone-500">{t(hint)}</span>}
+    </label>
+  );
+}
+
+// Sommaire collé sous l'en-tête pour les longues pages (refonte du 02/01) : une pastille par partie,
+// celle qu'on lit est en vert. Toucher une pastille descend jusqu'à la partie. Rien n'est caché :
+// un seul formulaire peut continuer à tout enregistrer d'un coup.
+export function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
+  const t = useT();
+  const [active, setActive] = useState(sections[0]?.id);
+  useEffect(() => {
+    const els = sections.map((s) => document.getElementById(s.id)).filter((el): el is HTMLElement => !!el);
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setActive(top.target.id);
+      },
+      { rootMargin: "-150px 0px -55% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [sections]);
+  return (
+    <nav aria-label={t("Parties de la page")} className="sticky top-[68px] z-20 -mx-4 border-b border-stone-200 bg-surface/95 px-4 py-2 backdrop-blur">
+      <div className="flex gap-2 overflow-x-auto">
+        {sections.map((s) => (
+          <a
+            key={s.id}
+            href={`#${s.id}`}
+            onClick={() => setActive(s.id)}
+            aria-current={active === s.id ? "true" : undefined}
+            className={`flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium ${active === s.id ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`}
+          >
+            {t(s.label)}
+          </a>
+        ))}
+      </div>
+    </nav>
+  );
 }

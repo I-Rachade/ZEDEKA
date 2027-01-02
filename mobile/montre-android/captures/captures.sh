@@ -20,7 +20,7 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant $PKG android.permission.RECORD_AUDIO || true
 adb shell dumpsys deviceidle whitelist +$PKG || true
 # Montre déjà appairée au faux serveur, kiosque coupé pour les captures (le kiosque est testé à la fin).
-PREFS='<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="server">http://10.0.2.2:8787</string><string name="token">zwt_exemple</string><string name="watchName">Montre 1</string><string name="restaurantName">Restaurant d&apos;exemple</string><string name="waiter">Kossi Agbeko</string><boolean name="onDuty" value="true" /><boolean name="kiosk" value="false" /><int name="screenDelay" value="0" /></map>'
+PREFS='<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="server">http://10.0.2.2:8787</string><string name="token">zwt_exemple</string><string name="watchName">N° 1</string><int name="watchNumber" value="1" /><string name="restaurantName">Restaurant d&apos;exemple</string><string name="waiter">Kossi Agbeko</string><boolean name="onDuty" value="true" /><boolean name="kiosk" value="false" /><int name="screenDelay" value="0" /></map>'
 adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cat > shared_prefs/montre.xml'" <<< "$PREFS"
 adb shell settings put system screen_off_timeout 1800000
 adb shell svc power stayon true

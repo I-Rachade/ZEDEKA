@@ -17,7 +17,8 @@ type State = { enabled: boolean; open?: boolean; reason?: string | null; call: T
 type Step = { kind: "menu" } | { kind: "bill" } | { kind: "other" } | { kind: "service"; service: ZoneServiceInfo };
 type Extra = { payment?: "CASH" | "MOBILE_MONEY"; note?: string; serviceId?: string };
 
-export type TableBellProps = { token: string; number: number; zone?: string; waiter?: string | null; services?: ZoneServiceInfo[]; size?: BellSize };
+// hasWaiter : la table a un serveur attitré (son nom n'est plus montré au client, 2 janv. 2027).
+export type TableBellProps = { token: string; number: number; zone?: string; waiter?: string | null; hasWaiter?: boolean; services?: ZoneServiceInfo[]; size?: BellSize };
 
 type Bell = TableBellProps & {
   state: State | null;
@@ -230,6 +231,7 @@ const useBell = () => useContext(BellContext);
 // responsable. Le client n'attend jamais sans nouvelles.
 function RelayNote({ call, waiter }: { call: TableCall; waiter?: string | null }) {
   const t = useT();
+  const mine = !!useBell()?.hasWaiter;
   if (call.escalated)
     return (
       <>
@@ -239,13 +241,13 @@ function RelayNote({ call, waiter }: { call: TableCall; waiter?: string | null }
   if (call.reminded)
     return (
       <>
-        <strong>{waiter ? t("{name} est occupé.", { name: waiter }) : t("Toute l'équipe est prévenue.")}</strong> {waiter ? t("Nous prévenons un autre serveur.") : null}{" "}
+        <strong>{waiter ? t("{name} est occupé.", { name: waiter }) : mine ? t("Votre serveur est occupé.") : t("Toute l'équipe est prévenue.")}</strong> {waiter || mine ? t("Nous prévenons un autre serveur.") : null}{" "}
         {t("Quelqu'un arrive dans un instant.")}
       </>
     );
   return (
     <>
-      <strong>{waiter ? t("{name} est prévenu.", { name: waiter }) : t("Le restaurant est prévenu.")}</strong> {t("Un serveur va répondre dans un instant.")}
+      <strong>{waiter ? t("{name} est prévenu.", { name: waiter }) : mine ? t("Votre serveur est prévenu.") : t("Le restaurant est prévenu.")}</strong> {t("Un serveur va répondre dans un instant.")}
     </>
   );
 }
@@ -320,7 +322,7 @@ export function TableServiceHero({ onMenu }: { onMenu: () => void }) {
       <div className="rounded-[18px] bg-ink-deep p-4 text-white">
         <p className="text-lg font-bold">{zone ? t("Bienvenue à la zone {zone}", { zone }) : t("Bienvenue")}</p>
         <p className="mt-0.5 text-sm font-semibold text-sun">{t("Table {number} · sur place", { number: bell.number })}</p>
-        <p className="mt-0.5 text-sm opacity-80">{waiter ? t("Votre serveur s'occupe de vous.") : t("Un serveur s'occupe de vous.")}</p>
+        <p className="mt-0.5 text-sm opacity-80">{waiter || bell.hasWaiter ? t("Votre serveur s'occupe de vous.") : t("Un serveur s'occupe de vous.")}</p>
         {waiter && (
           <div className="mt-3 flex items-center gap-3">
             <span className="grid h-11 w-11 place-items-center rounded-full bg-sun text-lg font-extrabold text-ink-deep">{waiter.slice(0, 1).toUpperCase()}</span>

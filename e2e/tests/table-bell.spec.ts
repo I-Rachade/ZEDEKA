@@ -53,7 +53,7 @@ test("sonnerie de table : addition demandée, J'arrive, Fait, sonnerie coupée",
   });
 
   await test.step("le client voit que le serveur arrive", async () => {
-    await expect(guest.getByText("Le serveur a vu votre appel et arrive.")).toBeVisible({ timeout: 15_000 });
+    await expect(guest.getByText("Votre serveur a vu votre appel et arrive.")).toBeVisible({ timeout: 15_000 });
     await guest.screenshot({ path: shots("4-client-serveur-arrive") });
   });
 

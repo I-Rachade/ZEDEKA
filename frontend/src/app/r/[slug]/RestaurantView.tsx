@@ -70,6 +70,7 @@ export type TableContext = {
   focus?: "MENU" | "SERVICE";
   bellSize?: BellSize;
   waiter?: string | null;
+  hasWaiter?: boolean;
   services?: ZoneServiceInfo[];
 };
 
@@ -592,7 +593,7 @@ export default function RestaurantView({
     </div>
   );
   return bell ? (
-    <TableBellProvider token={table.token} number={table.number} zone={table.zone} waiter={table.waiter} services={table.services} size={table.bellSize}>
+    <TableBellProvider token={table.token} number={table.number} zone={table.zone} waiter={table.waiter} hasWaiter={table.hasWaiter} services={table.services} size={table.bellSize}>
       {page}
     </TableBellProvider>
   ) : (

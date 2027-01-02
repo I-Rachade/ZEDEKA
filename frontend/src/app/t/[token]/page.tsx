@@ -27,7 +27,7 @@ export default async function TablePage({ params }: Props) {
       <TableLockStart token={token} />
       <RestaurantView
         restaurant={found.restaurant}
-        table={{ number: tb.number, zone: tb.zone, token, calls: tb.calls, focus: tb.focus, bellSize: tb.bellSize, waiter: tb.waiter, services: tb.services }}
+        table={{ number: tb.number, zone: tb.zone, token, calls: tb.calls, focus: tb.focus, bellSize: tb.bellSize, waiter: tb.waiter, hasWaiter: tb.hasWaiter, services: tb.services }}
       />
     </>
   );

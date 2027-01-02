@@ -380,6 +380,8 @@ const en: Record<string, string> = {
   "{name} arrive": "{name} is coming",
   "Le serveur arrive": "The waiter is coming",
   "Votre serveur arrive": "Your waiter is coming",
+  "Votre serveur est occupé.": "Your waiter is busy.",
+  "Votre serveur est prévenu.": "Your waiter has been notified.",
   "Votre serveur a vu votre appel et arrive.": "Your waiter saw your call and is on the way.",
   "En attente…": "Waiting…",
   "Sonner": "Call",

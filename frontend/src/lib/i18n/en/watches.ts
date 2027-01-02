@@ -43,6 +43,14 @@ const en: Record<string, string> = {
   "Passer la montre {label} à {name} ? Elle sera déconnectée et devra être reliée avec un nouveau code.": "Move watch {label} to {name}? It will be disconnected and must be linked again with a new code.",
   "Nouveau numéro de la montre {label}": "New number for watch {label}",
   "Retirer la montre {label} de {name} ? Elle ne marchera plus.": "Remove watch {label} from {name}? It will stop working.",
+  "Achetée par le restaurant": "Bought by the restaurant",
+  "Propriété de Zedeka": "Owned by Zedeka",
+  "Propriétaire": "Owner",
+  "Propriétaire de la montre": "Watch owner",
+  "Propriétaire à préciser": "Owner to be confirmed",
+  "Achetée par le restaurant : elle reste chez lui.": "Bought by the restaurant: it stays there.",
+  "Votre montre (achetée)": "Your watch (bought)",
+  "Montre prêtée par Zedeka": "Watch lent by Zedeka",
 };
 
 export default en;

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { API_PORT } from "../env.mjs";
+import { ADMIN_PASSWORD, API_PORT } from "../env.mjs";
 
 const API = `http://localhost:${API_PORT}`;
 
@@ -32,7 +32,7 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
   let number = 0;
   await test.step("module éteint : pas d'entrée Montres ; Zedeka ajoute une montre numérotée, le module s'allume", async () => {
     await expect(owner.getByRole("link", { name: "Montres des serveurs" })).toHaveCount(0);
-    number = (await admin.post<{ number: number }>("/admin/watches", { restaurantId: restaurant.id })).number;
+    number = (await admin.post<{ number: number }>("/admin/watches", { restaurantId: restaurant.id, owner: "ZEDEKA" })).number;
     expect(number).toBeGreaterThan(0);
     await owner.goto("/restaurant/montres");
     await expect(owner.getByRole("heading", { name: "Montres des serveurs" })).toBeVisible();
@@ -51,6 +51,20 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
     await shot(owner, "1-gerant-code-montre");
   });
 
+  await test.step("backoffice Zedeka : les montres numérotées, leur restaurant et leur propriétaire", async () => {
+    await admin.post("/admin/watches", { restaurantId: restaurant.id, owner: "RESTAURANT" });
+    const boss = await actor({ desktop: true });
+    await boss.goto("/admin/connexion#secours");
+    await boss.getByLabel("Mot de passe").fill(ADMIN_PASSWORD);
+    await boss.getByRole("button", { name: "Se connecter", exact: true }).click();
+    await expect(boss).toHaveURL(/\/admin$/);
+    await boss.goto("/admin/montres");
+    await expect(boss.getByText(`Montre N° ${number}`)).toBeVisible();
+    await expect(boss.getByText("Portée par Kossi Agbeko")).toBeVisible();
+    await expect(boss.locator("p", { hasText: "Achetée par le restaurant" })).toBeVisible();
+    await shot(boss, "0-admin-montres");
+  });
+
   let token = "";
   await test.step("la montre tape le code : appairée, au nom de Kossi", async () => {
     const res = await request.post(`${API}/api/montre/pair`, { data: { code, platform: "WEAR_OS" } });
@@ -59,7 +73,7 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
     token = body.token;
     expect(body).toMatchObject({ watchName: `N° ${number}`, watchNumber: number, waiterName: "Kossi Agbeko" });
     await owner.reload();
-    await expect(owner.getByText("Connectée")).toBeVisible();
+    await expect(owner.getByText("Connectée", { exact: true })).toBeVisible();
     await expect(owner.getByText("Android (Wear OS)")).toBeVisible();
     await shot(owner, "2-gerant-montre-attribuee");
   });
@@ -87,7 +101,8 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
     const ack = await request.post(`${API}/api/montre/calls/${calls.calls[0].id}/ack`, { headers: auth });
     expect(ack.status()).toBe(204);
     await guest.reload();
-    await expect(guest.getByRole("button", { name: "Votre serveur arrive" }).first()).toBeVisible();
+    await expect(guest.getByText("Votre serveur arrive").first()).toBeVisible();
+    await shot(guest, "4-client-votre-serveur-arrive");
     await expect(guest.getByText(/Kossi/)).toHaveCount(0);
   });
 

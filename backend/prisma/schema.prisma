@@ -193,6 +193,7 @@ model StaffWatch {
   restaurantId     String
   name             String
   number           Int?             @unique // numéro Zedeka de la montre, affiché sur la montre (2 janv. 2027)
+  owner            String? // RESTAURANT (achetée par le restaurant) ou ZEDEKA (propriété de Zedeka) ; vide : à préciser
   waiter           RestaurantStaff? @relation(fields: [waiterId], references: [id], onDelete: SetNull)
   waiterId         String?
   platform         String? // WEAR_OS ou WATCH_OS, dit par la montre à l'appairage

@@ -272,7 +272,9 @@ export default function TableBellButton({ lifted }: { lifted: boolean }) {
             : t("Appeler {name}", { name: waiter })
           : size === "SMALL"
             ? t("Sonner")
-            : t("Appeler le serveur");
+            : bell.hasWaiter
+              ? t("Appeler votre serveur")
+              : t("Appeler le serveur");
   const bottom = lifted ? "bottom-24" : "bottom-[calc(1rem+env(safe-area-inset-bottom))]";
   const shape =
     size === "LARGE"

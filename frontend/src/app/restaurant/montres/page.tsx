@@ -16,6 +16,7 @@ type Watch = {
   name: string;
   number?: number | null;
   label?: string;
+  owner?: "RESTAURANT" | "ZEDEKA" | null;
   waiterId: string | null;
   waiterName: string | null;
   platform: "WEAR_OS" | "WATCH_OS" | null;
@@ -130,6 +131,7 @@ export default function WatchesPage() {
                       <span className="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-900">{t("Pas encore appairée")}</span>
                     )}
                   </p>
+                  {w.owner && <p className="text-xs text-stone-500">{w.owner === "RESTAURANT" ? t("Votre montre (achetée)") : t("Montre prêtée par Zedeka")}</p>}
                   {w.platform && <p className="text-xs text-stone-500">{PLATFORM[w.platform]}</p>}
                   {w.battery != null && (
                     <p className={`text-xs ${w.battery < 20 ? "font-semibold text-red-700" : "text-stone-500"}`}>

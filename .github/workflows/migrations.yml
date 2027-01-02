@@ -27,4 +27,6 @@ jobs:
         with:
           node-version: 22
       - name: Vérifier les migrations
-        run: node backend/scripts/verifier-migrations.mjs "origin/${{ github.base_ref || 'claude/project-thread-bkj77u' }}"
+        env:
+          BASE_BRANCH: ${{ github.base_ref || 'claude/project-thread-bkj77u' }}
+        run: node backend/scripts/verifier-migrations.mjs "origin/$BASE_BRANCH"

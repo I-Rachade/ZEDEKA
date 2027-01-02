@@ -1,0 +1,32 @@
+# Contrôle « migration compatible bleu » à chaque PR (blue-green, DEPLOIEMENT.md > « Retour arrière et blue-green »).
+# Refuse une migration qui casserait l'ancienne version de l'API pendant la mise en ligne (DROP, RENAME, DELETE,
+# UPDATE, NOT NULL sans défaut, migration publiée modifiée). Aucun secret, aucun appel à Cloudflare.
+name: Migrations compatibles bleu
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations:
+    name: Migrations compatibles bleu
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Vérifier les migrations
+        env:
+          BASE_BRANCH: ${{ github.base_ref || 'claude/project-thread-bkj77u' }}
+        run: node backend/scripts/verifier-migrations.mjs "origin/$BASE_BRANCH"

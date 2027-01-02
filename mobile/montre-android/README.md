@@ -21,8 +21,9 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
   (`adb shell dpm set-device-owner com.zedeka.montre/.AdminReceiver`, kiosque complet), ou, sans câble, dans les
   réglages de la montre (maintenir 5 s le numéro de la montre) : **Ouvrir Zedeka au démarrage**, choisir Zedeka Service
   comme écran d'accueil, puis **Toujours**.
-- **Réveil au poignet** : dans les mêmes réglages, le bouton **Réveil au poignet** ouvre les paramètres de la
-  montre (Gestes) pour couper le réveil par inclinaison. Les appels allument toujours l'écran et vibrent.
+- **Configuration** : dans les mêmes réglages, le bouton **Configuration** ouvre tous les paramètres de la montre
+  (Wi-Fi, écran, Gestes > « Réveil par inclinaison »…). Le kiosque revient au retour dans Zedeka. Les appels
+  allument toujours l'écran et vibrent.
 - **Batterie** : le niveau de la montre est affiché en permanence à côté du numéro de la montre (🔋 76 %, ⚡ en charge) ; sous
   20 % hors charge, un rappel orange. Le gérant voit le même niveau sur la page Montres des serveurs.
 - **Talkie de l'équipe** : *Pour : …* choisit le collègue, la caisse ou toute la salle ; garder le doigt sur

@@ -10,6 +10,7 @@
     "i18n": "node scripts/check-i18n.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "deploy:beta": "opennextjs-cloudflare build && opennextjs-cloudflare deploy --env beta",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv --include-runtime false cloudflare-env.d.ts"
   },
   "dependencies": {

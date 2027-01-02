@@ -80,6 +80,10 @@ export type Env = {
   ADMIN_MASTER_LOGIN?: string;
   ADMIN_SECRET?: string;
   OTP_DEV_CODES?: string;
+  // « beta » sur Zedeka Beta (wrangler.jsonc > env.beta) ; absent en production.
+  ZEDEKA_ENV?: string;
+  // Version du Worker qui répond (wrangler.jsonc > version_metadata) : blue-green, savoir si c'est le bleu ou le vert.
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
   DIDIT_API_KEY?: string;
   // Canal des codes : « sms » pour forcer le SMS ; sinon WhatsApp d'abord, SMS en secours (Didit).
   DIDIT_CHANNEL?: string;
@@ -408,6 +412,15 @@ function connectLive(request: Request, url: URL): Promise<Response> | Response {
   return config.LIVE.getByName("hub").fetch("http://live/", { headers });
 }
 
+// Santé de l'API, avec la version qui répond et l'environnement (blue-green : DEPLOIEMENT.md, « Retour arrière »).
+function health(): Response {
+  const v = config.CF_VERSION_METADATA;
+  return Response.json(
+    { ok: true, env: config.ZEDEKA_ENV ?? "production", version: v ? { id: v.id, tag: v.tag || null, timestamp: v.timestamp } : null },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 // Porte d'entrée Hono : routes migrées servies directement, le reste passé à Express.
 const front = createFront(prisma, {
   frontendOrigin: appConfig.frontendOrigin,
@@ -429,6 +442,7 @@ export default {
     const url = new URL(request.url);
     if ((request.method === "GET" || request.method === "HEAD") && isMapPath(url.pathname)) return serveMap(request, config.MEDIA);
     if (url.pathname === "/api/live") return connectLive(request, url);
+    if (url.pathname === "/api/health" && (request.method === "GET" || request.method === "HEAD")) return health();
     lastCtx = ctx;
     return front.fetch(request, env, ctx);
   },

@@ -77,5 +77,53 @@
   // l'appli fait souvent plusieurs lectures de la base à la suite (session, puis données) : chacune traversait la
   // distance Lomé ↔ base de données ; désormais seul l'aller-retour site ↔ API la traverse, une fois.
   "placement": { "mode": "smart" },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Identifiant de la version qui répond, renvoyé par /api/health (blue-green : savoir si c'est le bleu ou le vert).
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+
+  // Zedeka Beta : copie séparée pour tester chaque changement avant la production (DEPLOIEMENT.md, « Zedeka Beta »).
+  // Worker zedeka-api-beta, base zedeka-db-beta et fichiers zedeka-media-beta à part : aucune donnée réelle.
+  // Pas de liaison MDM (un départ d'équipe en beta ne doit jamais toucher les téléphones réels), pas de conteneurs
+  // (itinéraires par le serveur public de secours), codes de connexion affichés à l'écran au lieu des SMS.
+  "env": {
+    "beta": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "zedeka-db-beta",
+          "database_id": "cd2dc9fb-d973-4fc1-b53c-58de158cd4dd",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "zedeka-media-beta" }],
+      "send_email": [{ "name": "EMAIL" }],
+      "ratelimits": [
+        { "name": "LOGIN_LIMITER", "namespace_id": "72811", "simple": { "limit": 10, "period": 60 } },
+        { "name": "OTP_LIMITER", "namespace_id": "72812", "simple": { "limit": 10, "period": 60 } },
+        { "name": "LOOKUP_LIMITER", "namespace_id": "72813", "simple": { "limit": 30, "period": 60 } },
+        { "name": "FORMS_LIMITER", "namespace_id": "72814", "simple": { "limit": 10, "period": 60 } },
+        { "name": "APPLY_LIMITER", "namespace_id": "72815", "simple": { "limit": 3, "period": 60 } },
+        { "name": "IP_BURST_LIMITER", "namespace_id": "72816", "simple": { "limit": 120, "period": 60 } },
+        { "name": "PARTNER_LIMITER", "namespace_id": "72817", "simple": { "limit": 600, "period": 60 } }
+      ],
+      "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "Live" }] },
+      "migrations": [
+        { "tag": "v1-osrm", "new_sqlite_classes": ["Osrm"] },
+        { "tag": "v2-live", "new_sqlite_classes": ["Live"] },
+        { "tag": "v3-tiktok-live", "new_sqlite_classes": ["TiktokLive"] }
+      ],
+      "triggers": { "crons": ["* * * * *"] },
+      "vars": {
+        "FRONTEND_ORIGIN": "https://beta.zedeka.poinderecharge.com",
+        "BIRD_LIVE_TEMPLATE": "live_commande_confirmee",
+        // Pas d'ADMIN_MASTER_LOGIN=off : en beta, le mot de passe maître (secret ADMIN_PASSWORD) ouvre l'admin pour
+        // créer les comptes d'essai. Tout le domaine beta est fermé par Cloudflare Access.
+        "OTP_DEV_CODES": "true",
+        "ZEDEKA_ENV": "beta"
+      },
+      "version_metadata": { "binding": "CF_VERSION_METADATA" }
+    }
+  }
 }

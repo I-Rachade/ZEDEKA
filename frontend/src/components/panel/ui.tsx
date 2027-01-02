@@ -260,3 +260,41 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
     </label>
   );
 }
+
+// Sommaire collé sous l'en-tête pour les longues pages (refonte du 02/01) : une pastille par partie,
+// celle qu'on lit est en vert. Toucher une pastille descend jusqu'à la partie. Rien n'est caché :
+// un seul formulaire peut continuer à tout enregistrer d'un coup.
+export function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
+  const t = useT();
+  const [active, setActive] = useState(sections[0]?.id);
+  useEffect(() => {
+    const els = sections.map((s) => document.getElementById(s.id)).filter((el): el is HTMLElement => !!el);
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setActive(top.target.id);
+      },
+      { rootMargin: "-150px 0px -55% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [sections]);
+  return (
+    <nav aria-label={t("Parties de la page")} className="sticky top-[68px] z-20 -mx-4 border-b border-stone-200 bg-surface/95 px-4 py-2 backdrop-blur">
+      <div className="flex gap-2 overflow-x-auto">
+        {sections.map((s) => (
+          <a
+            key={s.id}
+            href={`#${s.id}`}
+            onClick={() => setActive(s.id)}
+            aria-current={active === s.id ? "true" : undefined}
+            className={`flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium ${active === s.id ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-700"}`}
+          >
+            {t(s.label)}
+          </a>
+        ))}
+      </div>
+    </nav>
+  );
+}

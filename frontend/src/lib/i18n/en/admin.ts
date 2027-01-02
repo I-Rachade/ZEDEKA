@@ -475,6 +475,7 @@ const en: Record<string, string> = {
   "Rôle": "Role",
   "En ligne, l'adresse doit aussi être autorisée dans Cloudflare Access (voir le guide de déploiement).": "Online, the address must also be allowed in Cloudflare Access (see the deployment guide).",
   "Créer le compte": "Create account",
+  "Parties de la page": "Page sections",
   "Générer": "Generate",
   "Voir les {n} autres rôles": "See the {n} other roles",
   "1 · Identité": "1 · Identity",

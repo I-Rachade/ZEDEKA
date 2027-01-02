@@ -23,7 +23,7 @@ function calls() {
 }
 
 const routes = {
-  "GET /api/montre/me": () => ({ watchName: "Montre 1", restaurantName: "Restaurant d'exemple", waiterName: "Kossi Agbeko" }),
+  "GET /api/montre/me": () => ({ watchName: "N° 1", watchNumber: 1, restaurantName: "Restaurant d'exemple", waiterName: "Kossi Agbeko" }),
   "GET /api/montre/calls": () => ({ calls: calls(), assigned: true }),
   "GET /api/montre/ringing": () => ({ call: scene === "collegue" ? { id: "v1", name: "Gérant", peer: "owner" } : null }),
   "GET /api/montre/realtime": () => ({ ticket: null }),

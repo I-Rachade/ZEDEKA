@@ -17,7 +17,8 @@ type State = { enabled: boolean; open?: boolean; reason?: string | null; call: T
 type Step = { kind: "menu" } | { kind: "bill" } | { kind: "other" } | { kind: "service"; service: ZoneServiceInfo };
 type Extra = { payment?: "CASH" | "MOBILE_MONEY"; note?: string; serviceId?: string };
 
-export type TableBellProps = { token: string; number: number; zone?: string; waiter?: string | null; services?: ZoneServiceInfo[]; size?: BellSize };
+// hasWaiter : la table a un serveur attitré (son nom n'est plus montré au client, 2 janv. 2027).
+export type TableBellProps = { token: string; number: number; zone?: string; waiter?: string | null; hasWaiter?: boolean; services?: ZoneServiceInfo[]; size?: BellSize };
 
 type Bell = TableBellProps & {
   state: State | null;
@@ -142,12 +143,12 @@ export function TableBellProvider({ children, ...props }: TableBellProps & { chi
                     <strong>
                       {call.etaAt && new Date(call.etaAt).getTime() > Date.now()
                         ? t("{name} a vu votre appel et arrive dans {n} min.", {
-                            name: call.ackBy || t("Le serveur"),
+                            name: call.ackBy || t("Votre serveur"),
                             n: Math.max(1, Math.ceil((new Date(call.etaAt).getTime() - Date.now()) / 60_000)),
                           })
                         : call.ackBy
                           ? t("{name} a vu votre appel et arrive.", { name: call.ackBy })
-                          : t("Le serveur a vu votre appel et arrive.")}
+                          : t("Votre serveur a vu votre appel et arrive.")}
                     </strong>
                   ) : (
                     <>
@@ -230,6 +231,7 @@ const useBell = () => useContext(BellContext);
 // responsable. Le client n'attend jamais sans nouvelles.
 function RelayNote({ call, waiter }: { call: TableCall; waiter?: string | null }) {
   const t = useT();
+  const mine = !!useBell()?.hasWaiter;
   if (call.escalated)
     return (
       <>
@@ -239,13 +241,13 @@ function RelayNote({ call, waiter }: { call: TableCall; waiter?: string | null }
   if (call.reminded)
     return (
       <>
-        <strong>{waiter ? t("{name} est occupé.", { name: waiter }) : t("Toute l'équipe est prévenue.")}</strong> {waiter ? t("Nous prévenons un autre serveur.") : null}{" "}
+        <strong>{waiter ? t("{name} est occupé.", { name: waiter }) : mine ? t("Votre serveur est occupé.") : t("Toute l'équipe est prévenue.")}</strong> {waiter || mine ? t("Nous prévenons un autre serveur.") : null}{" "}
         {t("Quelqu'un arrive dans un instant.")}
       </>
     );
   return (
     <>
-      <strong>{waiter ? t("{name} est prévenu.", { name: waiter }) : t("Le restaurant est prévenu.")}</strong> {t("Un serveur va répondre dans un instant.")}
+      <strong>{waiter ? t("{name} est prévenu.", { name: waiter }) : mine ? t("Votre serveur est prévenu.") : t("Le restaurant est prévenu.")}</strong> {t("Un serveur va répondre dans un instant.")}
     </>
   );
 }
@@ -259,7 +261,7 @@ export default function TableBellButton({ lifted }: { lifted: boolean }) {
   const label = coming
     ? call?.ackBy
       ? t("{name} arrive", { name: call.ackBy })
-      : t("Le serveur arrive")
+      : t("Votre serveur arrive")
     : call
       ? t("En attente…")
       : closed
@@ -270,7 +272,9 @@ export default function TableBellButton({ lifted }: { lifted: boolean }) {
             : t("Appeler {name}", { name: waiter })
           : size === "SMALL"
             ? t("Sonner")
-            : t("Appeler le serveur");
+            : bell.hasWaiter
+              ? t("Appeler votre serveur")
+              : t("Appeler le serveur");
   const bottom = lifted ? "bottom-24" : "bottom-[calc(1rem+env(safe-area-inset-bottom))]";
   const shape =
     size === "LARGE"
@@ -320,7 +324,7 @@ export function TableServiceHero({ onMenu }: { onMenu: () => void }) {
       <div className="rounded-[18px] bg-ink-deep p-4 text-white">
         <p className="text-lg font-bold">{zone ? t("Bienvenue à la zone {zone}", { zone }) : t("Bienvenue")}</p>
         <p className="mt-0.5 text-sm font-semibold text-sun">{t("Table {number} · sur place", { number: bell.number })}</p>
-        <p className="mt-0.5 text-sm opacity-80">{waiter ? t("Votre serveur s'occupe de vous.") : t("Un serveur s'occupe de vous.")}</p>
+        <p className="mt-0.5 text-sm opacity-80">{waiter || bell.hasWaiter ? t("Votre serveur s'occupe de vous.") : t("Un serveur s'occupe de vous.")}</p>
         {waiter && (
           <div className="mt-3 flex items-center gap-3">
             <span className="grid h-11 w-11 place-items-center rounded-full bg-sun text-lg font-extrabold text-ink-deep">{waiter.slice(0, 1).toUpperCase()}</span>
@@ -336,7 +340,7 @@ export function TableServiceHero({ onMenu }: { onMenu: () => void }) {
             className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 text-[19px] font-extrabold active:scale-[0.98] ${coming ? "bg-emerald-500 text-white" : closed ? "bg-white/20 text-white/70" : "bg-sun text-ink-deep"}`}
           >
             <Icon name={coming ? "check" : "bell"} className="h-6 w-6" />
-            {coming ? (call?.ackBy ? t("{name} arrive", { name: call.ackBy }) : t("Le serveur arrive")) : call ? t("En attente…") : closed ? t("Appel indisponible") : waiter ? t("Appeler {name}", { name: waiter }) : t("Appeler le serveur")}
+            {coming ? (call?.ackBy ? t("{name} arrive", { name: call.ackBy }) : t("Votre serveur arrive")) : call ? t("En attente…") : closed ? t("Appel indisponible") : waiter ? t("Appeler {name}", { name: waiter }) : t("Appeler le serveur")}
           </button>
         )}
         {closed && state?.reason && <p className="mt-2 text-sm opacity-80">{state.reason}</p>}

@@ -102,7 +102,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   // Le dispatcheur ou la managerin qui ouvre un écran du directeur revient au tableau de bord ;
   // le dispatcheur n'a pas non plus les demandes ni la liste des partenaires.
-  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|partenaires-api|zones|finances|portefeuilles|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile|versions|serveurs-locaux)(\/|$)/.test(pathname);
+  const directorOnly = /^\/admin\/(candidatures|restaurants|marchands|partenaires-api|zones|finances|portefeuilles|rapport|reglages|equipe|zed|leasing|recharge|assurance|logistique|ecole|publicites|promotions|sante|mdm|rh|comptabilite|ecrans|indicateurs|performance|bilan|mobile|versions|serveurs-locaux|montres)(\/|$)/.test(pathname);
   const managerOnly = /^\/admin\/(demandes|partenaires)(\/|$)/.test(pathname);
   useEffect(() => {
     if (login) return;
@@ -280,6 +280,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         { href: "/admin/performance", label: "Performance de l'appli", icon: "clock", show: director },
         { href: "/admin/versions", label: "Versions des applis", icon: "phone", show: director },
         { href: "/admin/serveurs-locaux", label: "Serveurs locaux", icon: "globe", show: director },
+        { href: "/admin/montres", label: "Montres des serveurs", icon: "watch", show: director },
         { href: "/admin/ecrans", label: "Écran du bureau", icon: "chart", show: director },
         { href: "/admin/mobile", label: "Appli mobile", icon: "phone", show: director },
         { href: "/admin/mdm", label: "Parc mobile", icon: "phone", show: director },

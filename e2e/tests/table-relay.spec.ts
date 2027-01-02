@@ -9,7 +9,7 @@ const API = `http://localhost:${API_PORT}`;
 
 // Demande sans réponse (28 décembre 2026, écrans validés par Rachade) : le client de la table 7 demande des glaçons,
 // Kossi ne répond pas. Délais courts pour le test (1 min les collègues, 2 min le gérant) : Ama, de la même zone, voit
-// « Kossi ne répond pas » en renfort et le client « Kossi est occupé » ; puis le gérant a l'alerte rouge et envoie
+// « Kossi ne répond pas » en renfort et le client « Votre serveur est occupé » ; puis le gérant a l'alerte rouge et envoie
 // Ama, qui répond « J'arrive ».
 test("demande sans réponse : collègue de zone, puis gérant qui envoie un serveur", async ({ actor, newRestaurant, restaurantApi }) => {
   test.setTimeout(420_000);
@@ -45,8 +45,8 @@ test("demande sans réponse : collègue de zone, puis gérant qui envoie un serv
     await guest.goto(`/t/${token(7)}`);
     await guest.getByRole("button", { name: /Glaçons/ }).click();
     const sheet = guest.getByRole("dialog", { name: "Sonner le serveur" });
-    await sheet.getByRole("button", { name: "Envoyer à Kossi" }).click();
-    await expect(sheet.getByText("Kossi est prévenu.")).toBeVisible();
+    await sheet.getByRole("button", { name: "Sonner", exact: true }).click();
+    await expect(sheet.getByText("Votre serveur est prévenu.")).toBeVisible();
     await sheet.getByRole("button", { name: "Fermer" }).click();
   });
 
@@ -62,7 +62,7 @@ test("demande sans réponse : collègue de zone, puis gérant qui envoie un serv
     await expect(help.getByText("Kossi ne répond pas")).toBeVisible({ timeout: 15_000 });
     await expect(help.getByRole("button", { name: "J'y vais à sa place" })).toBeVisible();
     await shot(waiter, "2-collegue-ama");
-    await expect(guest.getByText("Kossi est occupé.")).toBeVisible({ timeout: 15_000 });
+    await expect(guest.getByText("Votre serveur est occupé.")).toBeVisible({ timeout: 15_000 });
     await shot(guest, "1-client-kossi-occupe");
   });
 
@@ -86,7 +86,7 @@ test("demande sans réponse : collègue de zone, puis gérant qui envoie un serv
     const own = waiter.getByRole("region", { name: "Appels" });
     await expect(own.getByText(/Envoyé par/)).toBeVisible({ timeout: 15_000 });
     await own.getByRole("button", { name: "J'arrive" }).click();
-    await expect(guest.getByRole("button", { name: "Ama arrive" }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(guest.getByRole("button", { name: "Votre serveur arrive" }).first()).toBeVisible({ timeout: 15_000 });
   });
 
   await test.step("réglage du gérant", async () => {

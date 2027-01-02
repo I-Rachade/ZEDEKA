@@ -10,6 +10,8 @@ final class Store: ObservableObject {
     @Published var token: String? { didSet { UserDefaults.standard.set(token, forKey: "token") } }
     @Published var restaurantName: String { didSet { UserDefaults.standard.set(restaurantName, forKey: "restaurantName") } }
     @Published var waiterName: String? { didSet { UserDefaults.standard.set(waiterName, forKey: "waiterName") } }
+    /// Numéro Zedeka de la montre (2 janvier 2027) : affiché au lieu du prénom du serveur. 0 : pas de numéro.
+    @Published var watchNumber: Int { didSet { UserDefaults.standard.set(watchNumber, forKey: "watchNumber") } }
     @Published var calls: [Call] = []
     @Published var assigned = true
     @Published var error: String?
@@ -29,10 +31,16 @@ final class Store: ObservableObject {
         token = d.string(forKey: "token")
         restaurantName = d.string(forKey: "restaurantName") ?? ""
         waiterName = d.string(forKey: "waiterName")
+        watchNumber = d.integer(forKey: "watchNumber")
     }
 
     var paired: Bool { token != nil }
     var firstName: String? { waiterName?.split(separator: " ").first.map(String.init) }
+    /// En haut de l'écran : « N° 12 » (montre numérotée par Zedeka), sinon le prénom du serveur.
+    var who: String {
+        if watchNumber > 0 { return "N° \(watchNumber)" + (waiterName == nil ? " · en attente" : "") }
+        return firstName ?? "Montre en attente"
+    }
 
     func pair(code: String) async {
         guard code.range(of: "^\\d{6}$", options: .regularExpression) != nil else {
@@ -46,6 +54,7 @@ final class Store: ObservableObject {
             token = r.token
             restaurantName = r.restaurantName ?? ""
             waiterName = r.waiterName
+            watchNumber = r.watchNumber ?? 0
             error = nil
             startPolling()
         } catch {
@@ -74,6 +83,7 @@ final class Store: ObservableObject {
             if Date().timeIntervalSince(lastMe) > 60 {
                 let me: MeResponse = try await Api.request(server, "/me", token: token)
                 waiterName = me.waiterName
+                watchNumber = me.watchNumber ?? 0
                 if let r = me.restaurantName { restaurantName = r }
                 lastMe = Date()
                 if waiterName != nil { await talkie.loadContacts(server: server, token: token) }
@@ -113,6 +123,7 @@ final class Store: ObservableObject {
         stopPolling()
         token = nil
         waiterName = nil
+        watchNumber = 0
         calls = []
     }
 

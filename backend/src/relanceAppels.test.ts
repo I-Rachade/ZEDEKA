@@ -86,7 +86,7 @@ describe("demande sans réponse", () => {
     // Ama y va à la place de Kossi : le client le voit, la sonnerie s'arrête partout.
     const [call] = await callsOf("ama");
     await request(app).post(`/api/restaurant/table-calls/${call.id}/ack`).set(auth("ama")).expect(204);
-    expect((await request(app).get(`/api/tables/${T7}/call`)).body.call).toMatchObject({ status: "ACK", ackBy: "Ama", reminded: false });
+    expect((await request(app).get(`/api/tables/${T7}/call`)).body.call).toMatchObject({ status: "ACK", ackBy: null, reminded: false });
     expect((await callsOf("kossi"))[0]).toMatchObject({ status: "ACK", ackBy: "Ama", ring: false });
     pushes = [];
     await remind(6);

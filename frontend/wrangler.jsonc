@@ -24,5 +24,19 @@
     { "binding": "WORKER_SELF_REFERENCE", "service": "zedeka-web" },
     { "binding": "API", "service": "zedeka-api" }
   ],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+
+  // Zedeka Beta (DEPLOIEMENT.md, « Zedeka Beta ») : Worker zedeka-web-beta sur beta.zedeka.poinderecharge.com,
+  // relié à l'API de beta (zedeka-api-beta). Mise en ligne : npm run deploy:beta.
+  "env": {
+    "beta": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "beta.zedeka.poinderecharge.com", "custom_domain": true }],
+      "services": [
+        { "binding": "WORKER_SELF_REFERENCE", "service": "zedeka-web-beta" },
+        { "binding": "API", "service": "zedeka-api-beta" }
+      ]
+    }
+  }
 }

@@ -14,6 +14,7 @@ sur les stores. Seul ce qui touche au téléphone (icône, permissions, plugins 
 | Marchand | `marchand/` | `https://zedeka.poinderecharge.com/marchand` | `com.zedeka.marchand` |
 | Borne | `borne/` | `https://zedeka.poinderecharge.com/borne` (lien de la borne gardé sur la tablette) | `com.zedeka.borne` |
 | Avis | `avis/` | `https://zedeka.poinderecharge.com/avis` (lien de la tablette d'avis gardé sur la tablette) | `com.zedeka.avis` |
+| Écran | `ecran/` | écran mural choisi au premier lancement (écran du bureau `/ecran`, écran technique `/ecran-technique`… liste dans `frontend/public/ecrans.json`), en mode kiosque | `com.zedeka.ecran` |
 | Agent MDM | `agent-mdm/` | application native, parc mobile `zedeka-mdm.poinderecharge.com` (voir `agent-mdm/README.md`) | `com.zedeka.mdm` |
 
 L'identifiant ne peut plus changer une fois l'application publiée.
@@ -60,6 +61,36 @@ directement la borne ou la tablette d'avis. Un lien changé ou arrêté ramène 
 Coque identique, autour de l'espace marchand `/marchand` : boutiques en ligne qui envoient leurs colis (envoi groupé,
 contre-remboursement, ramassage). Position demandée pour placer la boutique et les points de livraison sur la carte.
 Alertes natives par Firebase (`com.zedeka.marchand` enregistrée dans le projet depuis le 31 décembre 2026).
+
+## Application Zedeka Écran (écrans muraux, mode kiosque)
+
+Une seule appli pour tous les écrans muraux : télé Android TV / Google TV, boîtier Android branché à un moniteur,
+tablette. Pas de version iPhone.
+
+- **Premier lancement** : la page de choix (`ecran/www/index.html`, dans l'appli) propose les écrans. La liste vient du
+  site, `frontend/public/ecrans.json` : **un nouvel écran s'ajoute dans ce fichier, sans nouvelle version de l'appli**
+  (nom, description, chemin sur le site commençant par `/`). Sans réseau, l'appli garde sa liste de secours.
+- L'appli se souvient du choix et rouvre cet écran à chaque lancement. Le code d'appairage se tape ensuite une fois
+  dans **Admin → Écran du bureau** comme d'habitude.
+- **Kiosque, toujours** : plein écran (barres cachées), jamais de veille, son sans toucher l'écran (sonnerie,
+  fanfare), Retour ne sort pas. Sans réseau : page « Pas de connexion » qui réessaie seule toutes les 20 s.
+- **Menu caché** : 5 touches rapides dans le coin en haut à gauche, ou 5 appuis sur Retour (télécommande). Il demande
+  le **code de sortie**, choisi la première fois qu'on ouvre le menu. Menu : recharger, changer d'écran, changer le
+  code, quitter le mode kiosque (ouvre les réglages Android), et « libérer l'appareil » en verrou complet.
+- L'appli ajoute `ZedekaEcran` à son agent utilisateur (le site peut la reconnaître).
+
+### Trois niveaux de verrou
+
+1. **Simple** : installer l'APK et l'ouvrir. Plein écran, mais la touche Accueil reste possible.
+2. **Appli d'accueil** (tablette, boîtier) : Réglages → Applis → Applis par défaut → **Appli d'accueil → Zedeka
+   Écran**. La touche Accueil ramène à l'écran et l'appareil l'ouvre seul au démarrage. Sur une télé Google TV, le
+   menu n'existe pas toujours ; par câble : `adb shell cmd package set-home-activity com.zedeka.ecran/.MainActivity`.
+3. **Verrou complet** (appareil dédié, personne ne peut sortir sans le code) : sur un appareil **réinitialisé, sans
+   compte Google ajouté**, activer le débogage USB, installer l'APK puis :
+   `adb shell dpm set-device-owner com.zedeka.ecran/.KioskAdmin`.
+   L'appli s'épingle (Accueil et Applis récentes bloqués, barre d'état bloquée) et revient seule après une coupure.
+   Pour rendre l'appareil : menu caché → « Libérer l'appareil ». Un seul propriétaire par appareil : pas en même
+   temps que l'agent du parc (`agent-mdm`) en propriétaire.
 
 ## Imprimantes de tickets (Restaurant, Marchand, Borne)
 

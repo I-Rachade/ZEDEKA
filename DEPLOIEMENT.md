@@ -125,6 +125,79 @@ reste demandé en plus.
 - `/admin` demande d'abord la connexion Access, puis le mot de passe.
 - Créer le restaurant d'essai dans l'admin, puis un livreur d'essai.
 
+## 6. Zedeka Beta (tester avant la mise en ligne)
+
+Zedeka Beta est une copie complète et séparée de Zedeka. Chaque changement y passe avant la production.
+
+| Élément | Production | Beta |
+| --- | --- | --- |
+| Site | `zedeka-web`, `zedeka.poinderecharge.com` | `zedeka-web-beta`, `beta.zedeka.poinderecharge.com` |
+| API | `zedeka-api` | `zedeka-api-beta` |
+| Base | D1 `zedeka-db` | D1 `zedeka-db-beta` (créée le 2 janv. 2027, aucune donnée réelle) |
+| Fichiers | R2 `zedeka-media` | R2 `zedeka-media-beta` (créé le 2 janv. 2027) |
+| Codes de connexion | SMS / WhatsApp (Didit) | Affichés à l'écran (`OTP_DEV_CODES=true`) |
+| Itinéraires | Notre OSRM (Cloudflare Containers) | Serveur public de secours (pas de conteneur) |
+| Parc mobile (MDM) | Relié | Non relié : un test ne touche jamais un vrai téléphone |
+| Paiement | FedaPay live | FedaPay sandbox seulement (facultatif) |
+
+Les réglages sont dans `env.beta` de `backend/wrangler.jsonc` et `frontend/wrangler.jsonc`. Mise en ligne :
+`npm run deploy:beta` dans `backend/` (migrations de la base beta, puis Worker), puis dans `frontend/`.
+
+**Mise en place (étapes humaines, une fois)**
+
+1. Workers & Pages > Create > Import a repository > dépôt ZEDEKA, deux fois :
+   - Worker `zedeka-api-beta` : dossier `backend`, commande de déploiement `npm run deploy:beta`, branche de production `beta`.
+   - Worker `zedeka-web-beta` : dossier `frontend`, commande de déploiement `npm run deploy:beta`, branche de production `beta`.
+   L'API d'abord (le site s'y relie). Si le jeton de Workers Builds refuse les migrations D1, mettre
+   `npx wrangler deploy --env beta` comme commande : Claude applique alors les migrations de la base beta lui-même.
+2. Secrets de `zedeka-api-beta` (Settings > Variables and Secrets) : `ADMIN_SECRET` (longue chaîne aléatoire,
+   différente de la production) et `ADMIN_PASSWORD` (mot de passe maître de la beta). Facultatif :
+   `FEDAPAY_SECRET_KEY` en `sk_sandbox_…` seulement. Ne jamais copier les secrets de production.
+3. Zero Trust > Access > Applications > Self-hosted « Zedeka Beta », domaine `beta.zedeka.poinderecharge.com`
+   (tout le domaine), règle Allow avec les adresses de l'équipe. Personne d'autre ne voit la beta.
+
+**Parcours d'un changement**
+
+1. PR ouverte, contrôles verts (API, site, migrations compatibles bleu).
+2. Claude pousse la branche de la PR sur `beta` : Cloudflare met la beta à jour tout seul.
+3. Test sur `https://beta.zedeka.poinderecharge.com` (tests de bout en bout et vérification à la main).
+   `https://beta.zedeka.poinderecharge.com/api/health` répond `"env":"beta"`.
+4. Si c'est bon et que Rachade dit « ok » : merge, mise en ligne en production comme avant.
+
+La branche `beta` n'est jamais mergée : elle est remplacée à chaque test.
+
+## 7. Retour arrière et blue-green
+
+Plan complet : document « Plan blue-green Zedeka ». Pendant une mise en ligne, l'ancienne version (bleu) et la
+nouvelle (vert) utilisent la **même base D1**. D'où trois règles.
+
+**Migrations : ajouter d'abord, nettoyer plus tard**
+
+- Permis : nouvelle table, nouvelle colonne nullable ou avec `DEFAULT`, nouvel index.
+- Refusé par le contrôle « Migrations compatibles bleu » (`.github/workflows/migrations.yml`,
+  `npm run check:migrations`) : `DROP`, `RENAME`, `DELETE FROM`, `UPDATE … SET`, `NOT NULL` sans défaut,
+  migration déjà publiée modifiée.
+- Un nettoyage (suppression d'une ancienne colonne) vient une release plus tard, avec l'accord de Rachade, et porte
+  la ligne `-- blue-green: valide par Rachade`.
+
+**Savoir quelle version répond**
+
+`/api/health` renvoie `{"ok":true,"env":"production","version":{"id":…,"tag":…,"timestamp":…}}`.
+
+**Retour arrière en 1 minute**
+
+| Problème | Action | Données perdues |
+| --- | --- | --- |
+| Bug dans le site | Workers & Pages > `zedeka-web` > Deployments > version précédente > Rollback (ou `npx wrangler rollback` dans `frontend/`) | Aucune |
+| Bug dans l'API | Même chose sur `zedeka-api`, puis sur `zedeka-web` si le site a changé aussi | Aucune |
+| Migration additive en trop | Retour du code seulement. La colonne en trop ne gêne pas | Aucune |
+| Base abîmée (dernier recours, accord de Rachade) | `npx wrangler d1 time-travel restore zedeka-db --bookmark=<signet>` | Tout ce qui a été écrit après le signet |
+
+Le signet est le point de retour de la base. `npm run db:migrate` et `npm run deploy` l'affichent avant chaque
+migration (`npm run db:signet`, ou `npx wrangler d1 time-travel info zedeka-db`). Time Travel remonte jusqu'à
+30 jours (Workers Paid). Une version d'avant un changement de classe Durable Object (`migrations` de
+`wrangler.jsonc`) ne peut pas être remise : ces PR partent seules, en heure creuse, avec l'accord de Rachade.
+
 ## En local
 
 ```bash

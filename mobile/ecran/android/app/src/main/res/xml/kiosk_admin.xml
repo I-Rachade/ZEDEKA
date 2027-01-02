@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aucune règle particulière : le récepteur sert seulement à devenir propriétaire de l'appareil (verrou complet). -->
+<device-admin>
+    <uses-policies />
+</device-admin>

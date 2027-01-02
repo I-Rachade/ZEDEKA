@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Écrans muraux : une appli kiosque « Zedeka Écran »
+
+- Nouvelle appli Android `com.zedeka.ecran` (télé Android TV / Google TV, boîtier, tablette) : une seule appli pour l'écran du bureau, l'écran technique et les écrans à venir. Au premier lancement, on choisit l'écran ; l'appli le rouvre ensuite toute seule.
+- La liste des écrans vient du site (`frontend/public/ecrans.json`) : ajouter un écran ne demande pas de nouvelle version de l'appli.
+- Mode kiosque : plein écran, jamais de veille, son sans toucher l'écran, Retour bloqué, nouvel essai automatique sans réseau. Peut devenir l'appli d'accueil, ou propriétaire de l'appareil (une commande adb) pour un verrou complet.
+- Menu caché protégé par un code de sortie (5 touches dans le coin en haut à gauche, ou 5 appuis sur Retour) : recharger, changer d'écran, changer le code, quitter le kiosque.
+
 ## Montres des serveurs : bouton Configuration
 
 - Wear OS : dans les réglages du gérant (maintenir 5 s la ligne du haut, date et numéro de la montre), le bouton « Réveil au poignet » devient « Configuration » et ouvre directement tous les paramètres de la montre.

@@ -135,7 +135,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     };
   }, [login, pathname, expired]);
   // Temps réel : compteurs, répartition et listes de commandes relus dès qu'une commande change.
-  useRealtime(!login && !expired && staff && !backOfficeHome ? ticketFrom(adminFetch) : null, staff ? (staff.id ?? "admin") : null);
+  // Rôles limités (RH, comptabilité, secrétariat…) : seulement leur propre canal, qui les montre en ligne à l'écran technique.
+  useRealtime(!login && !expired && staff ? ticketFrom(adminFetch, backOfficeHome ? "/equipe/realtime" : "/realtime") : null, staff ? (staff.id ?? "admin") : null);
 
   const badges = badgesOf(counts);
 

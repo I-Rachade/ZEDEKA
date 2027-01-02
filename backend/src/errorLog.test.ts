@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { bucketOf } from "./apiMetrics.js";
 import { cleanMessage, createErrorLog, fingerprintOf, recentErrors, type ErrorInput, type ErrorLog } from "./errorLog.js";
-import { readLiveTicket } from "./live.js";
-import { onlineNow, sampleOnline } from "./techSamples.js";
+import { ONLINE_STALE_MS, onlineAccounts, readLiveTicket } from "./live.js";
+import { onlineCounter, onlineNow, sampleOnline } from "./techSamples.js";
 import { staffMay } from "./team.js";
 import { techLive } from "./routes/adminTech.js";
 
@@ -111,7 +111,9 @@ describe("utilisateurs en ligne et actifs du jour", () => {
     const prisma = { $executeRawUnsafe: async (_sql: string, ...p: unknown[]) => inserts.push(p) } as unknown as PrismaClient;
     const app = createApp(prisma, { frontendOrigin: "", zedekaWhatsapp: "", adminSecret: SECRET });
     const res = await request(app).get("/api/presence?app=client&d=appareil-12345678").expect(200);
-    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["presence:client"]);
+    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["presence:client", expect.stringMatching(/^device:[A-Za-z0-9_-]{22}$/)]);
+    // Stockage du navigateur bloqué : pas d'identifiant, le ticket marche quand même.
+    expect(readLiveTicket((await request(app).get("/api/presence?app=client").expect(200)).body.ticket, SECRET)).toEqual(["presence:client"]);
     await request(app).get("/api/presence?app=client&d=appareil-12345678").expect(200);
     await request(app).get("/api/presence?app=livreur&d=appareil-12345678").expect(200);
     expect(inserts).toHaveLength(2);
@@ -120,7 +122,46 @@ describe("utilisateurs en ligne et actifs du jour", () => {
     await request(app).get("/api/presence?app=pirate").expect(400);
   });
 
-  it("compte les connexions par appli et écrit les relevés toutes les 5 minutes", async () => {
+  it("compte les comptes connectés et les appareils clients, une fois chacun, sans les connexions mortes", () => {
+    const now = 1_000_000;
+    const at = (ago: number, ...channels: string[]) => ({ channels, lastSeenAt: now - ago });
+    expect(
+      onlineAccounts(
+        [
+          // Même membre de l'équipe : deux onglets et un téléphone.
+          at(1_000, "admin:m1", "admin"),
+          at(60_000, "admin:m1", "admin"),
+          at(1_000, "admin:m1"),
+          // Écrans muraux : personne.
+          at(1_000, "admin"),
+          at(1_000, "tech", "admin"),
+          at(1_000, "driver:d1"),
+          // Téléphone coupé du réseau : plus de signe de vie.
+          at(ONLINE_STALE_MS + 1, "driver:d2"),
+          // Page de connexion ouverte, sans compte : pas un restaurant en ligne. Montre : pas un écran.
+          at(1_000, "presence:restaurant", "device:x"),
+          at(1_000, "watch", "restaurant:r9"),
+          at(1_000, "restaurant:r1"),
+          at(1_000, "restaurant:r1"),
+          at(1_000, "customer:c1", "merchant:s1"),
+          // Clients : par appareil, avec ou sans compte ; sans empreinte, chaque connexion compte.
+          at(1_000, "presence:client", "device:a"),
+          at(1_000, "presence:client", "device:a"),
+          at(1_000, "presence:client"),
+          at(1_000, "presence:client"),
+        ],
+        now,
+      ),
+    ).toEqual({ client: ["device:a", "inconnu:0", "inconnu:1"], livreur: ["d1"], restaurant: ["r1"], marchand: ["s1"], admin: ["m1"] });
+  });
+
+  it("ajoute les livreurs en service dont l'écran est éteint, sans les compter deux fois", async () => {
+    const prisma = { driver: { findMany: async () => [{ id: "d1" }, { id: "d2" }] } } as unknown as PrismaClient;
+    const connected = async () => ({ client: ["device:a"], livreur: ["d1", "d3"], restaurant: [], marchand: [], admin: ["m1"] });
+    expect(await onlineCounter(prisma, connected)()).toEqual({ client: 1, livreur: 3, restaurant: 0, marchand: 0, admin: 1 });
+  });
+
+  it("additionne les applis et écrit les relevés toutes les 5 minutes", async () => {
     expect(await onlineNow(undefined)).toBeNull();
     expect(await onlineNow(async () => ({ client: 10, livreur: 3, admin: 1 }))).toEqual({ total: 14, byApp: { client: 10, livreur: 3, restaurant: 0, marchand: 0, admin: 1 } });
     const calls: unknown[][] = [];

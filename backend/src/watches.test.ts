@@ -290,13 +290,13 @@ describe("temps réel des montres", () => {
   it("ticket : le restaurant et le serveur attribué, rien d'autre", async () => {
     const { token } = await pairedWatch("kossi");
     const res = await request(app).get("/api/montre/realtime").set(watch(token)).expect(200);
-    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["restaurant:r1", "restaurant-waiter:kossi"]);
+    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["watch", "restaurant:r1", "restaurant-waiter:kossi"]);
   });
 
   it("montre sans serveur : le restaurant seulement ; jeton faux : refusé", async () => {
     const { token } = await pairedWatch(null);
     const res = await request(app).get("/api/montre/realtime").set(watch(token)).expect(200);
-    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["restaurant:r1"]);
+    expect(readLiveTicket(res.body.ticket, SECRET)).toEqual(["watch", "restaurant:r1"]);
     await request(app).get("/api/montre/realtime").set(watch("x".repeat(43))).expect(401);
   });
 

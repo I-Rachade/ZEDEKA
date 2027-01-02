@@ -131,4 +131,4 @@ export function useRealtime(ticket: (() => Promise<string | null>) | null, key: 
 
 type TicketResponse = { ticket?: string };
 // Ticket depuis une fonction de lecture de l'espace connecté (restaurantFetch, driverFetch…).
-export const ticketFrom = (get: (path: string) => Promise<TicketResponse>) => async () => (await get("/realtime")).ticket ?? null;
+export const ticketFrom = (get: (path: string) => Promise<TicketResponse>, path = "/realtime") => async () => (await get(path)).ticket ?? null;

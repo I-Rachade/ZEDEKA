@@ -2,7 +2,7 @@
 // API d'hibernation de Cloudflare : entre deux signaux, l'objet dort et ne coûte rien, les connexions restent ouvertes.
 // Chaque connexion porte ses canaux en étiquettes ; publier, c'est envoyer « changed » aux connexions d'un canal.
 import { DurableObject } from "cloudflare:workers";
-import { PRESENCE_APPS } from "./live.js";
+import { onlineAccounts, type OnlineAccounts } from "./live.js";
 
 // Signe de vie du téléphone toutes les 30 s environ : répondu par Cloudflare sans réveiller l'objet.
 const PING = "ping";
@@ -20,6 +20,8 @@ export class Live extends DurableObject {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket" || !channels.length) return new Response("WebSocket attendu", { status: 426 });
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], channels);
+    // Heure d'arrivée : signe de vie d'une connexion qui n'a pas encore envoyé son premier « ping ».
+    pair[1].serializeAttachment({ at: Date.now() });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -40,11 +42,14 @@ export class Live extends DurableObject {
     return seen.size;
   }
 
-  // Utilisateurs en ligne par appli (écran technique) : connexions « presence:<appli> » ouvertes en ce moment.
-  async counts(): Promise<Record<string, number>> {
-    const out: Record<string, number> = {};
-    for (const app of PRESENCE_APPS) out[app] = this.ctx.getWebSockets(`presence:${app}`).length;
-    return out;
+  // Utilisateurs en ligne par appli (écran technique) : onlineAccounts, src/live.ts.
+  async online(): Promise<OnlineAccounts> {
+    return onlineAccounts(
+      this.ctx.getWebSockets().map((ws) => ({
+        channels: this.ctx.getTags(ws),
+        lastSeenAt: this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? (ws.deserializeAttachment() as { at?: number } | null)?.at ?? 0,
+      })),
+    );
   }
 
   async webSocketMessage(): Promise<void> {

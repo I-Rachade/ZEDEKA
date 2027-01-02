@@ -6,8 +6,8 @@ import { issueLiveTicket, PRESENCE_APPS, type PresenceApp } from "../live.js";
 import type { ErrorLog } from "../errorLog.js";
 
 // Signaux envoyés par les applis pour l'écran technique, sans compte ni adresse IP :
-// - GET /api/presence : ticket temps réel « presence:<appli> » (un onglet ouvert = un utilisateur en ligne) ; l'appareil
-//   est compté une fois par jour dans les actifs du jour, par une empreinte à sens unique de son identifiant local ;
+// - GET /api/presence : ticket temps réel « presence:<appli> » (sur le site client, un appareil = un client en ligne,
+//   quel que soit son nombre d'onglets) ; l'appareil est compté une fois par jour dans les actifs du jour, par une empreinte à sens unique de son identifiant local ;
 // - POST /api/client-errors : plantages d'écran (erreur JavaScript), regroupés dans le journal des erreurs.
 
 const DEVICE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -41,6 +41,7 @@ export function techSignalsRouter(prisma: PrismaClient, config: { secret: string
       return;
     }
     const device = String(req.query.d ?? "");
+    const channels = [`presence:${app as PresenceApp}`];
     if (DEVICE.test(device)) {
       const day = dayOf(now());
       if (day !== seenDay || seen.size >= MAX_SEEN) {
@@ -48,6 +49,7 @@ export function techSignalsRouter(prisma: PrismaClient, config: { secret: string
         seen = new Set();
       }
       const hash = deviceHash(config.secret, device);
+      channels.push(`device:${hash}`);
       const key = `${app}|${hash}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -57,7 +59,7 @@ export function techSignalsRouter(prisma: PrismaClient, config: { secret: string
       }
     }
     res.set("Cache-Control", "no-store");
-    res.json({ ticket: issueLiveTicket(config.secret, [`presence:${app as PresenceApp}`]) });
+    res.json({ ticket: issueLiveTicket(config.secret, channels) });
   });
 
   // sendBeacon envoie du texte : le corps JSON est lu à la main.

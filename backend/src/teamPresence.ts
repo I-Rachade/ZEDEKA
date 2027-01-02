@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { distanceKm, type Point } from "./delivery.js";
 import { releaseAtEndOfShift } from "./fleet.js";
+import { issueLiveTicket } from "./live.js";
 import { busyOrderWhere } from "./scheduledPickup.js";
 import { type Staff, type TeamRole } from "./team.js";
 import { postBot } from "./teamChat.js";
@@ -431,7 +432,7 @@ export function statusOptions(kind: "DRIVER" | "STAFF", role?: TeamRole) {
 export const CORRECTOR_ROLES: TeamRole[] = ["DIRECTOR", "DEPUTY", "MANAGER", "DISPATCHER"];
 
 // Routes de l'admin (/api/admin/equipe…), ouvertes à tous les rôles (voir COMMON_ROUTES dans src/team.ts).
-export function teamBoardAdminRoutes(router: Router, prisma: PrismaClient) {
+export function teamBoardAdminRoutes(router: Router, prisma: PrismaClient, secret: string) {
   const staffOf = (res: Response) => res.locals.staff as Staff;
   const subjectOf = (s: Staff) => `staff:${s.id ?? "admin"}`;
   router.get("/equipe", async (_req, res) => {
@@ -439,6 +440,11 @@ export function teamBoardAdminRoutes(router: Router, prisma: PrismaClient) {
     const members = await buildBoard(prisma, { kind: "STAFF", role: staff.role });
     const mine = await prisma.teamPresence.findUnique({ where: { subject: subjectOf(staff) } });
     res.json({ counts: boardCounts(members), members, me: { subject: subjectOf(staff), status: staffStatus(mine), options: statusOptions("STAFF", staff.role), canCorrect: CORRECTOR_ROLES.includes(staff.role) } });
+  });
+  // Ticket temps réel du seul membre connecté (pas le canal de toute l'équipe) : le montre en ligne sur l'écran
+  // technique depuis les rôles sans /realtime (RH, secrétariat, terrain…) et l'onglet Bureau de l'appli Équipe.
+  router.get("/equipe/realtime", (_req, res) => {
+    res.set("Cache-Control", "no-store").json({ ticket: issueLiveTicket(secret, [`admin:${staffOf(res).id ?? "admin"}`]) });
   });
   router.post("/equipe/status", async (req, res) => {
     const staff = staffOf(res);

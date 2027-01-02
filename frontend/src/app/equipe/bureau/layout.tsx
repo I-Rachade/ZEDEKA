@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import Shell, { type NavGroup } from "@/components/panel/Shell";
 import { ROLE_LABEL } from "@/lib/admin";
 import { TEAM_TAB_KEY } from "@/lib/native";
-import { getOfficeSession, officeLogout, type OfficeSession } from "@/lib/office";
+import { getOfficeSession, officeFetch, officeLogout, type OfficeSession } from "@/lib/office";
+import { ticketFrom, useRealtime } from "@/lib/realtime";
 
 // Appli Zedeka Équipe, onglet Bureau : Qui fait quoi, messages et appels, sans Cloudflare Access. Le reste du
 // back-office reste dans l'appli Admin.
@@ -33,6 +34,8 @@ export default function OfficeLayout({ children }: { children: React.ReactNode }
     if (s) setSession(s);
     else router.replace("/equipe?bureau");
   }, [router]);
+  // En ligne sur l'écran technique tant que l'onglet Bureau est ouvert.
+  useRealtime(session ? ticketFrom(officeFetch, "/equipe/realtime") : null, session?.token ?? null);
   if (!session) return <div className="min-h-screen bg-stone-50" />;
   return (
     <Shell

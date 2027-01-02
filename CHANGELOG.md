@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Écran technique : vrais utilisateurs en ligne
+
+- « Utilisateurs en ligne » comptait les connexions ouvertes : chaque onglet, et même une page de connexion sans compte. Il compte maintenant des personnes, une seule fois chacune.
+- Livreurs, restaurants, marchands et équipe : comptes réellement connectés avec l'appli ouverte, plus les livreurs en service dont le téléphone est en veille. Les montres et les écrans muraux ne comptent pas.
+- Clients : appareils sur le site ou l'appli client, avec ou sans compte. Les bornes de commande ne comptent plus.
+- Une connexion coupée disparaît du compte après 90 secondes.
+- Équipe : les rôles limités (RH, comptabilité, secrétariat, terrain, vidéo) et l'onglet Bureau de l'appli Équipe sont comptés.
+
 ## Écrans muraux : une appli kiosque « Zedeka Écran »
 
 - Nouvelle appli Android `com.zedeka.ecran` (télé Android TV / Google TV, boîtier, tablette) : une seule appli pour l'écran du bureau, l'écran technique et les écrans à venir. Au premier lancement, on choisit l'écran ; l'appli le rouvre ensuite toute seule.

@@ -6,8 +6,8 @@ import { useRealtime } from "@/lib/realtime";
 import { pageTemplate } from "./WebVitals";
 
 // Écran technique : deux signaux discrets envoyés par chaque appli, sans compte ni numéro.
-// - Présence : une connexion temps réel « presence:<appli> » par onglet ouvert, pour compter les utilisateurs en ligne,
-//   et l'appareil compté une fois par jour (identifiant tiré au hasard, gardé sur l'appareil ; le serveur n'en garde
+// - Présence : une connexion temps réel « presence:<appli> » par onglet ouvert, pour compter les utilisateurs en ligne
+//   du site client (les autres applis sont comptées par compte connecté, backend/src/live.ts), et l'appareil compté une fois par jour (identifiant tiré au hasard, gardé sur l'appareil ; le serveur n'en garde
 //   qu'une empreinte).
 // - Plantages d'écran : les erreurs JavaScript non rattrapées (page, message), au plus 5 par page ouverte.
 
@@ -18,9 +18,13 @@ export function appOf(path: string): App | null {
   if (path.startsWith("/livreur")) return "livreur";
   if (path.startsWith("/restaurant")) return "restaurant";
   if (path.startsWith("/marchand")) return "marchand";
-  if (path.startsWith("/admin")) return "admin";
+  // Équipe : back-office, onglet Bureau de l'appli Équipe et fiche des agents de terrain.
+  if (/^\/(admin|equipe|terrain)(\/|$)/.test(path)) return "admin";
   return "client";
 }
+
+// Borne de commande : un appareil du restaurant allumé en continu, pas un client en ligne.
+const presenceOf = (path: string) => (/^\/borne(\/|$)/.test(path) ? null : appOf(path));
 
 const DEVICE_KEY = "zedeka-device";
 function deviceId(): string {
@@ -65,16 +69,18 @@ export function reportCrash(error: Error & { digest?: string }) {
 }
 
 export default function TechSignals() {
-  const app = appOf(usePathname() ?? "/");
+  const pathname = usePathname() ?? "/";
+  const app = appOf(pathname);
+  const presence = presenceOf(pathname);
 
   const ticket = useCallback(async () => {
-    if (!app) return null;
+    if (!presence) return null;
     const d = deviceId();
-    const res = await fetch(`/api/presence?app=${app}${d ? `&d=${d}` : ""}`, { cache: "no-store" });
+    const res = await fetch(`/api/presence?app=${presence}${d ? `&d=${d}` : ""}`, { cache: "no-store" });
     if (!res.ok) return null;
     return ((await res.json()) as { ticket?: string }).ticket ?? null;
-  }, [app]);
-  useRealtime(app ? ticket : null, app);
+  }, [presence]);
+  useRealtime(presence ? ticket : null, presence);
 
   useEffect(() => {
     if (!app) return;

@@ -58,7 +58,7 @@ export function teamOfficeRouter(prisma: PrismaClient, config: TeamOfficeConfig)
   });
 
   router.get("/me", (_req, res) => res.json(res.locals.staff));
-  teamBoardAdminRoutes(router, prisma);
+  teamBoardAdminRoutes(router, prisma, secret);
   teamChatAdminRoutes(router, prisma, { files: config.files, notifier: config.notifier });
   mountDirectCallRoutes(router, prisma, config.notifier, config.calls ?? {}, (res) => ({ party: { kind: "TEAM" }, user: (res.locals.staff as Staff).id ?? "admin" }));
   router.get("/calls/log", async (req, res) => {

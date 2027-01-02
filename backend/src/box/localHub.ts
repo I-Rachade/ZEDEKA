@@ -1,7 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
-import { PRESENCE_APPS, readLiveTicket } from "../live.js";
+import { type LiveConnection, onlineAccounts, readLiveTicket } from "../live.js";
 
 // Temps réel du serveur local : remplace le Durable Object « Live » (src/liveHub.ts) du cloud. Même contrat pour les
 // écrans (frontend/src/lib/realtime.ts) : ticket signé dans ?t=, « ping » → « pong », message
@@ -18,16 +18,23 @@ export function createLocalHub(secret: () => string): LocalHub {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   const byChannel = new Map<string, Set<WebSocket>>();
 
+  const connections = new Set<LiveConnection>();
+
   const join = (ws: WebSocket, channels: string[]) => {
+    const connection = { channels, lastSeenAt: Date.now() };
+    connections.add(connection);
     for (const c of channels) {
       let set = byChannel.get(c);
       if (!set) byChannel.set(c, (set = new Set()));
       set.add(ws);
     }
     ws.on("message", (data) => {
-      if (data.toString() === "ping") ws.send("pong");
+      if (data.toString() !== "ping") return;
+      connection.lastSeenAt = Date.now();
+      ws.send("pong");
     });
     ws.on("close", () => {
+      connections.delete(connection);
       for (const c of channels) {
         const set = byChannel.get(c);
         set?.delete(ws);
@@ -52,11 +59,7 @@ export function createLocalHub(secret: () => string): LocalHub {
       }
       return seen.size;
     },
-    counts() {
-      const out: Record<string, number> = {};
-      for (const app of PRESENCE_APPS) out[app] = byChannel.get(`presence:${app}`)?.size ?? 0;
-      return out;
-    },
+    counts: () => Object.fromEntries(Object.entries(onlineAccounts(connections)).map(([app, ids]) => [app, ids.length])),
     handleUpgrade(req, socket, head) {
       const url = new URL(req.url ?? "/", "http://box");
       const channels = readLiveTicket(url.searchParams.get("t") ?? "", secret());

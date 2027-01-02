@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
+import { readLiveTicket } from "./live.js";
 import { createApp } from "./app.js";
 import type { Notifier } from "./notify.js";
 import { memoryStore } from "./storage.js";
@@ -43,6 +44,9 @@ describe("appli Équipe : onglet Bureau", () => {
     const board = await request(app()).get("/api/bureau/equipe").set("Authorization", auth);
     expect(board.status).toBe(200);
     expect(board.body.me.subject).toBe("staff:m1");
+    // Temps réel : son propre canal, pas celui de toute l'équipe.
+    const live = await request(app()).get("/api/bureau/equipe/realtime").set("Authorization", auth);
+    expect(readLiveTicket(live.body.ticket, SECRET)).toEqual(["admin:m1"]);
     const sent = await request(app()).post("/api/bureau/equipe/messages").set("Authorization", auth).send({ channel: "team", body: "Bonjour l'équipe" });
     expect(sent.status).toBe(200);
     expect(sent.body.message).toMatchObject({ author: "staff:m1", authorName: "Emefa" });

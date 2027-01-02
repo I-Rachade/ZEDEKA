@@ -285,6 +285,13 @@ public class MainActivity extends Activity {
                 render();
             });
             root.addView(kiosk);
+            // Réveil au poignet (2 janv. 2027, demande de Rachade) : réglage système de la montre, qu'une appli ne peut
+            // pas changer elle-même. Le bouton ouvre les paramètres de la montre (le kiosque est levé le temps du
+            // réglage, il revient au retour dans Zedeka). Les appels rallument l'écran et vibrent quand même.
+            Button tilt = button("Réveil au poignet", CARD);
+            tilt.setOnClickListener(v -> openWatchSettings());
+            root.addView(tilt);
+            root.addView(muted("Paramètres > Gestes : couper « Réveil par inclinaison ». Les appels allument toujours l'écran."));
             // Démarrage avec la montre : déjà acquis si Zedeka est propriétaire (kiosque complet) ou écran d'accueil.
             if (prefs.kiosk() && !Kiosk.owner(this)) {
                 if (Kiosk.isHome(this)) {
@@ -297,6 +304,21 @@ public class MainActivity extends Activity {
                 }
             }
         }
+    }
+
+    /** Ouvre les paramètres de la montre (gestes, écran) ; le kiosque reprend au retour dans Zedeka (onResume). */
+    private void openWatchSettings() {
+        if (Kiosk.locked(this)) {
+            try { stopLockTask(); } catch (RuntimeException ignored) { }
+        }
+        String[] actions = {"android.settings.GESTURE_SETTINGS", Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS};
+        for (String action : actions) {
+            try {
+                startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (RuntimeException ignored) { }
+        }
+        toast("Ouvrir Paramètres sur la montre");
     }
 
     /** Sortie du mode kiosque : code à 6 chiffres affiché au gérant sur la page Montres du backoffice. */

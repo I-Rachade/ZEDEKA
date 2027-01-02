@@ -1,5 +1,9 @@
 # Journal des versions
 
+## Montres des serveurs : réveil au poignet
+
+- Wear OS : bouton « Réveil au poignet » dans les réglages du gérant (maintenir 5 s le prénom). Il ouvre les paramètres de la montre pour couper le réveil par inclinaison (réglage système, qu'une appli ne peut pas changer seule). Le kiosque est levé le temps du réglage et revient au retour dans Zedeka. Les appels de table allument toujours l'écran et font vibrer.
+
 ## Montres des serveurs : batterie à l'écran
 
 - Wear OS : nouvel accueil sur un seul écran, sans défilement (design A de la maquette) : anneau de batterie autour du cadran, date, heure, %, état des appels et trois boutons ronds. « Autoriser en arrière-plan » passe dans les Réglages ; les réponses rapides restent dans « Tous les appels ».

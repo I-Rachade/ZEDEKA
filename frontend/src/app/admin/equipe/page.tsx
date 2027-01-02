@@ -161,8 +161,16 @@ const FIRST_ROLES: TeamRole[] = ["DISPATCHER", "SECRETARY", "MANAGER"];
 // Mot de passe proposé : 12 caractères lisibles (sans 0/O ni 1/l), tirés au hasard par le navigateur.
 function newPassword() {
   const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return [...bytes].map((b) => chars[b % chars.length]).join("");
+  // On rejette les octets au-delà du plus grand multiple de la taille de l'alphabet, pour que chaque caractère
+  // ait exactement la même chance (un simple modulo favoriserait les premiers caractères).
+  const limit = 256 - (256 % chars.length);
+  let out = "";
+  while (out.length < 12) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if (b < limit && out.length < 12) out += chars[b % chars.length];
+    }
+  }
+  return out;
 }
 
 // Nouveau membre (refonte du 02/01) : fenêtre qui monte du bas, champs avec leur titre, rôles en cartes à cocher avec

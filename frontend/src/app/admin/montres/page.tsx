@@ -25,11 +25,21 @@ type Watch = {
   pairingExpiresAt: string | null;
   restaurant: { id: string; name: string };
 };
-type Data = { watches: Watch[]; restaurants: { id: string; name: string; watchesEnabled: boolean }[]; nextNumber: number };
+type Data = {
+  watches: Watch[];
+  restaurants: { id: string; name: string; watchesEnabled: boolean }[];
+  nextNumber: number;
+};
 
-const PLATFORM: Record<string, string> = { WEAR_OS: "Android (Wear OS)", WATCH_OS: "Apple Watch" };
+const PLATFORM: Record<string, string> = {
+  WEAR_OS: "Android (Wear OS)",
+  WATCH_OS: "Apple Watch",
+};
 // Propriétaire (2 janvier 2027) : achetée par le restaurant (elle reste chez lui) ou propriété de Zedeka.
-const OWNER: Record<string, string> = { RESTAURANT: "Achetée par le restaurant", ZEDEKA: "Propriété de Zedeka" };
+const OWNER: Record<string, string> = {
+  RESTAURANT: "Achetée par le restaurant",
+  ZEDEKA: "Propriété de Zedeka",
+};
 // Lue il y a moins de 2 min : la montre est allumée et connectée.
 const online = (w: Watch) => !!w.lastSeenAt && Date.now() - new Date(w.lastSeenAt).getTime() < 2 * 60_000;
 
@@ -49,7 +59,14 @@ export default function AdminWatchesPage() {
 
   const add = () =>
     void action.run(async () => {
-      await adminFetch("/watches", { method: "POST", body: { restaurantId, owner, ...(number.trim() ? { number: Number(number) } : {}) } });
+      await adminFetch("/watches", {
+        method: "POST",
+        body: {
+          restaurantId,
+          owner,
+          ...(number.trim() ? { number: Number(number) } : {}),
+        },
+      });
       setNumber("");
       await reload();
     });
@@ -74,13 +91,26 @@ export default function AdminWatchesPage() {
     void run(`/watches/${w.id}/code`, "POST");
   };
   const remove = (w: Watch) => {
-    if (!window.confirm(t("Retirer la montre {label} de {name} ? Elle ne marchera plus.", { label: w.label, name: w.restaurant.name }))) return;
+    if (
+      !window.confirm(
+        t("Retirer la montre {label} de {name} ? Elle ne marchera plus.", {
+          label: w.label,
+          name: w.restaurant.name,
+        }),
+      )
+    )
+      return;
     void run(`/watches/${w.id}`, "DELETE");
   };
 
   return (
     <div className="space-y-4">
-      <PageHeader icon="watch" title="Montres des serveurs" count={data?.watches.length} description={t("Zedeka numérote chaque montre et l'attribue à un restaurant. Le restaurant choisit ensuite le serveur qui la porte.")} />
+      <PageHeader
+        icon="watch"
+        title="Montres des serveurs"
+        count={data?.watches.length}
+        description={t("Zedeka numérote chaque montre et l'attribue à un restaurant. Le restaurant choisit ensuite le serveur qui la porte.")}
+      />
       <ErrorNote message={error ?? action.error} />
 
       <Card title="Ajouter une montre" icon="plus">
@@ -88,22 +118,28 @@ export default function AdminWatchesPage() {
           {t("Collez le numéro sur la montre. Sur la montre, elle affiche ce numéro et non le nom du serveur. Le module Montres du restaurant s'allume tout seul.")}
         </p>
         <div className="flex flex-wrap items-end gap-2">
-          <select aria-label={t("Restaurant")} value={restaurantId} onChange={(e) => setRestaurantId(e.target.value)} className={`${input} w-auto min-w-56`}>
-            <option value="">{t("Choisir le restaurant")}</option>
-            {(data?.restaurants ?? []).map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-          <select aria-label={t("Propriétaire")} value={owner} onChange={(e) => setOwner(e.target.value)} className={`${input} w-auto min-w-56`}>
-            <option value="">{t("Propriétaire de la montre")}</option>
-            {Object.entries(OWNER).map(([k, v]) => (
-              <option key={k} value={k}>
-                {t(v)}
-              </option>
-            ))}
-          </select>
+          <label className="text-sm">
+            {t("Restaurant")}
+            <select aria-label={t("Restaurant")} value={restaurantId} onChange={(e) => setRestaurantId(e.target.value)} className={`${input} mt-1 w-auto min-w-56`}>
+              <option value="">{t("Choisir le restaurant")}</option>
+              {(data?.restaurants ?? []).map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
+            {t("Propriétaire")}
+            <select aria-label={t("Propriétaire")} value={owner} onChange={(e) => setOwner(e.target.value)} className={`${input} mt-1 w-auto min-w-56`}>
+              <option value="">{t("Achetée ou prêtée ?")}</option>
+              {Object.entries(OWNER).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {t(v)}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="text-sm">
             {t("Numéro")}
             <input
@@ -120,7 +156,11 @@ export default function AdminWatchesPage() {
             {t("Ajouter")}
           </button>
         </div>
-        <p className="mt-2 text-xs text-stone-500">{t("Numéro vide : le suivant est pris ({n}).", { n: data?.nextNumber ?? 1 })}</p>
+        <p className="mt-2 text-xs text-stone-500">
+          {t("Numéro vide : le suivant est pris ({n}).", {
+            n: data?.nextNumber ?? 1,
+          })}
+        </p>
       </Card>
 
       {!data ? (
@@ -144,16 +184,30 @@ export default function AdminWatchesPage() {
                     )}
                   </p>
                   <p className={`text-xs font-semibold ${w.owner ? "text-stone-700" : "text-amber-800"}`}>{w.owner ? t(OWNER[w.owner]) : t("Propriétaire à préciser")}</p>
-                  <p className="text-sm text-stone-600">{w.waiterName ? t("Portée par {name}", { name: w.waiterName }) : t("Aucun serveur (montre en attente)")}</p>
+                  {/* Le restaurant, puis la personne qui porte la montre (demande de Rachade, 2 janvier 2027). */}
+                  <p className="text-sm">
+                    <strong className="font-semibold text-ink">{w.restaurant.name}</strong>
+                    <span className="text-stone-600"> · {w.waiterName ?? t("aucun serveur (montre en attente)")}</span>
+                  </p>
                   {w.platform && <p className="text-xs text-stone-500">{PLATFORM[w.platform]}</p>}
                   {w.battery != null && <p className={`text-xs ${w.battery < 20 ? "font-semibold text-red-700" : "text-stone-500"}`}>{t("Batterie : {n} %", { n: w.battery })}</p>}
                   {w.pairingCode && (
                     <p className="text-sm">
                       {t("Code à taper sur la montre :")} <span className="font-mono text-2xl font-bold tracking-widest">{w.pairingCode}</span>
-                      <span className="block text-xs text-stone-500">{t("Valable jusqu'à {time}", { time: formatTime(w.pairingExpiresAt!) })}</span>
+                      <span className="block text-xs text-stone-500">
+                        {t("Valable jusqu'à {time}", {
+                          time: formatTime(w.pairingExpiresAt!),
+                        })}
+                      </span>
                     </p>
                   )}
-                  <p className="text-xs text-stone-500">{w.lastSeenAt ? t("Dernière connexion : {date}", { date: formatTime(w.lastSeenAt) }) : t("Jamais connectée")}</p>
+                  <p className="text-xs text-stone-500">
+                    {w.lastSeenAt
+                      ? t("Dernière connexion : {date}", {
+                          date: formatTime(w.lastSeenAt),
+                        })
+                      : t("Jamais connectée")}
+                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select key={`${w.id}-${w.owner ?? ""}`} aria-label={t("Propriétaire")} defaultValue={w.owner ?? ""} onChange={(e) => setWatchOwner(w, e.target.value)} className={`${input} w-52`}>
@@ -164,7 +218,15 @@ export default function AdminWatchesPage() {
                       </option>
                     ))}
                   </select>
-                  <select key={`${w.id}-${w.restaurant.id}`} aria-label={t("Restaurant")} defaultValue={w.restaurant.id} disabled={w.owner === "RESTAURANT"} title={w.owner === "RESTAURANT" ? t("Achetée par le restaurant : elle reste chez lui.") : undefined} onChange={(e) => move(w, e.target.value)} className={`${input} w-56`}>
+                  <select
+                    key={`${w.id}-${w.restaurant.id}`}
+                    aria-label={t("Restaurant")}
+                    defaultValue={w.restaurant.id}
+                    disabled={w.owner === "RESTAURANT"}
+                    title={w.owner === "RESTAURANT" ? t("Achetée par le restaurant : elle reste chez lui.") : undefined}
+                    onChange={(e) => move(w, e.target.value)}
+                    className={`${input} w-56`}
+                  >
                     {data.restaurants.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.name}

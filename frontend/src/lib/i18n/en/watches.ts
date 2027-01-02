@@ -51,6 +51,8 @@ const en: Record<string, string> = {
   "Achetée par le restaurant : elle reste chez lui.": "Bought by the restaurant: it stays there.",
   "Votre montre (achetée)": "Your watch (bought)",
   "Montre prêtée par Zedeka": "Watch lent by Zedeka",
+  "aucun serveur (montre en attente)": "no waiter (watch on standby)",
+  "Achetée ou prêtée ?": "Bought or lent?",
 };
 
 export default en;

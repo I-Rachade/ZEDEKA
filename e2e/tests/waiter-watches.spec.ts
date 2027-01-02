@@ -60,7 +60,7 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
     await expect(boss).toHaveURL(/\/admin$/);
     await boss.goto("/admin/montres");
     await expect(boss.getByText(`Montre N° ${number}`)).toBeVisible();
-    await expect(boss.getByText("Portée par Kossi Agbeko")).toBeVisible();
+    await expect(boss.getByText("· Kossi Agbeko")).toBeVisible();
     await expect(boss.locator("p", { hasText: "Achetée par le restaurant" })).toBeVisible();
     await shot(boss, "0-admin-montres");
   });

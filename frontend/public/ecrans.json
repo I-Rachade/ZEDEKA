@@ -1,0 +1,9 @@
+{
+  "note": "Écrans proposés par l'appli Zedeka Écran (mobile/ecran) au premier lancement. Ajouter un écran ici suffit : pas de nouvelle version de l'appli. chemin = adresse sur le site (commence par /).",
+  "ecrans": [
+    { "nom": "Écran du bureau", "description": "Livraisons du jour, objectif, carte des livreurs (rotation compteur et carte).", "chemin": "/ecran" },
+    { "nom": "Bureau : compteur seul", "description": "Toujours le compteur des livraisons, sans rotation.", "chemin": "/ecran?vue=compteur" },
+    { "nom": "Bureau : carte seule", "description": "Toujours la carte des restaurants et des livreurs.", "chemin": "/ecran?vue=carte" },
+    { "nom": "Écran technique", "description": "Santé de l’appli en direct : utilisateurs en ligne, signes vitaux, erreurs, quoi améliorer.", "chemin": "/ecran-technique" }
+  ]
+}

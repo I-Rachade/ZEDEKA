@@ -7,6 +7,10 @@
 - Mode kiosque : plein écran, jamais de veille, son sans toucher l'écran, Retour bloqué, nouvel essai automatique sans réseau. Peut devenir l'appli d'accueil, ou propriétaire de l'appareil (une commande adb) pour un verrou complet.
 - Menu caché protégé par un code de sortie (5 touches dans le coin en haut à gauche, ou 5 appuis sur Retour) : recharger, changer d'écran, changer le code, quitter le kiosque.
 
+## Montres des serveurs : bouton Configuration
+
+- Wear OS : dans les réglages du gérant (maintenir 5 s la ligne du haut, date et numéro de la montre), le bouton « Réveil au poignet » devient « Configuration » et ouvre directement tous les paramètres de la montre.
+
 ## Montres des serveurs : numérotées et attribuées par Zedeka
 
 - Backoffice (directeur) : nouvelle page « Montres des serveurs ». Zedeka ajoute chaque montre avec un numéro unique (N° 1, 2, 3…), l'attribue à un restaurant, peut la passer à un autre restaurant, changer son numéro, tirer un code d'appairage ou la retirer. Le module Montres du restaurant s'allume avec la première montre.

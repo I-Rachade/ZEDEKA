@@ -286,13 +286,13 @@ public class MainActivity extends Activity {
                 render();
             });
             root.addView(kiosk);
-            // Réveil au poignet (2 janv. 2027, demande de Rachade) : réglage système de la montre, qu'une appli ne peut
-            // pas changer elle-même. Le bouton ouvre les paramètres de la montre (le kiosque est levé le temps du
-            // réglage, il revient au retour dans Zedeka). Les appels rallument l'écran et vibrent quand même.
-            Button tilt = button("Réveil au poignet", CARD);
-            tilt.setOnClickListener(v -> openWatchSettings());
-            root.addView(tilt);
-            root.addView(muted("Paramètres > Gestes : couper « Réveil par inclinaison ». Les appels allument toujours l'écran."));
+            // Configuration (2 janv. 2027, demande de Rachade) : ouvre la configuration complète de la montre (Wi-Fi,
+            // écran, gestes dont « Réveil par inclinaison »…). Le kiosque est levé le temps du réglage et revient au
+            // retour dans Zedeka. Les appels rallument l'écran et vibrent quel que soit le réglage.
+            Button config = button("Configuration", CARD);
+            config.setOnClickListener(v -> openWatchSettings());
+            root.addView(config);
+            root.addView(muted("Tous les paramètres de la montre. Réveil au poignet : Gestes > « Réveil par inclinaison »."));
             // Démarrage avec la montre : déjà acquis si Zedeka est propriétaire (kiosque complet) ou écran d'accueil.
             if (prefs.kiosk() && !Kiosk.owner(this)) {
                 if (Kiosk.isHome(this)) {
@@ -307,18 +307,15 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Ouvre les paramètres de la montre (gestes, écran) ; le kiosque reprend au retour dans Zedeka (onResume). */
+    /** Ouvre la configuration de la montre (page principale des paramètres) ; le kiosque reprend au retour (onResume). */
     private void openWatchSettings() {
         if (Kiosk.locked(this)) {
             try { stopLockTask(); } catch (RuntimeException ignored) { }
         }
-        String[] actions = {"android.settings.GESTURE_SETTINGS", Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS};
-        for (String action : actions) {
-            try {
-                startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                return;
-            } catch (RuntimeException ignored) { }
-        }
+        try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        } catch (RuntimeException ignored) { }
         toast("Ouvrir Paramètres sur la montre");
     }
 

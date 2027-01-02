@@ -59,13 +59,35 @@ async function negotiatedPhoto(request: Request, env: CloudflareEnv): Promise<Re
   return out;
 }
 
+// Zedeka Beta (ZEDEKA_ENV = "beta", posée seulement dans env.beta de wrangler.jsonc) : jamais dans Google.
+// robots.txt interdit tout, et chaque réponse porte X-Robots-Tag: noindex. La prod n'a pas cette variable et ne change pas.
+const BETA_ROBOTS = "User-agent: *\nDisallow: /\n";
+
+async function noIndex(response: Promise<Response>): Promise<Response> {
+  const res = await response;
+  if (res.status === 101) return res; // WebSocket : réponse laissée telle quelle.
+  const out = new Response(res.body, res);
+  out.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return out;
+}
+
 export default {
   fetch(request: Request, env: CloudflareEnv, ctx: Ctx): Promise<Response> {
-    const { pathname } = new URL(request.url);
-    if ((request.method === "GET" || request.method === "HEAD") && pathname.startsWith("/photos-plats/")) return negotiatedPhoto(request, env);
-    if (request.method === "GET" && EDGE_CACHED.test(pathname)) return fromEdgeCache(request, env, ctx);
-    if (request.method === "GET" && EDGE_SHORT.test(pathname)) return fromEdgeCache(request, env, ctx, true);
-    if (pathname === "/api" || pathname.startsWith("/api/")) return env.API.fetch(request);
-    return site.fetch(request, env, ctx);
+    if ((env as unknown as { ZEDEKA_ENV?: string }).ZEDEKA_ENV === "beta") {
+      if (new URL(request.url).pathname === "/robots.txt") {
+        return Promise.resolve(new Response(BETA_ROBOTS, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" } }));
+      }
+      return noIndex(route(request, env, ctx));
+    }
+    return route(request, env, ctx);
   },
 };
+
+function route(request: Request, env: CloudflareEnv, ctx: Ctx): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  if ((request.method === "GET" || request.method === "HEAD") && pathname.startsWith("/photos-plats/")) return negotiatedPhoto(request, env);
+  if (request.method === "GET" && EDGE_CACHED.test(pathname)) return fromEdgeCache(request, env, ctx);
+  if (request.method === "GET" && EDGE_SHORT.test(pathname)) return fromEdgeCache(request, env, ctx, true);
+  if (pathname === "/api" || pathname.startsWith("/api/")) return env.API.fetch(request);
+  return site.fetch(request, env, ctx);
+}

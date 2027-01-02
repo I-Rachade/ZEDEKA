@@ -86,7 +86,7 @@ test("demande sans réponse : collègue de zone, puis gérant qui envoie un serv
     const own = waiter.getByRole("region", { name: "Appels" });
     await expect(own.getByText(/Envoyé par/)).toBeVisible({ timeout: 15_000 });
     await own.getByRole("button", { name: "J'arrive" }).click();
-    await expect(guest.getByRole("button", { name: "Ama arrive" }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(guest.getByRole("button", { name: "Votre serveur arrive" }).first()).toBeVisible({ timeout: 15_000 });
   });
 
   await test.step("réglage du gérant", async () => {

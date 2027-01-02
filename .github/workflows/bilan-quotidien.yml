@@ -35,7 +35,7 @@ jobs:
       - name: Dépendances vulnérables
         run: |
           mkdir -p out
-          for d in backend frontend mobile/admin mobile/client mobile/livreur mobile/marchand mobile/restaurant mobile/borne mobile/avis mdm e2e; do
+          for d in backend frontend mobile/admin mobile/client mobile/livreur mobile/marchand mobile/restaurant mobile/borne mobile/avis mobile/ecran mdm e2e; do
             [ -f "$d/package-lock.json" ] || continue
             (cd "$d" && npm audit --json --package-lock-only > "$GITHUB_WORKSPACE/out/audit-$(echo $d | tr / -).json" 2>/dev/null) || true
           done

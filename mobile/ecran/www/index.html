@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zedeka Écran</title>
+<style>
+  html, body { margin: 0; min-height: 100vh; background: #0B0F0D; color: #F4F7F4;
+               font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; }
+  .logo { width: 72px; height: 72px; border-radius: 20px; background: #0E7C4A; color: #fff; font: 700 36px/72px inherit; text-align: center; }
+  h1 { font-size: 34px; margin: 24px 0 6px; }
+  .aide { color: #A8B3AD; margin: 0 0 32px; font-size: 18px; line-height: 1.5; }
+  .liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  button { text-align: left; background: #16201B; color: inherit; border: 3px solid #26332C; border-radius: 20px;
+           padding: 22px 24px; font: inherit; cursor: pointer; outline: none; }
+  button:focus, button:hover { border-color: #22C55E; background: #1B2A22; }
+  button b { display: block; font-size: 22px; margin-bottom: 6px; }
+  button span { color: #A8B3AD; font-size: 15px; line-height: 1.4; }
+  .etat { color: #A8B3AD; font-size: 16px; margin-top: 28px; min-height: 1.5em; }
+  .note { color: #6B7A72; font-size: 14px; margin-top: 40px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">Z</div>
+  <h1>Quel écran afficher ici ?</h1>
+  <p class="aide">Choisissez une fois : l'appareil s'en souvient et rouvrira cet écran tout seul, même après une coupure de courant.</p>
+  <div class="liste" id="liste"></div>
+  <p class="etat" id="etat"></p>
+  <p class="note">Pour changer plus tard : 5 touches rapides dans le coin en haut à gauche (ou 5 appuis sur Retour de la télécommande), puis le code de sortie.</p>
+</main>
+<script>
+  // Liste de secours, si le site ne répond pas. La liste à jour vient du site (frontend/public/ecrans.json) :
+  // un nouvel écran s'ajoute là, sans nouvelle version de l'appli.
+  var SECOURS = [
+    { nom: "Écran du bureau", description: "Livraisons du jour, objectif, carte des livreurs (rotation).", chemin: "/ecran" },
+    { nom: "Écran technique", description: "Santé de l’appli en direct : utilisateurs en ligne, signes vitaux, erreurs, quoi améliorer.", chemin: "/ecran-technique" }
+  ];
+  var CHEMIN = /^\/[a-z0-9][a-z0-9\/\-]*(\?[A-Za-z0-9=&_\-]*)?$/;
+  var cap = window.Capacitor;
+  function natif(methode, options) {
+    if (!cap || !cap.nativePromise) return Promise.reject(new Error("hors appli"));
+    return cap.nativePromise("ZedekaEcran", methode, options || {});
+  }
+  function etat(t) { document.getElementById("etat").textContent = t || ""; }
+
+  function afficher(ecrans) {
+    var box = document.getElementById("liste");
+    box.innerHTML = "";
+    ecrans.forEach(function (e, i) {
+      var b = document.createElement("button");
+      var t = document.createElement("b"); t.textContent = e.nom; b.appendChild(t);
+      if (e.description) { var s = document.createElement("span"); s.textContent = e.description; b.appendChild(s); }
+      b.onclick = function () {
+        etat("Ouverture de « " + e.nom + " »…");
+        natif("choisir", { chemin: e.chemin, nom: e.nom })
+          .then(function (r) { location.replace(r.url); })
+          .catch(function () { etat("Impossible d'ouvrir cet écran."); });
+      };
+      box.appendChild(b);
+      if (i === 0) b.focus();
+    });
+  }
+
+  function valides(liste) {
+    return (Array.isArray(liste) ? liste : []).filter(function (e) {
+      return e && typeof e.nom === "string" && typeof e.chemin === "string" && CHEMIN.test(e.chemin);
+    });
+  }
+
+  natif("actuel").then(function (r) {
+    if (r && r.url) { location.replace(r.url); return; }
+    afficher(SECOURS);
+    natif("liste").then(function (r) {
+      var l = valides((JSON.parse(r.json) || {}).ecrans);
+      if (l.length) afficher(l);
+    }).catch(function () { etat("Liste hors ligne : les écrans connus de l'appli sont affichés."); });
+  }).catch(function () { afficher(SECOURS); });
+</script>
+</body>
+</html>

@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [client, livreur, equipe, restaurant, admin, marchand, borne, avis]
+        app: [client, livreur, equipe, restaurant, admin, marchand, borne, avis, ecran]
     defaults:
       run:
         working-directory: mobile/${{ matrix.app }}

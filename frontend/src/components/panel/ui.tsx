@@ -27,18 +27,31 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   const t = useT();
+  const [more, setMore] = useState(false);
+  const text = description ? t(description) : "";
+  // Téléphone (refonte du 02/01) : grand titre sans icône, aide sur 2 lignes au plus, « Plus » pour la lire en entier.
+  const long = text.length > 90;
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3 print:hidden">
-      <div className="flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 sm:grid">
           <Icon name={icon} />
         </span>
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-[26px] font-bold leading-tight tracking-tight sm:text-xl sm:tracking-normal">
             {t(title)}
-            {count !== undefined && <span className="rounded-full bg-stone-200 px-2 text-sm font-medium text-stone-700">{count}</span>}
+            {count !== undefined && <span className="rounded-full bg-stone-200 px-2 text-sm font-medium tracking-normal text-stone-700">{count}</span>}
           </h1>
-          {description && <p className="text-sm text-stone-600">{t(description)}</p>}
+          {text && (
+            <p className="mt-0.5 text-sm text-stone-600">
+              <span className={long && !more ? "max-sm:line-clamp-2" : undefined}>{text}</span>
+              {long && (
+                <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="font-semibold text-emerald-700 sm:hidden">
+                  {more ? t("Moins") : t("Plus")}
+                </button>
+              )}
+            </p>
+          )}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

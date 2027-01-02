@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { login, requestPasswordCode, resetPassword } from "@/lib/admin";
-import { LanguageSwitch, useT } from "@/lib/i18n/client";
-import { button, Card, ErrorNote, input } from "../ui";
+import { useT } from "@/lib/i18n/client";
+import { input, primary } from "@/app/app/ui";
+import { AuthCard, AuthHero } from "@/components/AuthHero";
 import { inTeamApp } from "@/lib/native";
 
 // Chaque membre de l'équipe se connecte avec son adresse. Le mot de passe de secours (ADMIN_PASSWORD) n'est
@@ -95,13 +96,16 @@ export default function LoginPage() {
     });
   }
 
-  const link = "text-sm text-gray-600 underline hover:text-gray-900";
+  const link = "hit text-[14px] font-semibold text-emerald-700";
+  const errorNote = error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>;
 
   return (
-    <div className="mx-auto max-w-sm pt-6">
-      <Card title={mode === "login" ? "Espace admin" : t("Mot de passe oublié")} action={<LanguageSwitch />}>
+    // Même modèle que les autres connexions (refonte du 02/01) : bandeau vert, carte qui le chevauche, champs de l'appli.
+    <div className="mx-auto min-h-screen max-w-md bg-surface pb-8 sm:min-h-0 sm:pt-6">
+      <AuthHero space="Espace admin" title={mode === "login" ? "Bonjour l'équipe !" : "Mot de passe oublié"} />
+      <AuthCard>
         {mode === "login" && (
-          <form onSubmit={submitLogin} className="space-y-3">
+          <form onSubmit={submitLogin} className="space-y-4">
             {timedOut && (
               <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                 {t("Vous avez été déconnecté pour inactivité. Reconnectez-vous pour continuer.")}
@@ -118,8 +122,8 @@ export default function LoginPage() {
               className={input}
               autoFocus={master}
             />
-            <ErrorNote message={error} />
-            <button disabled={busy} className={`${button} w-full`}>
+            {errorNote}
+            <button disabled={busy} className={primary}>
               {busy ? t("Connexion…") : t("Se connecter")}
             </button>
             {!master && (
@@ -131,11 +135,11 @@ export default function LoginPage() {
         )}
 
         {mode === "forgot" && (
-          <form onSubmit={submitForgot} className="space-y-3">
-            <p className="text-sm text-gray-600">{t("Entrez l'adresse e-mail de votre compte. Nous y enverrons un code pour choisir un nouveau mot de passe.")}</p>
+          <form onSubmit={submitForgot} className="space-y-4">
+            <p className="text-sm text-stone-600">{t("Entrez l'adresse e-mail de votre compte. Nous y enverrons un code pour choisir un nouveau mot de passe.")}</p>
             <input name="email" type="email" required autoComplete="username" defaultValue={email} placeholder={t("Adresse e-mail")} aria-label={t("Adresse e-mail")} className={input} autoFocus />
-            <ErrorNote message={error} />
-            <button disabled={busy} className={`${button} w-full`}>
+            {errorNote}
+            <button disabled={busy} className={primary}>
               {busy ? t("Envoi…") : t("Recevoir un code")}
             </button>
             <button type="button" onClick={() => go("login")} className={link}>
@@ -145,13 +149,13 @@ export default function LoginPage() {
         )}
 
         {mode === "reset" && (
-          <form onSubmit={submitReset} className="space-y-3">
-            {info && <p className="text-sm text-gray-600">{info}</p>}
+          <form onSubmit={submitReset} className="space-y-4">
+            {info && <p className="text-sm text-stone-600">{info}</p>}
             <input name="code" inputMode="numeric" pattern="\d{6}" maxLength={6} required autoComplete="one-time-code" placeholder={t("Code à 6 chiffres")} aria-label={t("Code à 6 chiffres")} className={input} autoFocus />
             <input name="password" type="password" required minLength={10} autoComplete="new-password" placeholder={t("Nouveau mot de passe (10 caractères minimum)")} aria-label={t("Nouveau mot de passe")} className={input} />
             <input name="confirm" type="password" required minLength={10} autoComplete="new-password" placeholder={t("Confirmer le mot de passe")} aria-label={t("Confirmer le mot de passe")} className={input} />
-            <ErrorNote message={error} />
-            <button disabled={busy} className={`${button} w-full`}>
+            {errorNote}
+            <button disabled={busy} className={primary}>
               {busy ? t("Enregistrement…") : t("Changer le mot de passe")}
             </button>
             <div className="flex justify-between">
@@ -164,7 +168,7 @@ export default function LoginPage() {
             </div>
           </form>
         )}
-      </Card>
+      </AuthCard>
     </div>
   );
 }

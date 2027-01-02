@@ -232,6 +232,10 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
                 <Icon name="close" />
               </button>
             </div>
+            <div className="mb-3 flex items-center justify-between rounded-xl bg-stone-100 px-3 py-2 text-sm">
+              <span className="text-stone-600">{t("Langue")}</span>
+              <LanguageSwitch />
+            </div>
             <NavList nav={nav} pathname={pathname} area={area} collapsible={collapsible} onNavigate={() => setDrawer(false)} />
           </nav>
         </div>
@@ -255,7 +259,6 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
               </>
             )}
           </nav>
-          <span className="min-w-0 truncate font-semibold sm:hidden">{t(current?.label ?? area)}</span>
           {onSearch && (
             <form
               onSubmit={(e) => {
@@ -273,13 +276,16 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
               />
             </form>
           )}
-          <div className={`ml-auto flex shrink-0 items-center gap-2 ${onSearch ? "md:ml-0" : ""}`}>
+          <div className={`order-2 ml-auto flex shrink-0 items-center gap-2 ${onSearch ? "md:ml-0" : ""}`}>
             {headerActions}
-            <LanguageSwitch />
+            {/* FR / EN : dans le menu « Plus » et le menu du compte sur téléphone, ici sur grand écran. */}
+            <span className="hidden sm:block">
+              <LanguageSwitch />
+            </span>
           </div>
-          <div className="relative shrink-0">
-            <button onClick={() => setProfile((p) => !p)} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-stone-100">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">
+          <div className="relative order-3 shrink-0">
+            <button onClick={() => setProfile((p) => !p)} aria-label={t("Mon compte")} className="flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-stone-100 sm:px-2">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">
                 {userName.slice(0, 1).toUpperCase()}
               </span>
               <span className="hidden text-left text-sm leading-tight sm:block">
@@ -288,7 +294,11 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
               </span>
             </button>
             {profile && (
-              <div className="absolute right-0 mt-1 w-48 rounded-lg border border-stone-200 bg-surface p-1 shadow-lg">
+              <div className="absolute right-0 mt-1 w-56 rounded-lg border border-stone-200 bg-surface p-1 shadow-lg">
+                <div className="flex items-center justify-between px-3 py-2 text-sm sm:hidden">
+                  <span className="text-stone-600">{t("Langue")}</span>
+                  <LanguageSwitch />
+                </div>
                 {accountHref && (
                   <Link href={accountHref} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-stone-100">
                     <Icon name="user" className="h-4 w-4" />
@@ -308,6 +318,13 @@ export default function Shell({ area, nav, mobileNav, userName, userRole, onLogo
               </div>
             )}
           </div>
+          {/* Téléphone : le nom en entier (commerce ou membre) et son rôle ; le titre de la page est déjà en grand
+              dans la page (refonte du 02/01, au lieu de « C… » ou « Comman… » coupés). Placé après le compte dans la page (le rôle du
+              menu du compte reste le premier trouvé), affiché juste après le bouton du menu. */}
+          <span className="order-1 min-w-0 flex-1 leading-tight sm:hidden">
+            <span className="block truncate text-[15px] font-semibold">{userName}</span>
+            <span className="block truncate text-xs text-stone-500">{t(userRole)}</span>
+          </span>
         </div>
       </header>
 

@@ -176,6 +176,8 @@ export default function RestaurantShell({ children }: { children: React.ReactNod
     if (soonBlocked) router.replace("/restaurant/bientot");
   }, [soonBlocked, router]);
 
+  // Connexion : plein écran, comme celles du client et du livreur (refonte du 02/01) ; mot de passe oublié : inchangé.
+  if (pathname === "/restaurant/connexion") return <main className="min-h-screen bg-surface">{children}</main>;
   if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
   if (lost) return <SessionLost />;
   const watch = ready && (

@@ -1,12 +1,23 @@
 import type { PrismaClient } from "@prisma/client";
 import { bucketOf } from "./apiMetrics.js";
-import { PRESENCE_APPS } from "./live.js";
+import { type OnlineAccounts, PRESENCE_APPS } from "./live.js";
 
 // Relevés de l'écran technique, écrits par le cron toutes les 5 minutes dans TechSample : utilisateurs en ligne par
 // appli (« online:client »…) et au total (« online:total »). Ils servent à la courbe de la journée et aux comparaisons.
 
-// Compte des connexions « presence:<appli> » ouvertes (Durable Object Live) ; absent dans les tests.
+// Utilisateurs en ligne par appli ; absent dans les tests.
 export type OnlineCounter = () => Promise<Record<string, number>>;
+
+// Comptes connectés au temps réel (Durable Object Live), plus les livreurs en service : téléphone en poche, écran
+// éteint, l'appli n'a plus de connexion ouverte mais le livreur reste en ligne (remis hors ligne par le cron s'il ne
+// donne plus signe de vie).
+export function onlineCounter(prisma: PrismaClient, connected: () => Promise<OnlineAccounts>): OnlineCounter {
+  return async () => {
+    const [accounts, onDuty] = await Promise.all([connected(), prisma.driver.findMany({ where: { online: true, deletedAt: null }, select: { id: true } })]);
+    const counts = Object.fromEntries(Object.entries(accounts).map(([app, ids]) => [app, ids.length]));
+    return { ...counts, livreur: new Set([...accounts.livreur, ...onDuty.map((d) => d.id)]).size };
+  };
+}
 
 export type Online = { total: number; byApp: Record<string, number> } | null;
 

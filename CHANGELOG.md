@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Écran technique : vrais utilisateurs en ligne
+
+- « Utilisateurs en ligne » comptait les connexions ouvertes : chaque onglet, et même une page de connexion sans compte. Il compte maintenant des personnes, une seule fois chacune.
+- Livreurs, restaurants, marchands et équipe : comptes réellement connectés avec l'appli ouverte, plus les livreurs en service dont le téléphone est en veille. Les montres et les écrans muraux ne comptent pas.
+- Clients : appareils sur le site ou l'appli client, avec ou sans compte. Les bornes de commande ne comptent plus.
+- Une connexion coupée disparaît du compte après 90 secondes.
+- Équipe : les rôles limités (RH, comptabilité, secrétariat, terrain, vidéo) et l'onglet Bureau de l'appli Équipe sont comptés.
+
 ## Montres des serveurs : bouton Configuration
 
 - Wear OS : dans les réglages du gérant (maintenir 5 s la ligne du haut, date et numéro de la montre), le bouton « Réveil au poignet » devient « Configuration » et ouvre directement tous les paramètres de la montre.

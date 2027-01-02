@@ -474,7 +474,7 @@ export function watchDeviceRouter(prisma: PrismaClient, notifier: Notifier | nul
       return;
     }
     const w = watchOf(res);
-    const channels = [`restaurant:${w.restaurantId}`, ...(w.waiterId ? [`restaurant-waiter:${w.waiterId}`] : [])];
+    const channels = ["watch", `restaurant:${w.restaurantId}`, ...(w.waiterId ? [`restaurant-waiter:${w.waiterId}`] : [])];
     res.set("Cache-Control", "no-store").json({ ticket: issueLiveTicket(liveSecret, channels, clock()) });
   });
 

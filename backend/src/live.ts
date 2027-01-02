@@ -8,8 +8,9 @@ import type { PrismaClient } from "@prisma/client";
 //
 // Canaux : « order:<code> » (page de suivi), « restaurant:<id> », « driver:<id> », « customer:<id> »,
 // « merchant:<id> », « admin:<id du membre> » et « admin » (toute l'équipe).
-// « presence:<appli> » : une connexion par onglet ouvert, qui ne reçoit rien et sert seulement à compter les
-// utilisateurs en ligne par appli (écran technique) ; « tech » : écran technique, réveillé à chaque nouvelle erreur.
+// « presence:<appli> » : une connexion par onglet ouvert, qui ne reçoit rien ; celles des clients, avec ou sans compte,
+// servent à les compter sur l'écran technique, par appareil (« device:<empreinte> »). « watch » : montre d'un serveur, à
+// ne pas compter comme un écran du restaurant. « tech » : écran technique, réveillé à chaque nouvelle erreur.
 //
 // Pour rejoindre un canal, l'écran demande d'abord un ticket à l'API avec sa connexion habituelle (jeton, code de
 // commande) : un ticket signé, valable quelques minutes, qui liste les canaux autorisés.
@@ -21,10 +22,35 @@ const TICKET_TTL_MS = 5 * 60_000;
 // Un ticket ne sert qu'au temps réel : signature distincte des jetons de connexion, même avec le même secret.
 const DOMAIN = "zedeka-live:";
 // « restaurant-waiter » : un serveur (ses appels de table, sa montre), réveillé par ses notifications (src/notify.ts).
-const KINDS = new Set(["order", "restaurant", "restaurant-waiter", "driver", "customer", "merchant", "admin", "presence", "tech"]);
+const KINDS = new Set(["order", "restaurant", "restaurant-waiter", "driver", "customer", "merchant", "admin", "presence", "device", "watch", "tech"]);
 // Applis comptées par l'écran technique (canal « presence:<appli> »).
 export const PRESENCE_APPS = ["client", "livreur", "restaurant", "marchand", "admin"] as const;
 export type PresenceApp = (typeof PRESENCE_APPS)[number];
+// Une connexion sans signe de vie depuis ce délai est morte (réseau coupé, téléphone en veille) et ne compte plus.
+// Le signe de vie part toutes les 25 s, mais un navigateur peut le ralentir à un par minute en arrière-plan.
+export const ONLINE_STALE_MS = 90_000;
+export type LiveConnection = { channels: string[]; lastSeenAt: number };
+export type OnlineAccounts = Record<PresenceApp, string[]>;
+// Canal propre à un compte connecté : son ticket n'est donné qu'avec une session valable. « admin:<id> » est un membre
+// de l'équipe ; « admin » seul (écrans muraux) n'est personne.
+const ACCOUNT_CHANNEL = { livreur: "driver:", restaurant: "restaurant:", marchand: "merchant:", admin: "admin:" } as const;
+
+// Utilisateurs en ligne par appli, chacun une seule fois quel que soit son nombre d'onglets et d'appareils :
+// - livreurs, restaurants, marchands, équipe : comptes connectés (une page de connexion ouverte ne compte pas) ;
+// - clients : appareils sur le site ou l'appli client, puisqu'on peut commander sans compte.
+export function onlineAccounts(connections: Iterable<LiveConnection>, now = Date.now()): OnlineAccounts {
+  const seen = Object.fromEntries(PRESENCE_APPS.map((a) => [a, new Set<string>()])) as Record<PresenceApp, Set<string>>;
+  let unknown = 0;
+  for (const { channels, lastSeenAt } of connections) {
+    if (now - lastSeenAt > ONLINE_STALE_MS || channels.includes("watch")) continue;
+    // Stockage du navigateur bloqué : pas d'empreinte, chaque connexion compte pour un client.
+    if (channels.includes("presence:client")) seen.client.add(channels.find((c) => c.startsWith("device:")) ?? `inconnu:${unknown++}`);
+    for (const [app, prefix] of Object.entries(ACCOUNT_CHANNEL) as [PresenceApp, string][])
+      for (const c of channels) if (c.startsWith(prefix)) seen[app].add(c.slice(prefix.length));
+  }
+  return Object.fromEntries(PRESENCE_APPS.map((a) => [a, [...seen[a]]])) as OnlineAccounts;
+}
+
 const ID_CHAR = /[A-Za-z0-9_-]/;
 // Canal valide : un type connu, suivi ou non de « :id » (1 à 64 caractères simples). Sans expression régulière
 // sur la chaîne entière : longueur bornée d'abord, puis un caractère à la fois.

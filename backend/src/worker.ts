@@ -30,7 +30,7 @@ import { purgeExpiredData } from "./retention.js";
 import { createMetrics, firstRequestFlag } from "./apiMetrics.js";
 import { checkPerfAlerts } from "./perfReport.js";
 import { createErrorLog } from "./errorLog.js";
-import { sampleOnline, type OnlineCounter } from "./techSamples.js";
+import { onlineCounter, sampleOnline, type OnlineCounter } from "./techSamples.js";
 import { retryTransient } from "./retryTransient.js";
 import { dispatchRepoReport, reportIsStale } from "./repoReport.js";
 import { alertAnomalies, detectAnomalies, probeApi, sampleActivity } from "./techInsights.js";
@@ -195,8 +195,8 @@ const files = r2Store(config.MEDIA);
 const metrics = createMetrics(prisma, { background: (p) => waitUntil(p) });
 // Journal des erreurs de l'écran technique : chaque nouvelle erreur réveille l'écran (canal « tech »).
 const errorLog = createErrorLog(prisma, { background: (p) => waitUntil(p), onWritten: () => publish(["tech"]) });
-// Utilisateurs en ligne : connexions « presence:<appli> » ouvertes dans le Durable Object Live.
-const online: OnlineCounter | undefined = config.LIVE ? () => config.LIVE!.getByName("hub").counts() : undefined;
+// Utilisateurs en ligne (écran technique) : comptes connectés au Durable Object Live et livreurs en service.
+const online: OnlineCounter | undefined = config.LIVE ? onlineCounter(prisma, () => config.LIVE!.getByName("hub").online()) : undefined;
 // Erreur d'une tâche du cron : journal de la console et journal des erreurs de l'écran technique.
 const cronFailed = (task: string) => (e: unknown) => {
   console.error(task, e);

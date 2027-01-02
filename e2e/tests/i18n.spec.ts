@@ -29,11 +29,15 @@ test("passage du français à l'anglais et retour", async ({ page, context, newR
   // Page rendue côté serveur : carte du restaurant en anglais.
   await page.goto(`/r/${restaurant.slug}`);
   await expect(page.getByText("Min. order")).toBeVisible();
+  // Page arrivée en anglais : l'hydratation attend le dictionnaire (I18nProvider), long à compiler sous `next dev`.
+  // Un toucher avant la fin de l'hydratation est perdu : on attend la fin du chargement avant d'ajouter le plat.
+  await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Add Riz au poulet" }).click();
   await expect(page.getByRole("link", { name: /^Order · 1 item\b/ })).toBeVisible();
 
-  // Retour au français.
+  // Retour au français (page arrivée en anglais : même attente de l'hydratation avant de toucher FR).
   await page.goto("/app/connexion");
+  await page.waitForLoadState("networkidle");
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "FR" }).click();
   await expect(page.getByRole("button", { name: "Créer un compte en 1 minute" })).toBeVisible();
   await page.reload();

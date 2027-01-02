@@ -22,7 +22,8 @@ export default function PublicChrome({ children }: { children: React.ReactNode }
 function Chrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const t = useT();
-  const panel = /^\/(admin|restaurant)(\/|$)/.test(pathname) && !pathname.endsWith("/connexion");
+  // Connexions comprises : elles ont leur propre bandeau vert (refonte du 02/01), sans l'en-tête du site au-dessus.
+  const panel = /^\/(admin|restaurant)(\/|$)/.test(pathname);
   // L'écran du bureau (moniteur du Raspberry Pi) occupe tout l'écran, sans en-tête.
   // La page de présentation /decouvrir a son propre en-tête et ses bandes pleine largeur.
   if (panel || /^\/(app|livreur|equipe|marchand|ecran|ecran-technique|decouvrir)(\/|$)/.test(pathname)) return <>{children}</>;

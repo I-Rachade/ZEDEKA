@@ -33,6 +33,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "beta.zedeka.poinderecharge.com", "custom_domain": true }],
+      "vars": { "ZEDEKA_ENV": "beta" },
       "services": [
         { "binding": "WORKER_SELF_REFERENCE", "service": "zedeka-web-beta" },
         { "binding": "API", "service": "zedeka-api-beta" }

@@ -41,3 +41,27 @@ jobs:
         with:
           name: zedeka-${{ matrix.app }}-debug-apk
           path: mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
+
+  # Copie de l'APK Zedeka Écran dans un brouillon de release (invisible au public) : un lien direct à installer sur la
+  # télé ou la tablette, sans dézipper l'archive des « Artifacts ». Seulement après un envoi sur une branche du dépôt.
+  ecran-draft:
+    name: Zedeka Écran (brouillon de release)
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: zedeka-ecran-debug-apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          mv app-debug.apk zedeka-ecran.apk
+          gh release delete ecran-test --repo "$REPO" --yes --cleanup-tag 2>/dev/null || true
+          gh release create ecran-test zedeka-ecran.apk --repo "$REPO" --draft --target "$SHA" \
+            --title "Zedeka Écran (test)" --notes "APK de test (débogage) de l'appli Zedeka Écran."

@@ -139,7 +139,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   const badges = badgesOf(counts);
 
-  if (login) return <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>;
+  // Connexion : plein écran, comme celles du client et du livreur (bandeau vert et carte, refonte du 02/01).
+  if (login) return <main className="min-h-screen bg-surface">{children}</main>;
   if (expired) return <SessionExpired />;
   // Appli Équipe sur une page du back-office : rien ne s'affiche le temps d'aller sur « Qui fait quoi ».
   if (teamApp && !TEAM_APP_PAGES.some((p) => pathname.startsWith(p))) return <div className="min-h-screen bg-stone-50" />;

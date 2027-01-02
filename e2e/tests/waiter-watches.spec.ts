@@ -8,9 +8,10 @@ const API = `http://localhost:${API_PORT}`;
 const dir = process.env.SHOTS ?? "test-results/montres-serveurs";
 const shot = (page: Page, name: string) => page.screenshot({ path: `${dir}/${name}.png` });
 
-// Montres des serveurs (29 décembre 2026) : Zedeka allume le module, le gérant ajoute une montre et l'attribue à Kossi,
-// la montre s'appaire avec le code à 6 chiffres, voit l'appel de la table de Kossi et répond « J'arrive » ; le client
-// le voit sur son téléphone.
+// Montres des serveurs (29 décembre 2026 ; numérotées par Zedeka le 2 janvier 2027) : Zedeka ajoute une montre
+// numérotée pour le restaurant (le module s'allume), le gérant l'attribue à Kossi, la montre s'appaire avec le code à
+// 6 chiffres et affiche son numéro, voit l'appel de la table de Kossi et répond « J'arrive » ; le client voit
+// « Votre serveur », sans nom.
 test("montres des serveurs : module, appairage, attribution, J'arrive au poignet", async ({ actor, admin, newRestaurant, restaurantApi, request }) => {
   test.setTimeout(240_000);
   const restaurant = await newRestaurant();
@@ -28,19 +29,21 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
   await owner.getByRole("button", { name: "Se connecter" }).click();
   await expect(owner).toHaveURL(/\/restaurant/);
 
-  await test.step("module éteint : pas d'entrée Montres ; Zedeka l'allume dans le backoffice", async () => {
+  let number = 0;
+  await test.step("module éteint : pas d'entrée Montres ; Zedeka ajoute une montre numérotée, le module s'allume", async () => {
     await expect(owner.getByRole("link", { name: "Montres des serveurs" })).toHaveCount(0);
-    await admin.patch(`/admin/restaurants/${restaurant.id}`, { watchesEnabled: true });
+    number = (await admin.post<{ number: number }>("/admin/watches", { restaurantId: restaurant.id })).number;
+    expect(number).toBeGreaterThan(0);
     await owner.goto("/restaurant/montres");
     await expect(owner.getByRole("heading", { name: "Montres des serveurs" })).toBeVisible();
+    await expect(owner.getByRole("button", { name: "Ajouter une montre" })).toHaveCount(0);
   });
 
   let code = "";
-  await test.step("le gérant ajoute une montre pour Kossi : code à 6 chiffres", async () => {
-    await owner.getByRole("button", { name: "Ajouter une montre" }).click();
-    await owner.getByLabel("Nom de la montre").fill("Montre terrasse");
+  await test.step("le gérant attribue la montre à Kossi : code à 6 chiffres", async () => {
     await owner.getByRole("combobox").first().selectOption({ label: "Kossi Agbeko" });
-    await owner.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await expect(owner.getByText(`Montre N° ${number}`)).toBeVisible();
+    await expect(owner.getByText("· Kossi Agbeko")).toBeVisible();
     // Code d'appairage de la montre (pas le code de sortie du kiosque, aussi en chiffres sur la page).
     const codeText = owner.getByText("Code à taper sur la montre :").locator("span.font-mono");
     await expect(codeText).toHaveText(/^\d{6}$/);
@@ -52,7 +55,9 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
   await test.step("la montre tape le code : appairée, au nom de Kossi", async () => {
     const res = await request.post(`${API}/api/montre/pair`, { data: { code, platform: "WEAR_OS" } });
     expect(res.ok()).toBeTruthy();
-    token = (await res.json()).token;
+    const body = await res.json();
+    token = body.token;
+    expect(body).toMatchObject({ watchName: `N° ${number}`, watchNumber: number, waiterName: "Kossi Agbeko" });
     await owner.reload();
     await expect(owner.getByText("Connectée")).toBeVisible();
     await expect(owner.getByText("Android (Wear OS)")).toBeVisible();
@@ -82,7 +87,8 @@ test("montres des serveurs : module, appairage, attribution, J'arrive au poignet
     const ack = await request.post(`${API}/api/montre/calls/${calls.calls[0].id}/ack`, { headers: auth });
     expect(ack.status()).toBe(204);
     await guest.reload();
-    await expect(guest.getByText(/Kossi/).first()).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Votre serveur arrive" }).first()).toBeVisible();
+    await expect(guest.getByText(/Kossi/)).toHaveCount(0);
   });
 
   await test.step("la montre passe à Ama : nouvelle attribution sans rappairer", async () => {

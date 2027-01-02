@@ -31,23 +31,24 @@ test("serveurs, services et ouverture par zone", async ({ actor, newRestaurant, 
     zones = await api.post(`/restaurant/tables/zones/${zone("Piscine")}/services`, s);
 
   const guest = await actor();
-  await test.step("table 7, zone Piscine : le service en avant, Kossi, les services ; pas de retour vers l'accueil", async () => {
+  await test.step("table 7, zone Piscine : le service en avant, « votre serveur » sans nom, les services ; pas de retour vers l'accueil", async () => {
     await guest.goto(`/t/${token(7)}`);
     await expect(guest.getByText("Bienvenue à la zone Piscine")).toBeVisible();
-    await expect(guest.getByRole("button", { name: "Appeler Kossi" }).first()).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Appeler le serveur" }).first()).toBeVisible();
+    await expect(guest.getByText("Votre serveur s'occupe de vous.")).toBeVisible();
     await expect(guest.getByRole("button", { name: /Glaçons/ })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Retour" })).toHaveCount(0);
     await expect(guest.getByRole("link", { name: "Mon espace" })).toHaveCount(0);
     await shot(guest, "1-client-zone-service");
   });
 
-  await test.step("le client demande des glaçons, avec un mot pour Kossi", async () => {
+  await test.step("le client demande des glaçons, avec un mot pour le serveur", async () => {
     await guest.getByRole("button", { name: /Glaçons/ }).click();
     const sheet = guest.getByRole("dialog", { name: "Sonner le serveur" });
-    await sheet.getByLabel("Un mot pour Kossi ? (facultatif)").fill("pour 4 verres");
+    await sheet.getByLabel("Un mot pour le serveur ? (facultatif)").fill("pour 4 verres");
     await shot(guest, "2-client-demande-service");
-    await sheet.getByRole("button", { name: "Envoyer à Kossi" }).click();
-    await expect(sheet.getByText("Kossi est prévenu.")).toBeVisible();
+    await sheet.getByRole("button", { name: "Sonner", exact: true }).click();
+    await expect(sheet.getByText("Votre serveur est prévenu.")).toBeVisible();
     await sheet.getByRole("button", { name: "Fermer" }).click();
   });
 
@@ -69,8 +70,8 @@ test("serveurs, services et ouverture par zone", async ({ actor, newRestaurant, 
     await expect(waiter).toHaveURL(/\/restaurant\/mes-tables$/);
   });
 
-  await test.step("le client voit « Kossi arrive »", async () => {
-    await expect(guest.getByRole("button", { name: "Kossi arrive" }).first()).toBeVisible({ timeout: 15_000 });
+  await test.step("le client voit « Votre serveur arrive », sans nom", async () => {
+    await expect(guest.getByRole("button", { name: "Votre serveur arrive" }).first()).toBeVisible({ timeout: 15_000 });
     await shot(guest, "4-client-kossi-arrive");
   });
 

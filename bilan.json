@@ -1,0 +1,33 @@
+{
+  "generatedAt": "2027-01-02T12:34:11.595Z",
+  "commit": "12f4ee5534a7a3484f65ac63e0fd8af73c7fdcff",
+  "npmAudit": {
+    "critical": 0,
+    "high": 0,
+    "moderate": 36,
+    "low": 16,
+    "packages": []
+  },
+  "secrets": {
+    "findings": 0
+  },
+  "semgrep": {
+    "error": 0,
+    "warning": 1,
+    "top": [
+      {
+        "rule": "regex_dos",
+        "file": "backend/src/routes/restaurantPanel.ts:1437",
+        "severity": "warning"
+      }
+    ]
+  },
+  "tests": {
+    "ok": true,
+    "note": "1579 réussis"
+  },
+  "tls": {
+    "daysLeft": 53,
+    "protocol": "TLSv1.3"
+  }
+}

@@ -1,5 +1,6 @@
 import { adminPlannedMealsRouter } from "./plannedMealRoutes.js";
 import { adminLocalServersRouter } from "./localServer.js";
+import { adminWatchesRouter } from "../watches.js";
 import { directCallLog, mountDirectCallRoutes } from "../directCall.js";
 import type { CallConfig } from "../voiceCall.js";
 import { adminCompaniesRouter } from "./companyRoutes.js";
@@ -576,6 +577,8 @@ export function adminRouter(prisma: PrismaClient, config: AdminConfig) {
   router.use(adminManualRouter(prisma, { notifier: config.notifier, frontendOrigin: config.frontendOrigin, routing: config.routing, mobileMoneyReady: config.payments === undefined ? undefined : !!config.payments }));
   router.use(adminOrdersRouter(prisma, config.notifier));
   router.use(adminLocalServersRouter(prisma));
+  // Montres des serveurs : numérotées et attribuées aux restaurants par Zedeka (src/watches.ts).
+  router.use(adminWatchesRouter(prisma));
   router.use(adminApiPartnersRouter(prisma));
   router.use(adminTeamRouter(prisma, { onMemberLeft: (m) => notifyMemberLeft(config.mdm, m) }));
   router.use(adminHealthRouter(prisma));

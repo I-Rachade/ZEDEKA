@@ -24,7 +24,21 @@ final class Prefs {
         p.edit().putString("token", token).putString("watchName", watchName).putString("restaurantName", restaurantName).apply();
     }
 
-    void forget() { p.edit().remove("token").remove("watchName").remove("restaurantName").remove("waiter").apply(); }
+    void forget() { p.edit().remove("token").remove("watchName").remove("watchNumber").remove("restaurantName").remove("waiter").apply(); }
+
+    /**
+     * Numéro Zedeka de la montre (2 janvier 2027) : la montre affiche « N° 12 » au lieu du prénom du serveur.
+     * 0 : montre sans numéro (ancien serveur), on garde le prénom.
+     */
+    int watchNumber() { return p.getInt("watchNumber", 0); }
+    void watch(String name, int number) { p.edit().putString("watchName", name).putInt("watchNumber", number).apply(); }
+
+    /** Ce qui s'affiche en haut de l'écran : le numéro de la montre, sinon le prénom du serveur. */
+    String who() {
+        if (watchNumber() > 0) return "N° " + watchNumber() + (waiter() == null ? " · en attente" : "");
+        String w = waiter();
+        return w != null ? w.split(" ")[0] : "Montre en attente";
+    }
 
     String restaurantName() { return p.getString("restaurantName", ""); }
     String waiter() { return p.getString("waiter", null); }

@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Montres des serveurs : numérotées et attribuées par Zedeka
+
+- Backoffice (directeur) : nouvelle page « Montres des serveurs ». Zedeka ajoute chaque montre avec un numéro unique (N° 1, 2, 3…), l'attribue à un restaurant, peut la passer à un autre restaurant, changer son numéro, tirer un code d'appairage ou la retirer. Le module Montres du restaurant s'allume avec la première montre.
+- Appli restaurant : le gérant ne crée ni ne supprime plus de montre ; il attribue chaque montre à un serveur et voit « Montre N° 3 · Kossi ». Il peut toujours tirer un nouveau code.
+- Montre (Wear OS et Apple Watch) : le haut de l'écran affiche le numéro de la montre au lieu du prénom du serveur ; le gérant maintient 5 s ce numéro pour les réglages. Les conversations et le talkie gardent le nom du serveur.
+- Client (QR code de la table) : plus aucun nom de serveur. « Votre serveur arrive », « Appeler le serveur ».
+- Montres déjà enregistrées : elles reçoivent un numéro (migration 0162, par ordre d'ajout) et continuent de marcher sans nouvel appairage.
+
 ## Montres des serveurs : réveil au poignet
 
 - Wear OS : bouton « Réveil au poignet » dans les réglages du gérant (maintenir 5 s le prénom). Il ouvre les paramètres de la montre pour couper le réveil par inclinaison (réglage système, qu'une appli ne peut pas changer seule). Le kiosque est levé le temps du réglage et revient au retour dans Zedeka. Les appels de table allument toujours l'écran et font vibrer.

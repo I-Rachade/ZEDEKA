@@ -134,6 +134,7 @@ public class WatchService extends Service {
             if (now - lastMe > ME_EVERY_MS) {
                 JSONObject me = Api.get(this, "/me");
                 prefs.waiter(me.isNull("waiterName") ? null : me.optString("waiterName"));
+                prefs.watch(me.optString("watchName"), me.optInt("watchNumber", 0));
                 lastMe = now;
                 // Talkie : destinataires et messages rapides (montre attribuée à un serveur seulement).
                 if (prefs.waiter() != null) {

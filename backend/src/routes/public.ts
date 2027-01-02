@@ -1384,7 +1384,7 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       res.status(404).json({ error: "Table introuvable" });
       return;
     }
-    // Serveur de la table, sinon de sa zone : le client ne voit que son prénom.
+    // Serveur de la table, sinon de sa zone : le client sait qu'il en a un, sans son nom (2 janvier 2027).
     const waiter = [table.waiter, table.zone?.waiter].find((w) => w?.active);
     // Addition réglée : fin de la session du client à table (components/TableLock.tsx côté site).
     const billPaidAt = await tableBillPaidAt(prisma, table).catch(() => null);
@@ -1397,7 +1397,8 @@ export function publicRouter(prisma: PrismaClient, config: Config) {
       // Mise en avant de la zone (la carte ou le service), taille du bouton « Appeler », services de la zone.
       focus: table.zone?.focus === "SERVICE" ? "SERVICE" : "MENU",
       bellSize: table.zone?.bellSize ?? "SMALL",
-      waiter: waiter ? waiter.name.split(" ")[0] : null,
+      waiter: null,
+      hasWaiter: !!waiter,
       services: table.zone?.services ?? [],
       // Ouverture de la table (zone, sinon restaurant) : fermée, ni commande ni appel.
       availability: zoneAvailability(table.restaurant, table.zone),

@@ -93,9 +93,9 @@ describe("ouverture d'une zone", () => {
 describe("services de zone et serveur attribué", () => {
   it("la table donne la mise en avant, la taille du bouton, le prénom du serveur et les services", async () => {
     const res = await request(app).get(`/api/tables/${PISCINE}`).expect(200);
-    expect(res.body).toMatchObject({ number: 7, zone: "Piscine", focus: "SERVICE", bellSize: "LARGE", waiter: "Kossi", services: [{ id: "glace", name: "Glaçons", hint: "Un seau", icon: "🧊" }] });
+    expect(res.body).toMatchObject({ number: 7, zone: "Piscine", focus: "SERVICE", bellSize: "LARGE", waiter: null, hasWaiter: true, services: [{ id: "glace", name: "Glaçons", hint: "Un seau", icon: "🧊" }] });
     // Table 8 : sa serveuse passe avant celle de la zone.
-    expect((await request(app).get("/api/tables/PiscineTab08")).body.waiter).toBe("Ama");
+    expect((await request(app).get("/api/tables/PiscineTab08")).body).toMatchObject({ waiter: null, hasWaiter: true });
     expect((await request(app).get(`/api/tables/${SALLE}`)).body).toMatchObject({ focus: "MENU", bellSize: "SMALL", waiter: null, services: [] });
   });
 

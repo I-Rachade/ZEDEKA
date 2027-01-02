@@ -1,20 +1,21 @@
 "use client";
 
 import { askConfirm } from "@/components/AlertDialog";
-import { useState } from "react";
-import { button, buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "@/components/panel/ui";
-import { Icon } from "@/components/panel/icons";
+import { buttonGhost, Card, Empty, ErrorNote, input, Loading, PageHeader } from "@/components/panel/ui";
 import { formatTime } from "@/lib/admin";
 import { restaurantFetch } from "@/lib/restaurant";
 import { useT } from "@/lib/i18n/client";
 import { useRestaurant, useRestaurantAction } from "../useRestaurant";
 
-// Montres des serveurs (module, 29 décembre 2026) : le gérant ou la manageuse ajoute une montre, tape le code à
-// 6 chiffres sur la montre, puis l'attribue à un serveur (changeable à chaque service). Backend : src/watches.ts.
+// Montres des serveurs (module, 29 décembre 2026) : Zedeka ajoute et numérote les montres du restaurant (2 janvier
+// 2027) ; le gérant ou la manageuse attribue chaque montre à un serveur (changeable à chaque service). La montre
+// affiche son numéro ; ici, on voit le nom du serveur qui la porte. Backend : src/watches.ts.
 
 type Watch = {
   id: string;
   name: string;
+  number?: number | null;
+  label?: string;
   waiterId: string | null;
   waiterName: string | null;
   platform: "WEAR_OS" | "WATCH_OS" | null;
@@ -33,7 +34,6 @@ const online = (w: Watch) => !!w.lastSeenAt && Date.now() - new Date(w.lastSeenA
 export default function WatchesPage() {
   const { data, error, reload } = useRestaurant<Data>("/watches");
   const action = useRestaurantAction();
-  const [adding, setAdding] = useState(false);
   const t = useT();
 
   if (error) return <ErrorNote message={error} />;
@@ -42,13 +42,8 @@ export default function WatchesPage() {
   const call = (path: string, method: string, body?: Record<string, unknown>) =>
     action.run(async () => {
       await restaurantFetch(path, { method, body });
-      setAdding(false);
       await reload();
     });
-  const remove = async (w: Watch) => {
-    if (!(await askConfirm(t("Supprimer la montre {name} ?", { name: w.name }), t("Supprimer"), { destructive: true }))) return;
-    call(`/watches/${w.id}`, "DELETE");
-  };
   const newCode = async (w: Watch) => {
     if (w.paired && !(await askConfirm(t("Un nouveau code déconnecte cette montre. Continuer ?"), t("Nouveau code")))) return;
     call(`/watches/${w.id}/code`, "POST");
@@ -59,12 +54,12 @@ export default function WatchesPage() {
     call("/watches/exit-code", "POST");
   };
 
-  const waiterSelect = (w: Watch | null) => (
+  const waiterSelect = (w: Watch) => (
     <select
-      key={w ? `${w.id}-${w.waiterId ?? ""}` : "new"}
+      key={`${w.id}-${w.waiterId ?? ""}`}
       name="waiterId"
-      defaultValue={w?.waiterId ?? ""}
-      onChange={w ? (e) => call(`/watches/${w.id}`, "PATCH", { waiterId: e.target.value || null }) : undefined}
+      defaultValue={w.waiterId ?? ""}
+      onChange={(e) => call(`/watches/${w.id}`, "PATCH", { waiterId: e.target.value || null })}
       className={input}
       aria-label={t("Serveur")}
     >
@@ -84,21 +79,14 @@ export default function WatchesPage() {
         title="Montres des serveurs"
         count={data.watches.length}
         description="Chaque montre vibre et affiche les appels et demandes des tables de son serveur. Le serveur répond « J'arrive » au poignet."
-        actions={
-          !adding && (
-            <button onClick={() => setAdding(true)} className={button}>
-              <Icon name="plus" className="h-4 w-4" /> {t("Ajouter une montre")}
-            </button>
-          )
-        }
       />
       <ErrorNote message={action.error} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          ["1", "Installez l'appli « Zedeka Service » sur la montre (Android ou Apple Watch)."],
-          ["2", "Ajoutez la montre ici et tapez sur la montre le code à 6 chiffres (valable 15 min)."],
-          ["3", "Choisissez le serveur qui la porte. Changez-le à chaque service si la montre passe à un collègue."],
+          ["1", "Zedeka vous remet les montres, numérotées. Pour une nouvelle montre, contactez Zedeka."],
+          ["2", "Montre pas encore reliée : touchez « Nouveau code » et tapez le code à 6 chiffres sur la montre (valable 15 min)."],
+          ["3", "Choisissez le serveur qui la porte. La montre affiche son numéro ; ici, vous voyez le nom du serveur."],
         ].map(([n, text]) => (
           <div key={n} className="rounded-xl border border-stone-200 bg-surface p-3 text-sm">
             <p className="font-semibold">{t("Étape {n}", { n })}</p>
@@ -109,7 +97,7 @@ export default function WatchesPage() {
       {data.exitCode && (
         <Card title="Mode kiosque" icon="watch">
           <p className="text-sm text-stone-600">
-            {t("Les serveurs ne peuvent pas quitter l'appli sur la montre. Pour en sortir, maintenez 5 secondes le nom du serveur sur la montre, puis tapez ce code.")}
+            {t("Les serveurs ne peuvent pas quitter l'appli sur la montre. Pour en sortir, maintenez 5 secondes le numéro de la montre (en haut de l'écran), puis tapez ce code.")}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <p className="text-sm">
@@ -123,36 +111,8 @@ export default function WatchesPage() {
       )}
       {data.waiters.length === 0 && <p className="text-sm text-amber-800">{t("Aucun serveur dans l'équipe : ajoutez d'abord vos serveurs dans Équipe.")}</p>}
 
-      {adding && (
-        <Card title="Nouvelle montre" icon="plus">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              call("/watches", "POST", { name: String(f.get("name")).trim(), waiterId: String(f.get("waiterId") ?? "") || null });
-            }}
-            className="grid gap-3 sm:grid-cols-2"
-          >
-            <label className="text-sm">
-              {t("Nom de la montre")}
-              <input name="name" required maxLength={40} placeholder={t("Montre 1, Montre piscine…")} className={`${input} mt-1`} />
-            </label>
-            <label className="text-sm">
-              {t("Serveur")}
-              <div className="mt-1">{waiterSelect(null)}</div>
-            </label>
-            <div className="flex gap-2 sm:col-span-2">
-              <button className={button}>{t("Ajouter")}</button>
-              <button type="button" onClick={() => setAdding(false)} className={buttonGhost}>
-                {t("Annuler")}
-              </button>
-            </div>
-          </form>
-        </Card>
-      )}
-
       {data.watches.length === 0 ? (
-        <Empty>{t("Aucune montre pour l'instant.")}</Empty>
+        <Empty>{t("Aucune montre pour l'instant. Zedeka ajoute les montres de votre restaurant.")}</Empty>
       ) : (
         <div className="space-y-2">
           {data.watches.map((w) => (
@@ -160,7 +120,8 @@ export default function WatchesPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <p className="font-medium">
-                    {w.name}
+                    {w.number != null ? t("Montre N° {n}", { n: w.number }) : w.name}
+                    {w.waiterName && <span className="text-stone-600"> · {w.waiterName}</span>}
                     {w.paired ? (
                       <span className={`ml-2 rounded-full px-2 py-1 text-xs ${online(w) ? "bg-emerald-100 text-emerald-900" : "bg-stone-100 text-stone-700"}`}>
                         {online(w) ? t("Connectée") : t("Hors ligne")}
@@ -187,9 +148,6 @@ export default function WatchesPage() {
                   <div className="w-56">{waiterSelect(w)}</div>
                   <button onClick={() => newCode(w)} className={buttonGhost}>
                     {t("Nouveau code")}
-                  </button>
-                  <button onClick={() => remove(w)} className={buttonGhost} aria-label={t("Supprimer")}>
-                    <Icon name="trash" className="h-4 w-4" />
                   </button>
                 </div>
               </div>

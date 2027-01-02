@@ -10,7 +10,7 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
   passe sur la montre.
 - **En service** : un service en premier plan lit les appels toutes les 5 secondes, même écran éteint. Nouvel appel
   ou nouvelle sonnerie du client : trois longues vibrations et une notification avec le bouton **J'arrive**.
-- **Accueil sur un seul écran** (design A, 1er janvier 2027) : anneau de batterie autour du cadran, date et prénom,
+- **Accueil sur un seul écran** (design A, 1er janvier 2027) : anneau de batterie autour du cadran, date et numéro de la montre (N° 12, donné par Zedeka),
   l'heure, le %, l'état des appels (gros bouton rouge = J'arrive) et trois boutons ronds (Talkie, Veille, Appeler).
   Aucun défilement ; les pages Talkie, Appeler et Tous les appels défilent. *Autoriser en arrière-plan* est dans
   les Réglages (page Appeler).
@@ -19,11 +19,11 @@ demandes des tables du serveur à qui le gérant a attribué la montre (API `/ap
 - **Démarrage avec la montre** : une montre appairée en mode kiosque rouvre Zedeka Service toute seule après un
   redémarrage, et aucune autre appli. Deux façons de le garantir : Zedeka propriétaire de la montre
   (`adb shell dpm set-device-owner com.zedeka.montre/.AdminReceiver`, kiosque complet), ou, sans câble, dans les
-  réglages de la montre (maintenir 5 s le nom du serveur) : **Ouvrir Zedeka au démarrage**, choisir Zedeka Service
+  réglages de la montre (maintenir 5 s le numéro de la montre) : **Ouvrir Zedeka au démarrage**, choisir Zedeka Service
   comme écran d'accueil, puis **Toujours**.
 - **Réveil au poignet** : dans les mêmes réglages, le bouton **Réveil au poignet** ouvre les paramètres de la
   montre (Gestes) pour couper le réveil par inclinaison. Les appels allument toujours l'écran et vibrent.
-- **Batterie** : le niveau de la montre est affiché en permanence à côté du prénom (🔋 76 %, ⚡ en charge) ; sous
+- **Batterie** : le niveau de la montre est affiché en permanence à côté du numéro de la montre (🔋 76 %, ⚡ en charge) ; sous
   20 % hors charge, un rappel orange. Le gérant voit le même niveau sur la page Montres des serveurs.
 - **Talkie de l'équipe** : *Pour : …* choisit le collègue, la caisse ou toute la salle ; garder le doigt sur
   **Maintenir pour parler** enregistre un message vocal (15 s au plus) ; les messages rapides partent d'un toucher.

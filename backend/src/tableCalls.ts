@@ -65,7 +65,8 @@ export function callLabel(c: Pick<CallRow, "kind" | "payment" | "note"> & { serv
 
 const isLive = (c: Pick<CallRow, "status" | "rungAt">, now: number) => ACTIVE.includes(c.status) && now - c.rungAt.getTime() < CALL_EXPIRE_MS;
 
-// Ce que le client voit : pas le nom complet du serveur, seulement son prénom (rien pour le gérant).
+// Ce que le client voit : aucun nom (2 janvier 2027, demande de Rachade : « Votre serveur arrive », pas le prénom).
+// Le nom de celui qui répond reste dans l'appli du restaurant.
 function clientView(c: CallRow | null, now: number) {
   if (!c || !isLive(c, now)) return null;
   // reminded : un collègue est prévenu ; escalated : le responsable aussi (le client est rassuré, rien de plus).
@@ -78,7 +79,7 @@ function clientView(c: CallRow | null, now: number) {
     status: c.status,
     rungAt: c.rungAt,
     ackAt: c.ackAt,
-    ackBy: c.ackBy?.split(" ")[0] ?? null,
+    ackBy: null,
     // « J'arrive dans 2 min » : l'heure d'arrivée annoncée (null : tout de suite).
     etaAt: c.status === "ACK" && c.ackAt && c.ackEtaMin ? new Date(c.ackAt.getTime() + c.ackEtaMin * 60_000) : null,
     reminded: c.status === "OPEN" && Boolean(c.remindedAt),

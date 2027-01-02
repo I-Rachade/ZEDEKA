@@ -127,7 +127,7 @@ describe("sonnerie de table", () => {
     // Déjà pris par un collègue.
     await request(app).post(`/panel/${body.call.id}/ack`).expect(409);
     const seen = await request(app).get(`/api/tables/${TOKEN}/call`).expect(200);
-    expect(seen.body).toMatchObject({ enabled: true, call: { status: "ACK", ackBy: "Ama" } });
+    expect(seen.body).toMatchObject({ enabled: true, call: { status: "ACK", ackBy: null } });
     const panel = await request(app).get("/panel").expect(200);
     expect(panel.body.calls).toEqual([expect.objectContaining({ tableNumber: 7, status: "ACK", ackBy: "Ama Mensah", label: "Appel serveur" })]);
     expect(panel.body.stats).toEqual({ answered: 1, avgResponseSec: 45 });

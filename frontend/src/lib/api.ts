@@ -230,7 +230,8 @@ export type TableInfo = {
   calls?: boolean;
   focus?: "MENU" | "SERVICE";
   bellSize?: BellSize;
-  waiter?: string | null;
+  waiter?: string | null; // plus envoyé depuis le 2 janv. 2027 : le client ne voit aucun nom
+  hasWaiter?: boolean;
   services?: ZoneServiceInfo[];
   availability?: { open: boolean; reason: string | null };
 };

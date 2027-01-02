@@ -208,6 +208,7 @@ public class MainActivity extends Activity {
                 JSONObject r = Api.post(this, "/pair", body);
                 prefs.paired(r.getString("token"), r.optString("watchName"), r.optString("restaurantName"));
                 prefs.waiter(r.isNull("waiterName") ? null : r.optString("waiterName"));
+                prefs.watch(r.optString("watchName"), r.optInt("watchNumber", 0));
                 prefs.onDuty(true);
             } catch (Api.Failure f) {
                 error = f.getMessage();
@@ -451,7 +452,8 @@ public class MainActivity extends Activity {
     private void renderSummary() {
         renderClock(false);
         String waiter = prefs.waiter();
-        TextView head = text("Bravo" + (waiter != null ? " " + waiter.split(" ")[0] : "") + " !", 18, true);
+        // Montre numérotée : pas de prénom à l'écran (2 janvier 2027).
+        TextView head = text("Bravo" + (waiter != null && prefs.watchNumber() == 0 ? " " + waiter.split(" ")[0] : "") + " !", 18, true);
         head.setGravity(Gravity.CENTER);
         head.setLayoutParams(wide());
         root.addView(head);
@@ -660,10 +662,10 @@ public class MainActivity extends Activity {
         root.addView(clock);
     }
 
-    /** Date et prénom du serveur ; le gérant maintient 5 s ici pour ouvrir les réglages (sortie du kiosque). */
+    /** Date et numéro de la montre ; le gérant maintient 5 s ici pour ouvrir les réglages (sortie du kiosque). */
     private void renderWho(String waiter, String extra) {
         String day = new java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.FRENCH).format(new java.util.Date());
-        String who = waiter != null ? waiter.split(" ")[0] : "Montre en attente";
+        String who = prefs.who();
         TextView line = muted(day + " · " + who + (extra != null ? " · " + extra : ""));
         Runnable openSettings = () -> {
             settings = true;

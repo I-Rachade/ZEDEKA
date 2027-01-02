@@ -142,12 +142,12 @@ export function TableBellProvider({ children, ...props }: TableBellProps & { chi
                     <strong>
                       {call.etaAt && new Date(call.etaAt).getTime() > Date.now()
                         ? t("{name} a vu votre appel et arrive dans {n} min.", {
-                            name: call.ackBy || t("Le serveur"),
+                            name: call.ackBy || t("Votre serveur"),
                             n: Math.max(1, Math.ceil((new Date(call.etaAt).getTime() - Date.now()) / 60_000)),
                           })
                         : call.ackBy
                           ? t("{name} a vu votre appel et arrive.", { name: call.ackBy })
-                          : t("Le serveur a vu votre appel et arrive.")}
+                          : t("Votre serveur a vu votre appel et arrive.")}
                     </strong>
                   ) : (
                     <>
@@ -259,7 +259,7 @@ export default function TableBellButton({ lifted }: { lifted: boolean }) {
   const label = coming
     ? call?.ackBy
       ? t("{name} arrive", { name: call.ackBy })
-      : t("Le serveur arrive")
+      : t("Votre serveur arrive")
     : call
       ? t("En attente…")
       : closed
@@ -336,7 +336,7 @@ export function TableServiceHero({ onMenu }: { onMenu: () => void }) {
             className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 text-[19px] font-extrabold active:scale-[0.98] ${coming ? "bg-emerald-500 text-white" : closed ? "bg-white/20 text-white/70" : "bg-sun text-ink-deep"}`}
           >
             <Icon name={coming ? "check" : "bell"} className="h-6 w-6" />
-            {coming ? (call?.ackBy ? t("{name} arrive", { name: call.ackBy }) : t("Le serveur arrive")) : call ? t("En attente…") : closed ? t("Appel indisponible") : waiter ? t("Appeler {name}", { name: waiter }) : t("Appeler le serveur")}
+            {coming ? (call?.ackBy ? t("{name} arrive", { name: call.ackBy }) : t("Votre serveur arrive")) : call ? t("En attente…") : closed ? t("Appel indisponible") : waiter ? t("Appeler {name}", { name: waiter }) : t("Appeler le serveur")}
           </button>
         )}
         {closed && state?.reason && <p className="mt-2 text-sm opacity-80">{state.reason}</p>}

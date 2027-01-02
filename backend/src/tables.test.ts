@@ -80,6 +80,7 @@ describe("commande à table", () => {
       focus: "MENU",
       bellSize: "SMALL",
       waiter: null,
+      hasWaiter: false,
       services: [],
       availability: { open: true, reason: null },
       billPaidAt: null, // addition pas encore réglée (src/tableSession.ts)

@@ -34,12 +34,14 @@ struct CallsResponse: Decodable {
 struct PairResponse: Decodable {
     let token: String
     let watchName: String?
+    let watchNumber: Int?
     let restaurantName: String?
     let waiterName: String?
 }
 
 struct MeResponse: Decodable {
     let watchName: String?
+    let watchNumber: Int?
     let restaurantName: String?
     let waiterName: String?
 }

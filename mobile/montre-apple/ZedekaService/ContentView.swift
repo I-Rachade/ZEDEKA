@@ -70,7 +70,7 @@ struct CallsView: View {
                 ForEach(store.calls) { call in CallRow(call: call) }
             } header: {
                 VStack(alignment: .leading) {
-                    Text(store.firstName ?? "Montre en attente").font(.headline)
+                    Text(store.who).font(.headline)
                     Text(store.restaurantName).font(.caption2)
                     if let b = store.battery {
                         Text(store.lowBattery ? "\(b) · à charger à la pause" : b)

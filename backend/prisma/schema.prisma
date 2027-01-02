@@ -184,14 +184,15 @@ model RestaurantStaff {
   @@index([restaurantId])
 }
 
-// Montre connectée d'un serveur (module watchesEnabled, src/watches.ts) : ajoutée par le gérant ou la manageuse,
-// appairée avec un code à 6 chiffres (pairingCode, 15 min), puis attribuée à un serveur (waiterId), changeable à chaque
+// Montre connectée d'un serveur (module watchesEnabled, src/watches.ts) : ajoutée et numérotée par l'admin Zedeka
+// (number, unique dans tout Zedeka, affiché sur la montre), attribuée à un restaurant, appairée avec un code à 6 chiffres (pairingCode, 15 min), puis attribuée à un serveur (waiterId), changeable à chaque
 // service. La montre s'authentifie par son propre jeton (seule son empreinte SHA-256 est gardée).
 model StaffWatch {
   id               String           @id @default(cuid())
   restaurant       Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   restaurantId     String
   name             String
+  number           Int?             @unique // numéro Zedeka de la montre, affiché sur la montre (2 janv. 2027)
   waiter           RestaurantStaff? @relation(fields: [waiterId], references: [id], onDelete: SetNull)
   waiterId         String?
   platform         String? // WEAR_OS ou WATCH_OS, dit par la montre à l'appairage
